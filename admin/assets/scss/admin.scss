@@ -581,6 +581,15 @@ $slimstat-shown: '.postbox:not([style*="display: none"])';
   }
 }
 
+[id^="slim_"] a.inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  flex-shrink: 0;
+}
+
 [id^="slim_"] .spaced {
   margin-left: 15px;
 }

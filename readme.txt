@@ -189,6 +189,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Access Log browser, platform and country filters keep at least 24-pixel click targets on desktop and phones, including right-to-left layouts.
 * Canceled report batches no longer start extra requests while leaving a page; manual refresh and fallback after server errors keep working.
 * Quickly reopened city reports finish loading and restore focus to the latest country.
 * Customize has a labeled destination menu for moving reports between screens and restoring inactive reports without dragging. Locked reports prioritize the licence action when Pro is already active, and chart previews distinguish illustrative bars from measured counters.
