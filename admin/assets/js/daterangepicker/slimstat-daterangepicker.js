@@ -474,7 +474,10 @@ jQuery(document).ready(function($) {
         $input.daterangepicker(datePickerOptions);
 
         const picker = $input.data('daterangepicker');
-        picker.container.find('.ranges li').wrapInner('<button type="button"></button>');
+        picker.container.find('.ranges li').each(function() {
+            // The vendor reads the clicked element's range key, including nested buttons.
+            $(this).wrapInner($('<button type="button"></button>').attr('data-range-key', $(this).attr('data-range-key')));
+        });
         // Native date fields provide a keyboard alternative to the vendor's pointer-only calendars.
         const $dates = $('<div class="slimstat-custom-dates"></div>').insertBefore(picker.container.find('.drp-calendar').first());
         const dateField = (label) => $('<input type="date" required>').appendTo($('<label></label>').text(label).appendTo($dates));

@@ -73,6 +73,8 @@ test('a custom range keeps its label, highlight and calendar controls', async ({
 });
 
 test('keyboard users can choose, edit and apply a custom date range', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
   await page.goto(OVERVIEW);
   const toggle = page.locator('.slimstat-date-range-btn');
   await toggle.focus();
@@ -103,6 +105,17 @@ test('keyboard users can choose, edit and apply a custom date range', async ({ p
   await page.keyboard.press('Escape');
   await expect(toggle).toBeFocused();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('clicking a preset applies that preset without a calendar error', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(OVERVIEW);
+  await page.locator('.slimstat-date-range-btn').click();
+  await page.locator('.slimstat-daterangepicker:visible').getByRole('button', { name: 'Yesterday', exact: true }).click();
+  await expect(page).toHaveURL(/type=yesterday/);
+  expect(errors).toEqual([]);
 });
 
 test('custom date fields reject reversed or future ranges and recover after correction', async ({ page }) => {
