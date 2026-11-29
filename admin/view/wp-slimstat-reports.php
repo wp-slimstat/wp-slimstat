@@ -1778,17 +1778,21 @@ class wp_slimstat_reports
                 }
 
                 if (!empty($_args['type']) && 'top' == $_args['type']) {
-                    $percentage_raw   = (wp_slimstat_db::$pageviews > 0) ? (100 * $results[$i]['counthits'] / wp_slimstat_db::$pageviews) : 0;
-                    // round(), not sprintf('%01.2f'). sprintf is a FORMATTER: `%.Nf` rounds
-                    // ties-to-EVEN on every runtime, so 100 * 1 / 32 — exactly 3.125 — printed
-                    // 3.12 here while the bar below sized itself from round()'s 3.13. The same
-                    // number, two rounding rules, 42 lines apart in one row (issue #334).
-                    // Rounded ONCE now and shared, so the two surfaces cannot drift again.
-                    $percentage_rounded = round($percentage_raw, 2);
-                    $counthits          = number_format_i18n($results[$i]['counthits']);
-                    $percentage_value   = number_format_i18n($percentage_rounded, 2);
-
-                    $percentage = ' <span class="slimstat-count-pct" dir="ltr">' . $counthits . '<span class="slimstat-pct">(' . $percentage_value . '%)</span></span>';
+                    $counthits  = number_format_i18n($results[$i]['counthits']);
+                    $percentage = ' <span class="slimstat-count-pct" dir="ltr">' . $counthits;
+                    // Live lists use their own time window. The selected period's total
+                    // is unrelated, so retain their counts without a percentage or bar.
+                    if (!isset($_args['use_date_filters']) || $_args['use_date_filters']) {
+                        $percentage_raw = (wp_slimstat_db::$pageviews > 0) ? (100 * $results[$i]['counthits'] / wp_slimstat_db::$pageviews) : 0;
+                        // round(), not sprintf('%01.2f'). sprintf is a FORMATTER: `%.Nf` rounds
+                        // ties-to-EVEN on every runtime, so 100 * 1 / 32 — exactly 3.125 — printed
+                        // 3.12 here while the bar below sized itself from round()'s 3.13 (issue #334).
+                        // Round once and share the result between the label and bar.
+                        $percentage_rounded = round($percentage_raw, 2);
+                        $percentage_value = number_format_i18n($percentage_rounded, 2);
+                        $percentage .= '<span class="slimstat-pct">(' . $percentage_value . '%)</span>';
+                    }
+                    $percentage .= '</span>';
                 }
 
                 // Some columns require a special post-treatment

@@ -100,6 +100,8 @@ test('keyboard users can choose, edit and apply a custom date range', async ({ p
   await expect(apply).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/from=2000-01-01&to=2000-01-31&type=custom/);
+  await page.waitForLoadState('domcontentloaded');
+  await expect(toggle).toContainText('2000');
   await toggle.focus();
   await page.keyboard.press('Enter');
   await page.keyboard.press('End');

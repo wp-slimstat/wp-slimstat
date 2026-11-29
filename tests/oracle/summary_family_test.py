@@ -31,7 +31,7 @@ assert [item["metric"] for item in value[:4]] == [
     "0 - 30 seconds", "1 - 3 minutes", "3 - 5 minutes", "31 - 60 seconds"]
 assert visit_duration([], 1, 2)[-1] == {
     "details": "", "metric": "Average Visit Duration", "value": None}
-assert all(item["value"] == "0%" for item in visit_duration([], 1, 2)[:-1])
+assert all(item["value"] is None for item in visit_duration([], 1, 2)[:-1])
 
 try:
     visit_duration([{"visit_id": 1}], 1, 2)

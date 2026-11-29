@@ -195,6 +195,7 @@ if (!class_exists('wp_slimstat')) {
             'rows_to_show'                   => 20,
             'show_hits'                      => 'off',
             'show_display_name'              => 'off',
+            'convert_ip_addresses'          => 'off',
             'show_complete_user_agent_tooltip' => 'off',
             'limit_results'                  => 0,
         ];
@@ -357,7 +358,7 @@ class TestDataProvider
 require_once __DIR__ . '/../src/Reports/ReportData.php';
 require_once __DIR__ . '/../admin/view/wp-slimstat-reports.php';
 
-function render_column(string $column, ?string $value, string $where = ''): string
+function render_column(string $column, ?string $value, string $where = '', bool $use_date_filters = true): string
 {
     $test_data = [
         [$column => $value, 'counthits' => 1],
@@ -370,10 +371,25 @@ function render_column(string $column, ?string $value, string $where = ''): stri
         'raw'       => make_data_callback($test_data),
         'where'     => $where,
         'filter_op' => 'equals',
+        'use_date_filters' => $use_date_filters,
     ]);
 
     return ob_get_clean();
 }
+
+// Live rows use their own five-minute window; the selected period's total cannot
+// be their denominator, even when it happens to be nonzero.
+foreach ([0, 1, 100] as $historical_pageviews) {
+    wp_slimstat_db::$pageviews = $historical_pageviews;
+    $live_row = render_column('ip', '192.0.2.1', '', false);
+    assert_contains('class="slimstat-count-pct" dir="ltr">1</span>', $live_row, 'Live count stays visible independently of historical totals');
+    assert_not_contains('class="slimstat-pct"', $live_row, 'Live rows do not divide by the selected historical period');
+    assert_not_contains('slimstat-tooltip-bar-wrap', $live_row, 'Live rows do not draw a bar from an unrelated denominator');
+}
+wp_slimstat_db::$pageviews = 100;
+$period_row = render_column('ip', '192.0.2.1');
+assert_contains('(1.00%)', $period_row, 'Period-scoped rows retain their measured percentage');
+assert_contains('style="width:1%"', $period_row, 'Period-scoped rows retain their percentage bar');
 
 function extract_href(string $html): string
 {

@@ -172,9 +172,9 @@ def visit_duration(rows, start, end):
     result = []
     for (metric, _, _, weight), count in zip(_DURATION_BUCKETS, counts):
         percent = ("%.2f" % (Decimal(100 * count) / total).quantize(
-            Decimal("0.01"), ROUND_HALF_UP)) if total else "0"
+            Decimal("0.01"), ROUND_HALF_UP)) if total else None
         result.append({"counthits": count, "details": "Visits: %d" % count,
-                       "metric": metric, "value": percent + "%"})
+                       "metric": metric, "value": percent + "%" if percent is not None else None})
 
     seconds = sum(bucket[3] * count for bucket, count in zip(_DURATION_BUCKETS, counts)) // total \
         if total else 0
