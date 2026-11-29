@@ -59,3 +59,70 @@ test('a custom range keeps its label, highlight and calendar controls', async ({
   await expect(picker.locator('.drp-calendar.left')).toBeVisible();
   await expect(picker.locator('.applyBtn')).toBeVisible();
 });
+
+test('keyboard users can choose, edit and apply a custom date range', async ({ page }) => {
+  await page.goto(OVERVIEW);
+  const toggle = page.locator('.slimstat-date-range-btn');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  const picker = page.locator('.slimstat-daterangepicker:visible');
+  await expect(picker.getByRole('button', { name: 'Today', exact: true })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(picker.getByRole('button', { name: 'Custom range', exact: true })).toBeFocused();
+  await page.keyboard.press(' ');
+  const start = picker.getByLabel('Start date', { exact: true });
+  const end = picker.getByLabel('End date', { exact: true });
+  await expect(start).toBeFocused();
+  await start.fill('2000-01-01');
+  await start.press('Tab');
+  await end.fill('2000-01-31');
+  await end.press('Tab');
+  const apply = picker.getByRole('button', { name: 'Apply', exact: true });
+  for (let i = 0; i < 12 && !(await apply.evaluate(e => e === document.activeElement)); i++) {
+    await page.keyboard.press('Tab');
+  }
+  await expect(apply).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/from=2000-01-01&to=2000-01-31&type=custom/);
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  await expect(picker.getByRole('button', { name: 'Custom range', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('custom date fields reject reversed or future ranges and recover after correction', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-28T12:00:00Z'));
+  await page.goto(`${OVERVIEW}&from=2026-10-03&to=2026-10-09`);
+  await page.locator('.slimstat-date-range-btn').click();
+  const picker = page.locator('.slimstat-daterangepicker:visible');
+  const start = picker.getByLabel('Start date', { exact: true });
+  const end = picker.getByLabel('End date', { exact: true });
+  const apply = picker.getByRole('button', { name: 'Apply', exact: true });
+  await end.fill('2000-01-31');
+  await end.press('Tab');
+  await expect(apply).toBeDisabled();
+  await start.fill('2000-01-01');
+  await start.press('Tab');
+  await expect(apply).toBeEnabled();
+  await end.fill('2099-01-31');
+  await end.press('Tab');
+  await expect(apply).toBeDisabled();
+  await end.fill('2000-01-31');
+  await end.press('Tab');
+  await expect(apply).toBeEnabled();
+  for (const dir of ['ltr', 'rtl']) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(dir => document.documentElement.dir = dir, dir);
+    await page.waitForTimeout(50);
+    const box = (await picker.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(391);
+    // CSS fractional pixels round scrollWidth and clientWidth independently.
+    expect(await picker.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  await apply.click();
+  await expect(page).toHaveURL(/from=2000-01-01&to=2000-01-31&type=custom/);
+});
