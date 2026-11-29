@@ -122,13 +122,25 @@
 }
 
 .slimstat-daterangepicker .ranges ul li {
-    padding: 6px 12px;
+    padding: 0;
     margin: 0;
     transition: background-color 0.15s, color 0.15s;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
+.slimstat-daterangepicker .ranges button {
+    display: block;
+    width: 100%;
+    border: 0;
+    padding: 6px 12px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+.slimstat-daterangepicker .calendar-table thead tr:last-child th { color: var(--slimstat-text); }
 
 /* Position dropdown below the button */
 .slimstat-daterangepicker.daterangepicker.drops-down {
@@ -163,6 +175,10 @@
 .slimstat-daterangepicker .drp-buttons {
     padding: 8px;
     border-top: 1px solid var(--slimstat-border);
+    position: sticky;
+    bottom: 0;
+    background: var(--slimstat-background);
+    z-index: 1;
 }
 
 .slimstat-daterangepicker .drp-buttons .btn {
@@ -258,8 +274,8 @@
     display: none;
 }
 
-.slimstat-daterangepicker td.off.active {
-    color: var(--color-drp-border);
+.slimstat-daterangepicker .calendar-table td.off {
+    color: #666;
 }
 
 .slimstat-daterangepicker .slimstat-clear-cache-wrap {
@@ -276,7 +292,7 @@
     padding: 8px 12px;
 }
 .slimstat-daterangepicker .slimstat-custom-dates label { display: grid; gap: 4px; }
-.slimstat-daterangepicker .ranges li:focus-visible { outline: 2px solid #292d32; outline-offset: -2px; }
+.slimstat-daterangepicker .ranges button:focus-visible { outline: 2px solid #292d32; outline-offset: -2px; }
 /* A quiet text link: clearing a cache is not a date choice (QA D10). */
 .slimstat-daterangepicker #slimstat-clear-cache {
     color: var(--color-drp-fg-default);

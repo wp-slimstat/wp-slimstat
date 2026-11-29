@@ -58,6 +58,18 @@ test('a custom range keeps its label, highlight and calendar controls', async ({
   await expect(picker.locator('.ranges li.active')).toHaveText('Custom range');
   await expect(picker.locator('.drp-calendar.left')).toBeVisible();
   await expect(picker.locator('.applyBtn')).toBeVisible();
+  const contrasts = await picker.locator('thead tr:last-child th, td.off:not(.disabled)').evaluateAll(cells => {
+    const luminance = (color: string) => color.match(/[\d.]+/g)!.slice(0, 3).map(Number)
+      .map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    return cells.map(cell => {
+      const fg = luminance(getComputedStyle(cell).color);
+      const bg = luminance(getComputedStyle(cell.closest('.calendar-table')!).backgroundColor);
+      return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+    });
+  });
+  expect(contrasts.length).toBeGreaterThan(0);
+  expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5);
 });
 
 test('keyboard users can choose, edit and apply a custom date range', async ({ page }) => {
@@ -66,7 +78,7 @@ test('keyboard users can choose, edit and apply a custom date range', async ({ p
   await toggle.focus();
   await page.keyboard.press('Enter');
   const picker = page.locator('.slimstat-daterangepicker:visible');
-  await expect(picker.getByRole('button', { name: 'Today', exact: true })).toBeFocused();
+  await expect(picker.getByRole('listitem').first().getByRole('button', { name: 'Today', exact: true })).toBeFocused();
   await page.keyboard.press('ArrowUp');
   await expect(picker.getByRole('button', { name: 'Custom range', exact: true })).toBeFocused();
   await page.keyboard.press(' ');
@@ -122,6 +134,12 @@ test('custom date fields reject reversed or future ranges and recover after corr
     expect(box.x + box.width).toBeLessThanOrEqual(391);
     // CSS fractional pixels round scrollWidth and clientWidth independently.
     expect(await picker.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    const action = (await apply.boundingBox())!;
+    expect(action.y + action.height).toBeLessThanOrEqual(844);
+    expect(await apply.evaluate(e => {
+      const rect = e.getBoundingClientRect();
+      return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === e;
+    })).toBe(true);
   }
   await apply.click();
   await expect(page).toHaveURL(/from=2000-01-01&to=2000-01-31&type=custom/);

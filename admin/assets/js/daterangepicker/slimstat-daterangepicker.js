@@ -473,8 +473,9 @@ jQuery(document).ready(function($) {
 
         $input.daterangepicker(datePickerOptions);
 
-        // Native date fields provide a keyboard alternative to the vendor's pointer-only calendars.
         const picker = $input.data('daterangepicker');
+        picker.container.find('.ranges li').wrapInner('<button type="button"></button>');
+        // Native date fields provide a keyboard alternative to the vendor's pointer-only calendars.
         const $dates = $('<div class="slimstat-custom-dates"></div>').insertBefore(picker.container.find('.drp-calendar').first());
         const dateField = (label) => $('<input type="date" required>').appendTo($('<label></label>').text(label).appendTo($dates));
         const $start = dateField(SlimStatDatePicker.strings.start_date);
@@ -626,11 +627,11 @@ jQuery(document).ready(function($) {
         // Accessibility improvements
         $input.on('show.daterangepicker', function(ev, picker) {
             // Focus management
-            picker.container.find('.ranges li').attr({ role: 'button', tabindex: '0' }).first().focus();
+            picker.container.find('.ranges button').first().focus();
 
             // Arrow key navigation for ranges
-            picker.container.find('.ranges li').off('keydown.slimstatRange').on('keydown.slimstatRange', function(e) {
-                const $items = picker.container.find('.ranges li');
+            picker.container.find('.ranges button').off('keydown.slimstatRange').on('keydown.slimstatRange', function(e) {
+                const $items = picker.container.find('.ranges button');
                 const currentIndex = $items.index(this);
 
                 switch(e.key) {
