@@ -128,11 +128,11 @@ def visitors_summary(rows, start, end):
         "Visits": formatted(len(human_visits)),
         "Unique IPs": formatted(_ascii_distinct(
             [row for row in human if row["visit_id"] is not None and row["visit_id"] > 0], "ip")),
-        "Bounce rate": bounce_text,
+        "Bounce rate": bounce_text if total_visits else None,
         "Known visitors": formatted(_ascii_distinct(selected, "username")),
         "Single-page Visits": formatted(singles),
         "Bots": formatted(sum(row["id"] is not None for row in selected if row["browser_type"] == 1)),
-        "Pageviews per visit": formatted(page_metrics["avghits"] or 0, 2),
+        "Pageviews per visit": formatted(page_metrics["avghits"], 2) if page_metrics["avghits"] is not None else None,
         "Longest visit": formatted(page_metrics["maxhits"] or 0) + " pageviews",
     }
     result = [{"metric": metric, "value": value} for metric, value in values.items()]

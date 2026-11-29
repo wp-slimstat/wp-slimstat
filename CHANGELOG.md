@@ -6,6 +6,7 @@
 
 **Fixed**
 
+* Audience reports distinguish unavailable visit-based ratios from measured zero values. Empty periods show “Not available” for bounce rate and pageviews per visit; CSV exports leave those unavailable values blank.
 * Weekly chart labels use each report's own dates, including Dashboard widgets that load later. Chart interval controls have accessible names, report bodies support keyboard scrolling, and report controls have clearer contrast and links. Free export buttons identify the Pro requirement, and Settings pages no longer initialize a missing report date picker.
 * Access Log shows each pageview on one line again, with its details at the far edge, as in 5.5. A long page title or a narrow screen still moves the details below the page.
 * On desktop, when you hide reports, the ones left grow to fill the window instead of keeping their fixed height. This covers a full-width report at the end of the page (such as the Access Log), a report left on its own, and a few reports that share one row. Charts and phones keep their usual size. ([#295](https://github.com/wp-slimstat/wp-slimstat/issues/295))

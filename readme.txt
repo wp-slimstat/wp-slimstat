@@ -189,6 +189,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Empty Audience reports show “Not available” for bounce rate and pageviews per visit, while visit counts remain zero.
 * Weekly chart labels work in Dashboard widgets and respect each report's dates. Report controls improve screen-reader labels, keyboard scrolling, contrast and link visibility. Free export buttons identify Pro; Settings pages avoid a missing-date-picker warning.
 * Access Log shows each pageview on one line again, with its details at the far edge, as in 5.5. A long page title or a narrow screen still moves the details below the page.
 * On desktop, when you hide reports, the ones left grow to fill the window instead of keeping their fixed height. This covers a full-width report at the end of the page (such as the Access Log), a report left on its own, and a few reports that share one row. Charts and phones keep their usual size. ([#295](https://github.com/wp-slimstat/wp-slimstat/issues/295))

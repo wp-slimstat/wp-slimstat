@@ -45,6 +45,9 @@ final class ReportData {
 	 * @return string Display value, without HTML escaping.
 	 */
 	public static function summaryValue( array $row ): string {
+		if ( null === $row['value'] ) {
+			return __( 'Not available', 'wp-slimstat' );
+		}
 		$percent_metrics = array( __( 'Bounce rate', 'wp-slimstat' ), __( 'New Visitors Rate', 'wp-slimstat' ) );
 		return (string) $row['value'] . ( in_array( $row['metric'], $percent_metrics, true ) ? '%' : '' );
 	}

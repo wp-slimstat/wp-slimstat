@@ -67,6 +67,10 @@ assert summary == {
 }, summary
 assert next(row for row in visitors_summary(audience[:1], 10, 20)
             if row["metric"] == "Bounce rate")["value"] == "100.00"
+empty_summary = {row["metric"]: row["value"] for row in visitors_summary([], 10, 20)}
+assert empty_summary["Visits"] == "0"
+assert empty_summary["Bounce rate"] is None
+assert empty_summary["Pageviews per visit"] is None
 try:
     visitors_summary([dict(audience[0], username="café")], 10, 20)
     raise AssertionError("non-ASCII summary collation was guessed")
