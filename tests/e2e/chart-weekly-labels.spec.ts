@@ -27,6 +27,8 @@ test('dashboard weekly labels use their report period and interval controls have
   });
   await page.addInitScript(() => localStorage.setItem('slimstat_chart_granularity', 'weekly'));
   await page.goto(`${BASE_URL}/wp-admin/index.php`);
+  // The Dashboard defers the widget body until its card enters the viewport.
+  await page.locator('#slim_p1_01').scrollIntoViewIfNeeded();
   const select = page.locator('#slimstat_granularity_slim_p1_01');
   await select.scrollIntoViewIfNeeded();
   await expect(select).toHaveAccessibleName('Chart interval');
