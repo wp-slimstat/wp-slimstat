@@ -109,6 +109,19 @@ try {
         }
     }
 
+    // A percentage requires measured visits; empty duration buckets are not measured zeroes.
+    wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start + 100, 'end' => $start + 200];
+    wp_slimstat_db::$filters_normalized['columns'] = [];
+    foreach (wp_slimstat_db::get_visits_duration() as $row) {
+        $check(null === $row['value'], 'Empty duration percentages and average stay unavailable');
+    }
+    wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 6];
+    foreach (array_slice(wp_slimstat_db::get_visits_duration(), 0, 7) as $row) {
+        // All three human visits span at most one second; only the first bucket is occupied.
+        $percent = '0 - 30 seconds' === $row['metric'] ? 100 : 0;
+        $check(number_format_i18n($percent, 2) . '%' === $row['value'], 'Measured duration buckets retain their numeric percentages');
+    }
+
     // A low-traffic site must not turn a nonzero daily average into zero.
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 28 * DAY_IN_SECONDS];
     wp_slimstat_db::$filters_normalized['columns'] = [];
