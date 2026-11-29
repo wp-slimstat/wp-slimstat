@@ -6,7 +6,6 @@ use Exception;
 use SlimStat\Dependencies\League\Flysystem\Filesystem;
 use SlimStat\Dependencies\League\Flysystem\Local\LocalFilesystemAdapter;
 use SlimStat\Dependencies\MatthiasMullie\Scrapbook\Adapters\Flysystem;
-use SlimStat\Dependencies\MatthiasMullie\Scrapbook\Buffered\BufferedStore;
 use SlimStat\Dependencies\MatthiasMullie\Scrapbook\Psr16\SimpleCache;
 use SlimStat\Dependencies\Psr\Log\NullLogger;
 use SlimStat\Utils\UADetector;
@@ -147,9 +146,8 @@ class Browscap
         try {
             $file_cache = new LocalFilesystemAdapter($_cache_path);
             $filesystem = new Filesystem($file_cache);
-            // The parser checks and reads each key repeatedly; reuse bytes only within this lookup.
             $cache      = new SimpleCache(
-                new BufferedStore(new Flysystem($filesystem))
+                new Flysystem($filesystem)
             );
             $logger        = new NullLogger();
             $browscap      = new \SlimStat\Dependencies\BrowscapPHP\Browscap($cache, $logger);

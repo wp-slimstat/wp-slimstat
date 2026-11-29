@@ -185,7 +185,6 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Improved**
 
-* Browser detection avoids repeatedly reading the same database files during a pageview.
 * Sale offers now come only from Horizon; the built-in Black Friday strip is removed.
 
 **Fixed**

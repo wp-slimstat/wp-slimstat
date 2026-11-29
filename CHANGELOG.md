@@ -2,7 +2,6 @@
 
 **Improved**
 
-* Browser detection reuses database files within each lookup, reducing repeated disk reads without retaining visitor data between requests.
 * Sale offers now come only from Horizon; the built-in Black Friday strip is removed.
 
 **Fixed**
