@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-29T10:40:37+00:00\n"
+"POT-Creation-Date: 2026-11-29T10:59:06+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1674,7 +1674,7 @@ msgid "Page URL"
 msgstr ""
 
 #: admin/index.php:3002
-#: admin/view/right-now.php:316
+#: admin/view/right-now.php:317
 msgid "Content Type"
 msgstr ""
 
@@ -1683,7 +1683,7 @@ msgid "Content ID"
 msgstr ""
 
 #: admin/index.php:3004
-#: admin/view/right-now.php:276
+#: admin/view/right-now.php:277
 #: admin/view/wp-slimstat-db.php:63
 #: admin/view/wp-slimstat-reports.php:78
 #: admin/view/wp-slimstat-reports.php:283
@@ -4656,53 +4656,53 @@ msgstr ""
 msgid "Date and Time"
 msgstr ""
 
-#: admin/view/right-now.php:245
+#: admin/view/right-now.php:246
 #: admin/view/wp-slimstat-reports.php:1801
 #: admin/view/wp-slimstat-reports.php:1809
 #: admin/view/wp-slimstat-reports.php:2598
 msgid "Open this URL in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:258
+#: admin/view/right-now.php:259
 msgid "Local search results page"
 msgstr ""
 
 #. translators: 1: server latency in milliseconds, 2: page load time in milliseconds
-#: admin/view/right-now.php:288
+#: admin/view/right-now.php:289
 msgid "Server Latency and Page Speed in milliseconds"
 msgstr ""
 
 #. translators: 1: server latency in milliseconds, 2: page load time in milliseconds
-#: admin/view/right-now.php:288
+#: admin/view/right-now.php:289
 #, php-format
 msgid "Server %1$s ms · Page %2$s ms"
 msgstr ""
 
-#: admin/view/right-now.php:295
+#: admin/view/right-now.php:296
 msgid "Time spent on this page"
 msgstr ""
 
-#: admin/view/right-now.php:314
+#: admin/view/right-now.php:315
 msgid "Invalid Referrer"
 msgstr ""
 
-#: admin/view/right-now.php:315
+#: admin/view/right-now.php:316
 msgid "Open this referrer in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:321
+#: admin/view/right-now.php:322
 msgid "Open this outbound link in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:330
+#: admin/view/right-now.php:331
 msgid "Delete this entry from the database"
 msgstr ""
 
-#: admin/view/right-now.php:342
+#: admin/view/right-now.php:343
 msgid "User Logged In"
 msgstr ""
 
-#: admin/view/right-now.php:344
+#: admin/view/right-now.php:345
 msgid "User Logged Out"
 msgstr ""
 

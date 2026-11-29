@@ -189,6 +189,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Resource links preserve query URLs, ports and Unicode paths. Access Log filter icons have explicit accessible names, filter placeholders meet contrast requirements, and daily averages retain fractional values on low-traffic sites.
 * Date presets support keyboard navigation and activation. Custom ranges have labeled date fields with validation, and Escape returns focus to the date button. Heatmaps Help explains page-path search.
 * Empty reports describe missing matching data without implying that all pageviews are missing from the selected period.
 * Empty Audience reports show “Not available” for bounce rate, pageviews per visit and average visit duration, while visit counts remain zero. Overview explains which counters use live time windows.

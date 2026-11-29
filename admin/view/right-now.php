@@ -106,9 +106,9 @@ for ($i = 0; $i < $count_page_results; $i++) {
 
         // Country
         if (!empty($results[$i]['country']) && 'xx' != $results[$i]['country']) {
-            $country_filter = "<a class='slimstat-filter-link inline-icon' href='" . esc_url(wp_slimstat_reports::fs_url('country equals ' . $results[$i]['country'])) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/flags/%s.svg' width='16' height='16' title='", $plugin_url, esc_attr($results[ $i ][ 'country' ])) . esc_attr(wp_slimstat_i18n::get_string('c-' . $results[$i]['country'])) . "'></a>";
+            $country_filter = "<a aria-label='" . esc_attr(wp_slimstat_i18n::get_string('c-' . $results[$i]['country'])) . "' class='slimstat-filter-link inline-icon' href='" . esc_url(wp_slimstat_reports::fs_url('country equals ' . $results[$i]['country'])) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/flags/%s.svg' width='16' height='16' title='", $plugin_url, esc_attr($results[ $i ][ 'country' ])) . esc_attr(wp_slimstat_i18n::get_string('c-' . $results[$i]['country'])) . "'></a>";
         } else {
-            $country_filter = "<a class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('country is_empty #') . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/flags/xx.svg' width='16' height='16' title='", $plugin_url) . wp_slimstat_i18n::get_string('c-') . "'></a>";
+            $country_filter = "<a aria-label='" . esc_attr(wp_slimstat_i18n::get_string('c-')) . "' class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('country is_empty #') . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/flags/xx.svg' width='16' height='16' title='", $plugin_url) . wp_slimstat_i18n::get_string('c-') . "'></a>";
         }
 
         // City, if tracked
@@ -128,7 +128,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $browser_filter = sanitize_title($results[$i]['browser']);
         }
 
-        $browser_filter = "<a class='slimstat-filter-link inline-icon' href='" . esc_url(wp_slimstat_reports::fs_url('browser equals ' . $results[$i]['browser'])) . "'><img class='slimstat-tooltip-trigger' src='" . esc_url($plugin_url . '/assets/images/browsers/' . $browser_filter . '.png') . "' width='16' height='16' title='" . esc_attr($browser_title) . "'></a>";
+        $browser_filter = "<a aria-label='" . esc_attr($browser_title) . "' class='slimstat-filter-link inline-icon' href='" . esc_url(wp_slimstat_reports::fs_url('browser equals ' . $results[$i]['browser'])) . "'><img class='slimstat-tooltip-trigger' src='" . esc_url($plugin_url . '/assets/images/browsers/' . $browser_filter . '.png') . "' width='16' height='16' title='" . esc_attr($browser_title) . "'></a>";
 
         // Operating System
         $platform_filter = 'unknown';
@@ -136,7 +136,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $platform_filter = esc_attr($results[$i]['platform']);
         }
 
-        $platform_filter = "<a class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('platform equals ' . $results[$i]['platform']) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/platforms/%s.png' width='16' height='16' title='", $plugin_url, $platform_filter) . wp_slimstat_i18n::get_string($results[$i]['platform']) . "'></a>";
+        $platform_filter = "<a aria-label='" . esc_attr(wp_slimstat_i18n::get_string($results[$i]['platform'])) . "' class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('platform equals ' . $results[$i]['platform']) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/platforms/%s.png' width='16' height='16' title='", $plugin_url, $platform_filter) . wp_slimstat_i18n::get_string($results[$i]['platform']) . "'></a>";
 
         // Language
         $language_filter = '';
@@ -147,7 +147,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
         // Browser Type
         $browser_type_filter = '';
         if (0 != $results[$i]['browser_type']) {
-            $browser_type_filter = "<a class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('browser_type equals ' . $results[$i]['browser_type']) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/browsers/type%s.png' width='16' height='16' title='%s'></a>", $plugin_url, $results[ $i ][ 'browser_type' ], $supported_browser_types[ $results[ $i ][ 'browser_type' ] ]);
+            $browser_type_filter = "<a aria-label='" . esc_attr($supported_browser_types[$results[$i]['browser_type']]) . "' class='slimstat-filter-link inline-icon' href='" . wp_slimstat_reports::fs_url('browser_type equals ' . $results[$i]['browser_type']) . sprintf("'><img class='slimstat-tooltip-trigger' src='%s/assets/images/browsers/type%s.png' width='16' height='16' title='%s'></a>", $plugin_url, $results[ $i ][ 'browser_type' ], $supported_browser_types[ $results[ $i ][ 'browser_type' ] ]);
         }
 
         // IP Address and user
@@ -234,6 +234,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
 
     // Permalink: find post title, if available
     if (!empty($results[$i]['resource'])) {
+        $resource_url = wp_slimstat_reports::get_resource_url($results[$i]['resource'], $results[$i]['blog_id'] ?? null);
         if (isset($results[$i]['blog_id'])) {
             $results[$i]['resource'] = get_site_url($results[$i]['blog_id']) . $results[$i]['resource'];
             $resource_title          = $results[$i]['resource'];
@@ -242,7 +243,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
         }
 
         $results[$i]['resource'] = rawurldecode($results[$i]['resource']);
-        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($results[$i]['resource']) . "'></a> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $results[$i]['resource']) . "'><span dir='auto'>" . esc_html($resource_title) . '</span></a>';
+        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($resource_url) . "'></a> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $results[$i]['resource']) . "'><span dir='auto'>" . esc_html($resource_title) . '</span></a>';
     } else {
         if (!empty($results[$i]['notes'])) {
             $exploded_notes = explode('][', substr($results[$i]['notes'], 1, -1));

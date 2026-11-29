@@ -1796,9 +1796,9 @@ class wp_slimstat_reports
                     $base_url = '';
                     if (isset($results[$i]['blog_id'])) {
                         $base_url = wp_parse_url(get_site_url($results[$i]['blog_id']));
-                        $base_url = $base_url['scheme'] . '://' . $base_url['host'];
+                        $base_url = $base_url['scheme'] . '://' . $base_url['host'] . (isset($base_url['port']) ? ':' . $base_url['port'] : '');
                     }
-                    $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url($base_url . $results[$i]['resource']) . '"></a> ' . esc_html($base_url) . $element_value;
+                    $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url(self::get_resource_url($results[$i]['resource'], $results[$i]['blog_id'] ?? null)) . '"></a> ' . esc_html($base_url) . $element_value;
                 }
 
                 if ('referer' == $_args['columns'] && !empty($_args['type']) && 'top' == $_args['type']) {
@@ -2592,10 +2592,10 @@ class wp_slimstat_reports
             $base_url = '';
             if (isset($a_result['blog_id'])) {
                 $parsed   = wp_parse_url(get_site_url($a_result['blog_id']));
-                $base_url = $parsed['scheme'] . '://' . $parsed['host'];
+                $base_url = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
             }
 
-            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($base_url . $a_result['resource']) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $a_result['resource']) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
+            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $a_result['resource']) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
 
             $group_markup = [];
             if (!empty($a_result['column_group'])) {
@@ -3146,9 +3146,16 @@ class wp_slimstat_reports
         return esc_url($request_uri);
     }
 
-    /**
-     * Attempts to convert a permalink into a post title
-     */
+    /** Resolve a stored request path against its originating site. */
+    public static function get_resource_url($resource, $blog_id = null)
+    {
+        // Some PHP builds replace non-ASCII bytes while parsing an unencoded URL.
+        $resource = preg_replace_callback('/[\x80-\xff]/', static function ($match) { return rawurlencode($match[0]); }, $resource);
+        // KSES can mistake a colon inside a relative URL's query for its scheme.
+        return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
+    }
+
+    /** Attempts to convert a permalink into a post title. */
     public static function get_resource_title($_resource = '')
     {
         // Ensure $_resource is never null to avoid PHP 8.1+ deprecation warnings

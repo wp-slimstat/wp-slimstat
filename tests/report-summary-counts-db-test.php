@@ -109,6 +109,13 @@ try {
         }
     }
 
+    // A low-traffic site must not turn a nonzero daily average into zero.
+    wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 28 * DAY_IN_SECONDS];
+    wp_slimstat_db::$filters_normalized['columns'] = [];
+    wp_slimstat_db::$pageviews = 6;
+    $lowTraffic = wp_slimstat_db::get_overview_summary();
+    $check(number_format_i18n(0.21, 2) === $lowTraffic[2]['value'], 'Six pageviews over 28 days retain their fractional daily average');
+
     // Keep both historical caches alive while switching filters and table prefixes.
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 6];
     $cached = [];

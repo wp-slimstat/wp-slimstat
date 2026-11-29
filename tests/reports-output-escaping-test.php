@@ -58,6 +58,7 @@ if (!defined('WP_ADMIN')) {
 
 require_once $wp_load_path;
 require_once ABSPATH . WPINC . '/http.php';
+require_once ABSPATH . WPINC . '/class-wp-http.php';
 require_once ABSPATH . WPINC . '/kses.php';
 // SHORTINIT does not load the block parser stack needed by the default pre_kses hook.
 remove_all_filters('pre_kses');
@@ -356,7 +357,7 @@ class TestDataProvider
 require_once __DIR__ . '/../src/Reports/ReportData.php';
 require_once __DIR__ . '/../admin/view/wp-slimstat-reports.php';
 
-function render_column(string $column, ?string $value): string
+function render_column(string $column, ?string $value, string $where = ''): string
 {
     $test_data = [
         [$column => $value, 'counthits' => 1],
@@ -367,7 +368,7 @@ function render_column(string $column, ?string $value): string
         'columns'   => $column,
         'type'      => 'top',
         'raw'       => make_data_callback($test_data),
-        'where'     => '',
+        'where'     => $where,
         'filter_op' => 'equals',
     ]);
 
@@ -383,6 +384,21 @@ function extract_href(string $html): string
 
     return '';
 }
+
+// SHORTINIT omits URL helpers. Keep a port and subdirectory in the site fixture.
+if (!function_exists('get_site_url')) {
+    function get_site_url($blog_id = null) { return 'https://example.test:8443/subsite'; }
+}
+$resource = '/wp-login.php?redirect_to=http://example.test:9790/wp-admin/&reauth=1';
+wp_slimstat::$settings['convert_resource_urls_to_titles'] = 'no';
+$resource_html = render_column('resource', $resource, 'resource IS NOT NULL');
+assert_same('https://example.test:8443' . $resource, html_entity_decode(extract_href($resource_html), ENT_QUOTES), 'Resource open links survive KSES with a URL and port in their query');
+foreach (['/subsite/a%2Fb?value=a%26b', '/search?q=日本語', 'https://other.example/path?next=http://example.test:9790/'] as $path) {
+    $expected = strpos($path, 'https://') === 0 ? $path : 'https://example.test:8443' . $path;
+    $expected = str_replace('日本語', '%E6%97%A5%E6%9C%AC%E8%AA%9E', $expected);
+    assert_same($expected, html_entity_decode(extract_href(render_column('resource', $path, 'resource IS NOT NULL')), ENT_QUOTES), 'Resource open links preserve encoded paths, Unicode and absolute URLs');
+}
+assert_same('', extract_href(render_column('resource', 'javascript:alert(1)', 'resource IS NOT NULL')), 'Unsafe resource schemes remain blocked');
 
 // A nonempty numeric name must survive rendering, while genuinely missing names stay Guest.
 foreach (['username', 'author'] as $column) {

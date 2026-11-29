@@ -1495,7 +1495,7 @@ class wp_slimstat_db
         $results[1]['value']  = $days_in_range;
 
         $results[2]['metric']  = __('Average Daily Pageviews', 'wp-slimstat');
-        $results[2]['value']   = number_format_i18n(round(self::$pageviews / $days_in_range, 0));
+        $results[2]['value']   = number_format_i18n(self::$pageviews / $days_in_range, 2);
         $results[2]['tooltip'] = __('How many daily pageviews have been generated on average.', 'wp-slimstat');
 
         $results[3]['metric']  = __('Pageviews with a search term', 'wp-slimstat');
