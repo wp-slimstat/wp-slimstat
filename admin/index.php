@@ -4898,7 +4898,7 @@ class wp_slimstat_admin
 
         return '<a class="button-export-to-xls slimstat-font-download noslimstat" href="' . esc_url(\SlimStat\Utils\ProLinks::url('export', $report, true, 'ss-pro-share')) . '"' . $attributes
             . ' title="' . esc_attr__('Export to CSV with Pro', 'wp-slimstat') . '"><span class="dashicons dashicons-download" aria-hidden="true"></span>'
-            . esc_html__('Export', 'wp-slimstat') . '</a>';
+            . esc_html__('Export (Pro)', 'wp-slimstat') . '</a>';
     }
 
     /**

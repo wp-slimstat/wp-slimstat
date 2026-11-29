@@ -76,7 +76,7 @@ document.addEventListener("DOMContentLoaded", function () {
             chartCanvas.style.minHeight = "180px";
         }
         var ctx = chartCanvas.getContext("2d");
-        var chart = createChart(ctx, labels, prevLabels, datasets, prevDatasets, totals, args.granularity, data.today, translations, daysBetween, chartId, chartType);
+        var chart = createChart(ctx, labels, prevLabels, datasets, prevDatasets, totals, args.granularity, data.today, translations, daysBetween, chartId, chartType, data.period_end);
         charts[chartId] = chart;
         renderCustomLegend(chart, chartId, datasets, prevDatasets, totals, translations);
     }
@@ -183,7 +183,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     var prevChart = charts[chartId];
                     if (prevChart) prevChart.destroy();
                     var ctx = chartCanvas.getContext("2d");
-                    var chart = createChart(ctx, labels, data2.prev_labels, datasets, prevDatasets, totals2, granularity, data2.today, translations2, days_between2, chartId, chartType2);
+                    var chart = createChart(ctx, labels, data2.prev_labels, datasets, prevDatasets, totals2, granularity, data2.today, translations2, days_between2, chartId, chartType2, data2.period_end);
                     charts[chartId] = chart;
 
                     renderCustomLegend(chart, chartId, datasets, prevDatasets, totals2, translations2);
@@ -341,7 +341,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return true;
     }
 
-    function createChart(ctx, labels, prevLabels, datasets, prevDatasets, total, unitTime, today, translations, daysBetween, chartId, chartType) {
+    function createChart(ctx, labels, prevLabels, datasets, prevDatasets, total, unitTime, today, translations, daysBetween, chartId, chartType, periodEnd) {
         var isRTL = document.documentElement.dir === "rtl" || document.body.classList.contains("rtl");
 
         var customCrosshair = {
@@ -453,7 +453,7 @@ document.addEventListener("DOMContentLoaded", function () {
             if (labels.length <= maxTicks || uniqueTickIndexes.indexOf(index) !== -1) {
                 var label = this.getLabelForValue(value).replace(/'/g, "");
                 try {
-                    return slimstatGetLabel(label, false, unitTime, translations);
+                    return slimstatGetLabel(label, false, unitTime, translations, false, periodEnd);
                 } catch (e) {
                     console.warn("SlimStat: Error processing label:", label, e);
                     return label;
@@ -823,7 +823,10 @@ document.addEventListener("DOMContentLoaded", function () {
         } else if (unitTime === "weekly") {
             var rawDate = (justTranslation || label).replace(/\//g, "-");
             var d2 = new Date(rawDate + "T00:00:00Z");
-            var weekEnd = getEndOfWeek(rawDate + "T00:00:00Z", slimstat_chart_vars.start_of_week, (periodEnd ? new Date(periodEnd * 1000).toISOString() : slimstat_chart_vars.end_date_string.replace(/\//g, "-").replace(" ", "T") + "Z"));
+            var limit = slimstat_chart_vars.end_date_string;
+            if (periodEnd) limit = new Date(periodEnd * 1000).toISOString();
+            else if (limit) limit = limit.replace(/\//g, "-").replace(" ", "T") + "Z";
+            var weekEnd = getEndOfWeek(rawDate + "T00:00:00Z", slimstat_chart_vars.start_of_week, limit);
             var weekStart = formatDate(d2, { month: long ? "long" : "short", day: "numeric" });
             var weekEndFormatted = formatDate(weekEnd, { month: long ? "long" : "short", day: "numeric" });
 

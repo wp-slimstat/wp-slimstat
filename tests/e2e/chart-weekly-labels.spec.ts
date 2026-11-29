@@ -20,6 +20,24 @@ test.beforeEach(async () => {
 });
 test.afterEach(async () => { await clearTestData(); });
 
+test('dashboard weekly labels use their report period and interval controls have a name', async ({ page }) => {
+  const warnings: string[] = [];
+  page.on('console', message => {
+    if (message.type() === 'warning' && /SlimStat: Error processing label/.test(message.text())) warnings.push(message.text());
+  });
+  await page.addInitScript(() => localStorage.setItem('slimstat_chart_granularity', 'weekly'));
+  await page.goto(`${BASE_URL}/wp-admin/index.php`);
+  const select = page.locator('#slimstat_granularity_slim_p1_01');
+  await select.scrollIntoViewIfNeeded();
+  await expect(select).toHaveAccessibleName('Chart interval');
+  await expect(select).toHaveValue('weekly');
+  await expect.poll(() => page.locator('#slimstat_chart_slim_p1_01').evaluate((canvas: HTMLCanvasElement) => {
+    const chart = Chart.getChart(canvas);
+    return chart?.scales.x.ticks.map(t => String(t.label)).filter(Boolean) || [];
+  })).toEqual(expect.arrayContaining([expect.stringMatching(/^[A-Za-z]+ \d+ - [A-Za-z]+ \d+$/)]));
+  expect(warnings).toEqual([]);
+});
+
 test('weekly chart: ranges do not overlap, the curve does not overshoot, this week says so', async ({ page }) => {
   // Short enough that the chart starts below the fold, as on an empty install under "Get started".
   await page.setViewportSize({ width: 1280, height: 480 });

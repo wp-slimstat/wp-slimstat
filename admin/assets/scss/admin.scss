@@ -7,7 +7,7 @@ $grayFour: #f3f3f3;
 $grayFive: #f8f8f8;
 $wpBlue: #2b76f6;
 $Green: #24cb7d;
-$brand: #e8294c;
+$brand: #d62143; // AA contrast for small text and white button labels.
 $lightBrand: #fccfd4;
 $veryLightBrand: #fff4f5;
 $error: #ff3636;
@@ -3589,6 +3589,11 @@ body.slimstat-admin-page {
 .wrap-slimstat .slimstat-map-hint,
 .wrap-slimstat .ss-ai-intro p,
 .wrap-slimstat .ss-ai-intro li { unicode-bidi: plaintext; }
+
+.wrap-slimstat .slimstat-map-hint a,
+.wrap-slimstat .top-countries a.noslimstat {
+  text-decoration: underline;
+}
 
 @media (max-width: 600px) {
   .wrap-slimstat [id^="slim_"] p.pagination {

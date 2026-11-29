@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-26T10:52:24+00:00\n"
+"POT-Creation-Date: 2026-11-29T08:55:47+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1688,7 +1688,7 @@ msgstr ""
 #: admin/view/wp-slimstat-reports.php:78
 #: admin/view/wp-slimstat-reports.php:283
 #: admin/view/wp-slimstat-reports.php:293
-#: views/modules/chart-view.php:84
+#: views/modules/chart-view.php:85
 msgid "Search Terms"
 msgstr ""
 
@@ -2406,7 +2406,7 @@ msgid "Export to CSV with Pro"
 msgstr ""
 
 #: admin/index.php:4901
-msgid "Export"
+msgid "Export (Pro)"
 msgstr ""
 
 #: admin/index.php:4950
@@ -3472,6 +3472,7 @@ msgid "Unlock Ecommerce insights with Pro"
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:116
+#: views/modules/chart-view.php:52
 msgid "Chart interval"
 msgstr ""
 
@@ -5982,7 +5983,7 @@ msgid "When visitors leave a comment on your blog, WordPress assigns them a cook
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:294
-#: views/modules/chart-view.php:85
+#: views/modules/chart-view.php:86
 msgid "Unique Terms"
 msgstr ""
 
@@ -11374,48 +11375,48 @@ msgstr ""
 msgid "Percentages in brackets are SlimStat’s: each row’s share of the period total, not of this list."
 msgstr ""
 
-#: admin/assets/js/admin.js:781
-#: admin/assets/js/admin.js:1524
+#: admin/assets/js/admin.js:784
+#: admin/assets/js/admin.js:1527
 msgid "Select value..."
 msgstr ""
 
-#: admin/assets/js/admin.js:782
+#: admin/assets/js/admin.js:785
 msgid "Search..."
 msgstr ""
 
-#: admin/assets/js/admin.js:783
+#: admin/assets/js/admin.js:786
 msgid "No results found"
 msgstr ""
 
-#: admin/assets/js/admin.js:784
-#: admin/assets/js/admin.js:1527
+#: admin/assets/js/admin.js:787
+#: admin/assets/js/admin.js:1530
 msgid "No matches. Select Apply to filter by this value."
 msgstr ""
 
-#: admin/assets/js/admin.js:785
+#: admin/assets/js/admin.js:788
 msgid "Loading..."
 msgstr ""
 
-#: admin/assets/js/admin.js:1486
-#: admin/assets/js/admin.js:1528
+#: admin/assets/js/admin.js:1489
+#: admin/assets/js/admin.js:1531
 msgid "Loading options..."
 msgstr ""
 
-#: admin/assets/js/admin.js:1515
+#: admin/assets/js/admin.js:1518
 msgid "No matching options found"
 msgstr ""
 
-#: admin/assets/js/admin.js:1519
+#: admin/assets/js/admin.js:1522
 msgid "No data in this time range"
 msgstr ""
 
-#: admin/assets/js/admin.js:1525
+#: admin/assets/js/admin.js:1528
 msgid "Search options..."
 msgstr ""
 
-#: admin/assets/js/admin.js:1542
-#: admin/assets/js/admin.js:1546
-#: admin/assets/js/admin.js:1551
+#: admin/assets/js/admin.js:1545
+#: admin/assets/js/admin.js:1549
+#: admin/assets/js/admin.js:1554
 msgid "Enter value..."
 msgstr ""
 

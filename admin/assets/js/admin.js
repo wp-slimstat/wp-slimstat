@@ -549,6 +549,9 @@ window.SlimStatCopyText = async function (text) {
 })(jQuery);
 
 jQuery(function () {
+    // Report bodies scroll independently, including summaries without any links.
+    jQuery('.postbox[id^="slim_"] > .inside').attr('tabindex', '0');
+
     // Show Tracking Request Method only when Tracking Mode = Client
     function toggleTrackingRequestMethod() {
         var clientMode = jQuery("#javascript_mode").prop("checked");

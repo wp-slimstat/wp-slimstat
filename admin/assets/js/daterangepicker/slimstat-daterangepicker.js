@@ -656,6 +656,8 @@ jQuery(document).ready(function($) {
 
     // Initialize everything when DOM is ready
     function init() {
+        // Settings pages share these assets but have no report date filter.
+        if (!$(CONFIG.SELECTORS.dateFilters).length) return;
         console.log('SlimStat DatePicker: Initializing...');
 
         if (typeof moment === 'undefined') {
