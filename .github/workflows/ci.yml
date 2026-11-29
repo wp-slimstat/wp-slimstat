@@ -1133,6 +1133,8 @@ jobs:
           </IfModule>
           APACHE
           docker cp /tmp/slimstat-perf-workers.conf "$web":/etc/apache2/mods-available/mpm_prefork.conf
+          docker exec "$web" mkdir -p /var/www/html/wp-content/mu-plugins
+          docker cp tests/perf/lib/runtime-profile.php "$web":/var/www/html/wp-content/mu-plugins/slimstat-runtime-profile.php
           docker exec "$web" apache2ctl -t
           docker restart "$web"
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 http://localhost:8889/ -o /dev/null
@@ -1188,6 +1190,13 @@ jobs:
           set -o pipefail
           mkdir -p tests/perf/results
           bash tests/perf/explain-gate.sh 2>&1 | tee tests/perf/results/explain.log
+
+      - name: Collect sampled PHP runtime evidence
+        if: ${{ matrix.php == '8.2' && always() }}
+        run: |
+          web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
+          mkdir -p tests/perf/results
+          docker cp "$web":/tmp/slimstat-runtime-profile.jsonl tests/perf/results/runtime-profile.jsonl
 
       - name: Upload performance evidence
         if: ${{ matrix.php == '8.2' && always() }}
