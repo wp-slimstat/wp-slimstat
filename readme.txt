@@ -189,6 +189,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Empty reports describe missing matching data without implying that all pageviews are missing from the selected period.
 * Empty Audience reports show “Not available” for bounce rate and pageviews per visit, while visit counts remain zero.
 * Weekly chart labels work in Dashboard widgets and respect each report's dates. Report controls improve screen-reader labels, keyboard scrolling, contrast and link visibility. Free export buttons identify Pro; Settings pages avoid a missing-date-picker warning.
 * Access Log shows each pageview on one line again, with its details at the far edge, as in 5.5. A long page title or a narrow screen still moves the details below the page.

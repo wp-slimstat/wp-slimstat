@@ -6,6 +6,7 @@
 
 **Fixed**
 
+* Empty reports describe missing matching data without implying that all pageviews are missing from the selected period.
 * Audience reports distinguish unavailable visit-based ratios from measured zero values. Empty periods show “Not available” for bounce rate and pageviews per visit; CSV exports leave those unavailable values blank.
 * Weekly chart labels use each report's own dates, including Dashboard widgets that load later. Chart interval controls have accessible names, report bodies support keyboard scrolling, and report controls have clearer contrast and links. Free export buttons identify the Pro requirement, and Settings pages no longer initialize a missing report date picker.
 * Access Log shows each pageview on one line again, with its details at the far edge, as in 5.5. A long page title or a narrow screen still moves the details below the page.

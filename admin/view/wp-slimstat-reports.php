@@ -1352,7 +1352,7 @@ class wp_slimstat_reports
     /**
      * The one empty state for legacy reports (audit E1–E3, E5, C6). It says which of three
      * things is true: nothing was ever tracked, the filters exclude everything, or this date
-     * range is empty. It then says what to do next. $hint is the report's own line (e.g. which
+     * report has no matching data in the range. $hint is the report's own line (e.g. which
      * setting feeds it); $title replaces the date-range line for a report with no range, such
      * as the Access Log. Keeps p.nodata: E2E specs use it to tell "empty" from "has rows".
      */
@@ -1372,7 +1372,7 @@ class wp_slimstat_reports
         } elseif (!empty(wp_slimstat_db::$filters_normalized['columns'])) {
             $title = __('No pageviews match these filters.', 'wp-slimstat');
         } elseif ('' === $title) {
-            $title = __('No pageviews in this date range.', 'wp-slimstat');
+            $title = __('No matching data in this date range.', 'wp-slimstat');
             if ('' === $hint) {
                 /* translators: %s: date of the most recent pageview on record */
                 $hint = sprintf(__('The last pageview was on %s.', 'wp-slimstat'), date_i18n(get_option('date_format'), $last_dt));

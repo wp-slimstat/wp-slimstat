@@ -1,14 +1,7 @@
 /**
- * k6 load test: GeoIP AJAX loop prevention under high admin traffic.
- *
- * Simulates many admin users hitting admin pages with DISABLE_WP_CRON=true.
- * Under the old bug, each page load would spawn a cascading AJAX storm.
- * Under the fix, AJAX fires at most once per monthly update window.
- *
- * Pre-requisites:
- *   - DISABLE_WP_CRON must be added to wp-config.php
- *   - mu-plugin logger must be installed
- *   - slimstat_last_geoip_dl option must be deleted
+ * k6 load test: authenticated admin-page latency under steady and spike traffic.
+ * k6 does not execute browser JavaScript; this does not establish GeoIP AJAX
+ * loop prevention. The optional log below is diagnostic only.
  *
  * Run: k6 run tests/perf/geoip-load.js
  */
@@ -23,6 +16,9 @@ const ajaxErrors = new Counter('geoip_ajax_errors');
 const adminDuration = new Trend('admin_page_duration', true);
 
 export const options = {
+  // As in returning-visitor-load.js, idle VU sockets must not monopolize
+  // wp-env's bounded prefork workers before requests reach WordPress.
+  noConnectionReuse: true,
   scenarios: {
     // Steady-state: 20 admin page loads per second for 2 minutes
     steady_state: {

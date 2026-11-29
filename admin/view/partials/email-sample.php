@@ -30,7 +30,7 @@ $cell = 'padding:8px 0;border-bottom:1px solid #dcdcde;text-align:start;';
                     </tr>
                 <?php endforeach; ?>
                 <?php if (!$section['rows']) : ?>
-                    <tr><td colspan="2" style="<?php echo esc_attr($cell); ?>color:#50575e;"><?php esc_html_e('No pageviews in this date range.', 'wp-slimstat'); ?></td></tr>
+                    <tr><td colspan="2" style="<?php echo esc_attr($cell); ?>color:#50575e;"><?php esc_html_e('No matching data in this date range.', 'wp-slimstat'); ?></td></tr>
                 <?php endif; ?>
             </tbody>
         </table>
