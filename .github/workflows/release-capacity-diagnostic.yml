@@ -6,11 +6,12 @@ permissions:
   contents: read
 jobs:
   compare:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
     strategy:
       matrix:
         php: ["8.2"]
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -57,11 +58,16 @@ jobs:
       - name: Install k6
         if: ${{ matrix.php == '8.2' }}
         run: |
-          # The official APT repository ships amd64 only; use the matching ARM release.
-          curl -fsSL --retry 3 https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-arm64.tar.gz -o /tmp/k6.tar.gz
-          echo '7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb  /tmp/k6.tar.gz' | sha256sum --check
-          tar -xzf /tmp/k6.tar.gz -C /tmp
-          sudo install /tmp/k6-v2.4.0-linux-arm64/k6 /usr/local/bin/k6
+          if [ "$(uname -m)" = aarch64 ]; then
+            curl -fsSL --retry 3 https://github.com/grafana/k6/releases/download/v2.4.0/k6-v2.4.0-linux-arm64.tar.gz -o /tmp/k6.tar.gz
+            echo '7bb415f59d81ad649a86f6da6b3e1bd2e4e64e84909deef13e9bca70608abccb  /tmp/k6.tar.gz' | sha256sum --check
+            tar -xzf /tmp/k6.tar.gz -C /tmp
+            sudo install /tmp/k6-v2.4.0-linux-arm64/k6 /usr/local/bin/k6
+          else
+            curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+            echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+            sudo apt-get update && sudo apt-get install -y k6
+          fi
           k6 version
 
       - name: Set up Node.js (for wp-env + k6 tests)
@@ -123,10 +129,21 @@ jobs:
       # the only numbers it produces. Tier 2 installs the consent pair because its
       # subject is behaviour; this one does not because its subject is cost.
       # Enforced by tests/perf-gate-integrity-test.php.
+      - name: Freeze candidate and released baseline for a same-runner comparison
+        run: |
+          mkdir -p /tmp/capacity-candidate /tmp/capacity-current /tmp/capacity-baseline /tmp/slimstat-capacity-target/wp-slimstat
+          git archive "$GITHUB_SHA" | tar -x -C /tmp/capacity-candidate
+          git archive bf0845aeb92ae196369831f2ba7d345dff980c12 | tar -x -C /tmp/capacity-current
+          git archive cbb56769fc2bddf301e601ea896add80c66780b3 | tar -x -C /tmp/capacity-baseline
+          composer --working-dir=/tmp/capacity-candidate run build:autoload
+          composer --working-dir=/tmp/capacity-current run build:autoload
+          composer --working-dir=/tmp/capacity-baseline run build:autoload
+          rsync -a --delete /tmp/capacity-candidate/ /tmp/slimstat-capacity-target/wp-slimstat/
+
       - name: Create wp-env override (CI — pin runtime PHP to this lane)
         if: ${{ matrix.php == '8.2' }}
         run: |
-          printf '{"phpVersion":"%s","plugins":["."],"config":{"AUTOMATIC_UPDATER_DISABLED":true}}\n' "${{ matrix.php }}" > .wp-env.override.json
+          printf '{"phpVersion":"%s","plugins":["/tmp/slimstat-capacity-target/wp-slimstat"],"config":{"AUTOMATIC_UPDATER_DISABLED":true,"DISABLE_WP_CRON":true}}\n' "${{ matrix.php }}" > .wp-env.override.json
           echo "--- .wp-env.override.json ---"; cat .wp-env.override.json
 
       - name: Restore the production autoloader before wp-env mounts the plugin
@@ -225,28 +242,13 @@ jobs:
           docker restart "$web"
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 http://localhost:8889/ -o /dev/null
 
-      - name: Preserve unchanged full-suite verdict
+      - name: Compare released baseline and candidate with the same browser database and traffic
         env:
           BASE_URL: http://localhost:8889
-          WP_USER: admin
-          WP_PASS: password
         run: |
           mkdir -p /tmp/capacity-diagnostic
           lscpu > /tmp/capacity-diagnostic/cpu.txt
-          status=0
-          npm run test:perf > /tmp/capacity-diagnostic/full-suite.log 2>&1 || status=$?
-          echo "full-suite exit=$status" | tee /tmp/capacity-diagnostic/verdicts.txt
-          cp -R tests/perf/results /tmp/capacity-diagnostic/initial-results
-          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php > /tmp/capacity-diagnostic/initial-delivery.txt
-          npx wp-env run tests-cli -- wp cron event list --format=json > /tmp/capacity-diagnostic/cron-events.json
-          web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
-          docker cp "$web":/tmp/slimstat-runtime-profile.jsonl /tmp/capacity-diagnostic/initial-runtime.jsonl
-          docker exec "$web" sh -c 'ps -eo pid,pcpu,pmem,etime,args; apache2ctl -t -D DUMP_RUN_CFG' > /tmp/capacity-diagnostic/initial-processes.txt 2>&1
-
-      - name: Repeat returning traffic after installing the real browser database
-        env:
-          BASE_URL: http://localhost:8889
-        run: |
+          printf 'candidate=%s\ncurrent=bf0845aeb92ae196369831f2ba7d345dff980c12\nbaseline=cbb56769fc2bddf301e601ea896add80c66780b3\n' "$GITHUB_SHA" > /tmp/capacity-diagnostic/refs.txt
           npx wp-env run tests-cli -- wp eval '
             $r=SlimStat\Services\Browscap::update_browscap_database(true);
             if (!is_readable(wp_slimstat::$upload_dir."/browscap-cache-master/version.txt")) throw new RuntimeException(wp_json_encode($r));
@@ -254,22 +256,41 @@ jobs:
           ' > /tmp/capacity-diagnostic/browscap-install.txt
           web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
           test -n "$web"
-          docker exec "$web" rm -f /tmp/slimstat-runtime-profile.jsonl
-          status=0
-          k6 run --summary-export /tmp/capacity-diagnostic/browscap-ready.json tests/perf/returning-visitor-load.js > /tmp/capacity-diagnostic/browscap-ready.log 2>&1 || status=$?
-          echo "browscap-ready exit=$status" | tee -a /tmp/capacity-diagnostic/verdicts.txt
-          docker cp "$web":/tmp/slimstat-runtime-profile.jsonl /tmp/capacity-diagnostic/browscap-ready-runtime.jsonl
-          cp /tmp/capacity-diagnostic/browscap-ready.log tests/perf/results/returning-visitor-load.log
-          cp /tmp/capacity-diagnostic/browscap-ready.json tests/perf/results/returning-visitor-load.json
-          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php > /tmp/capacity-diagnostic/browscap-ready-delivery.txt
-          tail -65 /tmp/capacity-diagnostic/browscap-ready.log
-          echo 'Diagnostic completion is not a release pass; original thresholds remain in the artifact.'
+          for arm in current-16 candidate-16 baseline-16; do
+            kind=${arm%-*}
+            workers=${arm##*-}
+            rsync -a --delete "/tmp/capacity-$kind/" /tmp/slimstat-capacity-target/wp-slimstat/
+            npx wp-env run tests-cli -- wp eval '
+              include_once WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php";
+              wp_slimstat_admin::init_environment();
+              $o=get_option("slimstat_options");
+              foreach (["javascript_mode"=>"off","set_tracker_cookie"=>"on","gdpr_enabled"=>"off","anonymous_tracking"=>"off","enable_browscap"=>"on"] as $k=>$v) $o[$k]=$v;
+              update_option("slimstat_options",$o);
+            '
+            sed "s/ServerLimit 16/ServerLimit $workers/;s/MaxRequestWorkers 16/MaxRequestWorkers $workers/;s/MaxSpareServers 10/MaxSpareServers $workers/" /tmp/slimstat-perf-workers.conf > /tmp/arm-workers.conf
+            docker cp /tmp/arm-workers.conf "$web":/etc/apache2/mods-available/mpm_prefork.conf
+            docker exec "$web" apache2ctl -t
+            docker restart "$web"
+            curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 http://localhost:8889/ -o /dev/null
+            docker exec "$web" rm -f /tmp/slimstat-runtime-profile.jsonl
+            status=0
+            k6 run --summary-export "/tmp/capacity-diagnostic/$arm.json" tests/perf/returning-visitor-load.js > "/tmp/capacity-diagnostic/$arm.log" 2>&1 || status=$?
+            echo "$arm exit=$status" | tee -a /tmp/capacity-diagnostic/verdicts.txt
+            docker cp "$web":/tmp/slimstat-runtime-profile.jsonl "/tmp/capacity-diagnostic/$arm-runtime.jsonl"
+            mkdir -p /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/lib
+            cp tests/perf/lib/verify-delivery.php /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/lib/
+            cp "/tmp/capacity-diagnostic/$arm.log" /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results/returning-visitor-load.log
+            cp "/tmp/capacity-diagnostic/$arm.json" /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results/returning-visitor-load.json
+            npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php > "/tmp/capacity-diagnostic/$arm-delivery.txt"
+            tail -65 "/tmp/capacity-diagnostic/$arm.log"
+          done
+          echo 'Diagnostic completion is not a release pass. Original thresholds and every arm verdict remain in the artifact.'
 
       - name: Preserve diagnostic evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-capacity-diagnostic
+          name: release-capacity-buffer-${{ matrix.runner }}
           path: /tmp/capacity-diagnostic/
           if-no-files-found: error
       - name: Stop disposable target
