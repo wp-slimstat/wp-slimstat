@@ -9,6 +9,7 @@ docker info --format '{{json .}}' > "$results/docker-info.json"
 docker stats --format '{{json .}}' > "$results/resources.jsonl" &
 monitor_pid=$!
 trap 'kill "$monitor_pid" 2>/dev/null || true' EXIT
+exit_status=0
 for script in "$@"; do
   name=$(basename "$script" .js)
   date -u '+%FT%TZ' > "$results/$name.started"
@@ -16,5 +17,6 @@ for script in "$@"; do
   k6 run --summary-export "$results/$name.json" "$script" > "$results/$name.log" 2>&1 || status=$?
   tail -65 "$results/$name.log"
   date -u '+%FT%TZ' > "$results/$name.finished"
-  if [ "$status" -ne 0 ]; then exit "$status"; fi
+  if [ "$status" -ne 0 ]; then exit_status=$status; fi
 done
+exit "$exit_status"

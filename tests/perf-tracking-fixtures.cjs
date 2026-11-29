@@ -73,7 +73,7 @@ redirected = true;
 vm.runInContext('run({pages: ["/?p=17"]});', visitor);
 assert.match(accepted.at(-1), /^\/ab~user\/published-post\/\?k6_marker=/, 'Reconcile the final URL, including the installation path.');
 
-// Fail the first stage after a successful old run: reconciliation must find no stale evidence.
+// An early failure stays red, but later workloads still replace stale evidence.
 const { spawnSync } = require('node:child_process');
 const os = require('node:os');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'slimstat-perf-runner-'));
@@ -84,11 +84,19 @@ try {
   const bin = path.join(temp, 'bin');
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\necho "{}"\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'k6'), '#!/bin/sh\nexit 17\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'k6'), '#!/bin/sh\nprintf "{}\\n" > "$3"\nif [ "$4" = first.js ]; then exit 17; fi\n', { mode: 0o755 });
   const run = spawnSync('bash', [path.join(__dirname, 'perf/run.sh'), 'first.js', 'returning-visitor-load.js'], {
     cwd: temp, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8',
   });
   assert.equal(run.status, 17, run.stderr);
-  for (const ext of ['log', 'json']) assert.equal(fs.existsSync(path.join(results, `returning-visitor-load.${ext}`)), false);
+  for (const name of ['first', 'returning-visitor-load']) {
+    for (const ext of ['started', 'finished', 'log', 'json']) assert.ok(fs.existsSync(path.join(results, `${name}.${ext}`)));
+  }
+  assert.equal(fs.readFileSync(path.join(results, 'returning-visitor-load.log'), 'utf8'), '');
+  assert.equal(fs.readFileSync(path.join(results, 'returning-visitor-load.json'), 'utf8'), '{}\n');
+  const success = spawnSync('bash', [path.join(__dirname, 'perf/run.sh'), 'returning-visitor-load.js'], {
+    cwd: temp, env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8',
+  });
+  assert.equal(success.status, 0, success.stderr);
 } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 console.log('PASS: tracker alphabet, page discovery, visitor identity, final URL and fresh run evidence');
