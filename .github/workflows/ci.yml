@@ -1040,7 +1040,7 @@ jobs:
       - name: Create wp-env override (CI — pin runtime PHP to this lane)
         if: ${{ matrix.php == '8.2' }}
         run: |
-          printf '{"phpVersion":"%s","plugins":["."]}\n' "${{ matrix.php }}" > .wp-env.override.json
+          printf '{"phpVersion":"%s","plugins":["."],"config":{"AUTOMATIC_UPDATER_DISABLED":true}}\n' "${{ matrix.php }}" > .wp-env.override.json
           echo "--- .wp-env.override.json ---"; cat .wp-env.override.json
 
       - name: Restore the production autoloader before wp-env mounts the plugin
@@ -1138,6 +1138,7 @@ jobs:
           curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 http://localhost:8889/ -o /dev/null
 
       - name: Run k6 performance tests
+        id: load
         if: ${{ matrix.php == '8.2' }}
         env:
           # k6 reads __ENV.<NAME> verbatim — the variable MUST be named BASE_URL.
@@ -1151,6 +1152,20 @@ jobs:
       - name: Reconcile accepted and stored pageviews
         if: ${{ matrix.php == '8.2' && always() }}
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php
+
+      # This diagnostic never changes the failed load verdict. The same page
+      # workload without SlimStat separates WordPress/runner capacity from plugin cost.
+      - name: Record plugin-disabled latency control after a load failure
+        if: ${{ matrix.php == '8.2' && failure() && steps.load.outcome == 'failure' }}
+        env:
+          BASE_URL: http://localhost:8889
+        run: |
+          npx wp-env run tests-cli -- wp plugin deactivate wp-slimstat
+          trap 'npx wp-env run tests-cli -- wp plugin activate wp-slimstat' EXIT
+          status=0
+          k6 run --summary-export tests/perf/results/returning-visitor-control.json tests/perf/returning-visitor-load.js > tests/perf/results/returning-visitor-control.log 2>&1 || status=$?
+          tail -65 tests/perf/results/returning-visitor-control.log
+          echo "Plugin-disabled diagnostic exit: $status. Cookie assertions are expected to fail; this is not a product pass."
 
       # ── EXPLAIN gate ─────────────────────────────────────────────────────
       # Seeds the configured row threshold, captures every SlimStat query via

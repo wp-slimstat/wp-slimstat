@@ -42,6 +42,8 @@ const PAYLOAD_HEADERS = {
 };
 
 export const options = {
+  // Idle VU connections must not occupy wp-env's bounded prefork workers.
+  noConnectionReuse: true,
   scenarios: {
     tracker_hits: {
       executor: 'constant-arrival-rate',
