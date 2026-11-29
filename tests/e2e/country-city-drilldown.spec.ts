@@ -136,6 +136,28 @@ test.describe('Country → City drilldown', () => {
     });
   });
 
+  test('reopening before the queued close event keeps the new country request alive', async ({ page }) => {
+    await withoutPro(async () => {
+      const map = await openReport(page, 'slimview1', 'slim_p6_01');
+      const opener = map.locator('.top-countries [data-slimstat-country="us"]');
+      await opener.click();
+      await loaded(page);
+      // Native dialog close events are queued: reopen before the old event is delivered.
+      await page.evaluate(() => {
+        const d = document.getElementById('slimstat-country-cities') as HTMLDialogElement;
+        const next = document.querySelector('[data-slimstat-country="de"]') as HTMLElement;
+        d.close();
+        (window as any).SlimStatCountryCities.open('de', 'Germany', next);
+      });
+      const d = await loaded(page);
+      await expect(d.locator('h2')).toHaveText('Top Cities in Germany');
+      await expect(d.locator('tbody th')).toContainText('Berlin (BE)');
+      await page.keyboard.press('Escape');
+      await expect(d).toHaveJSProperty('open', false);
+      await expect(map.locator('.top-countries [data-slimstat-country="de"]')).toBeFocused();
+    });
+  });
+
   test('Free: a direct request never returns a second city', async ({ page }) => {
     await withoutPro(async () => {
       await openReport(page, 'slimview3', 'slim_p1_13');

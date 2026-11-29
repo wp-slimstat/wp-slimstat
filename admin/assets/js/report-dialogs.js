@@ -28,7 +28,7 @@
         if (!positions.has(event.target)) remember(event.target);
     }, true);
     document.addEventListener('close', event => {
-        if (!event.target.matches('dialog.ss-report-dialog')) return;
+        if (!event.target.matches('dialog.ss-report-dialog') || event.target.open) return;
         if (!document.querySelector('dialog.ss-report-dialog[open]')) document.documentElement.classList.remove('ss-report-dialog-open');
         const position = positions.get(event.target);
         if (!position) return;

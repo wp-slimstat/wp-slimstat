@@ -6,6 +6,8 @@
 
 **Fixed**
 
+* Canceled report batches no longer start extra requests while leaving a page; manual refresh and fallback after server errors keep working.
+* Quickly reopening a country’s city report no longer leaves it stuck loading, and closing it returns focus to the latest country.
 * Customize has a labeled destination menu for moving reports between screens and restoring inactive reports without dragging. Locked reports prioritize the licence action when Pro is already active, and chart previews distinguish illustrative bars from measured counters.
 * Resource links preserve query URLs, ports and Unicode paths. Access Log filter icons have explicit accessible names, filter placeholders meet contrast requirements, and daily averages retain fractional values on low-traffic sites.
 * Date presets support keyboard navigation and activation. Custom ranges have labeled date fields with validation, and Escape returns focus to the date button. Heatmaps Help explains page-path search.

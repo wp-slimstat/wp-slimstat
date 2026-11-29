@@ -2051,7 +2051,14 @@ var SlimStatAdmin = {
                     else fallback.push(item);
                 });
             })
-            .fail(function () { fallback = requests.slice(); })
+            .fail(function (xhr) {
+                // Navigation/network cancellation has no HTTP response; do not fan it out into new requests.
+                if (xhr.status === 0) {
+                    requests.forEach(function (item) { item.response.reject(); });
+                } else {
+                    fallback = requests.slice();
+                }
+            })
             .always(retryNext);
         return jQuery.when.apply(jQuery, pending);
     },
