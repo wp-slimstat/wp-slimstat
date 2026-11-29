@@ -1772,7 +1772,23 @@ jQuery(function () {
     // ----- BEGIN: CUSTOMIZER -------------------------------------------------------
     //
 
-    // Initialize sortable for customizer layout
+    function slimstatSaveLayout() {
+        var data = {
+            action: "meta-box-order",
+            _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
+            page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
+            slimstat_layout_scope: SlimStatAdminParams.layout_scope,
+            _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
+            page_columns: 0,
+        };
+        jQuery(".slimstat-layout .meta-box-sortables").each(function () {
+            var area = this.id.split("-")[0];
+            data["order[" + area + "]"] = jQuery(this).sortable("toArray").join(",");
+            jQuery(this).find(".slimstat-report-location").val(area);
+        });
+        jQuery.post(ajaxurl, data);
+    }
+
     if (jQuery(".slimstat-layout").length && jQuery(".meta-box-sortables").length) {
         jQuery(".slimstat-layout .meta-box-sortables").sortable({
             connectWith: ".meta-box-sortables",
@@ -1786,32 +1802,22 @@ jQuery(function () {
             forcePlaceholderSize: true,
             helper: "clone",
             opacity: 0.65,
-            stop: function (event, ui) {
-                // Save the new order
-                var data = {
-                    action: "meta-box-order",
-                    _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
-                    page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
-                    slimstat_layout_scope: SlimStatAdminParams.layout_scope,
-                    _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
-                    page_columns: 0,
-                };
-
-                jQuery(".meta-box-sortables").each(function () {
-                    data["order[" + this.id.split("-")[0] + "]"] = jQuery(this).sortable("toArray").join(",");
-                });
-
-                jQuery.post(ajaxurl, data);
-            },
+            stop: slimstatSaveLayout,
         });
     }
 
-    // Clone and delete report placeholders
+    // Native selects also restore inactive reports without requiring a drag gesture.
+    jQuery(".slimstat-layout").on("change", ".slimstat-report-location", function () {
+        var destination = jQuery("#postbox-container-" + this.value + " .meta-box-sortables");
+        if (destination.length !== 1) return;
+        jQuery(this).closest(".postbox").appendTo(destination);
+        slimstatSaveLayout();
+    });
+
     jQuery(".slimstat-layout .slimstat-header-buttons button").on("click", function (e) {
         e.preventDefault();
         var $btn = jQuery(this);
         if ($btn.hasClass("slimstat-font-docs")) {
-            // The copy's first button deletes it, and says so.
             var del = $btn.data("delete-label");
             $btn.parents(".postbox").clone(true).appendTo($btn.parents(".meta-box-sortables"))
                 .find(".slimstat-font-docs").removeClass("slimstat-font-docs").addClass("slimstat-font-trash").attr({ title: del, "aria-label": del });
@@ -1819,27 +1825,11 @@ jQuery(function () {
             $btn.parents(".postbox").appendTo(jQuery("#postbox-container-inactive .meta-box-sortables"));
             $btn.remove();
         } else {
-            jQuery(this).parents(".postbox").remove();
+            $btn.parents(".postbox").remove();
         }
-
-        // Save the new groups
-        var data = {
-            action: "meta-box-order",
-            _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
-            page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
-                    slimstat_layout_scope: SlimStatAdminParams.layout_scope,
-                    _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
-            page_columns: 0,
-        };
-
-        jQuery(".meta-box-sortables").each(function () {
-            data["order[" + this.id.split("-")[0] + "]"] = jQuery(this).sortable("toArray").join(",");
-        });
-
-        jQuery.post(ajaxurl, data);
+        slimstatSaveLayout();
     });
 
-    //
     // ----- END: CUSTOMIZER ---------------------------------------------------------
 
     // ----- BEGIN: MISCELLANEOUS ----------------------------------------------------

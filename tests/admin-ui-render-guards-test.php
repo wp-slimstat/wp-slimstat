@@ -160,7 +160,7 @@ preg_match('/\$converts = \[(.*?)\n\];/s', $upgrade, $converts);
 check(false !== strpos($converts[1] ?? '', "__('Channels and UTM Campaigns', 'wp-slimstat')"), 'Pro page: "See all channels with Pro" lands on a section that lists Channels and UTM Campaigns');
 $proAdds = read_or_die('admin/view/partials/pro-adds.php');
 preg_match('/<\?php if \(current_user_can\(\'manage_options\'\)\) : \?>(.*?)<\?php endif; \?>/s', $proAdds, $proAddsLinks);
-check(3 === substr_count($proAdds, '<a ') && 3 === substr_count($proAddsLinks[1] ?? '', '<a '), 'Pro adds: purchase and alternative activation/comparison links stay inside manage_options');
+check(5 === substr_count($proAdds, '<a ') && 5 === substr_count($proAddsLinks[1] ?? '', '<a '), 'Pro adds: licence, purchase and alternative activation/comparison links stay inside manage_options');
 $ecommerce = read_or_die('admin/view/partials/ecommerce.php');
 check(false !== strpos($ecommerce, "'action' => __('Unlock Ecommerce insights with Pro', 'wp-slimstat')") && false !== strpos($ecommerce, "'campaign' => 'ecommerce', 'content' => 'kpi-blur'"), 'Ecommerce: the KPI unlock uses the shared capability-aware attributed action');
 // B1 (release review 2026-10-13): the setup-failure reason renders before the setup CTA, or the

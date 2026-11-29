@@ -177,3 +177,18 @@ test('custom date fields reject reversed or future ranges and recover after corr
   await apply.click();
   await expect(page).toHaveURL(/from=2000-01-01&to=2000-01-31&type=custom/);
 });
+
+test('phone users can scroll to and select the last calendar row above the fixed actions', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${OVERVIEW}&from=2026-10-01&to=2026-10-03`);
+  await page.locator('.slimstat-date-range-btn').click();
+  const picker = page.locator('.slimstat-daterangepicker:visible');
+  await picker.getByRole('button', { name: 'Custom range', exact: true }).click();
+  await picker.locator('.drp-calendar.left').hover();
+  await page.mouse.wheel(0, 350);
+  const lastDay = picker.locator('.drp-calendar.left td.available:not(.off)').filter({ hasText: /^31$/ });
+  await lastDay.click();
+  await expect(picker.getByLabel('Start date', { exact: true })).toHaveValue('2026-10-31');
+  await expect(picker.getByRole('button', { name: 'Cancel', exact: true })).toBeInViewport();
+  await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
+});

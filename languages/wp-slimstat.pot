@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-29T10:59:06+00:00\n"
+"POT-Creation-Date: 2026-11-29T11:22:10+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1308,7 +1308,7 @@ msgstr ""
 #: admin/index.php:236
 #: admin/index.php:4818
 #: admin/view/partials/header.php:92
-#: admin/view/partials/pro-adds.php:13
+#: admin/view/partials/pro-adds.php:18
 #: admin/view/upgrade-pro.php:87
 #: admin/view/upgrade-pro.php:134
 #: admin/assets/js/shortcodes.js:62
@@ -3163,7 +3163,7 @@ msgid "A caching plugin might be enabled on your website. Please <a href='%s' ta
 msgstr ""
 
 #: admin/view/layout.php:17
-msgid "You can drag and drop the placeholders below from one widget area to another, to customize the layout of each report screen. You can place multiple charts on the same view, clone reports or move them to the Inactive Reports if you are not interested in that specific metric."
+msgid "Choose a screen from each report’s destination menu, or drag reports between areas. You can place multiple charts on one screen, clone reports, or move them to Inactive Reports and bring them back later."
 msgstr ""
 
 #: admin/view/layout.php:20
@@ -3187,11 +3187,17 @@ msgstr ""
 msgid "Move to Inactive"
 msgstr ""
 
-#: admin/view/layout.php:66
+#. translators: %s: report title.
+#: admin/view/layout.php:60
+#, php-format
+msgid "Move %s to"
+msgstr ""
+
+#: admin/view/layout.php:72
 msgid "Reset every report screen to the default layout? Your arrangement, clones and inactive reports are lost."
 msgstr ""
 
-#: admin/view/layout.php:70
+#: admin/view/layout.php:76
 msgid "Reset layout"
 msgstr ""
 
@@ -3463,7 +3469,6 @@ msgid "Visits with a purchase ÷ eligible tracked visits."
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:113
-#: admin/view/partials/locked-preview.php:13
 msgid "Illustrative report preview, not measured activity."
 msgstr ""
 
@@ -4471,11 +4476,20 @@ msgstr ""
 msgid "Open help panel"
 msgstr ""
 
-#: admin/view/partials/pro-adds.php:14
+#: admin/view/partials/locked-preview.php:9
+msgid "Illustrative chart preview. The counters above show measured activity."
+msgstr ""
+
+#: admin/view/partials/pro-adds.php:16
+#: src/Services/ProLicense.php:197
+msgid "View plans"
+msgstr ""
+
+#: admin/view/partials/pro-adds.php:19
 msgid "Already have Pro? Activate the plugin"
 msgstr ""
 
-#: admin/view/partials/pro-adds.php:14
+#: admin/view/partials/pro-adds.php:19
 #: admin/assets/js/shortcodes.js:64
 msgid "Compare Free and Pro"
 msgstr ""
@@ -10653,10 +10667,6 @@ msgstr ""
 
 #: src/Services/ProLicense.php:194
 msgid "Find my license"
-msgstr ""
-
-#: src/Services/ProLicense.php:197
-msgid "View plans"
 msgstr ""
 
 #: src/Shortcodes/Shortcode.php:45

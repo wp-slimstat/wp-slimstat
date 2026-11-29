@@ -3392,6 +3392,11 @@ body.slimstat-admin-page {
 }
 
 /* Custom Searchable Select Styles */
+.slimstat-layout .slimstat-report-location {
+  max-width: calc(100% - 30px);
+  margin: 0 15px 12px;
+}
+
 .slimstat-searchable-select {
   position: relative;
   display: inline-block;
