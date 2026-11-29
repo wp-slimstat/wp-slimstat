@@ -72,9 +72,11 @@ test('a custom range keeps its label, highlight and calendar controls', async ({
   expect(Math.min(...contrasts)).toBeGreaterThanOrEqual(4.5);
 });
 
-test('keyboard users can choose, edit and apply a custom date range', async ({ page }) => {
+test('keyboard users can choose, edit and apply a custom date range', async ({ page, browserName }) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
+  // WebKit on macOS uses Option-Tab to include native buttons in keyboard navigation.
+  const tab = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab';
   await page.goto(OVERVIEW);
   const toggle = page.locator('.slimstat-date-range-btn');
   await toggle.focus();
@@ -88,12 +90,12 @@ test('keyboard users can choose, edit and apply a custom date range', async ({ p
   const end = picker.getByLabel('End date', { exact: true });
   await expect(start).toBeFocused();
   await start.fill('2000-01-01');
-  await start.press('Tab');
+  await start.press(tab);
   await end.fill('2000-01-31');
-  await end.press('Tab');
+  await end.press(tab);
   const apply = picker.getByRole('button', { name: 'Apply', exact: true });
   for (let i = 0; i < 12 && !(await apply.evaluate(e => e === document.activeElement)); i++) {
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(tab);
   }
   await expect(apply).toBeFocused();
   await page.keyboard.press('Enter');
@@ -115,6 +117,24 @@ test('clicking a preset applies that preset without a calendar error', async ({ 
   await page.locator('.slimstat-date-range-btn').click();
   await page.locator('.slimstat-daterangepicker:visible').getByRole('button', { name: 'Yesterday', exact: true }).click();
   await expect(page).toHaveURL(/type=yesterday/);
+  expect(errors).toEqual([]);
+});
+
+test('pointer calendar selection keeps the date fields in sync while the end date is pending', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(`${OVERVIEW}&from=2000-01-01&to=2000-01-31`);
+  await page.locator('.slimstat-date-range-btn').click();
+  const picker = page.locator('.slimstat-daterangepicker:visible');
+  const days = picker.locator('.drp-calendar.left td.available:not(.off)');
+  await days.filter({ hasText: /^10$/ }).click();
+  await expect(picker.getByLabel('Start date', { exact: true })).toHaveValue('2000-01-10');
+  await expect(picker.getByLabel('End date', { exact: true })).toHaveValue('');
+  await expect(picker.locator('.applyBtn')).toBeDisabled();
+  await days.filter({ hasText: /^12$/ }).click();
+  await expect(picker.getByLabel('End date', { exact: true })).toHaveValue('2000-01-12');
+  await picker.locator('.applyBtn').click();
+  await expect(page).toHaveURL(/from=2000-01-10&to=2000-01-12&type=custom/);
   expect(errors).toEqual([]);
 });
 

@@ -2109,7 +2109,7 @@ class wp_slimstat_db
             // site timezone; 'i:s' = minutes:seconds ('m' was the month token).
             $average_time = gmdate($average_time >= 3600 ? 'H:i:s' : 'i:s', $average_time);
         } else {
-            $average_time = '0:00';
+            $average_time = null;
         }
 
         // Average row always at the bottom

@@ -406,7 +406,7 @@ class wp_slimstat_reports
                 ],
                 'classes'   => ['normal'],
                 'locations' => ['slimview3'],
-                'tooltip'   => __('All values represent the percentages of pageviews within the corresponding time range.', 'wp-slimstat'),
+                'tooltip'   => __('Each bucket shows the percentage of human visits in that duration range. The average is estimated from the bucket totals.', 'wp-slimstat'),
             ],
             'slim_p2_13' => [
                 'title'         => __('Recent Countries', 'wp-slimstat'),

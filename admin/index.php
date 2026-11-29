@@ -126,7 +126,7 @@ class wp_slimstat_admin
                 'is_report_group' => true,
                 'show_in_sidebar' => true,
                 'title'           => __('Overview', 'wp-slimstat'),
-                'lead'            => __('Traffic, top content and sources for the selected period.', 'wp-slimstat'),
+                'lead'            => __('Traffic, top content and sources for the selected period. Today and live counters use their labeled time windows.', 'wp-slimstat'),
                 'capability'      => 'can_view',
                 'callback'        => [self::class, 'wp_slimstat_include_view'],
             ],

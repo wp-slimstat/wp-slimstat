@@ -180,7 +180,7 @@ def visit_duration(rows, start, end):
         if total else 0
     average = ("%02d:%02d:%02d" % (seconds // 3600, seconds // 60 % 60, seconds % 60)
                if seconds >= 3600 else "%02d:%02d" % (seconds // 60, seconds % 60)) \
-        if total else "0:00"
+        if total else None
     # Extended captures canonically order rows by their encoded object. Bucket
     # objects begin with counthits; the average object begins with details.
     result.sort(key=lambda row: (str(row["counthits"]), row["metric"]))

@@ -484,8 +484,9 @@ jQuery(document).ready(function($) {
         const $start = dateField(SlimStatDatePicker.strings.start_date);
         const $end = dateField(SlimStatDatePicker.strings.end_date);
         function syncDateFields() {
-            $start.val(picker.startDate.format(CONFIG.SERVER_FORMAT)).attr('max', picker.endDate.format(CONFIG.SERVER_FORMAT));
-            $end.val(picker.endDate.format(CONFIG.SERVER_FORMAT)).attr({ min: picker.startDate.format(CONFIG.SERVER_FORMAT), max: picker.maxDate.format(CONFIG.SERVER_FORMAT) });
+            // Clicking the first calendar day leaves the end date pending.
+            $start.val(picker.startDate.format(CONFIG.SERVER_FORMAT)).attr('max', (picker.endDate || picker.maxDate).format(CONFIG.SERVER_FORMAT));
+            $end.val(picker.endDate ? picker.endDate.format(CONFIG.SERVER_FORMAT) : '').attr({ min: picker.startDate.format(CONFIG.SERVER_FORMAT), max: picker.maxDate.format(CONFIG.SERVER_FORMAT) });
         }
         $dates.on('change', 'input', function() {
             $start.attr('max', $end.val() || picker.maxDate.format(CONFIG.SERVER_FORMAT));
@@ -499,9 +500,13 @@ jQuery(document).ready(function($) {
             picker.setStartDate(moment($start.val(), CONFIG.SERVER_FORMAT, true));
             picker.setEndDate(moment($end.val(), CONFIG.SERVER_FORMAT, true));
             picker.updateView();
-            syncDateFields();
         });
-        picker.container.on('click.slimstatDates', '.drp-calendar', syncDateFields);
+        // Calendar selection redraws its clicked cell before a click can bubble.
+        const updatePickerView = picker.updateView;
+        picker.updateView = function() {
+            updatePickerView.call(this);
+            syncDateFields();
+        };
 
         // Set initial button label based on current range
         const initialLabel = currentRange.preset && currentRange.preset !== 'custom'
@@ -568,10 +573,7 @@ jQuery(document).ready(function($) {
                     // Hide Apply/Cancel buttons for preset ranges
                     picker.container.find('.drp-buttons').hide();
 
-                    // Apply the preset range immediately
-                    setTimeout(() => {
-                        picker.clickApply();
-                    }, 200);
+                    // The vendor's range handler applies the selected preset.
                 }
             });
 
