@@ -189,6 +189,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* The Live Analytics chart keeps a stable height on phones during refreshes, and its empty-state message stays above the axis labels.
 * Access Log browser, platform and country filters keep at least 24-pixel click targets on desktop and phones, including right-to-left layouts.
 * Canceled report batches no longer start extra requests while leaving a page; manual refresh and fallback after server errors keep working.
 * Quickly reopened city reports finish loading and restore focus to the latest country.
