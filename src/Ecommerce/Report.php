@@ -12,6 +12,7 @@ final class Report
 	public const CURRENCY_FILTER = 'addon_ecommerce_currency';
 	private array $range;
 	private string $currency;
+	private array $statuses;
 	private string $scope;
 	private string $join;
 	private string $table;
@@ -67,6 +68,10 @@ final class Report
 		$this->join = " LEFT JOIN {$this->stats} s ON s.id = e.stat_id ";
 		$this->acquisition = '1' === get_option(Acquisition::readinessKey(), '0');
 		$this->scope = \wp_slimstat_db::get_combined_where('', '', false, 'p');
+		// One status set for every query and cache entry in this report.
+		$paid = function_exists('wc_get_is_paid_statuses') ? wc_get_is_paid_statuses() : ['processing', 'completed'];
+		$this->statuses = array_unique(array_merge(array_filter((array) $paid, 'is_string'), ['refunded']));
+		sort($this->statuses, SORT_STRING);
 	}
 
 	/** Date/currency/status always scope money; traffic filters select associated visits. */
@@ -74,7 +79,8 @@ final class Report
 	{
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
-		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.currency = %s AND e.status IN ('processing','completed','refunded')", $start, $end, $this->currency);
+		$placeholders = implode(',', array_fill(0, count($this->statuses), '%s'));
+		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.currency = %s AND e.status IN ({$placeholders})", array_merge([$start, $end, $this->currency], $this->statuses));
 		if (null !== $kind) {
 			$where .= $db->prepare(' AND e.kind = %d', $kind);
 		} else {
@@ -317,7 +323,7 @@ final class Report
 		if ($days > 366 && 'daily' === $interval) { $interval = 'weekly'; }
 		if ($days > 2562) { $interval = 'monthly'; }
 		$key = 'slimstat_ec_' . md5(wp_json_encode([
-			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, 4,
+			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, 4, $this->statuses,
 		]));
 		$signature = [get_option('slimstat_ecommerce_generation', ''), $state, \wp_slimstat::$settings['auto_purge'] ?? 420];
 		$cached = get_transient($key);
