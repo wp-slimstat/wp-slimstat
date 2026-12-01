@@ -1937,11 +1937,7 @@ body.slimstat-admin-page {
   letter-spacing: 0px;
   font-style: normal;
   text-decoration: none !important;
-  transform: translateX(9px) translateY(-1px);
-
-  [dir="rtl"] & {
-    transform: translateX(-9px) translateY(-1px);
-  }
+  transform: translateY(-1px);
 
   strong {
     color: #fff;

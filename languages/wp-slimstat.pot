@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T15:07:45+00:00\n"
+"POT-Creation-Date: 2026-12-01T15:52:13+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1368,7 +1368,7 @@ msgstr ""
 
 #: admin/index.php:2222
 #: admin/index.php:2298
-#: views/reports/live-analytics.php:67
+#: views/reports/live-analytics.php:72
 msgid "Visitors online"
 msgstr ""
 
@@ -11088,32 +11088,39 @@ msgstr ""
 msgid "Hourly"
 msgstr ""
 
-#: views/reports/live-analytics.php:85
-msgid "Pages live"
-msgstr ""
-
-#: views/reports/live-analytics.php:103
-msgid "Countries live"
-msgstr ""
-
-#: views/reports/live-analytics.php:116
-msgid "Refresh live analytics"
-msgstr ""
-
-#: views/reports/live-analytics.php:118
-msgid "LIVE"
-msgstr ""
-
-#: views/reports/live-analytics.php:120
-#: views/reports/live-analytics.php:123
+#: views/reports/live-analytics.php:22
 msgid "Visitors online per minute"
 msgstr ""
 
-#: views/reports/live-analytics.php:126
+#: views/reports/live-analytics.php:23
+msgid "Active pages per minute"
+msgstr ""
+
+#: views/reports/live-analytics.php:24
+msgid "Active countries per minute"
+msgstr ""
+
+#: views/reports/live-analytics.php:90
+msgid "Pages live"
+msgstr ""
+
+#: views/reports/live-analytics.php:108
+msgid "Countries live"
+msgstr ""
+
+#: views/reports/live-analytics.php:121
+msgid "Refresh live analytics"
+msgstr ""
+
+#: views/reports/live-analytics.php:123
+msgid "LIVE"
+msgstr ""
+
+#: views/reports/live-analytics.php:131
 msgid "We're not seeing activity in the last 30 minutes yet."
 msgstr ""
 
-#: views/reports/live-analytics.php:135
+#: views/reports/live-analytics.php:140
 msgid "Pro adds a minute-by-minute chart of who is on your site."
 msgstr ""
 
