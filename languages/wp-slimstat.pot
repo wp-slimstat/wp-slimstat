@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T08:05:34+00:00\n"
+"POT-Creation-Date: 2026-12-01T08:26:14+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -4033,7 +4033,7 @@ msgid "Included orders"
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:217
-msgid "Processing, completed and refunded standard orders, grouped by creation date in the site timezone. Fully refunded and zero-value orders remain in the order count. Pending, on-hold, failed, cancelled, draft, trash and custom statuses are excluded. Processing does not guarantee gateway settlement."
+msgid "Standard orders with a status WooCommerce considers paid, plus refunded orders, grouped by creation date in the site timezone. Fully refunded and zero-value orders remain in the order count. Other statuses are excluded. A paid status does not guarantee gateway settlement."
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:218
