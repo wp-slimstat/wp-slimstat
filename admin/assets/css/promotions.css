@@ -5,6 +5,7 @@
 .notice.slimstat-notice.notice-error:not(.slimstat-pro-license-notice){border-color:#e9b4ae;background:#fcebea}
 .notice.slimstat-notice.notice-success:not(.slimstat-pro-license-notice){border-color:#a7cdb5;background:#f0f8f3}
 .slimstat-notice p{unicode-bidi:plaintext}
+.slimstat-notice p a:not(.button){text-decoration:underline;text-underline-offset:2px}
 /* Report notices share the cards' edges instead of WordPress's default 15px inset. */
 .wrap-slimstat>.notice.slimstat-notice{margin:16px 0 20px}
 .wrap-slimstat>.notice.slimstat-notice>p{margin:0;padding:0}

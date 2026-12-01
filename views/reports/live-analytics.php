@@ -113,14 +113,14 @@ $chart_id = 'live_chart_' . uniqid();
 			<div class="live-analytics-chart">
 				<div class="chart-header">
 					<div class="chart-title-wrapper">
-						<span class="live-indicator">
+						<button type="button" class="live-indicator" aria-label="<?php esc_attr_e( 'Refresh live analytics', 'wp-slimstat' ); ?>">
 							<span class="live-dot"></span>
 							<span class="live-text"><?php esc_html_e( 'LIVE', 'wp-slimstat' ); ?></span>
-						</span>
+						</button>
 						<h4><?php esc_html_e( 'Visitors online per minute', 'wp-slimstat' ); ?></h4>
 					</div>
 				</div>
-				<div class="chart-container">
+				<div class="chart-container" tabindex="0" role="region" aria-label="<?php esc_attr_e( 'Visitors online per minute', 'wp-slimstat' ); ?>">
 					<canvas id="<?php echo esc_attr( $chart_id ); ?>"></canvas>
 					<div class="empty-state">
 						<p><?php esc_html_e( "We're not seeing activity in the last 30 minutes yet.", 'wp-slimstat' ); ?></p>
