@@ -1,0 +1,30 @@
+{
+  "capturedAt": "2026-12-01T08:32:34.282Z",
+  "head": "9058653271d4c21b6eb94c8298e8697375679f4b",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "order": {
+    "status": "shipped",
+    "net": "65.000000"
+  },
+  "netBeforeConfigChange": 50,
+  "netAfterConfigChange": 115,
+  "series": [
+    {
+      "start": 1795219200,
+      "end": 1795305599,
+      "label": "Nov 21, 2026 00:00 – Nov 21, 2026 23:59",
+      "short": "Nov 21",
+      "net": 115,
+      "partial": false,
+      "provisional": false,
+      "formatted": {
+        "net": "$115.00"
+      }
+    }
+  ],
+  "sourceOfBeforeScreenshot": "Original failing browser run on unchanged development 31114df84439e566a37968ae944a0dfd213dc562",
+  "note": "Real Chromium screenshots of disposable WooCommerce test data; no mocked UI or image editing."
+}
