@@ -132,8 +132,8 @@ jobs:
       - name: Freeze candidate and released baseline for a same-runner comparison
         run: |
           mkdir -p /tmp/capacity-candidate /tmp/capacity-current /tmp/capacity-baseline /tmp/slimstat-capacity-target/wp-slimstat
-          git archive 4c0f9151543f83269be7848494cab6a7e92452a4 | tar -x -C /tmp/capacity-candidate
-          git archive 4c0f9151543f83269be7848494cab6a7e92452a4 | tar -x -C /tmp/capacity-current
+          git archive dc7fcfdc6859183422f920d56ab26a30a6e21343 | tar -x -C /tmp/capacity-candidate
+          git archive dc7fcfdc6859183422f920d56ab26a30a6e21343 | tar -x -C /tmp/capacity-current
           git archive cbb56769fc2bddf301e601ea896add80c66780b3 | tar -x -C /tmp/capacity-baseline
           composer --working-dir=/tmp/capacity-candidate run build:autoload
           composer --working-dir=/tmp/capacity-current run build:autoload
@@ -248,7 +248,7 @@ jobs:
         run: |
           mkdir -p /tmp/capacity-diagnostic
           lscpu > /tmp/capacity-diagnostic/cpu.txt
-          printf 'candidate=%s\ncurrent=4c0f9151543f83269be7848494cab6a7e92452a4\nbaseline=cbb56769fc2bddf301e601ea896add80c66780b3\n' "4c0f9151543f83269be7848494cab6a7e92452a4" > /tmp/capacity-diagnostic/refs.txt
+          printf 'candidate=%s\ncurrent=dc7fcfdc6859183422f920d56ab26a30a6e21343\nbaseline=cbb56769fc2bddf301e601ea896add80c66780b3\n' "dc7fcfdc6859183422f920d56ab26a30a6e21343" > /tmp/capacity-diagnostic/refs.txt
           npx wp-env run tests-cli -- wp eval '
             $r=SlimStat\Services\Browscap::update_browscap_database(true);
             if (!is_readable(wp_slimstat::$upload_dir."/browscap-cache-master/version.txt")) throw new RuntimeException(wp_json_encode($r));
@@ -256,10 +256,12 @@ jobs:
           ' > /tmp/capacity-diagnostic/browscap-install.txt
           web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
           test -n "$web"
-          for arm in baseline-first current-first current-second baseline-second; do
+          for arm in wordpress-first current-middle wordpress-second; do
             kind=${arm%%-*}
+            [ "$kind" != wordpress ] || kind=current
             workers=16
             rsync -a --delete "/tmp/capacity-$kind/" /tmp/slimstat-capacity-target/wp-slimstat/
+            npx wp-env run tests-cli -- wp plugin activate wp-slimstat
             npx wp-env run tests-cli -- wp eval '
               include_once WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php";
               wp_slimstat_admin::init_environment();
@@ -267,6 +269,7 @@ jobs:
               foreach (["javascript_mode"=>"off","set_tracker_cookie"=>"on","gdpr_enabled"=>"off","anonymous_tracking"=>"off","enable_browscap"=>"on"] as $k=>$v) $o[$k]=$v;
               update_option("slimstat_options",$o);
             '
+            if [[ "$arm" == wordpress-* ]]; then npx wp-env run tests-cli -- wp plugin deactivate wp-slimstat; fi
             sed "s/ServerLimit 16/ServerLimit $workers/;s/MaxRequestWorkers 16/MaxRequestWorkers $workers/;s/MaxSpareServers 10/MaxSpareServers $workers/" /tmp/slimstat-perf-workers.conf > /tmp/arm-workers.conf
             docker cp /tmp/arm-workers.conf "$web":/etc/apache2/mods-available/mpm_prefork.conf
             docker exec "$web" apache2ctl -t
@@ -285,7 +288,12 @@ jobs:
             cp tests/perf/lib/verify-delivery.php /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/lib/
             cp "/tmp/capacity-diagnostic/$arm.log" /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results/returning-visitor-load.log
             cp "/tmp/capacity-diagnostic/$arm.json" /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results/returning-visitor-load.json
-            npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php > "/tmp/capacity-diagnostic/$arm-delivery.txt"
+            if [[ "$arm" == wordpress-* ]]; then
+              if npx wp-env run tests-cli -- wp plugin is-active wp-slimstat; then exit 1; fi
+              echo 'WordPress-only lower-bound control: no analytics by design; cookie threshold must fail.' > "/tmp/capacity-diagnostic/$arm-delivery.txt"
+            else
+              npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php > "/tmp/capacity-diagnostic/$arm-delivery.txt"
+            fi
             tail -65 "/tmp/capacity-diagnostic/$arm.log"
           done
           echo 'Diagnostic completion is not a release pass. Original thresholds and every arm verdict remain in the artifact.'
@@ -294,7 +302,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-capacity-dec1-${{ matrix.runner }}
+          name: release-capacity-wordpress-control-${{ matrix.runner }}
           path: /tmp/capacity-diagnostic/
           if-no-files-found: error
       - name: Stop disposable target
