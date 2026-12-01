@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-29T11:22:10+00:00\n"
+"POT-Creation-Date: 2026-12-01T08:05:34+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1942,8 +1942,8 @@ msgid "Visits that arrived without a source, such as typed addresses and bookmar
 msgstr ""
 
 #: admin/index.php:4711
-#: src/Ecommerce/Report.php:469
-#: src/Ecommerce/Report.php:483
+#: src/Ecommerce/Report.php:475
+#: src/Ecommerce/Report.php:489
 #: src/Reports/AcquisitionReport.php:108
 #: src/Reports/AcquisitionReport.php:110
 #: src/Reports/AcquisitionReport.php:298
@@ -2868,7 +2868,7 @@ msgid "Pro sends a daily, weekly or monthly summary of your top pages, sources a
 msgstr ""
 
 #: admin/view/heatmaps.php:32
-#: admin/view/wp-slimstat-reports.php:1937
+#: admin/view/wp-slimstat-reports.php:1941
 #: src/Heatmap/Store.php:422
 msgid "Page"
 msgstr ""
@@ -3025,19 +3025,19 @@ msgid "All devices"
 msgstr ""
 
 #: admin/view/heatmaps.php:130
-#: src/Ecommerce/Report.php:475
+#: src/Ecommerce/Report.php:481
 #: admin/assets/js/heatmaps.js:106
 msgid "Desktop"
 msgstr ""
 
 #: admin/view/heatmaps.php:131
-#: src/Ecommerce/Report.php:476
+#: src/Ecommerce/Report.php:482
 #: admin/assets/js/heatmaps.js:106
 msgid "Tablet"
 msgstr ""
 
 #: admin/view/heatmaps.php:132
-#: src/Ecommerce/Report.php:475
+#: src/Ecommerce/Report.php:481
 #: admin/assets/js/heatmaps.js:106
 msgid "Mobile"
 msgstr ""
@@ -3133,7 +3133,7 @@ msgstr ""
 #. translators: %s: URL of the geolocation settings section.
 #: admin/view/index.php:35
 #: admin/view/index.php:39
-#: admin/view/wp-slimstat-reports.php:2867
+#: admin/view/wp-slimstat-reports.php:2871
 #, php-format
 msgid "Geolocation is unavailable for new visits. Previously collected locations remain in reports. <a href='%s' class='noslimstat'>Check Settings</a>."
 msgstr ""
@@ -3270,8 +3270,8 @@ msgstr ""
 #: admin/view/partials/ecommerce.php:119
 #: admin/view/partials/ecommerce.php:148
 #: admin/view/partials/ecommerce.php:153
-#: src/Ecommerce/Report.php:384
-#: src/Ecommerce/Report.php:394
+#: src/Ecommerce/Report.php:390
+#: src/Ecommerce/Report.php:400
 #: admin/assets/js/ecommerce.js:54
 msgid "Net sales"
 msgstr ""
@@ -3282,17 +3282,17 @@ msgstr ""
 
 #: admin/view/partials/ecommerce.php:70
 #: admin/view/partials/ecommerce.php:148
-#: src/Ecommerce/Report.php:394
+#: src/Ecommerce/Report.php:400
 msgid "Orders"
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:70
-msgid "Processing, completed and refunded orders, by creation date."
+msgid "Paid and refunded orders, by creation date."
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:71
 #: admin/view/partials/ecommerce.php:218
-#: src/Ecommerce/Report.php:395
+#: src/Ecommerce/Report.php:401
 msgid "Average order value"
 msgstr ""
 
@@ -3302,7 +3302,7 @@ msgstr ""
 
 #: admin/view/partials/ecommerce.php:72
 #: admin/view/partials/ecommerce.php:219
-#: src/Ecommerce/Report.php:396
+#: src/Ecommerce/Report.php:402
 msgid "Purchase rate (tracked visits)"
 msgstr ""
 
@@ -3890,9 +3890,9 @@ msgid "What this period suggests checking, most important first."
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:208
-#: src/Ecommerce/Report.php:374
-#: src/Ecommerce/Report.php:393
-#: src/Ecommerce/Report.php:406
+#: src/Ecommerce/Report.php:380
+#: src/Ecommerce/Report.php:399
+#: src/Ecommerce/Report.php:412
 msgid "Data quality"
 msgstr ""
 
@@ -3997,7 +3997,7 @@ msgstr ""
 
 #. translators: 1: visits without the next step, 2: visits at the current step.
 #: admin/view/partials/ecommerce.php:211
-msgid "Check a consented product-to-checkout visit, then confirm an included order appears after background synchronization. Pending and on-hold orders do not count as sales."
+msgid "Check a consented product-to-checkout visit, then confirm an included order appears after background synchronization. Unpaid orders do not count as sales."
 msgstr ""
 
 #. translators: 1: visits without the next step, 2: visits at the current step.
@@ -4225,7 +4225,7 @@ msgstr ""
 
 #. translators: 1: step count, 2: conversion rate
 #: admin/view/partials/goals-funnels/funnel-summary.php:52
-#: admin/view/wp-slimstat-reports.php:2513
+#: admin/view/wp-slimstat-reports.php:2517
 #: admin/assets/js/goals-funnels.js:710
 #, php-format,js-format
 msgid "%1$d-step funnel · %2$s%% conversion rate"
@@ -4290,7 +4290,7 @@ msgid "Landing → Form → Thank-you (only if you redirect after submit)"
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:70
-#: admin/view/wp-slimstat-reports.php:2180
+#: admin/view/wp-slimstat-reports.php:2184
 msgid "+ Add funnel"
 msgstr ""
 
@@ -4319,7 +4319,7 @@ msgid "Templates pre-fill the dimension and operator. You fill in the URLs or ev
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:135
-#: admin/view/wp-slimstat-reports.php:2451
+#: admin/view/wp-slimstat-reports.php:2455
 msgid "Configured funnels"
 msgstr ""
 
@@ -4411,7 +4411,7 @@ msgid "Unique visitors who matched this goal at least once."
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:111
-#: admin/view/wp-slimstat-reports.php:2290
+#: admin/view/wp-slimstat-reports.php:2294
 msgid "Uniques"
 msgstr ""
 
@@ -4420,7 +4420,7 @@ msgid "Matching pageviews. A single visitor can match several times, so Total is
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:115
-#: admin/view/wp-slimstat-reports.php:2291
+#: admin/view/wp-slimstat-reports.php:2295
 #: admin/assets/js/admin.js:159
 msgid "Total"
 msgstr ""
@@ -4671,9 +4671,9 @@ msgid "Date and Time"
 msgstr ""
 
 #: admin/view/right-now.php:246
-#: admin/view/wp-slimstat-reports.php:1801
-#: admin/view/wp-slimstat-reports.php:1809
-#: admin/view/wp-slimstat-reports.php:2598
+#: admin/view/wp-slimstat-reports.php:1805
+#: admin/view/wp-slimstat-reports.php:1813
+#: admin/view/wp-slimstat-reports.php:2602
 msgid "Open this URL in a new window"
 msgstr ""
 
@@ -5262,7 +5262,7 @@ msgid "Check your connection. A firewall or security policy may also be blocking
 msgstr ""
 
 #: admin/view/videos.php:48
-#: admin/assets/js/country-cities.js:48
+#: admin/assets/js/country-cities.js:49
 msgid "Try again"
 msgstr ""
 
@@ -5373,7 +5373,7 @@ msgid "User Agent"
 msgstr ""
 
 #: admin/view/wp-slimstat-db.php:88
-#: admin/view/wp-slimstat-reports.php:1937
+#: admin/view/wp-slimstat-reports.php:1941
 msgid "Coordinates"
 msgstr ""
 
@@ -5969,7 +5969,7 @@ msgid "Only pageviews with a recorded search term appear here. Dashed chart line
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:230
-#: admin/view/wp-slimstat-reports.php:2851
+#: admin/view/wp-slimstat-reports.php:2855
 msgid "Top Countries"
 msgstr ""
 
@@ -6281,12 +6281,12 @@ msgid "Funnels"
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:986
-#: admin/view/wp-slimstat-reports.php:2425
+#: admin/view/wp-slimstat-reports.php:2429
 msgid "Visualize conversion funnels with step-by-step drop-off analysis."
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:992
-#: admin/assets/js/country-cities.js:135
+#: admin/assets/js/country-cities.js:136
 msgid "Top Cities"
 msgstr ""
 
@@ -6421,123 +6421,123 @@ msgstr ""
 msgid "%s ago"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1813
-#: admin/view/wp-slimstat-reports.php:1937
+#: admin/view/wp-slimstat-reports.php:1817
+#: admin/view/wp-slimstat-reports.php:1941
 msgid "IP"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1937
+#: admin/view/wp-slimstat-reports.php:1941
 #: src/Heatmap/Store.php:421
 #: admin/assets/js/admin.js:157
 msgid "Date"
 msgstr ""
 
 #. translators: 1: used count, 2: maximum count
-#: admin/view/wp-slimstat-reports.php:2120
+#: admin/view/wp-slimstat-reports.php:2124
 #, php-format
 msgid "%1$d of %2$d used"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2149
+#: admin/view/wp-slimstat-reports.php:2153
 msgid "+ Add goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2173
+#: admin/view/wp-slimstat-reports.php:2177
 #: admin/assets/js/goals-funnels.js:502
 msgid "See templates"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2219
-#: admin/view/wp-slimstat-reports.php:2324
+#: admin/view/wp-slimstat-reports.php:2223
+#: admin/view/wp-slimstat-reports.php:2328
 msgid "Goal data reflects visitors who provided statistics consent."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2280
+#: admin/view/wp-slimstat-reports.php:2284
 msgid "No goals defined yet."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2289
+#: admin/view/wp-slimstat-reports.php:2293
 msgid "Goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2292
+#: admin/view/wp-slimstat-reports.php:2296
 msgid "CR%"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2308
+#: admin/view/wp-slimstat-reports.php:2312
 msgid "Not shown here. Open the Goals report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2415
+#: admin/view/wp-slimstat-reports.php:2419
 msgid "Step 1"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2415
+#: admin/view/wp-slimstat-reports.php:2419
 msgid "Step 2"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2415
+#: admin/view/wp-slimstat-reports.php:2419
 msgid "Step 3"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2424
+#: admin/view/wp-slimstat-reports.php:2428
 msgid "Visualize every step of the journey"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2426
+#: admin/view/wp-slimstat-reports.php:2430
 msgid "Unlock funnel reports with Pro."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2432
+#: admin/view/wp-slimstat-reports.php:2436
 msgid "No funnels configured."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2496
+#: admin/view/wp-slimstat-reports.php:2500
 msgid "Not shown here. Open the Funnels report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2506
+#: admin/view/wp-slimstat-reports.php:2510
 msgid "No matching visitors in this date range."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2607
-#: admin/view/wp-slimstat-reports.php:2609
+#: admin/view/wp-slimstat-reports.php:2611
+#: admin/view/wp-slimstat-reports.php:2613
 msgid "Filter by element in a group"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2647
+#: admin/view/wp-slimstat-reports.php:2651
 msgid "Moz Domain Authority"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2648
+#: admin/view/wp-slimstat-reports.php:2652
 msgid "A normalized 100-point score representing the likelihood of a domain to rank well in search engine results."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2652
+#: admin/view/wp-slimstat-reports.php:2656
 msgid "Moz Backlinks"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2653
+#: admin/view/wp-slimstat-reports.php:2657
 msgid "Number of external equity links to your website."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2657
+#: admin/view/wp-slimstat-reports.php:2661
 msgid "Moz Links"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2658
+#: admin/view/wp-slimstat-reports.php:2662
 msgid "The number of links (external, equity or nonequity or not) to your homepage."
 msgstr ""
 
 #. translators: 1: pageview count, e.g. "12 pageviews", 2: share of all pageviews, e.g. "4.2".
-#: admin/view/wp-slimstat-reports.php:2718
+#: admin/view/wp-slimstat-reports.php:2722
 #, php-format
 msgid "%1$s · %2$s%%"
 msgstr ""
 
 #. translators: %s: pageview count.
-#: admin/view/wp-slimstat-reports.php:2720
-#: admin/view/wp-slimstat-reports.php:2804
+#: admin/view/wp-slimstat-reports.php:2724
+#: admin/view/wp-slimstat-reports.php:2808
 #: src/Reports/AcquisitionReport.php:280
 #, php-format
 msgid "%s pageview"
@@ -6545,57 +6545,57 @@ msgid_plural "%s pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2814
+#: admin/view/wp-slimstat-reports.php:2818
 msgid "World map of pageviews by country and city"
 msgstr ""
 
 #. translators: %s: number of cities drawn on the map.
-#: admin/view/wp-slimstat-reports.php:2823
+#: admin/view/wp-slimstat-reports.php:2827
 #, php-format
 msgid "Top %s city: bigger dot, more pageviews"
 msgid_plural "Top %s cities: bigger dot, more pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2825
+#: admin/view/wp-slimstat-reports.php:2829
 msgid "Cities: bigger dot, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2832
+#: admin/view/wp-slimstat-reports.php:2836
 msgid "Countries: darker, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2836
+#: admin/view/wp-slimstat-reports.php:2840
 msgid "City dots appear as new visits are recorded."
 msgstr ""
 
 #. translators: %s: URL of the Geolocation precision setting.
-#: admin/view/wp-slimstat-reports.php:2843
+#: admin/view/wp-slimstat-reports.php:2847
 #, php-format
 msgid "To see which cities your visitors come from, set Geolocation precision to City in <a href=\"%s\" class=\"noslimstat\">Settings</a>."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3002
+#: admin/view/wp-slimstat-reports.php:3006
 msgid "Edit user profile"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3017
+#: admin/view/wp-slimstat-reports.php:3021
 msgid "src"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3021
+#: admin/view/wp-slimstat-reports.php:3025
 msgid "serp"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3050
+#: admin/view/wp-slimstat-reports.php:3054
 msgid "Remove filter for"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3055
+#: admin/view/wp-slimstat-reports.php:3059
 msgid "Save"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3059
+#: admin/view/wp-slimstat-reports.php:3063
 msgid "Reset All"
 msgstr ""
 
@@ -9046,121 +9046,121 @@ msgstr ""
 msgid "Your SlimStat analytics table uses the MyISAM storage engine, and Ecommerce needs InnoDB. Ask your host to convert the table to InnoDB, then set up Ecommerce again."
 msgstr ""
 
-#: src/Ecommerce/Report.php:55
+#: src/Ecommerce/Report.php:56
 msgid "Choose a valid order currency."
 msgstr ""
 
-#: src/Ecommerce/Report.php:59
+#: src/Ecommerce/Report.php:60
 msgid "This addon filter cannot be applied to Ecommerce. Remove it to load this report."
 msgstr ""
 
-#: src/Ecommerce/Report.php:63
+#: src/Ecommerce/Report.php:64
 msgid "Ecommerce reports use one store at a time. Open the store dashboard to review its revenue."
 msgstr ""
 
-#: src/Ecommerce/Report.php:97
-#: src/Ecommerce/Report.php:435
+#: src/Ecommerce/Report.php:103
+#: src/Ecommerce/Report.php:441
 msgid "Ecommerce data could not be loaded. Check reporting setup and the database connection, then retry."
 msgstr ""
 
-#: src/Ecommerce/Report.php:248
+#: src/Ecommerce/Report.php:254
 msgid "Choose a shorter period to explore Ecommerce trends (up to 366 monthly points)."
 msgstr ""
 
-#: src/Ecommerce/Report.php:286
+#: src/Ecommerce/Report.php:292
 msgid "Set up Ecommerce for the current analytics database before loading reports."
 msgstr ""
 
-#: src/Ecommerce/Report.php:289
+#: src/Ecommerce/Report.php:295
 msgid "SlimStat was deactivated and may have missed order changes. Rebuild Ecommerce reports to reconcile with WooCommerce."
 msgstr ""
 
-#: src/Ecommerce/Report.php:292
+#: src/Ecommerce/Report.php:298
 msgid "The store timezone changed. Rebuild Ecommerce reports to align order dates with the date picker."
 msgstr ""
 
-#: src/Ecommerce/Report.php:295
+#: src/Ecommerce/Report.php:301
 msgid "This date range is in the future. Choose a period with observed activity."
 msgstr ""
 
-#: src/Ecommerce/Report.php:374
+#: src/Ecommerce/Report.php:380
 msgid "Ecommerce is unavailable. Activate WooCommerce and set up reporting."
 msgstr ""
 
-#: src/Ecommerce/Report.php:383
-#: src/Ecommerce/Report.php:393
+#: src/Ecommerce/Report.php:389
+#: src/Ecommerce/Report.php:399
 msgid "Currency"
 msgstr ""
 
-#: src/Ecommerce/Report.php:389
+#: src/Ecommerce/Report.php:395
 msgid "Provisional: synchronization is incomplete."
 msgstr ""
 
-#: src/Ecommerce/Report.php:389
+#: src/Ecommerce/Report.php:395
 msgid "Some orders could not be imported, so totals may miss them."
 msgstr ""
 
-#: src/Ecommerce/Report.php:389
+#: src/Ecommerce/Report.php:395
 msgid "WooCommerce totals; attribution covers retained tracked visits only."
 msgstr ""
 
-#: src/Ecommerce/Report.php:390
+#: src/Ecommerce/Report.php:396
 msgid "Part of this period is outside analytics retention."
 msgstr ""
 
-#: src/Ecommerce/Report.php:392
+#: src/Ecommerce/Report.php:398
 msgid "Reporting period"
 msgstr ""
 
-#: src/Ecommerce/Report.php:397
+#: src/Ecommerce/Report.php:403
 msgid "Tracked buying / eligible visits"
 msgstr ""
 
-#: src/Ecommerce/Report.php:398
+#: src/Ecommerce/Report.php:404
 msgid "Linked / included orders"
 msgstr ""
 
-#: src/Ecommerce/Report.php:399
+#: src/Ecommerce/Report.php:405
 msgid "Scope"
 msgstr ""
 
-#: src/Ecommerce/Report.php:399
+#: src/Ecommerce/Report.php:405
 msgid "Selected traffic filters; unlinked orders excluded."
 msgstr ""
 
-#: src/Ecommerce/Report.php:399
+#: src/Ecommerce/Report.php:405
 msgid "All included orders in this currency and period."
 msgstr ""
 
-#: src/Ecommerce/Report.php:400
+#: src/Ecommerce/Report.php:406
 msgid "Basis"
 msgstr ""
 
-#: src/Ecommerce/Report.php:400
+#: src/Ecommerce/Report.php:406
 msgid "Order-created cohort; refunds revise original orders; net sales exclude tax and shipping."
 msgstr ""
 
-#: src/Ecommerce/Report.php:406
+#: src/Ecommerce/Report.php:412
 msgid "Ecommerce could not be loaded. Review its reporting setup and selected filters."
 msgstr ""
 
-#: src/Ecommerce/Report.php:416
+#: src/Ecommerce/Report.php:422
 msgid "Store reporting permission is required to view Ecommerce."
 msgstr ""
 
-#: src/Ecommerce/Report.php:472
+#: src/Ecommerce/Report.php:478
 msgid "Deleted product"
 msgstr ""
 
-#: src/Ecommerce/Report.php:476
+#: src/Ecommerce/Report.php:482
 msgid "Guest checkout"
 msgstr ""
 
-#: src/Ecommerce/Report.php:477
+#: src/Ecommerce/Report.php:483
 msgid "Registered account"
 msgstr ""
 
-#: src/Ecommerce/Report.php:481
+#: src/Ecommerce/Report.php:487
 msgid "No campaign"
 msgstr ""
 
@@ -9868,7 +9868,7 @@ msgid "Intervals are sampled evenly across the full period; comparisons use matc
 msgstr ""
 
 #: src/Reports/AiReport.php:240
-msgid "Net sales is after discounts and refunds, excluding tax and shipping, for processing, completed and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Customer segments mean guest or account, not new or returning customers. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device attribution require a retained visit. Traffic filters exclude unlinked orders. Missing data is unknown, not zero."
+msgid "Net sales is after discounts and refunds, excluding tax and shipping, for paid and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Customer segments mean guest or account, not new or returning customers. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device attribution require a retained visit. Traffic filters exclude unlinked orders. Missing data is unknown, not zero."
 msgstr ""
 
 #: src/Reports/AiReport.php:241
@@ -9904,7 +9904,7 @@ msgid "Orders that used this coupon."
 msgstr ""
 
 #: src/Reports/AiReport.php:259
-msgid "Included orders: processing, completed and refunded, by creation date."
+msgid "Included orders: paid and refunded, by creation date."
 msgstr ""
 
 #: src/Reports/AiReport.php:260
@@ -10059,7 +10059,7 @@ msgstr ""
 
 #. translators: %s: country name.
 #: src/Reports/CountryCities.php:53
-#: admin/assets/js/country-cities.js:135
+#: admin/assets/js/country-cities.js:136
 #, php-format,js-format
 msgid "Top Cities in %s"
 msgstr ""
@@ -11651,11 +11651,11 @@ msgstr ""
 msgid "Requires WordPress 7.0 or newer. Provider API charges may apply."
 msgstr ""
 
-#: admin/assets/js/country-cities.js:82
+#: admin/assets/js/country-cities.js:83
 msgid "Loading city statistics…"
 msgstr ""
 
-#: admin/assets/js/country-cities.js:99
+#: admin/assets/js/country-cities.js:100
 msgid "City statistics could not be loaded."
 msgstr ""
 
