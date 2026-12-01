@@ -132,8 +132,8 @@ jobs:
       - name: Freeze candidate and released baseline for a same-runner comparison
         run: |
           mkdir -p /tmp/capacity-candidate /tmp/capacity-current /tmp/capacity-baseline /tmp/slimstat-capacity-target/wp-slimstat
-          git archive "$GITHUB_SHA" | tar -x -C /tmp/capacity-candidate
-          git archive bf0845aeb92ae196369831f2ba7d345dff980c12 | tar -x -C /tmp/capacity-current
+          git archive 4c0f9151543f83269be7848494cab6a7e92452a4 | tar -x -C /tmp/capacity-candidate
+          git archive 4c0f9151543f83269be7848494cab6a7e92452a4 | tar -x -C /tmp/capacity-current
           git archive cbb56769fc2bddf301e601ea896add80c66780b3 | tar -x -C /tmp/capacity-baseline
           composer --working-dir=/tmp/capacity-candidate run build:autoload
           composer --working-dir=/tmp/capacity-current run build:autoload
@@ -248,7 +248,7 @@ jobs:
         run: |
           mkdir -p /tmp/capacity-diagnostic
           lscpu > /tmp/capacity-diagnostic/cpu.txt
-          printf 'candidate=%s\ncurrent=bf0845aeb92ae196369831f2ba7d345dff980c12\nbaseline=cbb56769fc2bddf301e601ea896add80c66780b3\n' "$GITHUB_SHA" > /tmp/capacity-diagnostic/refs.txt
+          printf 'candidate=%s\ncurrent=4c0f9151543f83269be7848494cab6a7e92452a4\nbaseline=cbb56769fc2bddf301e601ea896add80c66780b3\n' "4c0f9151543f83269be7848494cab6a7e92452a4" > /tmp/capacity-diagnostic/refs.txt
           npx wp-env run tests-cli -- wp eval '
             $r=SlimStat\Services\Browscap::update_browscap_database(true);
             if (!is_readable(wp_slimstat::$upload_dir."/browscap-cache-master/version.txt")) throw new RuntimeException(wp_json_encode($r));
@@ -256,9 +256,9 @@ jobs:
           ' > /tmp/capacity-diagnostic/browscap-install.txt
           web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
           test -n "$web"
-          for arm in current-16 candidate-16 baseline-16; do
-            kind=${arm%-*}
-            workers=${arm##*-}
+          for arm in baseline-first current-first current-second baseline-second; do
+            kind=${arm%%-*}
+            workers=16
             rsync -a --delete "/tmp/capacity-$kind/" /tmp/slimstat-capacity-target/wp-slimstat/
             npx wp-env run tests-cli -- wp eval '
               include_once WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php";
@@ -273,8 +273,12 @@ jobs:
             docker restart "$web"
             curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 http://localhost:8889/ -o /dev/null
             docker exec "$web" rm -f /tmp/slimstat-runtime-profile.jsonl
+            (while true; do date -u +%FT%TZ; docker stats --no-stream --format '{{json .}}'; sleep 1; done) > "/tmp/capacity-diagnostic/$arm-resources.jsonl" 2>&1 &
+            monitor_pid=$!
             status=0
             k6 run --summary-export "/tmp/capacity-diagnostic/$arm.json" tests/perf/returning-visitor-load.js > "/tmp/capacity-diagnostic/$arm.log" 2>&1 || status=$?
+            kill "$monitor_pid" 2>/dev/null || true
+            wait "$monitor_pid" 2>/dev/null || true
             echo "$arm exit=$status" | tee -a /tmp/capacity-diagnostic/verdicts.txt
             docker cp "$web":/tmp/slimstat-runtime-profile.jsonl "/tmp/capacity-diagnostic/$arm-runtime.jsonl"
             mkdir -p /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/results /tmp/slimstat-capacity-target/wp-slimstat/tests/perf/lib
@@ -290,7 +294,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: release-capacity-buffer-${{ matrix.runner }}
+          name: release-capacity-dec1-${{ matrix.runner }}
           path: /tmp/capacity-diagnostic/
           if-no-files-found: error
       - name: Stop disposable target
