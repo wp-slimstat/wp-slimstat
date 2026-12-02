@@ -416,6 +416,33 @@ foreach (['/subsite/a%2Fb?value=a%26b', '/search?q=日本語', 'https://other.ex
 }
 assert_same('', extract_href(render_column('resource', 'javascript:alert(1)', 'resource IS NOT NULL')), 'Unsafe resource schemes remain blocked');
 
+// Users by Page includes historical rows whose resource is NULL.
+set_error_handler(static function ($severity, $message, $file, $line) {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+try {
+    foreach ([null, ''] as $missing_resource) {
+        assert_same(get_site_url(), wp_slimstat_reports::get_resource_url($missing_resource), 'Missing resources keep the existing empty-path URL');
+        ob_start();
+        try {
+            wp_slimstat_reports::show_group_by([
+                'columns'      => 'resource',
+                'column_group' => 'username',
+                'raw'          => make_data_callback([
+                    ['resource' => $missing_resource, 'column_group' => 'historical-user', 'counthits' => 2],
+                ]),
+            ]);
+        } finally {
+            $group_html = ob_get_clean();
+        }
+        assert_contains('historical-user', $group_html, 'Users by Page preserves the user when the resource is missing');
+        assert_contains('<span>2</span>', $group_html, 'Users by Page preserves the count when the resource is missing');
+        assert_same(get_site_url(), extract_href($group_html), 'Users by Page keeps its existing empty-path link');
+    }
+} finally {
+    restore_error_handler();
+}
+
 // A nonempty numeric name must survive rendering, while genuinely missing names stay Guest.
 foreach (['username', 'author'] as $column) {
     foreach (['0', 'historical-name', '', null] as $name) {

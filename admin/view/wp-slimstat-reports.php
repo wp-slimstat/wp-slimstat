@@ -3154,7 +3154,7 @@ class wp_slimstat_reports
     public static function get_resource_url($resource, $blog_id = null)
     {
         // Some PHP builds replace non-ASCII bytes while parsing an unencoded URL.
-        $resource = preg_replace_callback('/[\x80-\xff]/', static function ($match) { return rawurlencode($match[0]); }, $resource);
+        $resource = preg_replace_callback('/[\x80-\xff]/', static function ($match) { return rawurlencode($match[0]); }, $resource ?? '');
         // KSES can mistake a colon inside a relative URL's query for its scheme.
         return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
     }
