@@ -29,6 +29,8 @@ if ('without-woocommerce' === ($args[0] ?? '')) {
 	echo "PASS: WooCommerce-absent fallback includes only the original paid/refunded statuses.\n";
 	return;
 }
+// WooCommerce fixtures and cleanup need the admin memory allowance, beyond the CLI default.
+wp_raise_memory_limit('admin');
 if (!Integration::available()) { throw new RuntimeException('WooCommerce must be active for the order regression.'); }
 if (get_option('slimstat_ecommerce_test_fixture', [])) {
 	throw new RuntimeException('An Ecommerce fixture is already owned by another test.');
