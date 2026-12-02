@@ -52,7 +52,8 @@ function writeScratchPhp(name: string, code: string): { hostPath: string; cliPat
   fs.mkdirSync(dir, { recursive: true });
 
   const hostPath = path.join(dir, name);
-  fs.writeFileSync(hostPath, code);
+  // Admin/report fixtures need the same headroom as wp-admin when WooCommerce is loaded.
+  fs.writeFileSync(hostPath, code.replace(/^<\?php\s*/, "<?php\nwp_raise_memory_limit('admin');\n"));
 
   return {
     hostPath,
