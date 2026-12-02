@@ -416,7 +416,7 @@ foreach (['/subsite/a%2Fb?value=a%26b', '/search?q=日本語', 'https://other.ex
 }
 assert_same('', extract_href(render_column('resource', 'javascript:alert(1)', 'resource IS NOT NULL')), 'Unsafe resource schemes remain blocked');
 
-// Users by Page includes historical rows whose resource is NULL.
+// The Users by Page renderer must also accept supplied historical rows with a NULL resource.
 set_error_handler(static function ($severity, $message, $file, $line) {
     throw new ErrorException($message, 0, $severity, $file, $line);
 });

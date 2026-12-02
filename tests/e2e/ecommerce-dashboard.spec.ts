@@ -25,6 +25,7 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     expect(evidence.result).toBe('pass');
     expect(fixture('chart').result).toBe('pass');
     const native = JSON.parse(runWordPressFixture(`<?php
+      wp_raise_memory_limit('admin');
       wp_set_current_user(get_user_by('login', 'admin')->ID);
       require_once dirname(SLIMSTAT_FILE) . '/admin/index.php';
       $context = \\SlimStat\\Reports\\AiReport::context(['report' => 'slim_p10_01', 'from' => gmdate('Y-m-d', ${seed.start}), 'to' => gmdate('Y-m-d', ${seed.start}), 'filters' => ['addon_ecommerce_currency' => 'equals USD']]);
