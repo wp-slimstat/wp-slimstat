@@ -1,3 +1,45 @@
+= 6.1.4 - 2026-11-26 =
+
+**Improved**
+
+* Sale offers now come only from Horizon; the built-in Black Friday strip is removed.
+
+**Fixed**
+
+* WooCommerce Analytics includes custom paid order statuses such as Shipped and Delivered in summaries, charts, breakdowns and exports. Reports follow changes to the store's paid-status configuration without a rebuild, while preserving refunds and unpaid-order exclusions. [#442](https://github.com/wp-slimstat/wp-slimstat/issues/442)
+* The Live Analytics chart keeps a stable height on phones during refreshes, and its empty-state message stays above the axis labels. Its refresh button and scrolling work with the keyboard, its translated chart title follows the selected metric for screen readers, the LIVE label and selected metrics have clearer contrast, and setup and getting-started notice links are underlined.
+* Access Log browser, platform, country and delete controls keep at least 24-pixel click targets on desktop and phones, including right-to-left layouts. Heatmaps Refresh also has a larger click target. Report tooltips stay within the screen on phones and in right-to-left layouts.
+* Canceled report batches no longer start extra requests while leaving a page; manual refresh and fallback after server errors keep working.
+* Quickly reopening a country’s city report no longer leaves it stuck loading, and closing it returns focus to the latest country.
+* Customize has a labeled destination menu for moving reports between screens and restoring inactive reports without dragging. Locked reports prioritize the licence action when Pro is already active, and chart previews distinguish illustrative bars from measured counters.
+* Resource links preserve query URLs, ports and Unicode paths. Access Log filter icons have explicit accessible names, filter placeholders meet contrast requirements, and daily averages retain fractional values on low-traffic sites.
+* Date presets support keyboard navigation and activation. Custom ranges have labeled date fields with validation, and Escape returns focus to the date button. Heatmaps Help explains page-path search.
+* Empty reports describe missing matching data without implying that all pageviews are missing from the selected period.
+* Live visitor lists retain their counts without dividing them by totals from the selected historical period.
+* Audience reports distinguish unavailable visit-based ratios from measured zero values. Empty periods show “Not available” for bounce rate, pageviews per visit, visit-duration percentages and average visit duration; CSV exports leave those unavailable values blank. Overview explains which counters use live time windows.
+* Weekly chart labels use each report's own dates, including Dashboard widgets that load later. Chart interval controls have accessible names, report bodies support keyboard scrolling, and report controls have clearer contrast and links. Free export buttons identify the Pro requirement, and Settings pages no longer initialize a missing report date picker.
+* Access Log shows each pageview on one line again, with its details at the far edge, as in 5.5. A long page title or a narrow screen still moves the details below the page.
+* On desktop, when you hide reports, the ones left grow to fill the window instead of keeping their fixed height. This covers a full-width report at the end of the page (such as the Access Log), a report left on its own, and a few reports that share one row. Charts and phones keep their usual size. ([#295](https://github.com/wp-slimstat/wp-slimstat/issues/295))
+* Access Log keeps a visit together when some pageviews have no browser fingerprint.
+* Migration shows failed repair details beside the step, explains unavailable online repairs, and offers the utf8mb4 conversion and legacy repair sequence before host SQL guidance.
+* Long translated diagnostics remain valid UTF-8 when saved, so their messages remain visible after reloading.
+* Delayed pageview updates keep their original visit when a cookie expires or the request identity changes. Concurrent updates cannot split an established visit or undo a consent merge.
+* Real-time page, country and visitor counts use separate date ranges for new views and long reads, reducing database work while preserving the counts.
+* Heatmaps preserve line breaks, spaces within patterns, plus signs and encoded paths in Pages to track. Pasted URLs match their paths; older collapsed wildcard and URL lists are recovered without turning path fragments into separate wildcards. Entries with encoded query or fragment delimiters are ignored to keep capture within the selected pages. ([#420](https://github.com/wp-slimstat/wp-slimstat/issues/420))
+* JavaScript URL updates preserve plus signs and accept valid paths. Late consent events keep cookieless visits together when GDPR mode is disabled.
+* Visitor IP, username and other filter links in WordPress Dashboard widgets now open the filtered Real-time report instead of a "not allowed" page. ([#418](https://github.com/wp-slimstat/wp-slimstat/issues/418))
+* Simultaneous first visits now share the same daily visitor salt, keeping cookieless identities consistent.
+* Access Log handles historical visitor rows with missing notes or operating-system details without PHP deprecation warnings. Missing labels also remain safe in report exports and email reports. Users by Page also handles historical pageviews with no resource without PHP deprecation warnings.
+* Server tracking: fixed inflated Human Visits when tracking cookies are blocked or disabled, and improved detection of automated HTTP clients. Cookieless visits now honour Extend duration, including when the browser starts accepting tracking cookies during a visit. On a site upgraded from 5.x this starts once "Add the anonymous visitor identity column" has run under SlimStat → Migration; until then visits are counted as before. ([#417](https://github.com/wp-slimstat/wp-slimstat/issues/417))
+* Geolocation downloads begin shortly after activation instead of waiting a week. Missing databases are scheduled from admin visits and settings saves, and repeated GeoIP errors respect the 15-minute throttle after sanitization. ([#430](https://github.com/wp-slimstat/wp-slimstat/issues/430))
+* SlimStat → Migration offers a way out when the database refuses to widen older text columns: it shows repair SQL for your host to review and run during maintenance, or inspection steps for customized columns, and the database warning clears once a reload confirms the repair. ([#429](https://github.com/wp-slimstat/wp-slimstat/issues/429))
+* Tracking resumes after the five-second rate-limit window on Redis Object Cache, including for visitors blocked before upgrading. ([#435](https://github.com/wp-slimstat/wp-slimstat/issues/435))
+* Successful geolocation database updates clear old errors from Settings and Tracker Health. Failed updates keep their diagnostics. ([#436](https://github.com/wp-slimstat/wp-slimstat/issues/436))
+
+**Security**
+
+* Prevents a visitor from using a tracking cookie to change another visitor's pageview. Existing visit cookies continue to work.
+
 = 6.1.3 - 2026-11-21 =
 
 **Security**

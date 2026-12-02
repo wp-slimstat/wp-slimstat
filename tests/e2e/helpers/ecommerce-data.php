@@ -7,6 +7,8 @@ use SlimStat\Ecommerce\Report;
 if (!defined('DB_NAME') || 'tests-wordpress' !== DB_NAME) {
 	throw new RuntimeException('Ecommerce fixtures require a disposable test database.');
 }
+// WooCommerce fixtures and cleanup need the admin memory allowance, beyond the CLI default.
+wp_raise_memory_limit('admin');
 $mode = $fixture_mode ?? ($args[0] ?? 'verify');
 $key = 'slimstat_ecommerce_test_fixture';
 $fixture = get_option($key, []);

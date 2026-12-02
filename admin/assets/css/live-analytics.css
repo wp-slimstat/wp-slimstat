@@ -269,6 +269,8 @@
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
+    min-height: 24px;
+    border: 0;
     background: rgba(239, 68, 68, 0.08);
     border-radius: 4px;
     flex-shrink: 0;
@@ -306,7 +308,14 @@
     line-height: 14px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #ef4444;
+    color: #b91c1c;
+    color: oklch(50.5% 0.213 27.518);
+}
+
+#slim_live_analytics .live-indicator:focus-visible,
+#slim_live_analytics .chart-container:focus-visible {
+    outline: 2px solid var(--ss-focus, #2271b1);
+    outline-offset: -2px;
 }
 
 /* LIVE Indicator Animations */
@@ -371,10 +380,6 @@
     animation: liveRippleFast 0.8s ease-in-out infinite;
 }
 
-.live-indicator.updating .live-text {
-    color: #dc2626;
-}
-
 /* Clickable Metric Items */
 .clickable-metric {
     cursor: pointer;
@@ -405,14 +410,16 @@
 }
 
 [id^="slim_"] .clickable-metric.active .metric-value {
-    color: var(--ss-brand-700, #dc3232) !important;
+    color: #b91c1c !important;
+    color: oklch(50.5% 0.213 27.518) !important;
 }
 
 .clickable-metric.active .metric-label,
 .clickable-metric.active .users-label,
 .clickable-metric.active .pages-label,
 .clickable-metric.active .countries-label {
-    color: #e7294b !important;
+    color: #b91c1c !important;
+    color: oklch(50.5% 0.213 27.518) !important;
 }
 
 .clickable-metric.active .metric-icon svg,
@@ -826,10 +833,11 @@
         border-radius: 10px;
     }
 
-    .empty-state {
-        position: sticky;
-        left: 0;
-        width: 100%;
+    #slim_live_analytics .empty-state {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        width: auto;
         transform: translateY(-50%);
         top: 50%;
     }
@@ -1081,6 +1089,7 @@
     #slim_live_analytics .metric-label { min-width: 0; flex: 0 1 auto; font-size: 14px; line-height: 20px; height: auto; gap: 6px; }
     #slim_live_analytics .metric-value { padding: 0; height: auto; font-size: 20px; line-height: 26px; letter-spacing: normal; }
     #slim_live_analytics .metric-icon, #slim_live_analytics .metric-icon svg { width: 18px; height: 18px; }
-    #slim_live_analytics .live-analytics-chart { height: 240px; }
+    /* The column layout needs a fixed flex basis to stop Chart.js growing its own container. */
+    #slim_live_analytics .live-analytics-chart:not(.live-analytics-chart--locked) { flex: 0 0 240px; height: 240px; min-height: 0; }
     #slim_live_analytics .live-analytics-chart--locked { height: auto; }
 }

@@ -85,6 +85,35 @@ test.describe('Access Log colour legend — clarity (seeded)', () => {
       expect(box!.x + box!.width).toBeLessThanOrEqual(legendBox!.x + legendBox!.width + 1);
     }
   });
+
+  test('visitor filter icons keep usable targets on phones and in RTL', async ({ page }) => {
+    await openAccessLog(page);
+    const icons = page.locator('#slim_p7_02 p.header a.inline-icon');
+    await expect(icons).toHaveCount(3);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const direction of ['ltr', 'rtl']) {
+        await page.evaluate(dir => {
+          document.documentElement.dir = dir;
+          document.body.classList.toggle('rtl', dir === 'rtl');
+        }, direction);
+        for (const icon of await icons.all()) {
+          // Read both boxes in one frame while direction changes can animate margins.
+          const geometry = await icon.evaluate(el => {
+            const box = el.getBoundingClientRect(), image = el.querySelector('img')!.getBoundingClientRect();
+            return { width: box.width, height: box.height, imageInside: image.left >= box.left && image.right <= box.right };
+          });
+          expect(geometry.width, `${direction} ${width}px target width`).toBeGreaterThanOrEqual(24);
+          expect(geometry.height, `${direction} ${width}px target height`).toBeGreaterThanOrEqual(24);
+          expect(geometry.imageInside).toBe(true);
+        }
+      }
+    }
+    const href = await icons.first().getAttribute('href');
+    await icons.first().click({ position: { x: 2, y: 2 } });
+    await expect.poll(() => new URL(page.url()).searchParams.get('fs[browser]'))
+      .toBe(new URL(href!).searchParams.get('fs[browser]'));
+  });
 });
 
 test.describe('Access Log row colours — per visitor type (seeds; throwaway DB only)', () => {

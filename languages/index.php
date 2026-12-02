@@ -626,10 +626,11 @@ class wp_slimstat_i18n
             self::init_dynamic_strings();
         }
 
-        if (!isset(self::$dynamic_strings[ strtolower($_code) ])) {
+        $key = strtolower($_code ?? '');
+        if (!isset(self::$dynamic_strings[$key])) {
             return $_code;
         }
 
-        return self::$dynamic_strings[ strtolower($_code) ];
+        return self::$dynamic_strings[$key];
     }
 }

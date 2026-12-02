@@ -20,6 +20,9 @@ const OCTOBER = `${BASE_URL}/wp-admin/admin.php?page=slimview2&fs[day]=equals+1&
 const dropSeeded = () => getPool().execute('DELETE FROM wp_slim_stats WHERE resource LIKE ?', [`${SEEDED}%`]);
 
 test.beforeAll(async () => {
+  // Lazy WordPress avatars otherwise race the copy-only offsite-request assertion.
+  await snapshotOption('show_avatars');
+  runWordPressFixture("<?php update_option('show_avatars', 0);");
   await dropSeeded();
   await seedPageviews({ count: 3, resourcePrefix: `${SEEDED}now-` });
   await seedPageviews({ count: 3, resourcePrefix: `${SEEDED}oct-`, baseDt: Date.UTC(2026, 9, 15, 12) / 1000 });
@@ -31,6 +34,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await dropSeeded();
   await clearStatsCaches();
+  await restoreOption('show_avatars');
   await closeDb();
 });
 

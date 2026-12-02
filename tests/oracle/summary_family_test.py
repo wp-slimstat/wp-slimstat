@@ -30,8 +30,8 @@ assert [item.get("counthits") for item in value[:-1]] == [1] * 7
 assert [item["metric"] for item in value[:4]] == [
     "0 - 30 seconds", "1 - 3 minutes", "3 - 5 minutes", "31 - 60 seconds"]
 assert visit_duration([], 1, 2)[-1] == {
-    "details": "", "metric": "Average Visit Duration", "value": "0:00"}
-assert all(item["value"] == "0%" for item in visit_duration([], 1, 2)[:-1])
+    "details": "", "metric": "Average Visit Duration", "value": None}
+assert all(item["value"] is None for item in visit_duration([], 1, 2)[:-1])
 
 try:
     visit_duration([{"visit_id": 1}], 1, 2)
@@ -67,6 +67,10 @@ assert summary == {
 }, summary
 assert next(row for row in visitors_summary(audience[:1], 10, 20)
             if row["metric"] == "Bounce rate")["value"] == "100.00"
+empty_summary = {row["metric"]: row["value"] for row in visitors_summary([], 10, 20)}
+assert empty_summary["Visits"] == "0"
+assert empty_summary["Bounce rate"] is None
+assert empty_summary["Pageviews per visit"] is None
 try:
     visitors_summary([dict(audience[0], username="café")], 10, 20)
     raise AssertionError("non-ASCII summary collation was guessed")

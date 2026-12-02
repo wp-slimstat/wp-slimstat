@@ -42,5 +42,7 @@ class ReportDataTest extends WpSlimstatTestCase {
 		self::assertSame( '0%', ReportData::summaryValue( array( 'metric' => 'Bounce rate', 'value' => 0 ) ) );
 		self::assertSame( '12.5%', ReportData::summaryValue( array( 'metric' => 'New Visitors Rate', 'value' => '12.5' ) ) );
 		self::assertSame( '42', ReportData::summaryValue( array( 'metric' => 'Visits', 'value' => 42 ) ) );
+		self::assertSame( 'Not available', ReportData::summaryValue( array( 'metric' => 'Bounce rate', 'value' => null ) ) );
+		self::assertSame( 'Not available', ReportData::summaryValue( array( 'metric' => 'Pageviews per visit', 'value' => null ) ) );
 	}
 }

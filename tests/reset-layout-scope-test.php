@@ -125,5 +125,9 @@ $request['order']['dashboard'] = 'slim_p9_02';
 save_result($request, 500);
 check(strpos($source, "add_action('wp_ajax_meta-box-order', ['wp_slimstat_admin', 'save_network_layout'], 0)") !== false, 'network guard must precede core metabox handler');
 $js = file_get_contents(__DIR__ . '/../admin/assets/js/admin.js');
-check(substr_count($js, 'slimstat_layout_scope: SlimStatAdminParams.layout_scope') === 2, 'both sort and clone/delete flows must carry scope');
+check(strpos($js, 'slimstat_layout_scope: SlimStatAdminParams.layout_scope') !== false
+    && strpos($js, '_slimstat_nonce: SlimStatAdminParams.network_layout_nonce') !== false,
+    'the shared layout save must carry network scope and nonce');
+check(strpos($js, 'stop: slimstatSaveLayout') !== false && substr_count($js, 'slimstatSaveLayout();') === 2,
+    'sort, native destination, and clone/delete flows must use the scoped layout save');
 echo "PASS: scoped network saves target existing user1 format; direct-core bypass, malformed/unauthorized requests and failed writes refuse; personal core flow untouched\n";

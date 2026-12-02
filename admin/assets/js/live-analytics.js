@@ -1078,13 +1078,9 @@
         var titleElement = container.querySelector(".chart-header h4");
         if (!titleElement) return;
 
-        var titles = {
-            users: "Active users per minutes",
-            pages: "Active pages per minutes",
-            countries: "Active countries per minutes",
-        };
+        var titles = this.config.metric_titles || {};
 
-        titleElement.textContent = titles[metric] || titles.users;
+        titleElement.textContent = titles[metric] || titles.users || titleElement.textContent;
     };
 
     /**

@@ -14,7 +14,7 @@ $already_seen = [];
         <hr class="wp-header-end">
 
         <p><?php
-            esc_html_e('You can drag and drop the placeholders below from one widget area to another, to customize the layout of each report screen. You can place multiple charts on the same view, clone reports or move them to the Inactive Reports if you are not interested in that specific metric.', 'wp-slimstat');
+            esc_html_e('Choose a screen from each report’s destination menu, or drag reports between areas. You can place multiple charts on one screen, clone reports, or move them to Inactive Reports and bring them back later.', 'wp-slimstat');
 if (is_network_admin()) {
     echo ' ';
     esc_html_e('By using the network-wide customizer, all your users will see the same layout you define, and they will not be able to customize it further.', 'wp-slimstat');
@@ -55,8 +55,14 @@ if (is_network_admin()) {
 					<button type='button' class='slimstat-font-" . esc_attr($icon) . "' title='" . esc_attr($title) . "' aria-label='" . esc_attr($title) . "' data-delete-label='" . esc_attr__('Delete', 'wp-slimstat') . "'></button>
 					" . (('inactive' != $a_location_id) ? ' <button type="button" class="slimstat-font-minus-circled" title="' . esc_attr__('Move to Inactive', 'wp-slimstat') . '" aria-label="' . esc_attr__('Move to Inactive', 'wp-slimstat') . '"></button>' : '') . "
 				</div>
-				<h3 class='hndle'>" . wp_kses_post(wp_slimstat_reports::$reports[$a_report_id]['title']) . '</h3>
-			</div>';
+				<h3 class='hndle'>" . wp_kses_post(wp_slimstat_reports::$reports[$a_report_id]['title']) . '</h3>';
+            /* translators: %s: report title. */
+            $move_label = sprintf(__('Move %s to', 'wp-slimstat'), wp_strip_all_tags($h['title']));
+            echo '<select class="slimstat-report-location" aria-label="' . esc_attr($move_label) . '">';
+            foreach (wp_slimstat_reports::$user_reports as $destination_id => $destination_reports) {
+                echo '<option value="' . esc_attr($destination_id) . '"' . selected($a_location_id, $destination_id, false) . '>' . esc_html(wp_slimstat_admin::$screens_info[$destination_id]['title']) . '</option>';
+            }
+            echo '</select></div>';
         } ?>
                 </div>
             </div>

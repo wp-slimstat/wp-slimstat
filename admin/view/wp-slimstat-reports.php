@@ -406,7 +406,7 @@ class wp_slimstat_reports
                 ],
                 'classes'   => ['normal'],
                 'locations' => ['slimview3'],
-                'tooltip'   => __('All values represent the percentages of pageviews within the corresponding time range.', 'wp-slimstat'),
+                'tooltip'   => __('Each bucket shows the percentage of human visits in that duration range. The average is estimated from the bucket totals.', 'wp-slimstat'),
             ],
             'slim_p2_13' => [
                 'title'         => __('Recent Countries', 'wp-slimstat'),
@@ -1352,7 +1352,7 @@ class wp_slimstat_reports
     /**
      * The one empty state for legacy reports (audit E1–E3, E5, C6). It says which of three
      * things is true: nothing was ever tracked, the filters exclude everything, or this date
-     * range is empty. It then says what to do next. $hint is the report's own line (e.g. which
+     * report has no matching data in the range. $hint is the report's own line (e.g. which
      * setting feeds it); $title replaces the date-range line for a report with no range, such
      * as the Access Log. Keeps p.nodata: E2E specs use it to tell "empty" from "has rows".
      */
@@ -1372,7 +1372,7 @@ class wp_slimstat_reports
         } elseif (!empty(wp_slimstat_db::$filters_normalized['columns'])) {
             $title = __('No pageviews match these filters.', 'wp-slimstat');
         } elseif ('' === $title) {
-            $title = __('No pageviews in this date range.', 'wp-slimstat');
+            $title = __('No matching data in this date range.', 'wp-slimstat');
             if ('' === $hint) {
                 /* translators: %s: date of the most recent pageview on record */
                 $hint = sprintf(__('The last pageview was on %s.', 'wp-slimstat'), date_i18n(get_option('date_format'), $last_dt));
@@ -1778,17 +1778,21 @@ class wp_slimstat_reports
                 }
 
                 if (!empty($_args['type']) && 'top' == $_args['type']) {
-                    $percentage_raw   = (wp_slimstat_db::$pageviews > 0) ? (100 * $results[$i]['counthits'] / wp_slimstat_db::$pageviews) : 0;
-                    // round(), not sprintf('%01.2f'). sprintf is a FORMATTER: `%.Nf` rounds
-                    // ties-to-EVEN on every runtime, so 100 * 1 / 32 — exactly 3.125 — printed
-                    // 3.12 here while the bar below sized itself from round()'s 3.13. The same
-                    // number, two rounding rules, 42 lines apart in one row (issue #334).
-                    // Rounded ONCE now and shared, so the two surfaces cannot drift again.
-                    $percentage_rounded = round($percentage_raw, 2);
-                    $counthits          = number_format_i18n($results[$i]['counthits']);
-                    $percentage_value   = number_format_i18n($percentage_rounded, 2);
-
-                    $percentage = ' <span class="slimstat-count-pct" dir="ltr">' . $counthits . '<span class="slimstat-pct">(' . $percentage_value . '%)</span></span>';
+                    $counthits  = number_format_i18n($results[$i]['counthits']);
+                    $percentage = ' <span class="slimstat-count-pct" dir="ltr">' . $counthits;
+                    // Live lists use their own time window. The selected period's total
+                    // is unrelated, so retain their counts without a percentage or bar.
+                    if (!isset($_args['use_date_filters']) || $_args['use_date_filters']) {
+                        $percentage_raw = (wp_slimstat_db::$pageviews > 0) ? (100 * $results[$i]['counthits'] / wp_slimstat_db::$pageviews) : 0;
+                        // round(), not sprintf('%01.2f'). sprintf is a FORMATTER: `%.Nf` rounds
+                        // ties-to-EVEN on every runtime, so 100 * 1 / 32 — exactly 3.125 — printed
+                        // 3.12 here while the bar below sized itself from round()'s 3.13 (issue #334).
+                        // Round once and share the result between the label and bar.
+                        $percentage_rounded = round($percentage_raw, 2);
+                        $percentage_value = number_format_i18n($percentage_rounded, 2);
+                        $percentage .= '<span class="slimstat-pct">(' . $percentage_value . '%)</span>';
+                    }
+                    $percentage .= '</span>';
                 }
 
                 // Some columns require a special post-treatment
@@ -1796,9 +1800,9 @@ class wp_slimstat_reports
                     $base_url = '';
                     if (isset($results[$i]['blog_id'])) {
                         $base_url = wp_parse_url(get_site_url($results[$i]['blog_id']));
-                        $base_url = $base_url['scheme'] . '://' . $base_url['host'];
+                        $base_url = $base_url['scheme'] . '://' . $base_url['host'] . (isset($base_url['port']) ? ':' . $base_url['port'] : '');
                     }
-                    $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url($base_url . $results[$i]['resource']) . '"></a> ' . esc_html($base_url) . $element_value;
+                    $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url(self::get_resource_url($results[$i]['resource'], $results[$i]['blog_id'] ?? null)) . '"></a> ' . esc_html($base_url) . $element_value;
                 }
 
                 if ('referer' == $_args['columns'] && !empty($_args['type']) && 'top' == $_args['type']) {
@@ -2592,10 +2596,10 @@ class wp_slimstat_reports
             $base_url = '';
             if (isset($a_result['blog_id'])) {
                 $parsed   = wp_parse_url(get_site_url($a_result['blog_id']));
-                $base_url = $parsed['scheme'] . '://' . $parsed['host'];
+                $base_url = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
             }
 
-            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($base_url . $a_result['resource']) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $a_result['resource']) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
+            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $a_result['resource']) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
 
             $group_markup = [];
             if (!empty($a_result['column_group'])) {
@@ -3082,8 +3086,9 @@ class wp_slimstat_reports
             return '';
         }
 
-        $request_uri = admin_url('admin.php');
-        $request_uri .= '?page=' . wp_slimstat_admin::$current_screen;
+        // Dashboard widgets have no admin.php page; drill down in Real-time.
+        $screen = 'dashboard' === wp_slimstat_admin::$current_screen ? 'slimview1' : wp_slimstat_admin::$current_screen;
+        $request_uri = admin_url('admin.php') . '?page=' . $screen;
 
         // Avoid XSS attacks ( why would the owner try to hack into his/her own website though? )
         if (!empty($_SERVER['HTTP_REFERER']) && is_string($_SERVER['HTTP_REFERER'])) {
@@ -3145,9 +3150,16 @@ class wp_slimstat_reports
         return esc_url($request_uri);
     }
 
-    /**
-     * Attempts to convert a permalink into a post title
-     */
+    /** Resolve a stored request path against its originating site. */
+    public static function get_resource_url($resource, $blog_id = null)
+    {
+        // Some PHP builds replace non-ASCII bytes while parsing an unencoded URL.
+        $resource = preg_replace_callback('/[\x80-\xff]/', static function ($match) { return rawurlencode($match[0]); }, $resource ?? '');
+        // KSES can mistake a colon inside a relative URL's query for its scheme.
+        return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
+    }
+
+    /** Attempts to convert a permalink into a post title. */
     public static function get_resource_title($_resource = '')
     {
         // Ensure $_resource is never null to avoid PHP 8.1+ deprecation warnings

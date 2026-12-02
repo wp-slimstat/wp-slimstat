@@ -129,6 +129,7 @@ if ($setup !== null) {
     // Helpers installed by a spec rather than the manifest. Each entry must name the file that
     // does the installing, so an orphan cannot be silenced by adding a bare filename here.
     $ad_hoc = [
+        'ecommerce-paid-status-mu-plugin.php' => 'tests/e2e/ecommerce-paid-statuses.spec.ts',
         'jquery-migrate-loader-mu-plugin.php' => 'tests/e2e/wp56-jquery-migrate-console.spec.ts',
     ];
 

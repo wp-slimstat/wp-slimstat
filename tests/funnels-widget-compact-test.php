@@ -113,6 +113,7 @@ function add_query_arg($args, $url) { return $url . (strpos($url, '?') === false
 function esc_url($value) { return htmlspecialchars($value, ENT_QUOTES); }
 function esc_html_e($value, $domain) { echo esc_html($value); }
 require_once $plugin_root . '/src/Utils/ProLinks.php';
+require_once $plugin_root . '/src/Services/ProLicense.php';
 require_once $plugin_root . '/admin/index.php';
 require_once $plugin_root . '/admin/view/wp-slimstat-reports.php';
 

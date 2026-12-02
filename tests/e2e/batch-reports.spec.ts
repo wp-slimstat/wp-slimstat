@@ -67,6 +67,33 @@ for (const pro of [true, false]) for (const failBatch of [false, true]) {
   });
 }
 
+test('a canceled batch does not start individual fallback requests, and a later refresh still works', async ({ page }) => {
+  await page.goto(`/wp-admin/admin.php?page=slimview2&type=custom&from=${range.from}&to=${range.to}`);
+  await page.waitForLoadState('networkidle');
+  const id = await page.evaluate(() => (window as any).SlimStatAdminParams.batch_report_ids.find((id: string) => document.getElementById(id)));
+  expect(id).toBeTruthy();
+  const singles: string[] = [];
+  page.on('request', request => {
+    const data = new URLSearchParams(request.postData() || '');
+    if (data.get('action') === 'slimstat_load_report') singles.push(data.get('report_id')!);
+  });
+  await page.route('**/admin-ajax.php', async route => {
+    const data = new URLSearchParams(route.request().postData() || '');
+    if (data.get('action') === 'slimstat_load_reports') await route.abort('aborted');
+    else await route.continue();
+  });
+  await page.evaluate(id => new Promise<void>(resolve => {
+    (window as any).SlimStatAdmin.refresh_reports([id]).always(() => resolve());
+  }), id);
+  expect(singles, 'transport cancellation must not issue new requests from the old document').toEqual([]);
+  await page.unroute('**/admin-ajax.php');
+  await page.evaluate(id => new Promise<void>(resolve => {
+    (window as any).SlimStatAdmin.refresh_report(id)().always(() => resolve());
+  }), id);
+  expect(singles).toContain(id);
+  await expect(page.locator('#' + id + ' .loading')).toHaveCount(0);
+});
+
 test('all batch-owned reports preserve single-route HTML and reject unauthorized requests', async ({ page, browser }) => {
   test.setTimeout(180_000);
   await page.goto(`/wp-admin/admin.php?page=slimview2&type=custom&from=${range.from}&to=${range.to}`);

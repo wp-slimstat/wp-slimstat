@@ -223,6 +223,8 @@ class DateRangeHelper
             'last_6_months' => __('Last 6 months', 'wp-slimstat'),
             'this_year' => __('This year', 'wp-slimstat'),
             'custom_range' => __('Custom range', 'wp-slimstat'),
+            'start_date' => __('Start date', 'wp-slimstat'),
+            'end_date' => __('End date', 'wp-slimstat'),
             'apply' => __('Apply', 'wp-slimstat'),
             'cancel' => __('Cancel', 'wp-slimstat'),
             'clear_cache' => __('Clear cache', 'wp-slimstat'),
