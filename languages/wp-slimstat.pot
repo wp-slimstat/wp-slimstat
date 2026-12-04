@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T15:52:13+00:00\n"
+"POT-Creation-Date: 2026-12-04T05:00:06+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1052,8 +1052,8 @@ msgstr ""
 
 #: admin/config/index.php:862
 #: admin/index.php:698
-#: src/Migration/Admin/MigrationAdmin.php:69
-#: src/Migration/Admin/MigrationAdmin.php:228
+#: src/Migration/Admin/MigrationAdmin.php:70
+#: src/Migration/Admin/MigrationAdmin.php:229
 msgid "Sorry, you are not allowed to access this page."
 msgstr ""
 
@@ -1482,8 +1482,8 @@ msgstr ""
 #: admin/index.php:2676
 #: admin/index.php:4597
 #: admin/index.php:4645
-#: src/Migration/Admin/MigrationAdmin.php:308
-#: src/Migration/Admin/MigrationAdmin.php:445
+#: src/Migration/Admin/MigrationAdmin.php:320
+#: src/Migration/Admin/MigrationAdmin.php:457
 #: wp-slimstat.php:2868
 msgid "Permission denied"
 msgstr ""
@@ -2987,7 +2987,7 @@ msgstr ""
 #. translators: 1: linked order count, 2: included order count.
 #: admin/view/heatmaps.php:93
 #: admin/view/partials/ecommerce.php:97
-#: src/Migration/Admin/MigrationAdmin.php:163
+#: src/Migration/Admin/MigrationAdmin.php:164
 msgid "Details"
 msgstr ""
 
@@ -9236,85 +9236,85 @@ msgstr ""
 msgid "about %1$s on a %2$s-row table (%3$s)"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:52
 #: src/Migration/Admin/MigrationAdmin.php:53
+#: src/Migration/Admin/MigrationAdmin.php:54
 msgid "Migration"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:146
+#: src/Migration/Admin/MigrationAdmin.php:147
 msgid "Running migrations…"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:147
+#: src/Migration/Admin/MigrationAdmin.php:148
 msgid "In progress…"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:148
+#: src/Migration/Admin/MigrationAdmin.php:149
 msgid "Done"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:149
+#: src/Migration/Admin/MigrationAdmin.php:150
 msgid "Failed"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:150
-#: src/Migration/Admin/MigrationAdmin.php:420
-#: src/view/migration-page.php:55
+#: src/Migration/Admin/MigrationAdmin.php:151
+#: src/Migration/Admin/MigrationAdmin.php:432
+#: src/view/migration-page.php:56
 msgid "Required migrations are complete. Reload this page to verify column repairs."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:153
-#: src/Migration/Admin/MigrationAdmin.php:363
+#: src/Migration/Admin/MigrationAdmin.php:154
+#: src/Migration/Admin/MigrationAdmin.php:375
 msgid "The migration did not complete. Nothing further has been run."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:154
+#: src/Migration/Admin/MigrationAdmin.php:155
 msgid "The migration request timed out. It may still be running on the server. Reload this page before starting again."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:155
+#: src/Migration/Admin/MigrationAdmin.php:156
 msgid "The migration request failed. Nothing further has been run."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:158
-#: src/view/migration-page.php:56
+#: src/Migration/Admin/MigrationAdmin.php:159
+#: src/view/migration-page.php:57
 msgid "Idle"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:162
+#: src/Migration/Admin/MigrationAdmin.php:163
 msgid "Run this step"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:164
+#: src/Migration/Admin/MigrationAdmin.php:165
 msgid "Running"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:165
+#: src/Migration/Admin/MigrationAdmin.php:166
 msgid "A step failed. Please check the logs and retry."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:166
-msgid "Review the legacy column recovery steps above."
+#: src/Migration/Admin/MigrationAdmin.php:167
+msgid "Review the recovery steps above."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:297
+#: src/Migration/Admin/MigrationAdmin.php:309
 msgid "SlimStat database migration required"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:298
+#: src/Migration/Admin/MigrationAdmin.php:310
 msgid "SlimStat requires a database update. Reports that depend on the pending schema remain unavailable until it completes. Back up your database first."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:299
-#: src/view/migration-page.php:157
+#: src/Migration/Admin/MigrationAdmin.php:311
+#: src/view/migration-page.php:172
 msgid "Start Migration"
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:420
+#: src/Migration/Admin/MigrationAdmin.php:432
 msgid "Migrations completed, but some may still be needed."
 msgstr ""
 
-#: src/Migration/Admin/MigrationAdmin.php:449
+#: src/Migration/Admin/MigrationAdmin.php:461
 msgid "Migration dismissal reset"
 msgstr ""
 
@@ -9352,6 +9352,14 @@ msgstr ""
 #: src/Migration/Migrations/AddUserAgentDimension.php:117
 #, php-format
 msgid "Optional. Adds a compact browser key to the analytics table and to the archive table, and builds a lookup of browsers and platforms. It is groundwork for a future release. It does not make any report faster today, and it is by far the slowest step here: %s. That run was stopped before it finished, so it is a minimum and not an estimate. On a larger table you may not be able to complete it from this screen at all. Your existing data is not modified, and reports keep working while it runs. Tracking normally keeps working too. If the server cannot rebuild online, the step stays pending; retry later or ask your host for help."
+msgstr ""
+
+#: src/Migration/Migrations/AddUserAgentDimension.php:172
+msgid "This table uses MyISAM, which cannot add the browser column online. The optional step requires InnoDB for an online rebuild. Your database host can review the SQL below to add the column during a maintenance window, or convert the table to InnoDB before you retry."
+msgstr ""
+
+#: src/Migration/Migrations/AddUserAgentDimension.php:175
+msgid "SlimStat could not verify a supported table engine and column definition. Ask your database host to inspect this table before changing it."
 msgstr ""
 
 #: src/Migration/Migrations/AddVisitIdentity.php:71
@@ -10911,144 +10919,162 @@ msgstr ""
 msgid "Cached result"
 msgstr ""
 
-#: src/view/migration-page.php:40
+#: src/view/migration-page.php:41
 msgid "Database Migration"
 msgstr ""
 
-#: src/view/migration-page.php:45
+#: src/view/migration-page.php:46
 msgid "Migration Status"
 msgstr ""
 
-#: src/view/migration-page.php:55
+#: src/view/migration-page.php:56
 msgid "Ready to start"
 msgstr ""
 
-#: src/view/migration-page.php:55
+#: src/view/migration-page.php:56
 msgid "Migrating database…"
 msgstr ""
 
-#: src/view/migration-page.php:55
+#: src/view/migration-page.php:56
 msgid "Migration failed"
 msgstr ""
 
-#: src/view/migration-page.php:60
+#: src/view/migration-page.php:61
 msgid "SlimStat requires a database update. Back up your database first, then select Start Migration. Keep this page open until it finishes. A time estimate is unavailable: duration depends on affected rows and database performance."
 msgstr ""
 
-#: src/view/migration-page.php:60
-msgid "A SlimStat analytics table uses MyISAM. Each step on it locks it for writes while it runs, so tracking pauses during the migration."
-msgstr ""
-
-#: src/view/migration-page.php:63
-msgid "Total steps"
+#: src/view/migration-page.php:61
+msgid "A SlimStat analytics table uses MyISAM. Required index updates can lock it for writes and pause tracking. Optional steps that require an online rebuild stay pending; review their recovery guidance below."
 msgstr ""
 
 #: src/view/migration-page.php:64
-msgid "Completed"
+msgid "Total steps"
 msgstr ""
 
 #: src/view/migration-page.php:65
-msgid "Remaining"
+msgid "Completed"
 msgstr ""
 
 #: src/view/migration-page.php:66
+msgid "Remaining"
+msgstr ""
+
+#: src/view/migration-page.php:67
 msgid "Elapsed"
 msgstr ""
 
-#: src/view/migration-page.php:85
+#: src/view/migration-page.php:86
 msgid "Click \"Start Migration\" to begin. Progress and details will appear here."
 msgstr ""
 
-#: src/view/migration-page.php:87
+#: src/view/migration-page.php:88
 msgid "SlimStat could not verify the database structure. Check the database connection and permissions, then reload this page. Existing warnings are retained."
 msgstr ""
 
-#: src/view/migration-page.php:90
+#: src/view/migration-page.php:91
 msgid "Database columns still differ from this version. Follow the recovery steps below. If the optional repair cannot finish, share the SQL and table details below with your database host."
 msgstr ""
 
-#: src/view/migration-page.php:92
+#: src/view/migration-page.php:93
 msgid "Database columns still differ from this version. Review the details and the optional repairs below. If no matching repair is offered, ask your database administrator or SlimStat support to review the definitions before changing them."
 msgstr ""
 
-#: src/view/migration-page.php:95
+#: src/view/migration-page.php:96
 msgid "Database upgrade is incomplete. Review the recovery guidance below."
 msgstr ""
 
-#: src/view/migration-page.php:97
+#: src/view/migration-page.php:98
 msgid "✓ Database is up to date"
 msgstr ""
 
-#: src/view/migration-page.php:104
+#: src/view/migration-page.php:105
 msgid "Visit counter initialization has not been verified for this database and version. New visits may not be recorded until initialization succeeds."
 msgstr ""
 
-#: src/view/migration-page.php:106
+#: src/view/migration-page.php:107
 msgid "Back up your database, then retry the database upgrade. Existing visit IDs are preserved and the counter is never lowered. If the retry fails, ask your database administrator or SlimStat support to check access to the analytics table and writes to the WordPress options table."
 msgstr ""
 
-#: src/view/migration-page.php:109
+#: src/view/migration-page.php:110
 msgid "Retry database upgrade"
 msgstr ""
 
-#: src/view/migration-page.php:119
+#: src/view/migration-page.php:120
 msgid "If the legacy column repair fails or is unavailable"
 msgstr ""
 
-#: src/view/migration-page.php:125
+#: src/view/migration-page.php:126
 msgid "Try these steps without SQL first"
 msgstr ""
 
-#: src/view/migration-page.php:126
+#: src/view/migration-page.php:127
 msgid "Some legacy columns use an older character set. Back up your analytics database, then use Advanced (optional) below. Conversion rebuilds tables and pauses tracking writes while it runs; large tables can take longer."
 msgstr ""
 
-#: src/view/migration-page.php:128
+#: src/view/migration-page.php:129
 msgid "Run Convert analytics tables to utf8mb4, wait for Done, then reload this page."
 msgstr ""
 
-#: src/view/migration-page.php:129
+#: src/view/migration-page.php:130
 msgid "Run Repair legacy analytics and archive columns, then reload this page to verify the repair and clear the warning."
 msgstr ""
 
-#: src/view/migration-page.php:131
+#: src/view/migration-page.php:132
 msgid "If either step fails, use the database host guidance below."
 msgstr ""
 
-#: src/view/migration-page.php:134
+#: src/view/migration-page.php:135
 msgid "The online repair is unavailable because at least one analytics or archive table needs review. No tables are changed by this repair until all have supported definitions and use InnoDB. Review the reasons for each table below with your database host."
 msgstr ""
 
-#: src/view/migration-page.php:136
+#: src/view/migration-page.php:137
 msgid "Share the details below with your database host. Back up the analytics database first. A table rebuild can pause tracking writes for its entire duration and may need additional disk space; large tables can take a long time. SlimStat never runs this SQL automatically."
 msgstr ""
 
-#: src/view/migration-page.php:137
+#: src/view/migration-page.php:138
 msgid "Use the database that contains these analytics tables, which may be separate from WordPress. Reload this page after the repair to verify the columns. Newly added archive fields cannot recover previously unrecorded data."
 msgstr ""
 
-#: src/view/migration-page.php:141
+#: src/view/migration-page.php:142
+#: src/view/migration-page.php:155
 msgid "Repair SQL for your database host to review"
 msgstr ""
 
-#: src/view/migration-page.php:141
+#: src/view/migration-page.php:142
+#: src/view/migration-page.php:155
 msgid "Inspection SQL for your database host"
 msgstr ""
 
-#: src/view/migration-page.php:148
+#: src/view/migration-page.php:149
+msgid "If the optional browser dimension cannot be built"
+msgstr ""
+
+#: src/view/migration-page.php:150
+msgid "This step is optional. Tracking and reports keep working without it. Share these details with your database host if you want to complete it."
+msgstr ""
+
+#: src/view/migration-page.php:151
+msgid "Back up the analytics database first and use a maintenance window. The SQL below permits a table rebuild, which can pause tracking writes and require extra disk space. SlimStat never runs it automatically. Use the database containing these tables, which may be separate from WordPress."
+msgstr ""
+
+#: src/view/migration-page.php:158
+msgid "After your host completes the changes, reload this page. If Build the browser dimension is still offered under Advanced (optional), run it to finish. The warning clears when both columns and the browser backfill are verified."
+msgstr ""
+
+#: src/view/migration-page.php:163
 msgid "Technical details"
 msgstr ""
 
-#: src/view/migration-page.php:152
+#: src/view/migration-page.php:167
 msgid "Advanced (optional)"
 msgstr ""
 
-#: src/view/migration-page.php:152
+#: src/view/migration-page.php:167
 msgid "These steps are optional and do not block the required update. Review each benefit and any tracking interruption before running it."
 msgstr ""
 
-#: src/view/migration-page.php:162
-#: src/view/migration-page.php:166
+#: src/view/migration-page.php:177
+#: src/view/migration-page.php:181
 msgid "Back to Dashboard"
 msgstr ""
 

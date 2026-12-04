@@ -175,7 +175,7 @@ check(false !== $engineCheck && $engineCheck < (int) strpos($setupBody[1] ?? '',
 // S3 (release review 2026-10-13): MyISAM has no online index build, so the Migration page says
 // tracking pauses while it runs, and only when the controller found a MyISAM table.
 $migrationPage = read_or_die('src/view/migration-page.php');
-check((bool) preg_match('/<\?php if \(\$analytics_myisam\) \{ echo \' \' \. esc_html__\(\'[^\']*MyISAM[^\']*tracking pauses/', $migrationPage), 'Migration page: the MyISAM sentence is drawn only under $analytics_myisam');
+check((bool) preg_match('/<\?php if \(\$analytics_myisam\) \{ echo \' \' \. esc_html__\(\'[^\']*MyISAM[^\']*pause tracking/', $migrationPage), 'Migration page: the MyISAM sentence is drawn only under $analytics_myisam');
 $migrationAdmin = read_or_die('src/Migration/Admin/MigrationAdmin.php');
 check(false !== strpos($migrationAdmin, 'Schema::tableEngine('), 'Migration page: renderPage() reads the analytics table engine');
 // Required steps also build idx_events_notes_dt, which write-locks a MyISAM slim_events (CodeRabbit, PR #349).
