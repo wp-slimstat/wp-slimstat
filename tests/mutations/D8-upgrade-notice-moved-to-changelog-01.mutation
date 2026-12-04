@@ -1,7 +1,7 @@
 target:    readme.txt
 gate:      composer test:db-floor-metadata
 kind:      restore-defect
-expect:    has no `= 6.1.4 =` entry under `== Upgrade Notice ==`
+expect:    has no `= 6.1.5 =` entry under `== Upgrade Notice ==`
 rationale: Moves the current Upgrade Notice entry under == Changelog == with a dateless heading; a whole-file search still finds it, only section-scoped extraction rejects it.
 ---
 --- a/readme.txt
@@ -9,12 +9,12 @@ rationale: Moves the current Upgrade Notice entry under == Changelog == with a d
 @@ -167,5 +167,2 @@
  == Upgrade Notice ==
 -
--= 6.1.4 =
--Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
+-= 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
  
-@@ -183,2 +180,5 @@
+@@ -186,2 +183,5 @@
  
-+= 6.1.4 =
-+Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
++= 6.1.5 =
++Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
 +
- = 6.1.4 - 2026-11-26 =
+ = 6.1.5 - 2026-12-04 =
