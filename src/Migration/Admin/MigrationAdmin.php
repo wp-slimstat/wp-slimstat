@@ -5,6 +5,7 @@ namespace SlimStat\Migration\Admin;
 
 use SlimStat\Migration\MigrationManager;
 use SlimStat\Migration\MigrationService;
+use SlimStat\Migration\Migrations\AddUserAgentDimension;
 use SlimStat\Migration\Migrations\RepairLegacyColumnWidths;
 use SlimStat\Schema\Schema;
 use SlimStat\Tracker\VisitIdGenerator;
@@ -163,7 +164,7 @@ class MigrationAdmin
 				'details' => __('Details', 'wp-slimstat'),
 				'runningShort' => __('Running', 'wp-slimstat'),
 				'failedHelp' => __('A step failed. Please check the logs and retry.', 'wp-slimstat'),
-				'repairHelp' => __('Review the legacy column recovery steps above.', 'wp-slimstat'),
+				'repairHelp' => __('Review the recovery steps above.', 'wp-slimstat'),
 			],
 		]);
 		wp_enqueue_script('slimstat-migration');
@@ -249,6 +250,17 @@ class MigrationAdmin
 		$has_required_migrations = !empty($required_migrations);
         $column_drift = wp_slimstat_admin::observe_column_drift();
         $manual_column_repairs = [];
+        $manual_browser_repairs = [];
+        foreach ($this->manager->getMigrations() as $migration) {
+            if ($migration instanceof AddUserAgentDimension) {
+                $manual_browser_repairs = $migration->getManualRepairGuidance();
+                // A host may finish an empty table manually, leaving no optional step to click.
+                if (isset(\wp_slimstat::get_degradations()['add_user_agent_dimension'])
+                    && !$migration->shouldRun() && !$migration->probeUnavailable()) {
+                    \wp_slimstat::clear_degradation('add_user_agent_dimension');
+                }
+            }
+        }
         $legacy_repair_message = \wp_slimstat::get_degradations()['legacy_column_width_repair']['message'] ?? '';
         if (null === $column_drift || !empty($column_drift)) {
             $repair = new RepairLegacyColumnWidths(MigrationService::analyticsConnection(), $GLOBALS['wpdb']);

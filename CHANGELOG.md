@@ -6,6 +6,7 @@
 
 **Fixed**
 
+* The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 * WooCommerce Analytics includes custom paid order statuses such as Shipped and Delivered in summaries, charts, breakdowns and exports. Reports follow changes to the store's paid-status configuration without a rebuild, while preserving refunds and unpaid-order exclusions. [#442](https://github.com/wp-slimstat/wp-slimstat/issues/442)
 * The Live Analytics chart keeps a stable height on phones during refreshes, and its empty-state message stays above the axis labels. Its refresh button and scrolling work with the keyboard, its translated chart title follows the selected metric for screen readers, the LIVE label and selected metrics have clearer contrast, and setup and getting-started notice links are underlined.
 * Access Log browser, platform, country and delete controls keep at least 24-pixel click targets on desktop and phones, including right-to-left layouts. Heatmaps Refresh also has a larger click target. Report tooltips stay within the screen on phones and in right-to-left layouts.
