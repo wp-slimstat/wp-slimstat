@@ -12,28 +12,37 @@ ${body}
 
 test.describe('issue 445: browser dimension recovery', () => {
   let restoreForeignKeys: string[] = [];
+  let backups: { suffix: string; ready: boolean }[] = [];
   test.beforeEach(() => {
-    restoreForeignKeys = JSON.parse(fixture(`
+    restoreForeignKeys = [];
+    backups = [];
+    const foreignKeys: { drop: string; restore: string }[] = JSON.parse(fixture(`
       $restore = [];
       $tables = $wpdb->get_col($wpdb->prepare("SELECT DISTINCT TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME=%s", $wpdb->prefix.'slim_stats'));
       foreach ($tables as $table) {
         $ddl = $wpdb->get_row("SHOW CREATE TABLE {$table}", ARRAY_N)[1];
         foreach (explode("\\n", $ddl) as $line) {
           if (preg_match('/^CONSTRAINT (\x60[^\x60]+\x60) FOREIGN KEY /', trim($line), $match)) {
-            $restore[] = "ALTER TABLE {$table} ADD ".rtrim(trim($line), ',');
-            $query("ALTER TABLE {$table} DROP FOREIGN KEY ".$match[1]);
+            $restore[] = ['restore' => "ALTER TABLE {$table} ADD ".rtrim(trim($line), ','),
+              'drop' => "ALTER TABLE {$table} DROP FOREIGN KEY ".$match[1]];
           }
         }
       }
       echo json_encode($restore);
     `));
+    for (const foreignKey of foreignKeys) {
+      fixture(`$query(base64_decode('${Buffer.from(foreignKey.drop).toString('base64')}'));`);
+      restoreForeignKeys.push(foreignKey.restore);
+    }
+    for (const suffix of ['slim_stats', 'slim_stats_archive']) {
+      fixture(`$query("CREATE TABLE {$wpdb->prefix}${suffix}_issue445_backup LIKE {$wpdb->prefix}${suffix}");`);
+      const backup = { suffix, ready: false };
+      backups.push(backup);
+      fixture(`$query("INSERT INTO {$wpdb->prefix}${suffix}_issue445_backup SELECT * FROM {$wpdb->prefix}${suffix}");`);
+      backup.ready = true;
+      fixture(`$query("ALTER TABLE {$wpdb->prefix}${suffix} DROP COLUMN ua_id, ENGINE=MyISAM");`);
+    }
     fixture(`
-      foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
-        $table = $wpdb->prefix . $suffix;
-        $query("CREATE TABLE {$table}_issue445_backup LIKE {$table}");
-        $query("INSERT INTO {$table}_issue445_backup SELECT * FROM {$table}");
-        $query("ALTER TABLE {$table} DROP COLUMN ua_id, ENGINE=MyISAM");
-      }
       $wpdb->insert($wpdb->prefix.'slim_stats', ['dt'=>time(), 'resource'=>'/issue445-kept', 'browser'=>'Firefox', 'browser_type'=>0, 'platform'=>'Linux']);
       $wpdb->insert($wpdb->prefix.'slim_stats_archive', ['dt'=>time()-86400, 'resource'=>'/issue445-archive-kept', 'browser'=>'Safari', 'browser_type'=>0, 'platform'=>'MacOS']);
       delete_transient('slimstat_migration_offered');
@@ -43,10 +52,14 @@ test.describe('issue 445: browser dimension recovery', () => {
 
   test.afterEach(() => {
     fixture(`
-      foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
-        $table = $wpdb->prefix . $suffix;
-        $query("DROP TABLE {$table}");
-        $query("RENAME TABLE {$table}_issue445_backup TO {$table}");
+      foreach (json_decode(base64_decode('${Buffer.from(JSON.stringify(backups)).toString('base64')}'),true) as $backup) {
+        $table = $wpdb->prefix . $backup['suffix'];
+        if ($backup['ready']) {
+          $query("DROP TABLE {$table}");
+          $query("RENAME TABLE {$table}_issue445_backup TO {$table}");
+        } else {
+          $query("DROP TABLE {$table}_issue445_backup");
+        }
       }
       foreach (json_decode(base64_decode('${Buffer.from(JSON.stringify(restoreForeignKeys)).toString('base64')}'),true) as $sql) $query($sql);
       wp_slimstat::clear_degradation('add_user_agent_dimension');
