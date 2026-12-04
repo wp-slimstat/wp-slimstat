@@ -6,7 +6,7 @@ Requires at least: 5.6
 Requires PHP: 7.4
 Recommended PHP extensions: fileinfo (required if the Browscap library is enabled)
 Tested up to: 7.1
-Stable tag: 6.1.4
+Stable tag: 6.1.5
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -166,6 +166,9 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 
 == Upgrade Notice ==
 
+= 6.1.5 =
+Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
+
 = 6.1.4 =
 Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
 
@@ -180,6 +183,12 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 
 == Changelog ==
+
+= 6.1.5 - 2026-12-04 =
+
+**Fixed**
+
+* Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
 
 = 6.1.4 - 2026-11-26 =
 

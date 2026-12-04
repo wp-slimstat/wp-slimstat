@@ -25,6 +25,7 @@ $offered_migrations      = (isset($offered_migrations) && is_array($offered_migr
 $analytics_myisam        = !empty($analytics_myisam);
 $column_drift = isset($column_drift) && is_array($column_drift) ? $column_drift : null;
 $manual_column_repairs = isset($manual_column_repairs) && is_array($manual_column_repairs) ? $manual_column_repairs : [];
+$manual_browser_repairs = isset($manual_browser_repairs) && is_array($manual_browser_repairs) ? $manual_browser_repairs : [];
 $legacy_repair_message = isset($legacy_repair_message) ? $legacy_repair_message : '';
 $offered_ids = array_map(static function ($migration): string { return $migration->getId(); }, $offered_migrations);
 $legacy_repair_offered = in_array('repair-legacy-column-widths', $offered_ids, true);
@@ -57,7 +58,7 @@ $upgrade_pending = !empty($upgrade_pending);
                     </div>
 
                     <?php // Present continuous under an "Idle" badge, on a page where nothing had started. ?>
-                    <p class="slimstat-status-intro"><?php echo esc_html__('SlimStat requires a database update. Back up your database first, then select Start Migration. Keep this page open until it finishes. A time estimate is unavailable: duration depends on affected rows and database performance.', 'wp-slimstat'); ?><?php if ($analytics_myisam) { echo ' ' . esc_html__('A SlimStat analytics table uses MyISAM. Each step on it locks it for writes while it runs, so tracking pauses during the migration.', 'wp-slimstat'); } ?></p>
+                    <p class="slimstat-status-intro"><?php echo esc_html__('SlimStat requires a database update. Back up your database first, then select Start Migration. Keep this page open until it finishes. A time estimate is unavailable: duration depends on affected rows and database performance.', 'wp-slimstat'); ?><?php if ($analytics_myisam) { echo ' ' . esc_html__('A SlimStat analytics table uses MyISAM. Required index updates can lock it for writes and pause tracking. Optional steps that require an online rebuild stay pending; review their recovery guidance below.', 'wp-slimstat'); } ?></p>
 
                     <ul class="slimstat-status-metrics">
                         <li><span class="label"><?php echo esc_html__('Total steps', 'wp-slimstat'); ?></span><span class="value" id="slimstat-metrics-total">0</span></li>
@@ -141,6 +142,20 @@ $upgrade_pending = !empty($upgrade_pending);
                                 <p><label for="slimstat-column-sql-<?php echo esc_attr($repair_index); ?>"><?php echo $repair['sql'] ? esc_html__('Repair SQL for your database host to review', 'wp-slimstat') : esc_html__('Inspection SQL for your database host', 'wp-slimstat'); ?></label></p>
                                 <textarea id="slimstat-column-sql-<?php echo esc_attr($repair_index); ?>" class="large-text code" rows="4" readonly spellcheck="false"><?php echo esc_textarea($repair['sql'] ?: $repair['inspect']); ?></textarea>
                             <?php endforeach; ?>
+                        </details>
+                    <?php endif; ?>
+                    <?php if ($manual_browser_repairs): ?>
+                        <details id="slimstat-manual-browser-repair" class="slimstat-details" open>
+                            <summary><?php esc_html_e('If the optional browser dimension cannot be built', 'wp-slimstat'); ?></summary>
+                            <p><?php esc_html_e('This step is optional. Tracking and reports keep working without it. Share these details with your database host if you want to complete it.', 'wp-slimstat'); ?></p>
+                            <p><?php esc_html_e('Back up the analytics database first and use a maintenance window. The SQL below permits a table rebuild, which can pause tracking writes and require extra disk space. SlimStat never runs it automatically. Use the database containing these tables, which may be separate from WordPress.', 'wp-slimstat'); ?></p>
+                            <?php foreach ($manual_browser_repairs as $repair_index => $repair): ?>
+                                <h4><?php echo esc_html($repair['table']); ?></h4>
+                                <p><?php echo esc_html($repair['reason']); ?></p>
+                                <p><label for="slimstat-browser-sql-<?php echo esc_attr($repair_index); ?>"><?php echo $repair['sql'] ? esc_html__('Repair SQL for your database host to review', 'wp-slimstat') : esc_html__('Inspection SQL for your database host', 'wp-slimstat'); ?></label></p>
+                                <textarea id="slimstat-browser-sql-<?php echo esc_attr($repair_index); ?>" class="large-text code" rows="3" readonly spellcheck="false"><?php echo esc_textarea($repair['sql'] ?: $repair['inspect']); ?></textarea>
+                            <?php endforeach; ?>
+                            <p><?php esc_html_e('After your host completes the changes, reload this page. If Build the browser dimension is still offered under Advanced (optional), run it to finish. The warning clears when both columns and the browser backfill are verified.', 'wp-slimstat'); ?></p>
                         </details>
                     <?php endif; ?>
                     <?php // Open when the steps inside it are the only way to act on this page. ?>

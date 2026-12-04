@@ -153,6 +153,33 @@ class AddUserAgentDimension extends AbstractMigration
             || $this->dimensionIsBehind();
     }
 
+    /** @return array<int,array{table:string,reason:string,sql:string,inspect:string}> */
+    public function getManualRepairGuidance(): array
+    {
+        $guidance = [];
+        foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
+            $table = $this->tablePrefix() . $suffix;
+            $state = Schema::columnState($this->wpdb, $suffix, $this->tablePrefix());
+            if (empty($state['unavailable']) && !in_array('ua_id', $state['missing'], true)) {
+                continue;
+            }
+            $engine = Schema::tableEngine($this->wpdb, $table);
+            if (empty($state['unavailable']) && 0 === strcasecmp($engine, 'InnoDB')) {
+                continue;
+            }
+            $sql = '';
+            if (empty($state['unavailable']) && 0 === strcasecmp($engine, 'MyISAM')) {
+                $reason = __('This table uses MyISAM, which cannot add the browser column online. The optional step requires InnoDB for an online rebuild. Your database host can review the SQL below to add the column during a maintenance window, or convert the table to InnoDB before you retry.', 'wp-slimstat');
+                $sql = Schema::addColumnSql($suffix, 'ua_id', $this->tablePrefix()) . ', ALGORITHM=COPY;';
+            } else {
+                $reason = __('SlimStat could not verify a supported table engine and column definition. Ask your database host to inspect this table before changing it.', 'wp-slimstat');
+            }
+            $guidance[] = ['table' => $table, 'reason' => $reason, 'sql' => $sql,
+                'inspect' => 'SHOW CREATE TABLE `' . str_replace('`', '``', $table) . '`;'];
+        }
+        return $guidance;
+    }
+
     public function run(): bool
     {
         // The ALTER policy — manifest DDL (PITFALLS 30), INPLACE-then-bare retry,
@@ -177,7 +204,12 @@ class AddUserAgentDimension extends AbstractMigration
             return false;
         }
 
-        return $this->backfill();
+        $ok = $this->backfill();
+        // A successful pass can still have work left, or fail its completion probe.
+        if ($ok && !$this->shouldRun() && !$this->probeUnavailable()) {
+            \wp_slimstat::clear_degradation('add_user_agent_dimension');
+        }
+        return $ok;
     }
 
     /**

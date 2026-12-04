@@ -1,3 +1,9 @@
+= 6.1.5 - 2026-12-04 =
+
+**Fixed**
+
+* The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
+
 = 6.1.4 - 2026-11-26 =
 
 **Improved**
