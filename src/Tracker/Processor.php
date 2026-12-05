@@ -27,6 +27,20 @@ class Processor
      */
     public const REFERER_ALLOWED_SCHEMES = ['http', 'https', 'android-app'];
 
+    /** Shared by pageview tracking and commerce attribution. */
+    public static function isPrefetch(): bool
+    {
+        foreach (['HTTP_SEC_PURPOSE', 'HTTP_PURPOSE', 'HTTP_X_MOZ', 'HTTP_X_PURPOSE'] as $header) {
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Type-checked header is matched against fixed tokens only; never stored or rendered.
+            $value = $_SERVER[$header] ?? '';
+            $token = 'HTTP_X_PURPOSE' === $header ? 'preview' : 'prefetch';
+            if (is_string($value) && preg_match('/(?:^|[;,\s])' . $token . '(?=$|[;,\s])/i', $value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** Shared exclusion check for pageviews and consented commerce events. */
     public static function isIpExcluded(string $ip, string $otherIp): bool
     {
@@ -423,13 +437,7 @@ class Processor
             }
         }
 
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Input shape is checked before unslashing and context-specific sanitization below.
-        $x_moz = $_SERVER['HTTP_X_MOZ'] ?? '';
-        $x_moz = is_string($x_moz) ? sanitize_text_field(wp_unslash($x_moz)) : '';
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Input shape is checked before unslashing and context-specific sanitization below.
-        $x_purpose = $_SERVER['HTTP_X_PURPOSE'] ?? '';
-        $x_purpose = is_string($x_purpose) ? sanitize_text_field(wp_unslash($x_purpose)) : '';
-        if ('prefetch' === strtolower($x_moz) || 'preview' === strtolower($x_purpose)) {
+        if (self::isPrefetch()) {
             if ('on' == \wp_slimstat::$settings['ignore_prefetch']) {
                 Query::setProcessingTimestamp(null);
                 return Utils::logError(312);

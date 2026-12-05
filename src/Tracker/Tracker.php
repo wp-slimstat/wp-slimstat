@@ -30,6 +30,13 @@ class Tracker
 
     public static function slimtrack()
     {
+        // Core serves these after template_redirect, without rendering a page.
+        if (!\wp_slimstat::$is_programmatic_tracking
+            && ('HEAD' === ($_SERVER['REQUEST_METHOD'] ?? '')
+                || (doing_action('template_redirect') && (is_robots() || is_favicon())))) {
+            return false;
+        }
+
         return Processor::process();
     }
 

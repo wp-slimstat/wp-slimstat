@@ -15,6 +15,39 @@ use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
  */
 class TrackerTest extends WpSlimstatTestCase
 {
+    /** @dataProvider nonPageRequestProvider */
+    public function test_non_page_requests_skip_processing(string $method, bool $template, bool $robots, bool $favicon, bool $programmatic, bool $skip): void
+    {
+        $server = $_SERVER;
+        $previous = \wp_slimstat::$is_programmatic_tracking;
+        try {
+            $_SERVER['REQUEST_METHOD'] = $method;
+            \wp_slimstat::$is_programmatic_tracking = $programmatic;
+            Functions\when('doing_action')->alias(static fn($hook) => $template && 'template_redirect' === $hook);
+            Functions\expect('is_robots')->zeroOrMoreTimes()->andReturn($robots);
+            Functions\expect('is_favicon')->zeroOrMoreTimes()->andReturn($favicon);
+            Functions\expect('apply_filters')->with('slimstat_can_track', Mockery::any(), Mockery::any())
+                ->times($skip ? 0 : 1)->andReturn(false);
+            self::assertSame($skip ? false : -301, \SlimStat\Tracker\Tracker::slimtrack());
+        } finally {
+            $_SERVER = $server;
+            \wp_slimstat::$is_programmatic_tracking = $previous;
+        }
+    }
+
+    public static function nonPageRequestProvider(): array
+    {
+        return [
+            'HEAD page' => ['HEAD', true, false, false, false, true],
+            'robots' => ['GET', true, true, false, false, true],
+            'favicon' => ['GET', true, false, true, false, true],
+            'GET page' => ['GET', true, false, false, false, false],
+            'POST page' => ['POST', true, false, false, false, false],
+            'login/admin without query' => ['GET', false, false, false, false, false],
+            'explicit API' => ['HEAD', true, true, false, true, false],
+        ];
+    }
+
     private $originalDb;
     private $originalAnalyticsDb;
 
