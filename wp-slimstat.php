@@ -1402,6 +1402,11 @@ class wp_slimstat
             // silently. (D-defaults)
             'ignore_bots'         => 'on',
             'ignore_prefetch'     => 'on',
+            'automated_paths'     => '',
+            'automated_errors'    => 'off',
+            'automated_error_codes' => '404',
+            'automated_error_count' => '10',
+            'automated_error_window' => '60',
             'ignore_users'        => '',
             'ignore_ip'           => '',
             'ignore_countries'    => '',

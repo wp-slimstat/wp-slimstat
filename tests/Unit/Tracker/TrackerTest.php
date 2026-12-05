@@ -18,6 +18,7 @@ class TrackerTest extends WpSlimstatTestCase
     /** @dataProvider nonPageRequestProvider */
     public function test_non_page_requests_skip_processing(string $method, bool $template, bool $robots, bool $favicon, bool $programmatic, bool $skip): void
     {
+        $this->stubCommonWpFunctions();
         $server = $_SERVER;
         $previous = \wp_slimstat::$is_programmatic_tracking;
         try {

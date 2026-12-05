@@ -509,6 +509,37 @@ $settings = [
     4 => [
         'title' => __('Exclusions', 'wp-slimstat'),
         'rows'  => [
+            'automated_traffic_header' => [
+                'title' => __('Automated visit rules', 'wp-slimstat'),
+                'type' => 'section_header',
+            ],
+            'automated_paths' => [
+                'title' => __('Suspicious paths', 'wp-slimstat'),
+                'type' => 'textarea',
+                'use_tag_list' => false,
+                'description' => __('Optional, in Server tracking mode. Enter one path per line or separate paths with commas, for example <code>/.env</code>, <code>/.env.*</code> or <code>/ALFA_DATA/*</code>. Up to 100 paths, 512 bytes each. Matching ignores query strings and letter case; * matches any text and ! matches one character. Paths are URL-decoded once. Leave empty to disable. Use narrow patterns: a match marks the entire visit as automated, including earlier pageviews.', 'wp-slimstat'),
+            ],
+            'automated_errors' => [
+                'title' => __('Repeated error responses', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Mark a visit as automated when its tracked server responses reach the count below within the time window. Both rules apply only to frontend requests that pass consent and tracking exclusions and reach WordPress. Captured pageviews are retained as bots, even when Bots exclusion is enabled; later pageviews in the same visit remain automated. Disabling rules stops new detections, without undoing previous classifications. Enabling a rule may take time to prepare a database index.', 'wp-slimstat'),
+            ],
+            'automated_error_codes' => [
+                'title' => __('HTTP error statuses', 'wp-slimstat'),
+                'type' => 'text',
+                'description' => __('Comma-separated HTTP status codes from 400 to 599. Only final server responses with these codes count. Default: 404.', 'wp-slimstat'),
+            ],
+            'automated_error_count' => [
+                'title' => __('Error response count', 'wp-slimstat'),
+                'type' => 'integer',
+                'description' => __('Responses needed to classify a visit as automated, from 2 to 1000. Default: 10. A low count can classify visitors following broken links as bots.', 'wp-slimstat'),
+            ],
+            'automated_error_window' => [
+                'title' => __('Error response window', 'wp-slimstat'),
+                'type' => 'integer',
+                'after_input_field' => __('seconds', 'wp-slimstat'),
+                'description' => __('Rolling time window, from 1 to 3600 seconds. Default: 60.', 'wp-slimstat'),
+            ],
             // Exclusions - User Properties
             'filters_users_header' => [
                 'title' => __('User properties', 'wp-slimstat'),
@@ -979,6 +1010,8 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
         $tracking_method_changed = isset($posted_options['tracking_request_method'])
             && wp_slimstat::$settings['tracking_request_method'] != $posted_options['tracking_request_method'];
 
+        $previous_automated_options = array_intersect_key(wp_slimstat::$settings, array_flip(\SlimStat\Tracker\AutomatedTraffic::SETTINGS));
+
         // All other options
         foreach ($posted_options as $a_post_slug => $a_post_value) {
             if (empty($settings[$current_tab]['rows'][$a_post_slug]) || !empty($settings[$current_tab]['rows'][$a_post_slug]['readonly']) || in_array($settings[$current_tab]['rows'][$a_post_slug]['type'], ['section_header', 'plain-text']) || in_array($a_post_slug, ['enable_maxmind', 'enable_browscap', 'db_indexes'])) {
@@ -989,7 +1022,7 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                 if ('rich_text' === $settings[$current_tab]['rows'][$a_post_slug]['type']) {
                     // Rich text editor: use wp_kses_post to sanitize HTML
                     wp_slimstat::$settings[$a_post_slug] = wp_kses_post($a_post_value);
-                } elseif ('heatmap_pages' === $a_post_slug) {
+                } elseif (in_array($a_post_slug, ['heatmap_pages', 'automated_paths'], true)) {
                     // Text sanitizers delete percent-encoded path bytes from pasted URLs.
                     wp_slimstat::$settings[$a_post_slug] = wp_strip_all_tags(wp_check_invalid_utf8($a_post_value));
                 } elseif (empty($settings[$current_tab]['rows'][$a_post_slug]['use_code_editor'])) {
@@ -1023,6 +1056,18 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
 
         // Allow third-party functions to manipulate the options right before they are saved
         wp_slimstat::$settings = apply_filters('slimstat_save_options', wp_slimstat::$settings);
+
+        if (4 === (int) $current_tab) {
+            $rules = \SlimStat\Tracker\AutomatedTraffic::rules(wp_slimstat::$settings);
+            wp_slimstat::$settings['automated_paths'] = $rules['paths'];
+            wp_slimstat::$settings['automated_error_codes'] = implode(',', $rules['codes']);
+            wp_slimstat::$settings['automated_error_count'] = (string) $rules['count'];
+            wp_slimstat::$settings['automated_error_window'] = (string) $rules['window'];
+            if (\SlimStat\Tracker\AutomatedTraffic::enabled(wp_slimstat::$settings) && !\SlimStat\Tracker\AutomatedTraffic::prepare()) {
+                wp_slimstat::$settings = array_merge(wp_slimstat::$settings, $previous_automated_options);
+                $save_messages[] = __('Automated visit rules could not be prepared. Their previous settings were kept. Check database permissions and migration settings, then save again.', 'wp-slimstat');
+            }
+        }
 
         // Save the new values in the database
         wp_slimstat::update_option('slimstat_options', wp_slimstat::$settings);

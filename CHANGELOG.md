@@ -3,6 +3,7 @@
 **Fixed**
 
 * Server tracking skips HEAD requests and WordPress-served robots.txt and favicon responses. Chrome's prefetch proxy and Gort are recognized as automated traffic, and the Prefetch requests setting now covers modern Purpose and Sec-Purpose headers in tracking and WooCommerce attribution. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
+* Server tracking offers optional suspicious-path and repeated-error rules in Settings > Exclusions. A matching request reclassifies the entire visit as automated, including earlier and archived pageviews, and keeps subsequent pageviews out of Human Visits. Status codes, response count and time window are configurable. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 
 = 6.1.4 - 2026-11-26 =
