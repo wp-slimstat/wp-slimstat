@@ -45,6 +45,8 @@ The rule tests initially had an invalid settings fixture (missing the second Wor
 
 New runtime checks cover cookie acceptance/refusal/disabled cookies, concurrent 404s, overlapping responses changed to HTTP 500 after tracking, first-hit encoded paths, isolated 404s, query-only path text, unrelated visitors, signed updates, consent denial and session expiry. The MySQL qualification script uses isolated tables and a separate analytics connection; it verifies archived history, setup idempotence, cache invalidation, mixed statuses, window expiry, repeated observations of a deduplicated row, configuration changes, and recovery after an intentionally removed archive index. It runs in CI's WordPress matrix.
 
+A final HTTP regression reproduced double decoding through the legacy resource helper. The observer now captures the raw request URL and decodes each path once, preserving literal plus signs and percent bytes. Parsed patterns are passed as an array to the shared wildcard matcher so an encoded comma cannot become a second rule. The added negative controls failed before these corrections; the #448 HTTP suite now has 30 passing cases. A separate lock-contention check confirms that counter contention cannot resurrect an already automated visit.
+
 ## Operational limits and false-positive controls
 
 - The prefetch-proxy and Gort fixes apply immediately. Administrators must enable and configure the scanner rules. Narrow paths such as `/.env`, `/.env.*`, `/ALFA_DATA/*` and the customer's exact scanner-only directories can catch the reported probes. A 404 threshold of 10 responses in 60 seconds catches a 27-error burst while leaving an isolated missing page alone.

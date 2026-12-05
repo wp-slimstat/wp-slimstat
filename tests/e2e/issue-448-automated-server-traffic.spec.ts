@@ -106,6 +106,18 @@ test.describe('Automated server traffic — #448 @compat', () => {
     } finally { await client.dispose(); }
   });
 
+  test('HTTP path rules decode once and preserve literal plus signs', async ({ playwright, request }) => {
+    await saveRules(request, { automated_paths: '/.env,/a+b' });
+    const client = await playwright.request.newContext({ storageState: { cookies: [], origins: [] }, userAgent: `${humanUA} ${marker}` });
+    try {
+      expect((await client.get(`${BASE_URL}/%252eenv?e2e=${marker}-encoded`)).status()).toBe(404);
+      expect(await rows()).toHaveLength(1);
+      expect(Number((await rows())[0].browser_type)).not.toBe(1);
+      expect((await client.get(`${BASE_URL}/a+b?e2e=${marker}-plus`)).status()).toBe(404);
+      await expect.poll(async () => (await rows()).filter(row => Number(row.browser_type) === 1).length).toBe(2);
+    } finally { await client.dispose(); }
+  });
+
   test('rules respect consent and an expired cookieless visit gets a fresh classification', async ({ playwright, request }) => {
     await saveRules(request, { automated_paths: '/.env' });
     await setSlimstatOptions({ gdpr_enabled: 'on', anonymous_tracking: 'off', consent_integration: 'slimstat_banner', use_slimstat_banner: 'on' });

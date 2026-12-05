@@ -44,6 +44,10 @@ class AutomatedTrafficTest extends WpSlimstatTestCase
             ['/environment', '/.env', false],
             ['/anything', '/(.*)', false],
             ['/%252eenv', '/.env', false],
+            ['/%252eenv', '/%252eenv', true],
+            ['/env', '/%252eenv', false],
+            ['/report%2cprivate', '/report%2cprivate', true],
+            ['/report', '/report%2cprivate', false],
             ['/file1', '/file!', true],
             ['/file12', '/file!', false],
         ];

@@ -41,11 +41,12 @@ final class AutomatedTraffic
 
     public static function matchesPath(string $uri, string $patterns): bool
     {
-        $path = Processor::sanitizeResource(explode('?', $uri, 2)[0]);
+        $path = rawurldecode(explode('?', $uri, 2)[0]);
         foreach (explode(',', $patterns) as $pattern) {
             $pattern = trim($pattern);
+            // Pass one parsed pattern: a decoded %2c is path data, not a list separator.
             if ('' !== $pattern && '/' === $pattern[0] && strlen($pattern) <= 512
-                && Utils::isBlacklisted($path, Processor::sanitizeResource($pattern))) {
+                && Utils::isBlacklisted($path, [rawurldecode($pattern)])) {
                 return true;
             }
         }
@@ -85,7 +86,9 @@ final class AutomatedTraffic
         if ('1' !== (wp_load_alloptions()[self::readinessKey()] ?? '0')) {
             return;
         }
-        $uri = \wp_slimstat::get_request_uri();
+        // The legacy resource helper already decodes URLs and converts literal plus signs to spaces.
+        $uri = isset($_SERVER['REQUEST_URI']) && is_string($_SERVER['REQUEST_URI'])
+            ? esc_url_raw(wp_unslash($_SERVER['REQUEST_URI'])) : '';
         // Capture the server response after templates/redirects have set the final status.
         add_action('shutdown', static function () use ($id, $uri) {
             self::observe($id, $uri, (int) http_response_code(), time());
