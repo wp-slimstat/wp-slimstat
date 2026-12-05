@@ -592,6 +592,9 @@ jobs:
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/heatmap-author-scope-wp-test.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/live-country-scope-wp-test.php
 
+      - name: Report refresh clock with third-party date filters
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/report-refresh-clock-wp-test.php
+
       - name: First daily-salt race
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/daily-salt-mysql.php
 

@@ -1,3 +1,9 @@
+= 6.1.6 - Unreleased =
+
+**Fixed**
+
+* Report refresh buttons, the Access Log countdown, and online visitor reports now use the same clock as recorded visits when another plugin filters WordPress dates. Historical reports keep their refresh controls hidden. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
+
 = 6.1.5 - 2026-12-04 =
 
 **Fixed**

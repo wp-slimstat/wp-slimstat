@@ -106,6 +106,7 @@ const MU_PLUGIN_MANIFEST: MuPluginEntry[] = [
   { sourceFile: 'license-fixture-mu-plugin.php', deployedFile: 'license-fixture-mu-plugin.php' },
   { sourceFile: 'session-trace-mu-plugin.php', deployedFile: 'session-trace-mu-plugin.php' },
   { sourceFile: 'session-assignment-race-mu-plugin.php', deployedFile: 'session-assignment-race-mu-plugin.php' },
+  { sourceFile: 'date-i18n-clock-mu-plugin.php', deployedFile: 'date-i18n-clock-mu-plugin.php' },
 ];
 
 // ─── Generic MU-Plugin install/uninstall by name ──────────────────
