@@ -30,7 +30,20 @@ class Tracker
 
     public static function slimtrack()
     {
-        return Processor::process();
+        // Core serves these after template_redirect, without rendering a page.
+        if (!\wp_slimstat::$is_programmatic_tracking
+            && ('HEAD' === sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD'] ?? ''))
+                || (doing_action('template_redirect') && (is_robots() || is_favicon())))) {
+            return false;
+        }
+
+        $id = Processor::process();
+        if ($id > 0 && !\wp_slimstat::$is_programmatic_tracking
+            && 'on' !== (\wp_slimstat::$settings['javascript_mode'] ?? 'on')
+            && doing_action('template_redirect')) {
+            AutomatedTraffic::schedule((int) $id);
+        }
+        return $id;
     }
 
     public static function update_content_type($_status = 301, $_location = '')

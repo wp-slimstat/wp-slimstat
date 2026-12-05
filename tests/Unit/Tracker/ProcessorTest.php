@@ -16,6 +16,35 @@ use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
  */
 class ProcessorTest extends WpSlimstatTestCase
 {
+    /** @dataProvider prefetchProvider */
+    public function test_prefetch_headers(array $headers, bool $expected): void
+    {
+        $server = $_SERVER;
+        try {
+            $_SERVER = $headers;
+            self::assertSame($expected, \SlimStat\Tracker\Processor::isPrefetch());
+        } finally { $_SERVER = $server; }
+    }
+
+    public static function prefetchProvider(): array
+    {
+        return [
+            [[], false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch'], true],
+            [['HTTP_SEC_PURPOSE' => 'Prefetch; anonymous-client-ip'], true],
+            [['HTTP_SEC_PURPOSE' => 'prefetch;prerender'], true],
+            [['HTTP_PURPOSE' => 'prefetch'], true],
+            [['HTTP_X_MOZ' => 'prefetch'], true],
+            [['HTTP_X_PURPOSE' => 'preview'], true],
+            [['HTTP_SEC_PURPOSE' => 'navigate', 'HTTP_PURPOSE' => 'prefetch'], true],
+            [['HTTP_SEC_PURPOSE' => 'not-prefetch'], false],
+            [['HTTP_PURPOSE' => 'prefetching'], false],
+            [['HTTP_PURPOSE' => ['prefetch']], false],
+            [['HTTP_SEC_PURPOSE' => 1], false],
+            [['HTTP_SEC_PURPOSE' => 'navigate'], false],
+        ];
+    }
+
     public function test_resource_paths_preserve_plus_while_query_values_keep_form_decoding(): void
     {
         Functions\when('sanitize_text_field')->returnArg();

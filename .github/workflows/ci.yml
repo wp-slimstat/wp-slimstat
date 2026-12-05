@@ -708,6 +708,9 @@ jobs:
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-paid-statuses-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-paid-statuses-mysql.php without-woocommerce --skip-plugins=woocommerce
 
+      - name: Automated visit reclassification
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/automated-traffic-mysql.php
+
       - name: Expose wp-env filesystem and MySQL to E2E tests
         # wp-env runs WordPress inside Docker containers. The E2E test helpers
         # (setup.ts) need direct filesystem access to wp-config.php and mu-plugins,
