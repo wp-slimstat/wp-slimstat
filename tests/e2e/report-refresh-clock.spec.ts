@@ -6,6 +6,7 @@ import {
 } from './helpers/setup';
 
 test.describe('Report refresh clock @compat', () => {
+  test.use({ viewport: { width: 1280, height: 480 } });
   test.beforeEach(async ({ page }) => {
     for (const key of ['timezone_string', 'gmt_offset', 'slimstat_test_date_clock', 'WPLANG']) {
       await snapshotOption(key);
@@ -33,6 +34,7 @@ test.describe('Report refresh clock @compat', () => {
       await seedPageviews({ count: 1, resourcePrefix: '/clock-before-', baseDt: now });
       await page.goto('/wp-admin/admin.php?page=slimview1');
       const report = page.locator('#slim_p7_02');
+      await report.scrollIntoViewIfNeeded();
       await expect(report).toContainText('/clock-before-');
       const refresh = report.locator('a.noslimstat.refresh');
       await expect(refresh).toBeVisible();
@@ -54,6 +56,7 @@ test.describe('Report refresh clock @compat', () => {
     await seedPageviews({ count: 1, resourcePrefix: '/clock-start-', baseDt: now });
     await page.goto('/wp-admin/admin.php?page=slimview1');
     const report = page.locator('#slim_p7_02');
+    await report.scrollIntoViewIfNeeded();
     await expect(report).toContainText('/clock-start-');
     await expect(report.locator('.refresh-countdown')).toBeVisible();
     await expect(report.locator('.refresh-timer')).toHaveText(/\d+/);
@@ -66,6 +69,7 @@ test.describe('Report refresh clock @compat', () => {
     await setSlimstatOption(page, 'refresh_interval', '0');
     await page.goto('/wp-admin/admin.php?page=slimview1');
     const report = page.locator('#slim_p7_02');
+    await report.scrollIntoViewIfNeeded();
     await expect(report.locator('a.noslimstat.refresh')).toBeVisible();
     await expect(report.locator('.refresh-countdown')).toHaveCount(0);
   });
@@ -79,6 +83,7 @@ test.describe('Report refresh clock @compat', () => {
     await seedPageviews({ count: 1, resourcePrefix: '/clock-historical-', baseDt: historical });
     await page.goto(`/wp-admin/admin.php?page=slimview1&type=custom&from=${date}&to=${date}`);
     const report = page.locator('#slim_p7_02');
+    await report.scrollIntoViewIfNeeded();
     await expect(report).toContainText('/clock-historical-');
     await expect(report.locator('a.noslimstat.refresh')).toHaveCount(0);
     await expect(report.locator('.refresh-countdown')).toHaveCount(0);
@@ -89,6 +94,7 @@ test.describe('Report refresh clock @compat', () => {
     await seedPageviews({ count: 1, baseDt: Math.floor(Date.now() / 1000) - 5 * 3600 });
     await page.goto('/wp-admin/admin.php?page=slimview1');
     const report = page.locator('#slim_p7_02');
+    await report.scrollIntoViewIfNeeded();
     await expect(report.locator('a.noslimstat.refresh')).toHaveAttribute('title', 'تازه سازی');
     await expect(report.locator('.refresh-countdown')).toContainText('تازه سازی در');
   });
