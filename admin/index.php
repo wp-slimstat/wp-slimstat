@@ -3490,7 +3490,7 @@ class wp_slimstat_admin
         // buckets, so two identical funnels disagree. Clamping makes every goals/funnels
         // AJAX window end at the same "now" as the SSR render. A custom past range is
         // unaffected (its end is already < now). (#1)
-        $now = (int) date_i18n('U');
+        $now = wp_slimstat::now();
         return [$start ? (int) $start : null, $end ? min((int) $end, $now) : null];
     }
 

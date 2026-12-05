@@ -10,6 +10,9 @@ $settings = wp_slimstat::$settings;
 $reports = wp_slimstat_reports::$reports;
 $filters = wp_slimstat_db::$filters_normalized;
 $screen = $GLOBALS['current_screen'] ?? null;
+$post = $_POST;
+$range_method = new ReflectionMethod('wp_slimstat_admin', 'resolve_requested_date_range');
+$range_method->setAccessible(true);
 $db = $GLOBALS['wpdb'];
 $table = 'refresh_clock_' . bin2hex(random_bytes(6));
 $checks = 0;
@@ -35,6 +38,12 @@ $header = static function ($id) {
     try { wp_slimstat_reports::report_header($id); return ob_get_contents(); }
     finally { ob_end_clean(); }
 };
+$modern_report = new class extends \SlimStat\Reports\Abstracts\AbstractReport {
+    protected function init(): void { $this->id = 'clock-fixture'; $this->title = 'Clock fixture'; }
+    public function get_data(): array { return []; }
+    public function get_renderer(): string { return ''; }
+    public function buttons(): string { return $this->get_header_buttons(); }
+};
 add_filter('pre_option_gmt_offset', $offset_filter);
 add_filter('pre_option_timezone_string', $timezone_filter);
 try {
@@ -51,12 +60,17 @@ try {
             $label = ($timezone ?: "UTC$offset") . "/$mode";
             wp_slimstat_reports::$reports = [];
             wp_slimstat_reports::init(false, false);
-            wp_slimstat_db::init_filters('day equals today');
             $now = wp_slimstat::now();
+            $today = gmdate('Y-m-d', $now);
+            wp_slimstat_db::$filters_normalized = wp_slimstat_db::init_filters('strtotime equals ' . $today . '&&&interval equals -1');
+            $_POST = ['time_range_type' => 'custom', 'time_range_from' => '2000-01-01', 'time_range_to' => '2100-01-01'];
+            $range = $range_method->invoke(null);
+            $check($now <= $range[1] && $range[1] <= wp_slimstat::now(), "$label: AJAX report window clamps to the storage clock");
             $check(abs(wp_slimstat_db::$filters_normalized['utime']['end'] - $now) < 3, "$label: today ends at the storage clock");
             foreach (['slim_p7_02', 'slim_p1_01', 'slim_p1_04', 'slim_p1_18'] as $id) {
                 $check(false !== strpos($header($id), 'class="noslimstat refresh"'), "$label/$id: live refresh visible");
             }
+            $check(false !== strpos($modern_report->buttons(), 'class="noslimstat refresh"'), "$label: class-based live refresh visible");
             $check(false !== strpos(wp_slimstat_reports::report_pagination(1, 1, true), 'refresh-countdown'), "$label: live countdown visible");
             $check(false !== strpos(wp_slimstat_reports::report_pagination(0, 0, true), 'refresh-countdown'), "$label: empty live countdown visible");
             $check(false === strpos(wp_slimstat_reports::report_pagination(1, 1, false), 'refresh-countdown'), "$label: countdown opt-out");
@@ -67,6 +81,7 @@ try {
             foreach ([299 => true, 301 => false, 86400 => false] as $age => $live) {
                 wp_slimstat_db::$filters_normalized['utime']['end'] = wp_slimstat::now() - $age;
                 $check($live === (false !== strpos($header('slim_p7_02'), 'class="noslimstat refresh"')), "$label: header at age $age");
+                $check($live === (false !== strpos($modern_report->buttons(), 'class="noslimstat refresh"')), "$label: class-based header at age $age");
                 $check($live === (false !== strpos(wp_slimstat_reports::report_pagination(1, 1, true), 'refresh-countdown')), "$label: countdown at age $age");
             }
             $db->query("DELETE FROM `$table`");
@@ -82,7 +97,10 @@ try {
             }
             $actual_callbacks = isset($GLOBALS['wp_filter']['date_i18n']) ? $GLOBALS['wp_filter']['date_i18n']->callbacks : [];
             $check($callbacks === $actual_callbacks, "$label: third-party callbacks remain registered");
-            $check('none' === $mode || date_i18n('U') === $date_filter(current_time('timestamp'), 'U'), "$label: third-party clock still applies outside SlimStat");
+            $before = (int) $date_filter(current_time('timestamp'), 'U');
+            $filtered_clock = (int) date_i18n('U');
+            $after = (int) $date_filter(current_time('timestamp'), 'U');
+            $check('none' === $mode || ($before <= $filtered_clock && $filtered_clock <= $after), "$label: third-party clock still applies outside SlimStat");
             remove_filter('date_i18n', $date_filter, 19);
         }
     }
@@ -90,9 +108,16 @@ try {
     wp_slimstat_reports::$reports['slim_p7_02']['postbox_config']['hide_header'] = true;
     $check(false === strpos($header('slim_p7_02'), 'class="noslimstat refresh"'), 'hidden headers stay hidden');
     unset(wp_slimstat_reports::$reports['slim_p7_02']['postbox_config']['hide_header']);
+    $_POST = ['time_range_type' => 'custom', 'time_range_from' => '2000-01-01', 'time_range_to' => '2000-01-02'];
+    $range = $range_method->invoke(null);
+    $check(strtotime('2000-01-02 23:59:59') === $range[1], 'AJAX historical report window stays historical');
+    unset(wp_slimstat_db::$filters_normalized['utime']['end']);
+    $check(false === strpos($modern_report->buttons(), 'class="noslimstat refresh"'), 'class-based header tolerates an unset range');
+    wp_slimstat_db::$filters_normalized['utime']['end'] = wp_slimstat::now();
     set_current_screen('front');
     $check(false === strpos($header('slim_p7_02'), 'class="noslimstat refresh"'), 'frontend has no admin refresh controls');
     $check('' === wp_slimstat_reports::report_pagination(1, 1, true), 'frontend has no pagination controls');
+    $check('' === $modern_report->buttons(), 'class-based frontend has no admin refresh controls');
 } finally {
     remove_filter('date_i18n', $date_filter, 19);
     remove_filter('pre_option_gmt_offset', $offset_filter);
@@ -102,6 +127,7 @@ try {
     wp_slimstat_reports::$reports = $reports;
     wp_slimstat_db::$filters_normalized = $filters;
     $GLOBALS['current_screen'] = $screen;
+    $_POST = $post;
 }
 foreach ($failures as $failure) { fwrite(STDERR, "FAIL: $failure\n"); }
 if ($failures) { WP_CLI::error(count($failures) . " failures / $checks checks"); }

@@ -28,6 +28,7 @@ test.describe('Report refresh clock @compat', () => {
     test(`live controls and manual AJAX refresh: UTC${offset}, ${mode || 'unfiltered'}`, async ({ page }) => {
       await setOptionValue('gmt_offset', String(offset));
       await setOptionValue('slimstat_test_date_clock', mode);
+      await setSlimstatOption(page, 'refresh_interval', '0');
       const now = Math.floor(Date.now() / 1000) + offset * 3600;
       await seedPageviews({ count: 1, resourcePrefix: '/clock-before-', baseDt: now });
       await page.goto('/wp-admin/admin.php?page=slimview1');
@@ -36,10 +37,7 @@ test.describe('Report refresh clock @compat', () => {
       const refresh = report.locator('a.noslimstat.refresh');
       await expect(refresh).toBeVisible();
       await expect(refresh).toHaveAttribute('title', /\S/);
-      await expect(report.locator('.refresh-countdown')).toBeVisible();
-      await expect(report.locator('.refresh-timer')).toHaveText(/\d+/);
-      // Hover pauses the timer, so only this click can deliver the new row.
-      await refresh.hover();
+      await expect(report.locator('.refresh-countdown')).toHaveCount(0);
       await seedPageviews({ count: 1, resourcePrefix: '/clock-manual-', baseDt: now });
       const response = page.waitForResponse(r => r.url().includes('admin-ajax.php') &&
         (r.request().postData() || '').includes('slimstat_load_report') &&
@@ -47,7 +45,7 @@ test.describe('Report refresh clock @compat', () => {
       await refresh.click();
       expect((await response).ok()).toBe(true);
       await expect(report).toContainText('/clock-manual-');
-      await expect(report.locator('.refresh-countdown')).toBeVisible();
+      await expect(report.locator('.refresh-countdown')).toHaveCount(0);
     });
   }
 
@@ -56,7 +54,9 @@ test.describe('Report refresh clock @compat', () => {
     await seedPageviews({ count: 1, resourcePrefix: '/clock-start-', baseDt: now });
     await page.goto('/wp-admin/admin.php?page=slimview1');
     const report = page.locator('#slim_p7_02');
+    await expect(report).toContainText('/clock-start-');
     await expect(report.locator('.refresh-countdown')).toBeVisible();
+    await expect(report.locator('.refresh-timer')).toHaveText(/\d+/);
     await seedPageviews({ count: 1, resourcePrefix: '/clock-automatic-', baseDt: now });
     await page.mouse.move(0, 0);
     await expect(report).toContainText('/clock-automatic-', { timeout: 15_000 });
