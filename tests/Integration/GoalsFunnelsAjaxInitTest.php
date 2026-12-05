@@ -84,7 +84,7 @@ class GoalsFunnelsAjaxInitTest extends TestCase
         // must clamp the end to now so every goals/funnels AJAX window matches the SSR
         // render and the funnel cache key is shared. (#1)
         $body = $this->methodBody('resolve_requested_date_range');
-        $this->assertStringContainsString("date_i18n('U')", $body, 'Resolver must reference the current time to clamp the end');
+        $this->assertStringContainsString('wp_slimstat::now()', $body, 'Resolver must use the storage clock to clamp the end');
         $this->assertStringContainsString('min(', $body, 'Resolver must min() the end against now (never query into the future)');
     }
 

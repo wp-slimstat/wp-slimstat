@@ -184,6 +184,9 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
+= 6.1.6 - Unreleased =
+* Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
+
 = 6.1.5 - 2026-12-04 =
 
 **Fixed**
