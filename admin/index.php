@@ -2599,7 +2599,7 @@ class wp_slimstat_admin
 
         $count = empty(self::$data_for_column['count'][$_post_id]) ? 0 : self::$data_for_column['count'][$_post_id];
 
-        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource starts_with ' . self::$data_for_column['url'][$_post_id] . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
+        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource starts_with ' . rawurlencode(self::$data_for_column['url'][$_post_id]) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {
             $page = \SlimStat\Heatmap\Query::pageKeyFromUrl((string) get_permalink($post));
@@ -3685,8 +3685,8 @@ class wp_slimstat_admin
                                 $filter_valid = false;
                                 break;
                             }
-                            // UTM and channel-source values keep their literal text and are percent-encoded for the URL.
-                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || 'traffic_source' === $a_filter_label;
+                            // Preserve literal URL/attribution values through the filter grammar.
+                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
                             $raw_value     = (string) $a_filter_details[1];
                             $encoded_value = htmlentities($is_literal ? $raw_value : str_replace('\\', '', $raw_value), ENT_QUOTES, 'UTF-8');
                             $filter_html[]    = self::saved_filter_display_html($a_filter_label, $a_filter_details[0], $encoded_value);

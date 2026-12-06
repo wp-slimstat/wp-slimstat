@@ -1,3 +1,9 @@
+= Unreleased =
+
+**Fixed**
+
+* Permalink filters now match plain-permalink URLs, query strings and encoded Unicode paths. Report links preserve equals signs, plus signs and percent escapes. [#452](https://github.com/wp-slimstat/wp-slimstat/issues/452)
+
 = 6.1.5 - 2026-12-04 =
 
 **Fixed**
