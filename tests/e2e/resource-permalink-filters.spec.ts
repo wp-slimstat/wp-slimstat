@@ -2,12 +2,11 @@ import { test, expect } from '@playwright/test';
 import { ADMIN_USER } from './helpers/env';
 import { runWordPressFixture } from './helpers/chart';
 import { closeDb, getPool, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
-import type { ResultSetHeader } from 'mysql2';
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
 const marker = `resource-filters-${Date.now()}`;
-const resources = ['/wordpress/?page_id=3401', '/wordpress/?page_id=3402&preview=true', '/caf%c3%a9/?p=3403', '/a+b/100%/?p=3404'];
+const resources = ['/wordpress/?page_id=3401', '/wordpress/?page_id=3402&preview=true', '/caf%c3%a9/?p=3403', '/a+b/100%/?p=3404', '/a%20b/?p=3405', '/a&&&b/?p=3406'];
 let savedLayout: string;
 const ids: number[] = [];
 
@@ -21,13 +20,23 @@ $key = 'meta-box-order_slimstat_page_slimlayout';
 echo wp_json_encode(['exists' => metadata_exists('user', $user->ID, $key), 'value' => get_user_meta($user->ID, $key, true)]);
 update_user_meta($user->ID, $key, ['slimview1' => 'slim_p7_02']);
 `);
-  for (const [i, resource] of resources.entries()) {
-    const [result] = await getPool().execute<ResultSetHeader>(
-      'INSERT INTO wp_slim_stats (resource, dt, visit_id, ip, browser, platform, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [resource, Math.floor(Date.now() / 1000) - i, 452000 + i, '192.0.2.45', 'Firefox', 'linux', marker],
-    );
-    ids.push(result.insertId);
-  }
+  const rows = JSON.parse(runWordPressFixture(`<?php
+global $wpdb;
+$resources = json_decode(base64_decode('${Buffer.from(JSON.stringify(resources)).toString('base64')}'), true);
+$rows = [];
+foreach ($resources as $i => $resource) {
+    $result = \\SlimStat\\Tracker\\Storage::insertRow([
+        'resource' => \\SlimStat\\Tracker\\Processor::sanitizeResource($resource),
+        'dt' => wp_slimstat::now() - $i, 'visit_id' => 452000 + $i, 'ip' => '192.0.2.45',
+        'browser' => 'Firefox', 'platform' => 'linux', 'user_agent' => '${marker}',
+    ], $wpdb->prefix . 'slim_stats');
+    if (!$result->isStored()) { throw new RuntimeException('Resource fixture was not stored: ' . $result->error()); }
+    $rows[] = $wpdb->get_row($wpdb->prepare("SELECT id, resource FROM {$wpdb->prefix}slim_stats WHERE id = %d", $result->id()), ARRAY_A);
+}
+echo wp_json_encode($rows);
+`)) as Array<{ id: string; resource: string }>;
+  expect(rows.map(row => row.resource)).toEqual(resources);
+  ids.push(...rows.map(row => Number(row.id)));
 });
 
 test.afterAll(async () => {
@@ -44,10 +53,21 @@ else { delete_user_meta($user->ID, $key); }
   await closeDb();
 });
 
-function reportUrl(resource?: string): string {
+function reportUrl(resource?: string, operator = 'equals'): string {
   const params = new URLSearchParams({ page: 'slimview1', 'fs[user_agent]': `equals ${marker}` });
-  if (resource !== undefined) params.set('fs[resource]', `equals ${resource}`);
+  if (resource !== undefined) params.set('fs[resource]', `${operator} ${resource}`);
   return `/wp-admin/admin.php?${params}`;
+}
+
+for (const operator of ['equals', 'contains', 'is_not_equal_to']) {
+  test(`@compat ${operator} with a literal space matches the real stored resource (#452)`, async ({ page }) => {
+    await page.goto(reportUrl('/a b/?p=3405', operator));
+    const report = page.locator('#slim_p7_02');
+    await report.scrollIntoViewIfNeeded();
+    const expected = operator === 'is_not_equal_to' ? ids.filter(id => id !== ids[4]) : [ids[4]];
+    await expect(report.locator('[data-pageview-id]')).toHaveCount(expected.length);
+    for (const id of expected) await expect(report.locator(`[data-pageview-id="${id}"]`)).toHaveCount(1);
+  });
 }
 
 for (const [i, resource] of resources.entries()) {

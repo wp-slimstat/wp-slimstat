@@ -184,6 +184,12 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
+= Unreleased =
+
+**Fixed**
+
+* Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452))
+
 = 6.1.5 - 2026-12-04 =
 
 **Fixed**

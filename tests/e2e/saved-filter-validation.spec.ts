@@ -27,8 +27,8 @@ test('saved filters validate the whole entry and preserve valid save/list/apply 
       { unknown: ['equals', 'x'] }, { '<img src=x>': ['equals', 'x'] },
       { addon_bad: ['unknown', 'x'] }, { no_filter_selected_2: ['equals', 'x'] },
       { resource: ['equals', []] }, { resource: ['equals', ''] }, { interval: ['is_empty', ''] },
-      ...['%20', '+', '\\', '&&&', '%2520', '\nX', '%0AX'].map(value => ({ resource: ['equals', value] })),
-      { utm_campaign: ['equals', '\nX'] }, { strtotime: ['equals', 'not-a-date'] },
+      ...['%20', '+', '\\', '&&&', '%2520', '\nX', '%0AX'].map(value => ({ browser: ['equals', value] })),
+      { resource: ['equals', '\nX'] }, { utm_campaign: ['equals', '\nX'] }, { strtotime: ['equals', 'not-a-date'] },
       ...['utm_campaign', 'traffic_source'].flatMap(key => ['<b>', '<script>x</script>', '<b> </b>'].map(value => ({ [key]: ['equals', value] }))),
     ]) {
       const response = await manage({ type: 'save', filter_array: JSON.stringify(invalid) });
@@ -73,9 +73,9 @@ test('saved filters validate the whole entry and preserve valid save/list/apply 
 
     const remaining = {
       23: { unknown: ['equals', 'x'] }, 29: [], 31: 'malformed', 37: valid,
-      41: { resource: ['equals', '%20'] },
+      41: { browser: ['equals', '%20'] },
       43: { resource: ['equals', '/restricted'], country: ['equals', '+'] },
-      47: { resource: ['equals', '&&&'] },
+      47: { browser: ['equals', '&&&'] },
       53: { resource: ['equals', '\nX'] },
       59: { utm_campaign: ['equals', '\nX'] },
       61: { strtotime: ['equals', 'not-a-date'] },
