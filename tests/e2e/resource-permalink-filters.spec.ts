@@ -59,6 +59,40 @@ function reportUrl(resource?: string, operator = 'equals'): string {
   return `/wp-admin/admin.php?${params}`;
 }
 
+for (const activationKey of ['Enter', 'Space']) {
+  test(`@compat apply a Permalink filter using only the keyboard (${activationKey})`, async ({ page }) => {
+    await page.goto(reportUrl());
+    await page.locator('#slimstat-filter-name').selectOption('resource');
+    const display = page.locator('.slimstat-select-display');
+    const search = page.locator('.slimstat-select-search input');
+    await expect(display).toBeVisible();
+    await page.locator('#slimstat-filter-operator').focus();
+    await page.keyboard.press('Tab');
+    await expect(display).toBeFocused();
+    await page.keyboard.press(activationKey);
+    await expect(search).toBeFocused();
+    await expect(display).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(display).toBeFocused();
+    await expect(display).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press(activationKey);
+    await page.keyboard.type(resources[0]);
+    if (activationKey === 'Space') {
+      await expect(page.locator('.slimstat-select-option')).toHaveCount(1);
+      await page.keyboard.press('Tab');
+    }
+    await page.keyboard.press('Enter');
+    await expect(display).toBeFocused();
+    await expect(display).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#slimstat-filters-form input[type="submit"]')).toBeFocused();
+    await page.keyboard.press('Enter');
+    const report = page.locator('#slim_p7_02');
+    await expect(report.locator('[data-pageview-id]')).toHaveCount(1);
+    await expect(report.locator(`[data-pageview-id="${ids[0]}"]`)).toHaveCount(1);
+  });
+}
+
 for (const operator of ['equals', 'contains', 'is_not_equal_to']) {
   test(`@compat ${operator} with a literal space matches the real stored resource (#452)`, async ({ page }) => {
     await page.goto(reportUrl('/a b/?p=3405', operator));

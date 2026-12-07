@@ -3,6 +3,7 @@
 **Fixed**
 
 * Permalink filters now match plain-permalink URLs, query strings and encoded Unicode paths. Report links preserve equals signs, plus signs and percent escapes. [#452](https://github.com/wp-slimstat/wp-slimstat/issues/452)
+* Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
 
 = 6.1.5 - 2026-12-04 =
 

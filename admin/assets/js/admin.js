@@ -846,7 +846,9 @@ jQuery(function () {
             this.selectWrapper = document.createElement("div");
             this.selectWrapper.className = "slimstat-select-wrapper";
 
-            this.display = document.createElement("div");
+            this.display = document.createElement("button");
+            this.display.type = "button";
+            this.display.setAttribute("aria-expanded", "false");
             this.display.className = "slimstat-select-display slimstat-placeholder";
             // Create elements safely to prevent XSS
             const textSpan = document.createElement("span");
@@ -870,6 +872,7 @@ jQuery(function () {
             const searchInput = document.createElement("input");
             searchInput.type = "text";
             searchInput.placeholder = this.options.searchPlaceholder;
+            searchInput.setAttribute("aria-label", this.options.searchPlaceholder);
             this.searchContainer.appendChild(searchInput);
 
             this.optionsContainer = document.createElement("div");
@@ -1291,6 +1294,7 @@ jQuery(function () {
             if (this.isOpen) return;
 
             this.isOpen = true;
+            this.display.setAttribute("aria-expanded", "true");
             this.selectWrapper.classList.add("slimstat-select-open");
             this.dropdown.style.display = "block";
 
@@ -1307,6 +1311,12 @@ jQuery(function () {
             if (!this.isOpen) return;
 
             this.isOpen = false;
+            this.display.setAttribute("aria-expanded", "false");
+            // Return keyboard focus before hiding its current control. Outside
+            // clicks keep focus on the control the user moved to.
+            if (this.dropdown.contains(document.activeElement)) {
+                this.display.focus();
+            }
             this.selectWrapper.classList.remove("slimstat-select-open");
             this.dropdown.style.display = "none";
 
