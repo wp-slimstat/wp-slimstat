@@ -58,6 +58,7 @@ test('saved filters validate the whole entry and preserve valid save/list/apply 
     await page.reload(); // The button is only rendered when saved filters exist.
     const overlay = page.locator('#slim_filters_overlay');
     await page.locator('#slimstat-load-saved-filters').click();
+    await expect(page.getByRole('button', { name: 'Close', exact: true })).toBeVisible();
     const link = overlay.locator('.slimstat-filter-link');
     await expect(link).toHaveCount(1);
     await expect(link).toContainText(literal);

@@ -6,6 +6,7 @@
 * Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
 * Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
 * Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix.
+* Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 
 = 6.1.5 - 2026-12-04 =
 

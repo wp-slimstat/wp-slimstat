@@ -1654,7 +1654,7 @@ jQuery(function () {
 
         var element = jQuery(this);
         jQuery.post(ajaxurl, data, function (response) {
-            element.text(response).fadeOut(1500);
+            element.text(response).delay(1500).hide(0);
         });
     });
 
@@ -1976,10 +1976,11 @@ jQuery(function () {
         jQuery("#slimstat-modal-dialog").dialog({
             autoOpen: false,
             closeOnEscape: true,
-            closeText: "",
+            closeText: __("Close", "wp-slimstat"),
             draggable: true,
             modal: true,
             open: function () {
+                jQuery(this).parent().find(".ui-dialog-titlebar-close").attr("aria-label", __("Close", "wp-slimstat"));
                 jQuery(".ui-widget-overlay, .close-dialog").on("click", function () {
                     jQuery("#slimstat-modal-dialog").dialog("close");
                 });
