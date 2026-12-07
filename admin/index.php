@@ -2553,7 +2553,10 @@ class wp_slimstat_admin
             self::$data_for_column['count'][$post_id] = 0;
 
             foreach ($results as $i => $a_row) {
-                if (false !== strpos($a_row['resource'], (string) $a_url)) {
+                $matches = false === strpos($a_url, '?')
+                    ? false !== strpos($a_row['resource'], (string) $a_url)
+                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&'));
+                if ($matches) {
                     self::$data_for_column['count'][$post_id] += $a_row['counthits'];
                     unset($results[$i]);
                 }
@@ -2599,7 +2602,10 @@ class wp_slimstat_admin
 
         $count = empty(self::$data_for_column['count'][$_post_id]) ? 0 : self::$data_for_column['count'][$_post_id];
 
-        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource starts_with ' . rawurlencode(self::$data_for_column['url'][$_post_id]) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
+        $url = self::$data_for_column['url'][$_post_id];
+        $operator = false === strpos($url, '?') ? 'starts_with' : 'matches';
+        $value = 'matches' === $operator ? '^' . preg_quote($url) . '(&|$)' : $url;
+        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource ' . $operator . ' ' . rawurlencode($value) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {
             $page = \SlimStat\Heatmap\Query::pageKeyFromUrl((string) get_permalink($post));

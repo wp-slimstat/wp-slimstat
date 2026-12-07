@@ -66,6 +66,7 @@ for (const activationKey of ['Enter', 'Space']) {
     const display = page.locator('.slimstat-select-display');
     const search = page.locator('.slimstat-select-search input');
     await expect(display).toBeVisible();
+    await expect(display).toHaveAccessibleName('Filter value: Select value...');
     await page.locator('#slimstat-filter-operator').focus();
     await page.keyboard.press('Tab');
     await expect(display).toBeFocused();
@@ -75,6 +76,16 @@ for (const activationKey of ['Enter', 'Space']) {
     await page.keyboard.press('Escape');
     await expect(display).toBeFocused();
     await expect(display).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#slimstat-filter-operator').selectOption(activationKey === 'Enter' ? 'is_empty' : 'is_not_empty');
+    await expect(display).toBeDisabled();
+    await page.locator('#slimstat-filter-operator').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#slimstat-filters-form input[type="submit"]')).toBeFocused();
+    await expect(search).toBeHidden();
+    await expect(page.locator('#slimstat-filter-value')).toHaveValue('');
+    await page.locator('#slimstat-filter-operator').selectOption('equals');
+    await expect(display).toBeEnabled();
+    await display.focus();
     await page.keyboard.press(activationKey);
     await page.keyboard.type(resources[0]);
     if (activationKey === 'Space') {
@@ -84,6 +95,7 @@ for (const activationKey of ['Enter', 'Space']) {
     await page.keyboard.press('Enter');
     await expect(display).toBeFocused();
     await expect(display).toHaveAttribute('aria-expanded', 'false');
+    await expect(display).toHaveAccessibleName(`Filter value: ${resources[0]}`);
     await page.keyboard.press('Tab');
     await expect(page.locator('#slimstat-filters-form input[type="submit"]')).toBeFocused();
     await page.keyboard.press('Enter');

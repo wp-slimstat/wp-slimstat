@@ -149,7 +149,7 @@ function wp_strip_all_tags($text) { return strip_tags(preg_replace('#<(script|st
 function wp_kses($text, $allowed) { return strip_tags($text, '<' . implode('><', array_keys($allowed)) . '>'); }
 function wpautop($text) { return '<p>' . $text . '</p>'; }
 function get_option($name, $default = []) { return $GLOBALS['saved_filters_fixture'] ?? $default; }
-class wp_slimstat_reports { public static function fs_url($filters) { return '/admin?filter="onmouseover="attack'; } }
+class wp_slimstat_reports { public static $last_filters; public static function fs_url($filters) { self::$last_filters = $filters; return '/admin?filter="onmouseover="attack'; } }
 $admin = file_get_contents(__DIR__ . '/../admin/index.php');
 $methods = '';
 foreach (['wp_slimstat_userdefined_stylesheet' => '', 'add_column_header' => '$_columns = []', 'add_post_column' => '$_column_name, $_post_id', 'show_message' => '$_message = "", $_type = "info", $_dismiss_handle = ""', 'is_valid_saved_filter' => '$label, $details', 'saved_filter_display_html' => '$label, $operator, $encoded_value'] as $name => $args) {
@@ -169,6 +169,14 @@ SlimstatAdminRenderProbe::$data_for_column = ['url' => [7 => '/page'], 'count' =
 ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); $column = ob_get_clean();
 check(strpos($column, '<script>') === false && strpos($column, '&lt;script&gt;') !== false, 'column count unescaped');
 check(strpos($column, 'filter=&quot;onmouseover=&quot;') !== false, 'column URL attribute unescaped');
+check(strpos(wp_slimstat_reports::$last_filters, 'resource starts_with ') === 0, 'pretty permalink column keeps prefix matching');
+SlimstatAdminRenderProbe::$data_for_column['url'][7] = '/?page_id=3';
+ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
+check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'plain permalink column uses a bounded query match');
+$pattern = '~' . rawurldecode($match[1]) . '~';
+foreach (['/?page_id=3' => 1, '/?page_id=3&campaign=one' => 1, '/?page_id=3401' => 0, '/other/?page_id=3' => 0] as $resource => $expected) {
+    check(preg_match($pattern, $resource) === $expected, 'post-column link matches the wrong resource: ' . $resource);
+}
 ob_start(); SlimstatAdminRenderProbe::show_message('<strong>Keep</strong><script>attack</script>'); $notice = ob_get_clean();
 check(strpos($notice, '<strong>Keep</strong>') !== false && strpos($notice, '<script>') === false, 'notice markup not filtered at output');
 

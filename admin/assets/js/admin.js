@@ -807,6 +807,7 @@ jQuery(function () {
             const hadFocus = document.activeElement === this.element;
             const selection = hadFocus ? [this.element.selectionStart, this.element.selectionEnd] : null;
             this.createWrapper();
+            this.setDisabled(this.isDisabled());
             this.bindEvents();
             // Seed the display + selected state from any value the host input
             // already carries (edit mode / template prefill). Without this a
@@ -850,6 +851,13 @@ jQuery(function () {
             this.display.type = "button";
             this.display.setAttribute("aria-expanded", "false");
             this.display.className = "slimstat-select-display slimstat-placeholder";
+            const fieldLabel = this.element.getAttribute("aria-label") || this.element.labels?.[0]?.textContent;
+            if (fieldLabel) {
+                const labelSpan = document.createElement("span");
+                labelSpan.className = "screen-reader-text";
+                labelSpan.textContent = fieldLabel.trim() + ": ";
+                this.display.appendChild(labelSpan);
+            }
             // Create elements safely to prevent XSS
             const textSpan = document.createElement("span");
             textSpan.className = "slimstat-select-text";
@@ -934,14 +942,10 @@ jQuery(function () {
                 if (e.key === "Escape") {
                     this.close();
                 } else if (e.key === "Enter") {
-                    // Commit the typed value immediately instead of forcing a
-                    // click-outside. The value is already in the hidden input via
-                    // syncTypedValue(); close() reflects it in the display, and we
-                    // dispatch change ourselves because Enter doesn't blur. (#14)
-                    // preventDefault stops Enter from submitting the enclosing form.
+                    // Commit without submitting the form; restoring focus also
+                    // dispatches change through the search input's blur handler.
                     e.preventDefault();
                     this.close();
-                    this.dispatchChange();
                 }
             });
 
@@ -1095,6 +1099,7 @@ jQuery(function () {
         }
 
         selectOption(option) {
+            if (this.isDisabled()) return;
             this.selectedValue = option.value;
             this.selectedText = option.label;
             this.selectedOption = option;
@@ -1158,7 +1163,14 @@ jQuery(function () {
 
         isDisabled() {
             // is_empty / is_not_empty operators mark the value field inert.
-            return this.element.readOnly || this.selectWrapper.style.pointerEvents === "none";
+            return this.element.disabled || this.element.readOnly || this.selectWrapper.style.pointerEvents === "none";
+        }
+
+        setDisabled(disabled) {
+            if (disabled) this.close();
+            this.display.disabled = disabled;
+            this.selectWrapper.style.pointerEvents = disabled ? "none" : "auto";
+            this.selectWrapper.style.opacity = disabled ? "0.5" : "1";
         }
 
         syncTypedValue(value) {
@@ -1291,7 +1303,7 @@ jQuery(function () {
         }
 
         open() {
-            if (this.isOpen) return;
+            if (this.isOpen || this.isDisabled()) return;
 
             this.isOpen = true;
             this.display.setAttribute("aria-expanded", "true");
@@ -1578,16 +1590,14 @@ jQuery(function () {
 
             // Disable searchable select if it exists
             if (searchableSelectInstance) {
-                searchableSelectInstance.selectWrapper.style.pointerEvents = "none";
-                searchableSelectInstance.selectWrapper.style.opacity = "0.5";
+                searchableSelectInstance.setDisabled(true);
             }
         } else {
             $textInput.removeAttr("readonly");
 
             // Enable searchable select if it exists
             if (searchableSelectInstance) {
-                searchableSelectInstance.selectWrapper.style.pointerEvents = "auto";
-                searchableSelectInstance.selectWrapper.style.opacity = "1";
+                searchableSelectInstance.setDisabled(false);
             }
         }
     });
