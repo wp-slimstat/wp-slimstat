@@ -4252,7 +4252,8 @@ class wp_slimstat_admin
         $search_raw = $_POST['search'] ?? '';
         $search = '';
         if (is_string($search_raw)) {
-            $search = trim(sanitize_text_field(wp_unslash($search_raw)));
+            $search = wp_unslash($search_raw);
+            $search = trim('resource' === $dimension ? wp_strip_all_tags(wp_check_invalid_utf8($search)) : sanitize_text_field($search));
             if (strlen($search) < 2 || strlen($search) > 64) {
                 $search = '';
             }
@@ -4406,8 +4407,10 @@ class wp_slimstat_admin
 
         foreach ($results as $row) {
             if (!empty($row['value'])) {
-                // Sanitize output to prevent XSS
-                $sanitized_value = sanitize_text_field($row['value']);
+                // Keep resource percent escapes; the picker renders JSON values as text.
+                $sanitized_value = 'resource' === $dimension
+                    ? wp_strip_all_tags(wp_check_invalid_utf8($row['value']))
+                    : sanitize_text_field($row['value']);
 
                 // Trim whitespace
                 $sanitized_value = trim($sanitized_value);
@@ -4546,7 +4549,7 @@ class wp_slimstat_admin
         $ts_end_bucket   = $time_end ? (int) floor((int) $time_end / 3600) : 0;
         $search_hash     = $search === '' ? '' : substr(md5($search), 0, 8);
         return sprintf(
-            'fopts_%d_%s_%s_%s_%d_%d_%d_%s',
+            'fopts_v2_%d_%s_%s_%s_%d_%d_%d_%s',
             $blog_id,
             $dbhost_hash,
             $capability_hash,

@@ -3166,7 +3166,7 @@ class wp_slimstat_reports
         $_resource = $_resource ?? '';
 
         if ('on' != wp_slimstat::$settings['convert_resource_urls_to_titles']) {
-            return htmlentities(urldecode($_resource), ENT_QUOTES, 'UTF-8');
+            return htmlentities(rawurldecode($_resource), ENT_QUOTES, 'UTF-8');
         }
 
         // Do we already have this value in our transient cache?

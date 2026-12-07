@@ -105,6 +105,28 @@ for (const operator of ['equals', 'contains', 'is_not_equal_to']) {
 }
 
 for (const [i, resource] of resources.entries()) {
+  test(`@compat selecting a suggested resource preserves ${resource} (#452)`, async ({ page }) => {
+    await page.goto(reportUrl());
+    await page.locator('#slimstat-filter-name').selectOption('resource');
+    await page.locator('.slimstat-select-display').click();
+    const option = page.getByRole('button', { name: resource, exact: true });
+    await expect(option).toBeVisible();
+    const searched = page.waitForResponse(response => {
+      const body = new URLSearchParams(response.request().postData() || '');
+      return body.get('action') === 'slimstat_get_filter_options' && body.get('search') === resource;
+    });
+    await page.locator('.slimstat-select-search input').fill(resource);
+    const result = await (await searched).json();
+    expect(result.success).toBe(true);
+    expect(result.data).toContain(resource);
+    await option.click();
+    await page.locator('#slimstat-filters-form input[type="submit"]').click();
+    const report = page.locator('#slim_p7_02');
+    await expect(report.locator('[data-pageview-id]')).toHaveCount(1);
+    await expect(report.locator(`[data-pageview-id="${ids[i]}"]`)).toHaveCount(1);
+    if (i === 3) await expect(report.locator('a.slimstat-filter-link[href*="fs%5Bresource%5D"]')).toHaveText(resource);
+  });
+
   test(`@compat direct resource filter preserves ${resource} (#452)`, async ({ page }) => {
     await page.goto(reportUrl(resource));
     const report = page.locator('#slim_p7_02');

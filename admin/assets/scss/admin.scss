@@ -177,7 +177,9 @@ body.index-php {
   text-decoration: none;
 }
 
-[id^="slim_"] a.slimstat-delete-entry {
+[id^="slim_"] a.slimstat-delete-entry,
+[id^="slim_"] a.whois,
+[id^="slim_"] a.slimstat-font-logout {
   display: inline-flex;
   align-items: center;
   justify-content: center;
