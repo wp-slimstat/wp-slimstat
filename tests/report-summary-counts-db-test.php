@@ -229,3 +229,45 @@ try {
     wp_slimstat_db::$pageviews = $pageviews;
     $db->close();
 }
+
+
+// AJAX ranges query SlimStat's stored site clock; calendar helpers retain UTC instants.
+require_once dirname(__DIR__) . '/admin/index.php';
+$rangeResolver = new ReflectionMethod('wp_slimstat_admin', 'resolve_requested_date_range');
+$rangeResolver->setAccessible(true);
+$originalPost = $_POST;
+$clockFailures = [];
+$clockChecks = 0;
+foreach (['UTC', 'Asia/Tokyo', 'America/Toronto', 'Pacific/Auckland', '+12:00', '-11:00', '+05:30'] as $clockZone) {
+    $timezone = new DateTimeZone($clockZone);
+    $today = new DateTimeImmutable('today', $timezone);
+    $zoneFilter = static function () use ($clockZone) { return $clockZone; };
+    $offsetFilter = static function () use ($timezone) { return $timezone->getOffset(new DateTimeImmutable('now')) / 3600; };
+    add_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+    add_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+    $clockCheck = static function ($expected, $actual, $label) use (&$clockFailures, &$clockChecks, $clockZone) {
+        ++$clockChecks;
+        if ($expected !== $actual) { $clockFailures[] = $clockZone . ' ' . $label . ': expected ' . json_encode($expected) . ', got ' . json_encode($actual); }
+    };
+    try {
+        foreach (['today' => [0, 0], 'yesterday' => [1, 1], 'last_28_days' => [27, 0], 'invalid-preset' => [27, 0]] as $preset => [$days, $endDays]) {
+            $_POST = ['time_range_type' => $preset];
+            $start = $today->modify('-' . $days . ' days');
+            $end = $today->modify('-' . $endDays . ' days');
+            $expected = [strtotime($start->format('Y-m-d') . ' 00:00:00 UTC'), min(strtotime($end->format('Y-m-d') . ' 23:59:59 UTC'), (int) date_i18n('U'))];
+            $clockCheck($expected, $rangeResolver->invoke(null), 'stored-clock ' . $preset);
+        }
+        // Existing calendar callers still format the helper's UTC instants with wp_date().
+        $calendar = SlimStat\Components\DateRangeHelper::get_range_by_preset('today');
+        $clockCheck($today->format('Y-m-d'), wp_date('Y-m-d', $calendar['start']), 'calendar start');
+        $clockCheck($today->format('Y-m-d'), wp_date('Y-m-d', $calendar['end']), 'calendar end');
+        $_POST = ['time_range_type' => 'custom', 'time_range_from' => '2025-03-08', 'time_range_to' => '2025-03-10'];
+        $clockCheck([strtotime('2025-03-08 00:00:00 UTC'), strtotime('2025-03-10 23:59:59 UTC')], $rangeResolver->invoke(null), 'custom dates across DST');
+    } finally {
+        remove_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+        remove_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+        $_POST = $originalPost;
+    }
+}
+if ($clockFailures) { throw new RuntimeException(implode("\n", $clockFailures)); }
+echo "PASS: $clockChecks report-clock, preset/fallback, calendar and custom-date assertions\n";
