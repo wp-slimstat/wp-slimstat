@@ -45,7 +45,7 @@ $GLOBALS['wp_query'] = (object) ['posts' => [(object) ['ID' => 1]]];
 wp_slimstat::$wpdb = $GLOBALS['wpdb'];
 wp_slimstat::$settings += ['posts_column_day_interval' => 30, 'posts_column_pageviews' => 'on'];
 ColumnRequest::run();
-if ($GLOBALS['wpdb']->bound !== [1 => '/literal\\_\\%/post%']) { throw new RuntimeException('Post column treats literal URL characters as LIKE wildcards'); }
+if (array_values($GLOBALS['wpdb']->bound) !== ['/literal\\_\\%/post%']) { throw new RuntimeException('Post column treats literal URL characters as LIKE wildcards'); }
 echo "PASS: post-column resource prefixes bind literal URL metacharacters\n";
 
 $GLOBALS['column_permalinks'] = [3 => 'https://example.test/?page_id=3', 3401 => 'https://example.test/?page_id=3401'];
@@ -57,6 +57,9 @@ $GLOBALS['column_rows'] = [
 ];
 ColumnRequest::$data_for_column = [];
 ColumnRequest::run();
+if (array_values($GLOBALS['wpdb']->bound) !== ['/?page_id=3', '/?page\\_id=3&%', '/?page_id=3401', '/?page\\_id=3401&%']) {
+    throw new RuntimeException('Plain-permalink SQL includes other IDs before applying the result limit');
+}
 if (ColumnRequest::$data_for_column['count'] !== [3 => 0, 3401 => 5]) {
     throw new RuntimeException('Plain-permalink counts mix IDs sharing a numeric prefix');
 }

@@ -64,7 +64,6 @@ class wp_slimstat_admin
 
     protected static $data_for_column = [
         'url'   => [],
-        'sql'   => [],
         'count' => [],
     ];
 
@@ -2520,23 +2519,34 @@ class wp_slimstat_admin
             return 0;
         }
 
+        $resource_clauses = [];
+        $resource_values = [];
         foreach ($GLOBALS['wp_query']->posts as $a_post) {
             self::$data_for_column['url'][$a_post->ID] = wp_parse_url(get_permalink($a_post->ID));
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
-            self::$data_for_column['sql'][$a_post->ID] = wp_slimstat::$wpdb->esc_like(self::$data_for_column['url'][$a_post->ID]) . '%';
+            $url = self::$data_for_column['url'][$a_post->ID];
+            if (false === strpos($url, '?')) {
+                $resource_clauses[] = 'resource LIKE %s ESCAPE 0x5c';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url) . '%';
+            } else {
+                // Exclude other IDs before GROUP BY/LIMIT, not only while assigning counts.
+                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c)';
+                $resource_values[] = $url;
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '&') . '%';
+            }
         }
 
         /**
          * https://wordpress.org/support/topic/you-have-an-error-in-your-sql-syntax-22/#post-12565619
          */
-        if (empty(self::$data_for_column) || empty(self::$data_for_column['url'])) {
+        if (empty($resource_clauses)) {
             return 0;
         }
 
         wp_slimstat_db::init('interval equals -' . wp_slimstat::$settings['posts_column_day_interval']);
 
         $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
-        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', array_fill(1, count(self::$data_for_column['url']), 'resource LIKE %s ESCAPE 0x5c')) . ')', '*', true);
+        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
         $sql = wp_slimstat::$wpdb->prepare("
@@ -2544,7 +2554,7 @@ class wp_slimstat_admin
 			FROM {$GLOBALS['wpdb']->prefix}slim_stats
 			WHERE " . $where . '
 			GROUP BY resource
-			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], self::$data_for_column['sql']);
+			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], $resource_values);
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         $results = wp_slimstat_db::get_results($sql);
