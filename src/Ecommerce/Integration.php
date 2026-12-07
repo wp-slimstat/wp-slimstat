@@ -399,11 +399,14 @@ final class Integration
 		if (!is_string($agent) || Utils::isBlacklisted($agent, \wp_slimstat::$settings['ignore_browsers'] ?? '')) { return null; }
 		$browser = \SlimStat\Services\Browscap::apply_bot_safety_net(['user_agent' => $agent, 'browser_type' => 0]);
 		if (1 === $browser['browser_type'] || \SlimStat\Tracker\Acquisition::aiAgent($agent)) { return null; }
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Type-checked below and compared only against URL/exclusion rules; never output, stored or interpolated into SQL.
-		$prefetch = $_SERVER['HTTP_X_MOZ'] ?? ''; $purpose = $_SERVER['HTTP_X_PURPOSE'] ?? '';
-		if (!is_string($prefetch) || !is_string($purpose)
-			|| ('on' === (\wp_slimstat::$settings['ignore_prefetch'] ?? 'on')
-				&& ('prefetch' === strtolower($prefetch) || 'preview' === strtolower($purpose)))) { return null; }
+		// Preserve the commerce boundary's refusal of malformed legacy headers.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Shape checks only; header values are not stored or rendered.
+		if ( ! is_string( $_SERVER['HTTP_X_MOZ'] ?? '' ) || ! is_string( $_SERVER['HTTP_X_PURPOSE'] ?? '' ) ) {
+			return null;
+		}
+		if ( 'on' === ( \wp_slimstat::$settings['ignore_prefetch'] ?? 'on' ) && Processor::is_prefetch() ) {
+			return null;
+		}
 		[$ip, $otherIp] = Utils::getRemoteIp();
 		if (Processor::isIpExcluded($ip, $otherIp)) { return null; }
 		return $row;

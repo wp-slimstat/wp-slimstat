@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-04T18:54:57+00:00\n"
+"POT-Creation-Date: 2026-12-06T22:09:32+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -693,7 +693,7 @@ msgid "Prefetch requests"
 msgstr ""
 
 #: admin/config/index.php:535
-msgid "<a href=\"https://en.wikipedia.org/wiki/Link_prefetching\" target=\"_blank\">Link Prefetching</a> is a technique that allows web browsers to pre-load resources, before the user clicks on the corresponding link. If enabled, this kind of requests will not be tracked."
+msgid "<a href=\"https://en.wikipedia.org/wiki/Link_prefetching\" target=\"_blank\">Link Prefetching</a> loads resources before a visitor follows a link. This setting excludes recognized prefetch requests. Server mode retains modern prefetch requests because a later navigation can reuse the response without another server request. Unused speculative documents can therefore count as pageviews in Server mode."
 msgstr ""
 
 #: admin/config/index.php:538
@@ -8770,7 +8770,7 @@ msgid "Tracking is turned off, but it looks like the client-side code is still a
 msgstr ""
 
 #: languages/index.php:581
-#: src/Tracker/Processor.php:400
+#: src/Tracker/Processor.php:434
 msgid "The geolocation database file is missing or damaged. In Settings > Tracker, click \"Update Database\" to download a fresh copy."
 msgstr ""
 
@@ -9024,25 +9024,25 @@ msgstr ""
 msgid "The Ecommerce visit index on the analytics table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:509
-#: src/Ecommerce/Integration.php:525
-#: src/Ecommerce/Integration.php:540
+#: src/Ecommerce/Integration.php:508
+#: src/Ecommerce/Integration.php:524
+#: src/Ecommerce/Integration.php:539
 msgid "SlimStat Ecommerce associations"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:526
+#: src/Ecommerce/Integration.php:525
 msgid "Order ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:527
+#: src/Ecommerce/Integration.php:526
 msgid "Associated entry pageview ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:573
+#: src/Ecommerce/Integration.php:572
 msgid "Ecommerce setup stopped unexpectedly. Check the PHP error log, then try again."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:583
+#: src/Ecommerce/Integration.php:582
 msgid "Your SlimStat analytics table uses the MyISAM storage engine, and Ecommerce needs InnoDB. Ask your host to convert the table to InnoDB, then set up Ecommerce again."
 msgstr ""
 
@@ -10910,7 +10910,7 @@ msgid "Internal Navigation"
 msgstr ""
 
 #. translators: %s: referring URL rejected as an attempted XSS injection.
-#: src/Tracker/Processor.php:257
+#: src/Tracker/Processor.php:291
 #, php-format
 msgid "Attempted XSS Injection: %s"
 msgstr ""

@@ -11,6 +11,10 @@
  * With the fix, CF-Connecting-IP (public IP) is used → resolves country.
  */
 import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+import { WP_ROOT } from './helpers/env';
 import {
   installOptionMutator,
   installHeaderInjector, uninstallHeaderInjector, setHeaderOverrides, clearHeaderOverrides,
@@ -60,6 +64,31 @@ test.describe('Issue #150: Cloudflare IP geolocation regression', () => {
     uninstallHeaderInjector();
     uninstallOptionMutator();
     await closeDb();
+  });
+
+  test('header fixtures remain complete while their replacement is written', () => {
+    const file = path.join(WP_ROOT, 'wp-content', 'e2e-header-overrides.json');
+    const previous = { 'REMOTE_ADDR': '173.245.48.1', 'CF-Ray': 'previous-fixture' };
+    const next = { ...previous, 'CF-Ray': 'replacement-fixture', 'CF-Connecting-IP': '8.8.8.8' };
+    setHeaderOverrides(previous);
+    const write = fs.writeFileSync;
+    let duringWrite: unknown;
+    try {
+      // Observe a reader between two writes, as a mounted filesystem can expose them.
+      fs.writeFileSync = ((target: fs.PathOrFileDescriptor, data: string, options: any) => {
+        write(target, data.slice(0, Math.floor(data.length / 2)), options);
+        try { duringWrite = JSON.parse(fs.readFileSync(file, 'utf8')); }
+        catch { duringWrite = 'incomplete JSON'; }
+        write(target, data, options);
+      }) as typeof fs.writeFileSync;
+      syncBuiltinESMExports();
+      setHeaderOverrides(next);
+    } finally {
+      fs.writeFileSync = write;
+      syncBuiltinESMExports();
+    }
+    expect(duringWrite).toEqual(previous);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(next);
   });
 
   // ─── Test 1: CF-Connecting-IP used for geolocation with CF-Ray ──

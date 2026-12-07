@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {runWordPressFixture} from './helpers/chart';
-import {snapshotSlimstatOptions,restoreSlimstatOptions,closeDb} from './helpers/setup';
+import {snapshotSlimstatOptions,restoreSlimstatOptions,snapshotOption,restoreOption,closeDb} from './helpers/setup';
 
 test('Task 22: pending banner, failed request, retry, completion and optional-only state', async ({page},info)=>{
  test.setTimeout(90000); await snapshotSlimstatOptions();
@@ -49,11 +49,13 @@ test('Task 22: pending banner, failed request, retry, completion and optional-on
 
 test('issue 360: legacy drift offers an explicit repair and clears only after verification', async ({page}, info) => {
  test.setTimeout(90000);
+ await snapshotOption('slimstat_degradations');
  const fixture = (body:string) => runWordPressFixture(`<?php
   if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable DB required');
   global $wpdb;
   ${body}
  `).trim();
+ const priorDegradations = fixture("echo wp_json_encode(get_option('slimstat_degradations',[]));");
  const before = fixture(`
   if ((int)$wpdb->get_var('SELECT MAX(CHAR_LENGTH(email)) FROM '.$wpdb->prefix.'slim_stats') > 254) throw new RuntimeException('Fixture would truncate values');
   echo hash('sha256',serialize($wpdb->get_results('SELECT * FROM '.$wpdb->prefix.'slim_stats ORDER BY id',ARRAY_A)));
@@ -102,6 +104,8 @@ test('issue 360: legacy drift offers an explicit repair and clears only after ve
    $wpdb->query('ALTER TABLE '.$wpdb->prefix.'slim_stats MODIFY email VARCHAR(256) DEFAULT NULL');
    delete_transient('slimstat_migration_probe'); delete_transient('slimstat_migration_offered'); delete_transient('slimstat_column_drift_checked');
   `);
+  await restoreOption('slimstat_degradations');
+  expect(fixture("echo wp_json_encode(get_option('slimstat_degradations',[]));")).toBe(priorDegradations);
   await closeDb();
  }
 });
