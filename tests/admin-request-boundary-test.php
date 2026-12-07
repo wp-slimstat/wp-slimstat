@@ -53,17 +53,20 @@ $GLOBALS['wp_query']->posts = [(object) ['ID' => 3], (object) ['ID' => 3401]];
 $GLOBALS['column_rows'] = [
     ['resource' => '/?page_id=3401', 'counthits' => 2],
     ['resource' => '/?page_id=3401&campaign=one', 'counthits' => 3],
+    ['resource' => '/?page_id=3401#comments', 'counthits' => 4],
+    ['resource' => '/?page_id=3401&campaign=one#comments', 'counthits' => 5],
     ['resource' => '/?page_id=34010', 'counthits' => 7],
+    ['resource' => '/?page_id=34010#comments', 'counthits' => 11],
 ];
 ColumnRequest::$data_for_column = [];
 ColumnRequest::run();
-if (array_values($GLOBALS['wpdb']->bound) !== ['/?page_id=3', '/?page\\_id=3&%', '/?page_id=3401', '/?page\\_id=3401&%']) {
+if (array_values($GLOBALS['wpdb']->bound) !== ['/?page_id=3', '/?page\\_id=3&%', '/?page\\_id=3#%', '/?page_id=3401', '/?page\\_id=3401&%', '/?page\\_id=3401#%']) {
     throw new RuntimeException('Plain-permalink SQL includes other IDs before applying the result limit');
 }
-if (ColumnRequest::$data_for_column['count'] !== [3 => 0, 3401 => 5]) {
+if (ColumnRequest::$data_for_column['count'] !== [3 => 0, 3401 => 14]) {
     throw new RuntimeException('Plain-permalink counts mix IDs sharing a numeric prefix');
 }
-echo "PASS: plain-permalink counts respect query-value boundaries and include extra parameters\n";
+echo "PASS: plain-permalink counts respect query-value boundaries and include extra parameters and fragments\n";
 
 // Execute real recursive cleanup against an owned tree containing a link to a canary.
 $cleanup = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/admin/index.php'), 'rmdir');

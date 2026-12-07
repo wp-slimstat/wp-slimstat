@@ -2530,9 +2530,10 @@ class wp_slimstat_admin
                 $resource_values[] = wp_slimstat::$wpdb->esc_like($url) . '%';
             } else {
                 // Exclude other IDs before GROUP BY/LIMIT, not only while assigning counts.
-                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c)';
+                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
                 $resource_values[] = $url;
                 $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '&') . '%';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
             }
         }
 
@@ -2565,7 +2566,7 @@ class wp_slimstat_admin
             foreach ($results as $i => $a_row) {
                 $matches = false === strpos($a_url, '?')
                     ? false !== strpos($a_row['resource'], (string) $a_url)
-                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&'));
+                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&') || 0 === strpos($a_row['resource'], $a_url . '#'));
                 if ($matches) {
                     self::$data_for_column['count'][$post_id] += $a_row['counthits'];
                     unset($results[$i]);
@@ -2614,7 +2615,7 @@ class wp_slimstat_admin
 
         $url = self::$data_for_column['url'][$_post_id];
         $operator = false === strpos($url, '?') ? 'starts_with' : 'matches';
-        $value = 'matches' === $operator ? '^' . preg_quote($url) . '(&|$)' : $url;
+        $value = 'matches' === $operator ? '^' . preg_quote($url) . '([&#]|$)' : $url;
         echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource ' . $operator . ' ' . rawurlencode($value) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {

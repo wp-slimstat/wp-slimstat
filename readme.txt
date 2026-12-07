@@ -191,7 +191,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452))
 * Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
 * Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix.
+* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 
 = 6.1.5 - 2026-12-04 =

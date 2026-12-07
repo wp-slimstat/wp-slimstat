@@ -122,7 +122,7 @@ for (const [i, resource] of resources.entries()) {
     await page.locator('#slimstat-filter-name').selectOption('resource');
     await page.locator('.slimstat-select-display').click();
     const option = page.getByRole('button', { name: resource, exact: true });
-    await expect(option).toBeVisible();
+    // The initial 500 suggestions can be filled by unrelated analytics rows.
     const searched = page.waitForResponse(response => {
       const body = new URLSearchParams(response.request().postData() || '');
       return body.get('action') === 'slimstat_get_filter_options' && body.get('search') === resource;
@@ -131,6 +131,7 @@ for (const [i, resource] of resources.entries()) {
     const result = await (await searched).json();
     expect(result.success).toBe(true);
     expect(result.data).toContain(resource);
+    await expect(option).toBeVisible();
     await option.click();
     await page.locator('#slimstat-filters-form input[type="submit"]').click();
     const report = page.locator('#slim_p7_02');
@@ -183,7 +184,10 @@ for (const [i, resource] of resources.entries()) {
     const links = page.locator('#slim_filters_overlay a.slimstat-filter-link');
     await expect(links.first()).toBeVisible();
     const hrefs = await links.evaluateAll(elements => elements.map(element => (element as HTMLAnchorElement).href));
-    const index = hrefs.findIndex(value => new URL(value).searchParams.get('fs[resource]') === `equals ${resource}`);
+    const index = hrefs.findIndex(value => {
+      const filters = new URL(value).searchParams;
+      return filters.get('fs[resource]') === `equals ${resource}` && filters.get('fs[user_agent]') === `equals ${marker}`;
+    });
     expect(index).toBeGreaterThanOrEqual(0);
     await links.nth(index).click();
     const report = page.locator('#slim_p7_02');
