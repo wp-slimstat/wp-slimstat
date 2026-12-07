@@ -2,7 +2,7 @@
 
 **Fixed**
 
-* Server tracking skips HEAD requests and WordPress-served robots.txt and favicon responses. Chrome's prefetch proxy and Gort are recognized as automated traffic. Modern browser document prefetches remain eligible in Server mode so cached navigations are not lost; unused speculative documents can also be counted because the server cannot observe activation. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
+* Automatic Server tracking skips HEAD requests and WordPress-served robots.txt and favicon responses. Explicit tracking API calls retain their consent behavior. Chrome's prefetch proxy and Gort are recognized as automated traffic. Modern browser document prefetches remain eligible in Server mode so cached navigations are not lost; unused speculative documents can also be counted because the server cannot observe activation. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
 * Client tracking waits for prerender activation before starting the existing consent-aware runtime. Unused prerendered documents do not send pageviews.
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 

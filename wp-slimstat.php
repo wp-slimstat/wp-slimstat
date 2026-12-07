@@ -220,15 +220,14 @@ class wp_slimstat
     /**
      * Backward-compatible wrapper for the tracking API.
      *
-     * This method delegates to the new namespaced Tracker class while maintaining
-     * the original method signature for third-party integrations.
+     * Explicit calls retain consent checks without automatic non-page exclusions.
      *
      * @since 5.4.3
      * @return int|false The record ID on success, or a negative error code on failure.
      */
     public static function slimtrack()
     {
-        return \SlimStat\Tracker\Tracker::slimtrack();
+        return \SlimStat\Tracker\Processor::process();
     }
 
     /**
