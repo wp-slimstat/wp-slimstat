@@ -167,7 +167,7 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 == Upgrade Notice ==
 
 = 6.1.5 =
-Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
+Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild.
 
 = 6.1.4 =
 Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
@@ -184,23 +184,18 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
-= Unreleased =
-
-**Fixed**
-
-* Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452))
-* Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
-* Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
-* Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
-
-= 6.1.5 - 2026-12-04 =
+= 6.1.5 - 2026-12-09 =
 
 **Fixed**
 
 * Automatic Server tracking excludes HEAD requests and WordPress-served robots.txt and favicon responses, and recognizes the reported prefetch proxy and Gort traffic. Modern browser prefetches remain eligible so reused navigations are not lost; unused prefetches may also count in Server mode. ([#448](https://github.com/wp-slimstat/wp-slimstat/issues/448))
 * Client tracking waits until a prerendered page is opened before starting consent-aware tracking. Unused prerendered pages do not send pageviews.
 * Report date presets use the site timezone consistently, so non-UTC sites include the correct stored pageviews. Custom date ranges and historical analytics remain unchanged.
+* Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452))
+* Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
+* Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
+* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
 
 = 6.1.4 - 2026-11-26 =

@@ -10,11 +10,11 @@ rationale: Moves the current Upgrade Notice entry under == Changelog == with a d
  == Upgrade Notice ==
 -
 -= 6.1.5 =
--Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
+-Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild.
  
 @@ -186,2 +183,5 @@
  
 += 6.1.5 =
-+Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
++Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild.
 +
- = 6.1.5 - 2026-12-04 =
+ = 6.1.5 - 2026-12-09 =

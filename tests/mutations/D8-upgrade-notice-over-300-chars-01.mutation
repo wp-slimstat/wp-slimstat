@@ -10,8 +10,8 @@ rationale: Extends the current release notice beyond 300 bytes while preserving 
  == Upgrade Notice ==
  
  = 6.1.5 =
--Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
-+Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
+-Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild.
++Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
  
  = 6.1.4 =
  Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
