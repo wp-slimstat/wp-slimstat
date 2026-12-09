@@ -415,7 +415,31 @@ class QueryBuilderTest extends WpSlimstatTestCase
         $sql = \wp_slimstat_db::get_single_where_clause('resource', 'contains', '100%');
 
         $this->assertStringContainsString('LIKE', $sql);
-        $this->assertStringContainsString(addslashes('100\%25'), $sql, 'resource is URL-encoded before LIKE escaping');
+        $this->assertStringContainsString(addslashes('100\%'), $sql, 'Stored percent signs remain literal in resource filters');
+    }
+
+    /** @dataProvider resourceFilterValues */
+    public function test_resource_filter_matches_stored_url(string $input, string $stored): void
+    {
+        $this->assertSame("resource = '" . addslashes($stored) . "'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'equals', $input));
+        $this->assertSame("resource <> '" . addslashes($stored) . "'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'is_not_equal_to', $input));
+        $this->assertSame("resource LIKE '%" . addslashes(addcslashes($stored, '_%\\')) . "%' ESCAPE 0x5c",
+            \wp_slimstat_db::get_single_where_clause('resource', 'contains', $input));
+    }
+
+    public static function resourceFilterValues(): array
+    {
+        return [
+            'plain permalink' => ['/wordpress/?page_id=3401', '/wordpress/?page_id=3401'],
+            'query separators' => ['/?p=12&preview=true', '/?p=12&preview=true'],
+            'path plus and percent' => ['/a+b/100%/', '/a+b/100%/'],
+            'encoded unicode' => ['/caf%c3%a9/', '/caf%c3%a9/'],
+            'decoded unicode' => ['/café/', '/caf%c3%a9/'],
+            'space' => ['/a b/', '/a%20b/'],
+            'quote' => ["/?s=O'Reilly", "/?s=O'Reilly"],
+        ];
     }
 
     public function test_literal_like_operators_escape_wildcards_and_backslashes(): void
