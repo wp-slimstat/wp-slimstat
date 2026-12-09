@@ -226,7 +226,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || 'traffic_source' === $safe_name) {
+                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -253,7 +253,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (0 === strpos($field, 'utm_') || 'traffic_source' === $field) {
+            if (0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -476,11 +476,14 @@ class wp_slimstat_db
         }
 
         if ('resource' == $_dimension) {
-            $_value = implode('/', array_map('urlencode', explode('/', $_value)));
+            // Storage keeps URL punctuation literal and encodes spaces/non-ASCII bytes.
+            $_value = preg_replace_callback('/[^\x21-\x7E]/', static function ($match) {
+                return '%' . bin2hex($match[0]);
+            }, $_value);
         }
 
         $where = ['', htmlentities($_value, ENT_QUOTES, 'UTF-8')];
-        if (0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) {
+        if (0 === strpos($_dimension, 'utm_') || in_array($_dimension, ['traffic_source', 'resource'], true)) {
             $where[1] = $_value;
         }
 
@@ -873,8 +876,8 @@ class wp_slimstat_db
                     default:
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
-                        // Acquisition values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && 'traffic_source' !== $a_filter[1]) {
+                        // These values are stored literally, including entities and backslashes.
+                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {
