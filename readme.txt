@@ -198,6 +198,8 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Automatic Server tracking excludes HEAD requests and WordPress-served robots.txt and favicon responses, and recognizes the reported prefetch proxy and Gort traffic. Modern browser prefetches remain eligible so reused navigations are not lost; unused prefetches may also count in Server mode. ([#448](https://github.com/wp-slimstat/wp-slimstat/issues/448))
+* Client tracking waits until a prerendered page is opened before starting consent-aware tracking. Unused prerendered pages do not send pageviews.
 * Report date presets use the site timezone consistently, so non-UTC sites include the correct stored pageviews. Custom date ranges and historical analytics remain unchanged.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
 

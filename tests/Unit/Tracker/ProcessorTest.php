@@ -16,6 +16,75 @@ use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
  */
 class ProcessorTest extends WpSlimstatTestCase
 {
+    /** @dataProvider prefetchProvider */
+    public function test_prefetch_headers(array $headers, bool $expected): void
+    {
+        $server = $_SERVER;
+        try {
+            $_SERVER = $headers;
+            self::assertSame($expected, \SlimStat\Tracker\Processor::is_prefetch());
+        } finally { $_SERVER = $server; }
+    }
+
+    public static function prefetchProvider(): array
+    {
+        return [
+            [[], false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch'], true],
+            [['HTTP_SEC_PURPOSE' => 'Prefetch; anonymous-client-ip'], true],
+            [['HTTP_SEC_PURPOSE' => 'prefetch;prerender'], true],
+            [['HTTP_PURPOSE' => 'prefetch'], true],
+            [['HTTP_X_MOZ' => 'prefetch'], true],
+            [['HTTP_X_PURPOSE' => 'preview'], true],
+            [['HTTP_SEC_PURPOSE' => 'navigate', 'HTTP_PURPOSE' => 'prefetch'], true],
+            [['HTTP_SEC_PURPOSE' => 'not-prefetch'], false],
+            [['HTTP_PURPOSE' => 'prefetching'], false],
+            [['HTTP_PURPOSE' => ['prefetch']], false],
+            [['HTTP_SEC_PURPOSE' => 1], false],
+            [['HTTP_SEC_PURPOSE' => 'navigate'], false],
+        ];
+    }
+
+    /** @dataProvider speculativeDocumentProvider */
+    public function test_server_speculation_preserves_javascript_independent_tracking(array $headers, string $mode, bool $ignored): void
+    {
+        $server = $_SERVER;
+        $settings = \wp_slimstat::$settings;
+        try {
+            $_SERVER = $headers;
+            \wp_slimstat::$settings['javascript_mode'] = $mode;
+            \wp_slimstat::$settings['ignore_prefetch'] = 'on';
+            self::assertSame($ignored, \SlimStat\Tracker\Processor::should_ignore_prefetch());
+        } finally {
+            $_SERVER = $server;
+            \wp_slimstat::$settings = $settings;
+        }
+    }
+
+    public static function speculativeDocumentProvider(): array
+    {
+        $document = ['HTTP_SEC_FETCH_MODE' => 'navigate', 'HTTP_SEC_FETCH_DEST' => 'document'];
+        return [
+            [$document + ['HTTP_SEC_PURPOSE' => 'prefetch'], 'off', false],
+            [$document + ['HTTP_SEC_PURPOSE' => 'prefetch;prerender'], 'off', false],
+            [$document + ['HTTP_PURPOSE' => 'prefetch'], 'off', false],
+            [$document + ['HTTP_SEC_PURPOSE' => 'prefetch'], 'on', true],
+            [['HTTP_SEC_PURPOSE' => 'prefetch'], 'off', false],
+            [['HTTP_PURPOSE' => 'prefetch'], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch', 'HTTP_SEC_FETCH_DEST' => 'document'], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch', 'HTTP_SEC_FETCH_MODE' => 'navigate'], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch', 'HTTP_SEC_FETCH_MODE' => '', 'HTTP_SEC_FETCH_DEST' => ''], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch;anonymous-client-ip'], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'navigate', 'HTTP_PURPOSE' => 'prefetch'], 'off', false],
+            [['HTTP_SEC_PURPOSE' => 'prefetch'], 'on', true],
+            [['HTTP_PURPOSE' => 'prefetch'], 'on', true],
+            [$document + ['HTTP_X_MOZ' => 'prefetch'], 'off', true],
+            [$document + ['HTTP_X_PURPOSE' => 'preview'], 'off', true],
+            [['HTTP_SEC_PURPOSE' => 'prefetch', 'HTTP_SEC_FETCH_MODE' => ['navigate']], 'off', false],
+            [[], 'off', false],
+        ];
+    }
+
     public function test_resource_paths_preserve_plus_while_query_values_keep_form_decoding(): void
     {
         Functions\when('sanitize_text_field')->returnArg();

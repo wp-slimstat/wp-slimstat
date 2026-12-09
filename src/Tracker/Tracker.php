@@ -30,6 +30,14 @@ class Tracker
 
     public static function slimtrack()
     {
+		// Core serves these after template_redirect, without rendering a page.
+		if ( ! \wp_slimstat::$is_programmatic_tracking
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Strict fixed-token comparison only; never stored or rendered.
+			&& ( 'HEAD' === ( $_SERVER['REQUEST_METHOD'] ?? '' )
+				|| ( doing_action( 'template_redirect' ) && ( is_robots() || is_favicon() ) ) ) ) {
+			return false;
+		}
+
         return Processor::process();
     }
 

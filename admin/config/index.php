@@ -532,7 +532,7 @@ $settings = [
             'ignore_prefetch' => [
                 'title'       => __('Prefetch requests', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> is a technique that allows web browsers to pre-load resources, before the user clicks on the corresponding link. If enabled, this kind of requests will not be tracked.', 'wp-slimstat'),
+				'description' => __( '<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> loads resources before a visitor follows a link. This setting excludes recognized prefetch requests. Server mode retains modern prefetch requests because a later navigation can reuse the response without another server request. Unused speculative documents can therefore count as pageviews in Server mode.', 'wp-slimstat' ),
             ],
             'ignore_users' => [
                 'title'       => __('Usernames', 'wp-slimstat'),
