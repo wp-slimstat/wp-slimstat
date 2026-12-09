@@ -22,12 +22,14 @@ import { runWordPressFixture } from './helpers/chart';
 import { getCorrelatedRows, shopperJourney } from './helpers/journeys';
 import { clearStatsTable, closeDb, installMuPluginByName, uninstallMuPluginByName, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
 
+test.use({ channel: 'chromium' });
+
 const fixtureSource = readFileSync(new URL('./helpers/woocommerce-store.php', import.meta.url), 'utf8').replace(/^<\?php\s*/, '');
 function fixture(mode: 'seed' | 'cleanup', runId: string, blocks = false): any {
   return JSON.parse(runWordPressFixture(`<?php\n$fixture_mode = '${mode}'; $fixture_run = '${runId}'; $fixture_blocks = ${blocks ? 'true' : 'false'};\n${fixtureSource}`));
 }
 
-for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'classic'} purchase preserves session, attribution and excludes checkout PII from analytics @woocommerce`, async ({ page, browser }, testInfo) => {
+for (const prefetch of [false, true]) for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'classic'} ${prefetch ? 'prefetched' : 'direct'} purchase preserves session, attribution and excludes checkout PII from analytics @woocommerce`, async ({ page, browser }, testInfo) => {
   const runId = `woo-journey-${Date.now()}`;
   await snapshotSlimstatOptions();
   installMuPluginByName('mail-sink-mu-plugin.php');
@@ -40,7 +42,24 @@ for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'cla
     await clearStatsTable();
     await setSlimstatOptions({ gdpr_enabled: 'off', javascript_mode: 'on', set_tracker_cookie: 'on', tracking_request_method: 'ajax', track_same_domain_referers: 'on', ignore_wp_users: 'no', ignore_bots: 'off' });
     const shopper = await context.newPage();
-    const result = await shopperJourney(shopper, runId, store, blocks);
+    const result = await shopperJourney(shopper, runId, store, blocks, true, prefetch ? async url => {
+      const cdp = await context.newCDPSession(shopper);
+      const events: any[] = [];
+      await cdp.send('Preload.enable');
+      cdp.on('Preload.prefetchStatusUpdated', event => events.push(event));
+      await shopper.goto(new URL('/', url).href);
+      await shopper.evaluate(next => {
+        const link = document.createElement('a'); link.href = next; link.textContent = 'Audited product';
+        document.body.prepend(link);
+        const rules = document.createElement('script'); rules.type = 'speculationrules';
+        rules.textContent = JSON.stringify({ prefetch: [{ source: 'list', urls: [next] }] });
+        document.head.append(rules);
+      }, url);
+      await expect.poll(() => events.some(e => e.prefetchUrl === url && e.status === 'Ready')).toBe(true);
+      await shopper.getByRole('link', { name: 'Audited product', exact: true }).click();
+      await expect.poll(() => shopper.evaluate(() => (performance.getEntriesByType('navigation')[0] as any).deliveryType)).toBe('navigational-prefetch');
+      await testInfo.attach('successful-product-prefetch', { body: JSON.stringify(events), contentType: 'application/json' });
+    } : undefined);
     const rows = await getCorrelatedRows(runId);
     await testInfo.attach('purchase-evidence', { body: JSON.stringify({ result, rows }, null, 2), contentType: 'application/json' });
     expect(rows.length).toBeGreaterThanOrEqual(4);

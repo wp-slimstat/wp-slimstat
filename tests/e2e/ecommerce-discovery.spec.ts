@@ -13,9 +13,11 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
   await snapshotSlimstatOptions();
   await snapshotOption('active_plugins');
   await snapshotOption('slimstat_ecommerce_state');
+  await snapshotOption('slimstat_degradations');
   fixture('cleanup');
   try {
     const seed = fixture('seed');
+    runWordPressFixture("<?php wp_slimstat::record_degradation('audit_ecommerce_discovery', 'Synthetic unrelated maintenance notice', 'operational');");
     const day = new Date(seed.start * 1000).toISOString().slice(0, 10);
     await setSlimstatOptions({ async_load: 'on', slimstat_pro_license_key: '', slimstat_pro_license_status: false });
     runWordPressFixture("<?php deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php');");
@@ -65,7 +67,8 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     runWordPressFixture("<?php $result=activate_plugin('wp-slimstat-pro/wp-slimstat-pro.php'); if(is_wp_error($result)) throw new RuntimeException($result->get_error_message());");
     // Active without a license: Pro stays locked, and the header sends the administrator to License settings.
     await page.reload();
-    const notice = page.locator('.slimstat-pro-license-notice');
+    const notice = page.locator('.slimstat-pro-license-notice:not(.slimstat-custom-db-notice)');
+    await expect(page.locator('[data-notice-key=degradation-operational]')).toContainText('Synthetic unrelated maintenance notice');
     await expect(notice).toContainText('its features stay locked until you activate a license for this site');
     await campaignReport.scrollIntoViewIfNeeded();
     await campaignReport.locator('.slimstat-acquisition__group > summary').filter({ hasText: campaign }).click();
@@ -75,7 +78,7 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     await expect(page.getByLabel('License key', { exact: true })).toBeVisible();
     expect(await setProLicense(page, 'valid')).toBe('valid');
     await page.goto(`/wp-admin/admin.php?${scope}`);
-    await expect(page.locator('.slimstat-pro-license-notice')).toHaveCount(0);
+    await expect(page.locator('.slimstat-pro-license-notice:not(.slimstat-custom-db-notice)')).toHaveCount(0);
     await campaignReport.scrollIntoViewIfNeeded();
     const campaignGroup = campaignReport.locator('.slimstat-acquisition__group').filter({ hasText: campaign });
     await campaignGroup.locator(':scope > summary').click();
@@ -126,6 +129,7 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     fixture('cleanup');
     await restoreOption('active_plugins');
     await restoreOption('slimstat_ecommerce_state');
+    await restoreOption('slimstat_degradations');
     await restoreSlimstatOptions();
     await closeDb();
   }

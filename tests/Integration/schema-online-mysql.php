@@ -4,6 +4,7 @@ global $wpdb;
 if (!defined('WP_CLI') || !WP_CLI || !preg_match('/^(tests?[-_]|wordpress$)/', DB_NAME)) {
     throw new RuntimeException('A disposable WordPress test database is required.');
 }
+$previousDegradations = get_option(\wp_slimstat::DEGRADATION_OPTION, []);
 $table = 'slimstat_ddl_' . bin2hex(random_bytes(6));
 $db = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 $holder = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
@@ -64,4 +65,16 @@ try {
     $holder->query('ROLLBACK');
     $db->query("DROP TABLE IF EXISTS {$table}");
     $holder->close(); $db->close();
+    // The failed conversion is intentional; restore only this fixture's notice.
+    $degradations = get_option(\wp_slimstat::DEGRADATION_OPTION, []);
+    if (isset($previousDegradations['utf8mb4 conversion'])) {
+        $degradations['utf8mb4 conversion'] = $previousDegradations['utf8mb4 conversion'];
+    } else {
+        unset($degradations['utf8mb4 conversion']);
+    }
+    if ($degradations) {
+        update_option(\wp_slimstat::DEGRADATION_OPTION, $degradations, false);
+    } else {
+        delete_option(\wp_slimstat::DEGRADATION_OPTION);
+    }
 }

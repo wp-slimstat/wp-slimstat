@@ -989,7 +989,14 @@ const HEADER_OVERRIDES_FILE = path.join(WP_CONTENT, 'e2e-header-overrides.json')
  * Requires SLIMSTAT_E2E_TESTING constant and the mu-plugin to be installed.
  */
 export function setHeaderOverrides(headers: Record<string, string>): void {
-  fs.writeFileSync(HEADER_OVERRIDES_FILE, JSON.stringify(headers), 'utf8');
+  // PHP must never see a partially written fixture on a mounted filesystem.
+  const pending = `${HEADER_OVERRIDES_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(pending, JSON.stringify(headers), 'utf8');
+    fs.renameSync(pending, HEADER_OVERRIDES_FILE);
+  } finally {
+    fs.rmSync(pending, { force: true });
+  }
 }
 
 /** Remove the header overrides file. */

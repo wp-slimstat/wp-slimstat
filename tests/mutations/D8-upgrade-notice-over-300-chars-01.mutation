@@ -9,9 +9,9 @@ rationale: Extends the current release notice beyond 300 bytes while preserving 
 @@ -167,7 +167,7 @@
  == Upgrade Notice ==
  
- = 6.1.4 =
--Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
-+Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
+ = 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild.
++Older versions keep working, added columns stay, and it removes no rows. Fixes permalink filters, report date presets on non-UTC sites and automated Server-mode traffic; adds MyISAM browser-column repair guidance. Back up before host repairs; tracking may pause during a rebuild. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
  
- = 6.1.3 =
- Older versions keep working, added columns stay, and it removes no rows. Security fix only: the Access Log user-agent tooltip shows plain text. Update promptly.
+ = 6.1.4 =
+ Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
