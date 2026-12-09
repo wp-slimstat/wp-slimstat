@@ -254,8 +254,13 @@ foreach (['UTC', 'Asia/Tokyo', 'America/Toronto', 'Pacific/Auckland', '+12:00', 
             $_POST = ['time_range_type' => $preset];
             $start = $today->modify('-' . $days . ' days');
             $end = $today->modify('-' . $endDays . ' days');
-            $expected = [strtotime($start->format('Y-m-d') . ' 00:00:00 UTC'), min(strtotime($end->format('Y-m-d') . ' 23:59:59 UTC'), (int) date_i18n('U'))];
-            $clockCheck($expected, $rangeResolver->invoke(null), 'stored-clock ' . $preset);
+            $endOfDay = strtotime($end->format('Y-m-d') . ' 23:59:59 UTC');
+            // The resolver reads the clock itself: accept any clamped end between a read before and after it.
+            $before = (int) date_i18n('U');
+            $actual = $rangeResolver->invoke(null);
+            $after = (int) date_i18n('U');
+            if (is_array($actual) && isset($actual[1]) && $actual[1] >= min($endOfDay, $before) && $actual[1] <= min($endOfDay, $after)) { $actual[1] = min($endOfDay, $before); }
+            $clockCheck([strtotime($start->format('Y-m-d') . ' 00:00:00 UTC'), min($endOfDay, $before)], $actual, 'stored-clock ' . $preset);
         }
         // Existing calendar callers still format the helper's UTC instants with wp_date().
         $calendar = SlimStat\Components\DateRangeHelper::get_range_by_preset('today');
