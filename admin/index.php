@@ -3463,14 +3463,15 @@ class wp_slimstat_admin
 
         $start = null;
         $end   = null;
+        // Calendar presets are UTC instants; convert them to the site clock stored in analytics.
         if ('custom' === $type && '' !== $from && '' !== $to) {
             $start = strtotime($from);
             $end   = strtotime($to . ' 23:59:59');
         } else {
             $range = DateRangeHelper::get_range_by_preset($type);
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
@@ -3478,8 +3479,8 @@ class wp_slimstat_admin
         if (empty($start) || empty($end)) {
             $range = DateRangeHelper::get_range_by_preset('last_28_days');
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
