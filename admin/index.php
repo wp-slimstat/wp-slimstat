@@ -3834,7 +3834,7 @@ class wp_slimstat_admin
      * @return array{sessions:int,sessions_yesterday:int,views:int,views_yesterday:int,referrals:int,referrals_yesterday:int}
      */
     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table prefix and prepared report_scope predicate; aggregate is cached by site and scope above and stored below.
-    public static function adminbar_today_stats(bool $strict = false)
+    public static function adminbar_today_stats(bool $strict = false, bool $with_referrals = true)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_today_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3842,6 +3842,16 @@ class wp_slimstat_admin
 
         if (is_array($today_stats)) {
             return $today_stats;
+        }
+
+        $pro = wp_slimstat::pro_is_installed();
+        if (!$with_referrals && $pro) {
+            // Reuse a complete cached summary above; never cache missing referrals for its callers.
+            $transient_key .= '_totals';
+            $today_stats = get_transient($transient_key);
+            if (is_array($today_stats)) {
+                return $today_stats;
+            }
         }
 
         $wpdb  = wp_slimstat::$wpdb;
@@ -3880,7 +3890,7 @@ class wp_slimstat_admin
         // unindexable `referer NOT LIKE '%host%'` scan running every minute and
         // throwing the result away.
         $ref_row = null;
-        if (wp_slimstat::pro_is_installed()) {
+        if ($with_referrals && $pro) {
             $ref_row = $wpdb->get_row($wpdb->prepare(
             "SELECT
                     SUM(CASE WHEN dt >= %d THEN 1 ELSE 0 END) AS referrals_today,

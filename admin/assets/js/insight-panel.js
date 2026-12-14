@@ -6,13 +6,14 @@
 		panel.dataset.mounted = '1';
 		var content = panel.querySelector('.slimstat-insight__content');
 		var error = panel.querySelector('.slimstat-insight__error');
-		var loading = false, loaded = false, failed = false, last = 0, controller;
+		var loading = false, loaded = false, failed = false, last = 0, controller, timer;
 		function visible() {
 			var box = panel.getBoundingClientRect();
 			return !document.hidden && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
 		}
 		function load(force) {
 			if (loading || !panel.isConnected || (!force && (!visible() || failed || (loaded && (!Number(panel.dataset.refresh) || Date.now() - last < 60000))))) return;
+			window.clearTimeout(timer);
 			loading = true;
 			content.setAttribute('aria-busy', 'true');
 			controller = new AbortController();
@@ -29,7 +30,11 @@
 					loaded = true; failed = false; last = Date.now(); error.hidden = true;
 				})
 				.catch(function () { failed = true; error.hidden = false; if (!loaded) content.textContent = ''; })
-				.finally(function () { window.clearTimeout(timeout); loading = false; content.setAttribute('aria-busy', 'false'); });
+				.finally(function () {
+					window.clearTimeout(timeout); loading = false; content.setAttribute('aria-busy', 'false');
+					// Schedule from completion so request latency cannot skip alternate minute ticks.
+					if (!failed && Number(panel.dataset.refresh) && panel.isConnected) timer = window.setTimeout(function () { load(false); }, 60000);
+				});
 		}
 		function retry() { load(true); }
 		panel.querySelector('[data-retry]').addEventListener('click', retry);
@@ -44,7 +49,7 @@
 		document.addEventListener('visibilitychange', onVisible);
 		function cleanup() {
 			if (controller) controller.abort();
-			window.clearInterval(timer);
+			window.clearTimeout(timer);
 			if (observer) observer.disconnect();
 			document.removeEventListener('visibilitychange', onVisible);
 			panel.querySelector('[data-retry]').removeEventListener('click', retry);
@@ -52,13 +57,7 @@
 			delete panel.dataset.mounted;
 		}
 		panel.addEventListener('slimstat:insight-unmount', cleanup, {once: true});
-		var timer = Number(panel.dataset.refresh) ? window.setInterval(function () {
-			if (!panel.isConnected) {
-				cleanup();
-				return;
-			}
-			load(false);
-		}, 60000) : null;
+
 		load(false);
 	}
 	function scan() { document.querySelectorAll('.slimstat-insight[data-action]').forEach(mount); }

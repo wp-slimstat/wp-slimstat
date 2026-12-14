@@ -1047,7 +1047,7 @@ export function uninstallPluginLifecycle(): void {
 // ─── Fixture file cleanup ────────────────────────────────────────
 
 export function cleanupFixtureFiles(): void {
-  const fixtures = ['e2e-header-overrides.json', 'e2e-consent-state.json'];
+  const fixtures = ['e2e-header-overrides.json', 'e2e-consent-state.json', 'mu-plugins/placements-replay.php', 'mu-plugins/placements-classic.php', 'mu-plugins/e2e-insights-stale-error.php'];
   for (const f of fixtures) {
     const p = path.join(WP_CONTENT, f);
     if (fs.existsSync(p)) fs.unlinkSync(p);

@@ -43,7 +43,7 @@ final class DashboardWidget {
 	public static function reportUrl( string $resource = '' ): string {
 		$args = [ 'page' => 'slimview2', 'fs' => [ 'interval' => 'equals -1' ] ];
 		if ( '' !== $resource ) {
-			$args['fs']['resource'] = 'equals ' . $resource;
+			$args['fs']['resource'] = rawurlencode( 'equals ' . $resource );
 		}
 		return add_query_arg( $args, admin_url( 'admin.php' ) );
 	}
@@ -76,23 +76,25 @@ final class DashboardWidget {
 			InsightPanel::trackingMessage( true );
 			return;
 		}
-		$stats = \wp_slimstat_admin::adminbar_today_stats( true );
+		$stats = \wp_slimstat_admin::adminbar_today_stats( true, false );
 		if ( ! empty( \wp_slimstat::$wpdb->last_error ) ) {
 			throw new \RuntimeException( 'Stats unavailable.' );
 		}
 		if ( 0 === $stats['views'] ) {
 			InsightPanel::trackingMessage( false );
-			return;
 		}
 		$today = strtotime( 'today', \wp_slimstat::now() );
-		$pages = Query::select( 'resource, MAX(content_id) AS content_id, COUNT(*) AS views' )
-			->from( $GLOBALS['wpdb']->prefix . 'slim_stats' )
-			->where( 'dt', '>=', $today )->where( 'dt', '<', $today + DAY_IN_SECONDS )
-			->whereRaw( \wp_slimstat::report_scope()['where'] )
-			->whereRaw( "resource IS NOT NULL AND resource <> ''" )
-			->groupBy( 'resource' )->orderBy( 'views DESC, resource ASC' )->limit( 3 )->allowCaching( true, 60 )->getAll();
-		if ( ! is_array( $pages ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
-			throw new \RuntimeException( 'Pages unavailable.' );
+		$pages = [];
+		if ( $stats['views'] > 0 ) {
+			$pages = Query::select( 'resource, MAX(content_id) AS content_id, COUNT(*) AS views' )
+				->from( $GLOBALS['wpdb']->prefix . 'slim_stats' )
+				->where( 'dt', '>=', $today )->where( 'dt', '<', $today + DAY_IN_SECONDS )
+				->whereRaw( \wp_slimstat::report_scope()['where'] )
+				->whereRaw( "resource IS NOT NULL AND resource <> ''" )
+				->groupBy( 'resource' )->orderBy( 'views DESC, resource ASC' )->limit( 3 )->allowCaching( true, 60 )->getAll();
+			if ( ! is_array( $pages ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
+				throw new \RuntimeException( 'Pages unavailable.' );
+			}
 		}
 		?>
 		<p class="slimstat-insight__period"><?php esc_html_e( 'Today, in your site’s timezone', 'wp-slimstat' ); ?></p>
@@ -124,7 +126,7 @@ final class DashboardWidget {
 			} else {
 				echo '<p>' . esc_html__( 'No activity recorded in the last 30 minutes.', 'wp-slimstat' ) . '</p>';
 			}
-		} else {
+		} elseif ( $stats['views'] > 0 ) {
 			InsightPanel::preview( 'dashboard-home', __( 'See activity minute by minute with Pro', 'wp-slimstat' ) );
 		}
 		?>

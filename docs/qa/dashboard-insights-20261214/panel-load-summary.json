@@ -115,33 +115,25 @@
             "rate": 3.6481765852169152
         }
     },
-    "setup_data": {
-        "cookies": {
-            "wordpress_logged_in_7d082c18852dd4093f77343cc4fc1b42": "placement-admin%7C1797416980%7CkbXD3yDzs4Ww15jUAo8ZC78MRnxilAF2LvK55CppL6F%7C14cf84ff2448f46aa2322688c9bde46f4738861ae4494cb126386a1dd3a7e644",
-            "wordpress_test_cookie": "WP%20Cookie%20check",
-            "wp-settings-time-1": "1797244184"
-        },
-        "nonce": "146619959d"
-    },
     "root_group": {
         "id": "d41d8cd98f00b204e9800998ecf8427e",
         "groups": {},
         "checks": {
-                "authenticated response succeeds": {
-                    "path": "::authenticated response succeeds",
-                    "id": "faad5ac7ada044da1ea7f08e524db972",
-                    "passes": 130,
-                    "fails": 0,
-                    "name": "authenticated response succeeds"
-                },
-                "populated analytics rendered": {
-                    "name": "populated analytics rendered",
-                    "path": "::populated analytics rendered",
-                    "id": "223a13a4a1a00ba29966c17a43c5ae2f",
-                    "passes": 130,
-                    "fails": 0
-                }
+            "authenticated response succeeds": {
+                "path": "::authenticated response succeeds",
+                "id": "faad5ac7ada044da1ea7f08e524db972",
+                "passes": 130,
+                "fails": 0,
+                "name": "authenticated response succeeds"
             },
+            "populated analytics rendered": {
+                "name": "populated analytics rendered",
+                "path": "::populated analytics rendered",
+                "id": "223a13a4a1a00ba29966c17a43c5ae2f",
+                "passes": 130,
+                "fails": 0
+            }
+        },
         "name": "",
         "path": ""
     }

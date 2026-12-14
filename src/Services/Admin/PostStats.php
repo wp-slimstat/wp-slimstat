@@ -3,6 +3,7 @@
 namespace SlimStat\Services\Admin;
 
 use SlimStat\Tracker\Acquisition;
+use SlimStat\Tracker\Processor;
 use SlimStat\Tracker\Utils;
 use SlimStat\Utils\Query;
 
@@ -14,8 +15,12 @@ final class PostStats {
 		add_action( 'wp_ajax_slimstat_post_insights', [ self::class, 'ajax' ] );
 	}
 
-	/** The same URL shape the tracker stores, with no origin or fragment. */
+	/** Match the tracker’s normalization and final storage escaping. */
 	public static function resource( string $url ): string {
+		return esc_url_raw( Utils::normalizeResourceParameters( Processor::sanitizeResource( self::relativeUrl( $url ) ) ) );
+	}
+
+	private static function relativeUrl( string $url ): string {
 		$parts = wp_parse_url( $url );
 		return ( $parts['path'] ?? '/' ) . ( empty( $parts['query'] ) ? '' : '?' . $parts['query'] );
 	}
@@ -25,7 +30,7 @@ final class PostStats {
 			&& ! is_network_admin() && \wp_slimstat_admin::can_view_stats() && current_user_can( 'edit_post', $post->ID )
 			&& 'on' === ( \wp_slimstat::$settings['editor_insights'] ?? 'on' )
 			&& ! Utils::isBlacklisted( $post->post_type, \wp_slimstat::$settings['ignore_content_types'] ?? '' )
-			&& ! Utils::isBlacklisted( self::resource( (string) get_permalink( $post ) ), \wp_slimstat::$settings['ignore_resources'] ?? '' );
+			&& ! Utils::isBlacklisted( Processor::sanitizeResource( self::relativeUrl( (string) get_permalink( $post ) ) ), \wp_slimstat::$settings['ignore_resources'] ?? '' );
 	}
 
 	/** Classic Editor uses native metabox preferences; Blocks uses its sidebar slot. */
@@ -55,7 +60,7 @@ final class PostStats {
 			'title' => __( 'This post’s stats', 'wp-slimstat' ),
 			'published' => 'publish' === $post->post_status,
 			'publishLabel' => __( 'Watch the first visitors to this post live', 'wp-slimstat' ),
-			'liveUrl' => add_query_arg( [ 'page' => 'slimview1', 'fs' => [ 'resource' => 'equals ' . self::resource( (string) get_permalink( $post ) ) ] ], admin_url( 'admin.php' ) ),
+			'liveUrl' => add_query_arg( [ 'page' => 'slimview1', 'fs' => [ 'content_id' => rawurlencode( 'equals ' . $post->ID ) ] ], admin_url( 'admin.php' ) ),
 		] );
 	}
 
@@ -98,18 +103,34 @@ final class PostStats {
 			InsightPanel::trackingMessage( true );
 			return;
 		}
-		$resource = Utils::normalizeResourceParameters( self::resource( (string) get_permalink( $post ) ) );
+		$resource = self::resource( (string) get_permalink( $post ) );
 		$today = (int) strtotime( 'today', \wp_slimstat::now() );
 		$start = $today - 27 * DAY_IN_SECONDS;
 		$pro = \wp_slimstat::pro_is_installed();
-		$select = 'FLOOR(dt / 86400) AS day, COUNT(*) AS views';
+		$select = 'FLOOR(dt / 86400) AS day, COUNT(*) AS views, NULL AS source';
 		if ( $pro ) {
 			$select .= ', SUM(CASE WHEN dt_out > dt THEN dt_out - dt ELSE 0 END) AS seconds, SUM(CASE WHEN dt_out > dt THEN 1 ELSE 0 END) AS timed';
 		}
-		$rows = self::query( $select, $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'day' )->orderBy( 'day' )->getAll();
-		if ( ! is_array( $rows ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
+		$daily = self::query( $select, $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'day' )->orderBy( 'day' );
+		$ready = '1' === get_option( Acquisition::readinessKey(), '0' );
+		$query = $daily;
+		if ( $ready ) {
+			$source_select = "NULL AS day, COUNT(*) AS views, COALESCE(NULLIF(traffic_source,''), 'unassigned') AS source" . ( $pro ? ', 0 AS seconds, 0 AS timed' : '' );
+			$source_query = self::query( $source_select, $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'source' )->orderBy( 'views DESC, source ASC' )->limit( 1 );
+			// One statement and cache entry keep the source share and daily totals on the same snapshot.
+			$query = Query::union( [ '(' . $daily->getSqlQuery() . ')', '(' . $source_query->getSqlQuery() . ')' ] )->allowCaching( true, 300 );
+		}
+		$result = $query->getAll();
+		if ( ! is_array( $result ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
 			throw new \RuntimeException( 'Post stats unavailable.' );
 		}
+		$rows = [];
+		$source = null;
+		foreach ( $result as $row ) {
+			if ( null === $row['day'] ) { $source = (object) $row; }
+			else { $rows[] = $row; }
+		}
+
 		$total = array_sum( array_column( $rows, 'views' ) );
 		$scope_note = '<p class="slimstat-insight__note">' . esc_html__( 'Current URL only. Earlier URLs and query-string variants are not included. Last 28 days includes today.', 'wp-slimstat' ) . '</p>';
 		if ( ! $total ) {
@@ -122,18 +143,14 @@ final class PostStats {
 		?>
 		<dl class="slimstat-insight__metrics"><div><dt><?php esc_html_e( 'Pageviews today', 'wp-slimstat' ); ?></dt><dd><strong><?php echo esc_html( number_format_i18n( $today_views ) ); ?></strong></dd></div><div><dt><?php esc_html_e( 'Pageviews, last 28 days', 'wp-slimstat' ); ?></dt><dd><strong><?php echo esc_html( number_format_i18n( $total ) ); ?></strong></dd></div></dl>
 		<?php
-		if ( '1' === get_option( Acquisition::readinessKey(), '0' ) ) {
-			$source = self::query( "COALESCE(NULLIF(traffic_source,''), 'unassigned') AS source, COUNT(*) AS views", $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'source' )->orderBy( 'views DESC, source ASC' )->limit( 1 )->getRow();
-			if ( ! $source || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
-				throw new \RuntimeException( 'Source unavailable.' );
-			}
+		if ( $source ) {
 			$label = 'unassigned' === $source->source ? __( 'Unassigned', 'wp-slimstat' ) : $source->source;
 			/* translators: 1: recorded traffic source, 2: percentage of pageviews. */
 			echo '<p>' . esc_html( sprintf( __( 'Main source, last 28 days: %1$s (%2$s%% of pageviews)', 'wp-slimstat' ), $label, number_format_i18n( 100 * (int) $source->views / $total ) ) ) . '</p>';
 		} else {
 			echo '<p>' . esc_html__( 'Source breakdown is unavailable for this reporting schema.', 'wp-slimstat' ) . '</p>';
 		}
-		$url = add_query_arg( [ 'page' => 'slimview2', 'fs' => [ 'resource' => 'equals ' . $resource, 'interval' => 'equals -28' ] ], admin_url( 'admin.php' ) );
+		$url = add_query_arg( [ 'page' => 'slimview2', 'fs' => [ 'resource' => rawurlencode( 'equals ' . $resource ), 'interval' => 'equals -28' ] ], admin_url( 'admin.php' ) );
 		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Full report for this post', 'wp-slimstat' ) . '</a></p>';
 		echo $scope_note; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped markup above.
 		if ( $pro ) {

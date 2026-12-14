@@ -1,7 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { runWordPressFixture } from './helpers/chart';
-import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
+import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
 
+let readinessKey: string;
 const box = '#slimstat_order_insights';
 let previousHpos: string;
 function setStorageMode(enabled: boolean) {
@@ -17,7 +18,11 @@ update_option('woocommerce_custom_orders_table_enabled', '${enabled ? 'yes' : 'n
 }
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
-  await setSlimstatOptions({ tracking: 'on', order_insights: 'on', track_admin_pages: 'no' });
+  await snapshotOption('slimstat_e2e_license_state');
+  await snapshotOption('slimstat_pro_license_verdict');
+  readinessKey = runWordPressFixture('<?php echo SlimStat\\Tracker\\Acquisition::readinessKey();');
+  await snapshotOption(readinessKey);
+  await setSlimstatOptions({ is_tracking: 'on', order_insights: 'on', track_admin_pages: 'no' });
   previousHpos = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
 if (!SlimStat\\Ecommerce\\Integration::available()) throw new RuntimeException('WooCommerce is required for this scenario');
@@ -27,7 +32,10 @@ echo get_option('woocommerce_custom_orders_table_enabled', 'no');
 });
 test.afterAll(async () => {
   if (previousHpos) setStorageMode(previousHpos === 'yes');
-  await restoreSlimstatOptions(); await closeDb();
+  await restoreSlimstatOptions();
+  await restoreOption('slimstat_e2e_license_state');
+  await restoreOption('slimstat_pro_license_verdict');
+  if (readinessKey) await restoreOption(readinessKey); await closeDb();
 });
 
 for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders') + ' @woocommerce', () => {
@@ -64,8 +72,8 @@ echo wp_json_encode([$order->get_id(),$manual->get_id(),$empty->get_id(),$ids[6]
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 foreach ([${orderId || 0},${manualId || 0},${emptyId || 0}] as $id) { if ($id && ($o=wc_get_order($id))) $o->delete(true); }
 $db=wp_slimstat::$wpdb;
-$db->delete(SlimStat\\Ecommerce\\Integration::table(), ['order_id'=>${orderId || 0}]);
-$db->delete($GLOBALS['wpdb']->prefix . 'slim_stats', ['fingerprint'=>'${fingerprint || ''}']);
+if (${orderId || 0}) $db->delete(SlimStat\\Ecommerce\\Integration::table(), ['order_id'=>${orderId || 0}]);
+if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_stats', ['fingerprint'=>'${fingerprint || ''}']);
 `);
   });
 
@@ -121,6 +129,11 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
       await page.locator(box).getByRole('button', { name:'Most recent activity', exact:true }).click();
       await expect(entries).toHaveCount(200);
       expect(await entries.allTextContents()).toEqual(recent);
+      const empty = await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'slimstat_order_insights',security:nonce,id:String(orderId),cursor:'1:1'} });
+      expect(empty.status()).toBe(200);
+      const html = (await empty.json()).data.html;
+      expect(html).toContain('No earlier recorded activity is available');
+      expect(html).toContain('Most recent activity');
     } finally {
       runWordPressFixture(`<?php $db=wp_slimstat::$wpdb; $db->query($db->prepare("DELETE FROM {$GLOBALS['wpdb']->prefix}slim_stats WHERE fingerprint=%s AND resource LIKE %s", '${fingerprint}', '/pagination-%'));`);
     }
@@ -160,6 +173,34 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
       await expect(page.locator(box)).not.toContainText('/journey-visit-');
     } finally {
       runWordPressFixture(`<?php SlimStat\\Ecommerce\\Integration::db()->update(SlimStat\\Ecommerce\\Integration::table(), ['erased'=>0,'stat_id'=>${anchor}], ['order_id'=>${orderId},'item_id'=>0]);`);
+    }
+  });
+
+  for (const query of ['SELECT traffic_source AS source', 'SELECT visit_id, MIN(dt) AS first_dt']) test('successful empty lookup stays safe: '+query, async ({ page }) => {
+    await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'e2e_license',state:'invalid'} });
+    await open(page);
+    const encoded = Buffer.from(query).toString('base64');
+    runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+$code = <<<'PHP'
+<?php
+if (!defined('SLIMSTAT_E2E_TESTING') || !SLIMSTAT_E2E_TESTING || DB_NAME !== 'tests-wordpress') return;
+add_filter('query', static function ($sql) {
+ if (($_POST['action'] ?? '')==='slimstat_order_insights' && strpos($sql,base64_decode('${encoded}'))!==false) return 'SELECT * FROM ('.$sql.') AS disappearing_history WHERE 1=0';
+ return $sql;
+});
+PHP;
+file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
+`);
+    try {
+      const response = await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'slimstat_order_insights',security:nonce,id:String(orderId)} });
+      expect(response.status()).toBe(200);
+      const html = (await response.json()).data.html;
+      expect(html).toContain('No retained pageviews');
+      expect(html).not.toContain('/journey-visit-');
+      expect(html).not.toContain('4 recorded visits');
+    } finally {
+      runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php');`);
     }
   });
 

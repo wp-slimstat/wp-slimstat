@@ -33,7 +33,7 @@ history instead of triggering DDL or an unrestricted scan.
 
 | Check | Verified result |
 | --- | --- |
-| Unit | 915 tests / 2,678 assertions; 13 existing deprecations |
+| Unit | 913 tests / 2,672 assertions; 13 existing deprecations |
 | Integration | 208 tests / 872 assertions; one existing deprecation |
 | Focused browser suite | 84 placement/permalink tests passed with Pro present; the tracking-preference follow-up passed all 18 affected Dashboard/editor tests |
 | FREE-only | 30 placement tests passed with Pro absent |
@@ -79,8 +79,8 @@ raw separators and double escaping remain rejected. Product escaping was unchang
 | Existing reports, 1,002,796 rows | 23 report answers | Byte-identical answers; identical deterministic counters for seven measured reports |
 | Warm frontend SQL | 69 statements | Same 69 statements, in the same order |
 | Warm frontend peak memory | 14,680,064 bytes | 14,680,064 bytes; no insight assets |
-| New FREE panels, cold analytics queries | No placement | Dashboard 3; editor 2; order 7 |
-| New licensed Pro panels, cold analytics queries | No placement | Dashboard 5; editor 2; order 6 |
+| New FREE panels, cold analytics queries | No placement | Dashboard 3; editor 1; order 7 |
+| New licensed Pro panels, cold analytics queries | No placement | Dashboard 4; editor 1; order 6 |
 | Cached Dashboard/editor analytics queries | No placement | 0; order history deliberately remains uncached |
 
 At 253,524 current-day pageviews and one million rows overall, the new top-pages
@@ -91,14 +91,28 @@ usually single-digit milliseconds. These are measured limits, not production SLA
 Deferred loading avoids adding these reads to the blocking Dashboard request.
 
 The sampled FREE Dashboard cache used six non-autoloaded option rows, approximately
-0.4KB of values; the editor used four, approximately 0.8KB. Existing expiring
+0.4KB of values; the editor now uses two, approximately 1.2KB. Existing expiring
 transients are reused. No journey history is stored in options. Pro charts increase
-cache payloads. Responses are bounded to 200 order pageviews plus a one-row sentinel.
+cache payloads (about 2KB for the sampled editor). Responses are bounded to 200 order pageviews plus a one-row sentinel.
 
 The null control compared identical code against 1,002,599 rows. Its timing
 variation exceeded the observed change for all seven reports. Therefore no existing
 report speedup or latency regression percentage is claimed. Independent blind
 adjudication of the sealed benchmark packet is recorded separately when complete.
+
+The review follow-up remeasured both tiers on the same million-row fixture. The
+Pro Dashboard avoids the unused referrals scan: five analytics statements become
+four, removing 1,000,001 sequential row reads in this fixture. Editor totals and
+source share now use one statement and one cache entry to share a DB snapshot.
+Both indexed resource scans still examine the same 476 fixture rows in total.
+The existing UNION builder adds one bounded temporary result (at most 29 rows),
+27 key reads and 30 sequential temporary-row reads; no extra disk temporary table
+was observed. This is an explicit small cost for consistent percentages, not a
+claimed latency improvement. Order query counts and deterministic counters are
+unchanged. All four captures preserved analytics counts/ID/time sums. The initial
+measurement refused a stale Ecommerce database-readiness marker left by the
+external-database rehearsal; it was corrected only on the guarded disposable
+fixture before both arms were captured.
 
 ## Product experience and review
 
@@ -120,6 +134,18 @@ pagination, editor lifecycle and distribution exclusions were reviewed. A final 
 The Dashboard regression and a new editor regression failed before the fix; all
 18 affected browser cases passed afterward. No tracking behavior was changed. This is an implementer review, not independent
 benchmark adjudication or a claimed invocation of the unavailable command.
+
+Review regressions cover multi-parameter drilldowns, canonical tracker storage,
+zero-today comparisons, one-minute refresh after a slow response, unused referral
+query failures, concurrent pageview arrival, and order-history deletion races in
+HPOS and legacy storage. Simplified mock URL tests were replaced by tests against
+real WordPress serialization and actual tracker storage. License/options/inserted
+rows and saved permalinks are restored by the fixture cleanup.
+
+The public load summary initially included a disposable localhost session from
+the test setup. That field was removed without changing measurements, and all
+sessions for the synthetic administrator on both test sites were revoked. No
+production credentials or customer records were used.
 
 GitHub CI, automated review and the final merge recommendation belong to the PR's
 current head. This local evidence alone does not assert that those gates passed.

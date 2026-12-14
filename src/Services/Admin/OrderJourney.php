@@ -134,8 +134,40 @@ final class OrderJourney {
 			return;
 		}
 		$source = '1' === get_option( Acquisition::readinessKey(), '0' ) ? 'traffic_source AS source' : "'' AS source";
-		$first = self::rows( $history( $source )->orderBy( 'dt ASC, id ASC' )->limit( 1 ) )[0];
-		$last = self::rows( $history( $source )->orderBy( 'dt DESC, id DESC' )->limit( 1 ) )[0];
+		$first = self::rows( $history( $source )->orderBy( 'dt ASC, id ASC' )->limit( 1 ) );
+		$last = self::rows( $history( $source )->orderBy( 'dt DESC, id DESC' )->limit( 1 ) );
+		if ( ! $first || ! $last ) {
+			echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
+			return;
+		}
+		$first = $first[0];
+		$last = $last[0];
+		$pro = \wp_slimstat::pro_is_installed();
+		$query = $history( 'id, visit_id, dt, resource, ' . $source );
+		if ( ! $pro ) {
+			$visits = self::rows( $history( 'visit_id, MIN(dt) AS first_dt' )->groupBy( 'visit_id' )->orderBy( 'first_dt ASC, visit_id ASC' )->limit( 2 ) );
+			if ( ! $visits ) {
+				echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
+				return;
+			}
+			$query->where( 'visit_id', 'IN', array_column( $visits, 'visit_id' ) );
+			$cursor = null;
+		} elseif ( $cursor ) {
+			$query->whereRaw( Integration::db()->prepare( '(dt < %d OR (dt = %d AND id < %d))', $cursor[0], $cursor[0], $cursor[1] ) );
+		}
+		$pages = self::rows( $query->orderBy( $pro ? 'dt DESC, id DESC' : 'dt ASC, id ASC' )->limit( 201 ) );
+		if ( ! $pages ) {
+			if ( $pro && $cursor ) {
+				echo '<p>' . esc_html__( 'No earlier recorded activity is available.', 'wp-slimstat' ) . '</p><p><button type="button" class="button-link" data-cursor="">' . esc_html__( 'Most recent activity', 'wp-slimstat' ) . '</button></p>';
+			} else {
+				echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
+			}
+			return;
+		}
+		$more = count( $pages ) > 200;
+		if ( $more ) { array_pop( $pages ); }
+		$next = $pages ? end( $pages ) : null;
+		if ( $pro ) { $pages = array_reverse( $pages ); }
 		/* translators: %s: recorded visit count. */
 		echo '<p><strong>' . esc_html( sprintf( _n( '%s recorded visit.', '%s recorded visits.', (int) $summary['visits'], 'wp-slimstat' ), number_format_i18n( $summary['visits'] ) ) ) . '</strong> ';
 		$days = 1 + (int) floor( (int) $summary['last_dt'] / DAY_IN_SECONDS ) - (int) floor( (int) $summary['first_dt'] / DAY_IN_SECONDS );
@@ -152,20 +184,7 @@ final class OrderJourney {
 		} elseif ( 'visit_id' === $identity ) {
 			echo '<p class="slimstat-insight__note">' . esc_html__( 'Only the verified checkout visit is available; earlier visits cannot be linked with the available records and indexes.', 'wp-slimstat' ) . '</p>';
 		}
-		$pro = \wp_slimstat::pro_is_installed();
-		$query = $history( 'id, visit_id, dt, resource, ' . $source );
-		if ( ! $pro ) {
-			$visits = self::rows( $history( 'visit_id, MIN(dt) AS first_dt' )->groupBy( 'visit_id' )->orderBy( 'first_dt ASC, visit_id ASC' )->limit( 2 ) );
-			$query->where( 'visit_id', 'IN', array_column( $visits, 'visit_id' ) );
-			$cursor = null;
-		} elseif ( $cursor ) {
-			$query->whereRaw( Integration::db()->prepare( '(dt < %d OR (dt = %d AND id < %d))', $cursor[0], $cursor[0], $cursor[1] ) );
-		}
-		$pages = self::rows( $query->orderBy( $pro ? 'dt DESC, id DESC' : 'dt ASC, id ASC' )->limit( 201 ) );
-		$more = count( $pages ) > 200;
-		if ( $more ) { array_pop( $pages ); }
-		$next = $pages ? end( $pages ) : null;
-		if ( $pro ) { $pages = array_reverse( $pages ); }
+
 		$visits = [];
 		foreach ( $pages as $page ) {
 			$visits[ $page['visit_id'] ][] = $page;

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ADMIN_USER } from './helpers/env';
 import { runWordPressFixture } from './helpers/chart';
-import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
+import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
 
 const widget = '#slimstat_dashboard_insights';
 let layout: string;
@@ -34,6 +34,8 @@ echo $db->get_var("SELECT COUNT(*) FROM $table");
 
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
+  await snapshotOption('slimstat_e2e_license_state');
+  await snapshotOption('slimstat_pro_license_verdict');
   await setSlimstatOptions({ is_tracking: 'on', add_dashboard_widgets: 'on', dashboard_summary: 'on', use_separate_menu: 'no', track_admin_pages: 'no' });
   layout = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable database required'); }
@@ -56,6 +58,8 @@ foreach ($saved as $key => $item) {
 }
 `);
   await restoreSlimstatOptions();
+  await restoreOption('slimstat_e2e_license_state');
+  await restoreOption('slimstat_pro_license_verdict');
   await closeDb();
 });
 
@@ -210,4 +214,71 @@ test('failed loading can be retried and mobile text stays within the widget @com
   await panel.getByRole('button', { name: 'Retry' }).click();
   await expect(panel).toContainText('Top pages today');
   expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+
+test('query-string drilldowns survive real WordPress URL serialization @compat', async () => {
+  const resource = '/?p=42&name=a+b%26c&&&ip equals secret';
+  const encoded = Buffer.from(resource).toString('base64');
+  const url = runWordPressFixture(`<?php echo SlimStat\\Services\\Admin\\DashboardWidget::reportUrl(base64_decode('${encoded}'));`);
+  const parsed = new URL(url);
+  expect(parsed.searchParams.get('fs[resource]')).toBe('equals ' + resource);
+  expect(parsed.searchParams.get('fs[ip]')).toBeNull();
+});
+
+test('zero today retains yesterday comparison and the report destination @compat', async ({ page }) => {
+  fixture(0, 4);
+  await openWidget(page);
+  await expect(page.locator(widget).locator('.slimstat-insight__metrics strong')).toHaveText(['0', '0']);
+  await expect(page.locator(widget).locator('.slimstat-insight__metrics small')).toHaveText(['-100.0% vs. yesterday', '-100.0% vs. yesterday']);
+  await expect(page.locator(widget)).toContainText('online now');
+  await expect(page.locator(widget).getByRole('link', { name:'Open Overview', exact:true })).toBeVisible();
+  await expect(page.locator(widget).locator('.slimstat-insight__pro')).toHaveCount(0);
+});
+
+test('a slow first request does not skip every second minute refresh @compat', async ({ page }) => {
+  fixture();
+  await page.clock.install();
+  let requests = 0;
+  await page.route('**/admin-ajax.php', async route => {
+    if (route.request().postData()?.includes('action=slimstat_dashboard_insights')) {
+      requests++;
+      if (requests === 1) await page.clock.runFor(500);
+    }
+    await route.continue();
+  });
+  await openWidget(page);
+  await expect(page.locator(widget)).toContainText('Top pages today');
+  await page.clock.runFor(60000);
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.locator(widget).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  await page.clock.runFor(60000);
+  await expect.poll(() => requests).toBe(3);
+});
+
+
+test('the summary does not depend on an unused Pro referrals query @compat', async ({ page }) => {
+  await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'e2e_license',state:'valid'} });
+  fixture();
+  await openWidget(page);
+  const nonce = (await page.locator(widget+' [data-nonce]').getAttribute('data-nonce'))!;
+  runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+$code = <<<'PHP'
+<?php
+if (!defined('SLIMSTAT_E2E_TESTING') || !SLIMSTAT_E2E_TESTING || DB_NAME !== 'tests-wordpress') return;
+add_filter('query', static function ($sql) {
+ return ($_POST['action'] ?? '')==='slimstat_dashboard_insights' && strpos($sql,'AS referrals_today')!==false ? 'SELECT * FROM slimstat_intentionally_missing_referrals' : $sql;
+});
+PHP;
+file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
+$GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();
+`);
+  try {
+    const response = await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'slimstat_dashboard_insights',security:nonce} });
+    expect(response.status()).toBe(200);
+    expect((await response.json()).data.html).toContain('Top pages today');
+  } finally {
+    runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php');`);
+  }
 });

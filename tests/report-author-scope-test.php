@@ -30,6 +30,7 @@ $admin_source = file_get_contents(dirname(__DIR__) . '/admin/index.php');
 $class = 'class ScopedAdmin {';
 foreach (['adminbar_today_stats', 'online_count', 'query_online_count', 'build_filter_options_cache_key'] as $method) {
     $args = $method === 'build_filter_options_cache_key' ? '$dimension, $time_start, $time_end, $search, $limit' : '';
+    if ($method === 'adminbar_today_stats') { $args = 'bool $strict = false, bool $with_referrals = true'; }
     $class .= ' public static function ' . $method . '(' . $args . ') {' . slimstat_function_body($admin_source, $method) . '}';
 }
 eval($class . '}');

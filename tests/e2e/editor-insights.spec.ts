@@ -1,15 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
 import { ADMIN_USER } from './helpers/env';
 import { runWordPressFixture } from './helpers/chart';
-import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
+import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
 
 let postId: number;
 let draftId: number;
 let resource: string;
+let statIds: number[] = [];
+let readinessKey: string;
 const panel = '.slimstat-insight[data-action="slimstat_post_insights"]';
 
 async function openPost(page: Page, id = postId) {
-	await page.addLocatorHandler(page.getByRole('dialog', { name: /Welcome to the editor/ }), async dialog => {
+	await page.addLocatorHandler(page.getByRole('dialog', { name: /Welcome to the (block )?editor/ }), async dialog => {
 		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 	});
   await page.goto(`/wp-admin/post.php?post=${id}&action=edit`);
@@ -22,6 +24,10 @@ async function openPost(page: Page, id = postId) {
 
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
+  await snapshotOption('slimstat_e2e_license_state');
+  await snapshotOption('slimstat_pro_license_verdict');
+  readinessKey = runWordPressFixture('<?php echo SlimStat\\Tracker\\Acquisition::readinessKey();');
+  await snapshotOption(readinessKey);
   await setSlimstatOptions({ is_tracking: 'on', editor_insights: 'on', ignore_content_types: '', ignore_resources: '', track_admin_pages: 'no' });
   const data = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable tests-wordpress required'); }
@@ -30,27 +36,34 @@ $post = wp_insert_post(['post_title' => 'A useful analytics guide', 'post_name' 
 $draft = wp_insert_post(['post_title' => 'Placement draft', 'post_status' => 'draft', 'post_author' => $user->ID], true);
 if (is_wp_error($post) || is_wp_error($draft)) { throw new RuntimeException('Post fixture failed'); }
 $table = $GLOBALS['wpdb']->prefix . 'slim_stats'; $db = wp_slimstat::$wpdb; $today = strtotime('today', wp_slimstat::now());
-$resource = SlimStat\\Services\\Admin\\PostStats::resource(get_permalink($post));
+$url = wp_parse_url(get_permalink($post));
+$resource = esc_url_raw(SlimStat\\Tracker\\Utils::normalizeResourceParameters(SlimStat\\Tracker\\Processor::sanitizeResource($url['path'] . (empty($url['query']) ? '' : '?' . $url['query']))));
+$stat_ids=[];
 if (false === $db->delete($table, ['resource' => $resource])) throw new RuntimeException('Stats cleanup failed');
 for ($i = 0; $i < 10; $i++) {
   $dt = $i < 4 ? $today + 10 : $today - DAY_IN_SECONDS + 10;
   if (false === $db->insert($table, ['dt'=>$dt, 'dt_out'=>$dt+45, 'visit_id'=>400+$i, 'resource'=>$resource, 'content_id'=>$post, 'content_type'=>'post', 'author'=>$user->user_login, 'traffic_source'=>$i<7?'Google':'Newsletter', 'traffic_channel'=>'organic', 'browser_type'=>0])) throw new RuntimeException('Stats fixture failed: ' . $db->last_error);
+  $stat_ids[]=$db->insert_id;
 }
 update_option(SlimStat\\Tracker\\Acquisition::readinessKey(), '1', false);
 $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();
-echo wp_json_encode([$post,$draft,$resource]);
+echo wp_json_encode([$post,$draft,$resource,$stat_ids]);
 `);
-  [postId, draftId, resource] = JSON.parse(data);
+  [postId, draftId, resource, statIds] = JSON.parse(data);
 });
 
 test.afterAll(async () => {
   runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+foreach ([${statIds.join(',')}] as $id) wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix.'slim_stats',['id'=>$id]);
 if (${postId || 0}) wp_delete_post(${postId || 0}, true);
 if (${draftId || 0}) wp_delete_post(${draftId || 0}, true);
 @unlink(WPMU_PLUGIN_DIR . '/placements-classic.php');
 `);
   await restoreSlimstatOptions();
+  await restoreOption('slimstat_e2e_license_state');
+  await restoreOption('slimstat_pro_license_verdict');
+  if (readinessKey) await restoreOption(readinessKey);
   await closeDb();
 });
 
@@ -123,6 +136,7 @@ test('first publication offers a live report, with an honest empty state and no 
   const live = page.getByRole('link', { name: 'Watch the first visitors to this post live' });
   await expect(live).toBeVisible();
   expect(new URL((await live.getAttribute('href'))!).searchParams.get('page')).toBe('slimview1');
+  expect(new URL((await live.getAttribute('href'))!).searchParams.get('fs[content_id]')).toBe('equals ' + draftId);
   await openPost(page, draftId);
   await expect(page.locator(panel)).toContainText('No visits recorded for this URL in the last 28 days');
   await expect(page.locator(panel).locator('.slimstat-insight__pro')).toHaveCount(0);
@@ -144,17 +158,23 @@ file_put_contents(WPMU_PLUGIN_DIR . '/placements-classic.php', '<?php if (define
 });
 
 test('saving a changed permalink refreshes the current-URL stats without reloading @compat', async ({ page }) => {
-  await openPost(page);
-  await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['4', '10']);
-  await page.evaluate(async () => {
-    const editor = (window as any).wp.data.dispatch('core/editor');
-    editor.editPost({ slug: 'placement-editor-new-url' });
-    await editor.savePost();
-  });
-  // WordPress can scroll the settings sidebar after saving; off-screen panels stay deferred.
-  await page.locator(panel).scrollIntoViewIfNeeded();
-  await expect(page.locator(panel)).toContainText('No visits recorded for this URL in the last 28 days');
-  await expect(page.locator(panel).locator('.slimstat-insight__metrics')).toHaveCount(0);
+  const slug = runWordPressFixture(`<?php echo get_post_field('post_name', ${postId});`);
+  try {
+    await openPost(page);
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['4', '10']);
+    await page.evaluate(async () => {
+      const editor = (window as any).wp.data.dispatch('core/editor');
+      editor.editPost({ slug: 'placement-editor-new-url' });
+      await editor.savePost();
+    });
+    // WordPress can scroll the settings sidebar after saving; off-screen panels stay deferred.
+    await page.locator(panel).scrollIntoViewIfNeeded();
+    await expect(page.locator(panel)).toContainText('No visits recorded for this URL in the last 28 days');
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics')).toHaveCount(0);
+  } finally {
+    const encodedSlug = Buffer.from(slug).toString('base64');
+    runWordPressFixture(`<?php wp_update_post(['ID'=>${postId},'post_name'=>base64_decode('${encodedSlug}')]);`);
+  }
 });
 
 test('authors cannot retrieve another author’s post stats with a valid nonce @compat', async ({ browser }) => {
@@ -172,5 +192,63 @@ wp_set_current_user($id); echo wp_create_nonce('slimstat_post_insights');
     expect(await response.text()).not.toContain('Pageviews');
   } finally {
     await context.close();
+  }
+});
+
+
+test('encoded permalinks match tracker storage and preserve the full report filter @compat', async ({ page }) => {
+  const uri = '/caf%C3%A9/?edition=a%20b&variant=a%2Bb';
+  const encoded = Buffer.from(uri).toString('base64');
+  const fixtureData = JSON.parse(runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+$uri=base64_decode('${encoded}');
+$r=SlimStat\\Tracker\\Storage::insertRow(['dt'=>wp_slimstat::now(),'visit_id'=>${postId}*100000+91,'resource'=>SlimStat\\Tracker\\Processor::sanitizeResource($uri),'content_id'=>${postId},'browser_type'=>0,'traffic_source'=>'Google'], $GLOBALS['wpdb']->prefix.'slim_stats');
+if ($r->state() !== SlimStat\\Tracker\\WriteResult::STORED) throw new RuntimeException('Fixture insert failed');
+$stored=wp_slimstat::$wpdb->get_var(wp_slimstat::$wpdb->prepare('SELECT resource FROM '.$GLOBALS['wpdb']->prefix.'slim_stats WHERE id=%d',$r->id()));
+$code='<?php if (!defined("SLIMSTAT_E2E_TESTING") || !SLIMSTAT_E2E_TESTING || DB_NAME !== "tests-wordpress") return; add_filter("post_link", static function($url,$post) { return $post->ID === ${postId} ? home_url(base64_decode("${encoded}")) : $url; },10,2);';
+file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
+$GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();
+echo wp_json_encode([$r->id(),$stored,SlimStat\\Services\\Admin\\PostStats::resource(home_url($uri))]);
+`));
+  const [id, stored, canonical] = fixtureData;
+  try {
+    expect(stored).toBe('/caf%c3%a9/?edition=a%20b&variant=a+b');
+    expect(canonical).toBe(stored);
+    await openPost(page);
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['1', '1']);
+    const url = new URL((await page.locator(panel).getByRole('link', { name:'Full report for this post' }).getAttribute('href'))!);
+    expect(url.searchParams.get('fs[resource]')).toBe('equals ' + stored);
+    const live = new URL(await page.evaluate(() => (window as any).slimstatEditorInsights.liveUrl));
+    expect(live.searchParams.get('fs[content_id]')).toBe('equals ' + postId);
+  } finally {
+    runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php'); wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix.'slim_stats',['id'=>${id}]);`);
+  }
+});
+
+test('daily totals and source share use the same snapshot during an incoming pageview @compat', async ({ page }) => {
+  const encoded = Buffer.from(resource).toString('base64');
+  runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+$code = <<<'PHP'
+<?php
+if (!defined('SLIMSTAT_E2E_TESTING') || !SLIMSTAT_E2E_TESTING || DB_NAME !== 'tests-wordpress') return;
+add_filter('query', static function ($sql) {
+ static $inserted=false;
+ if (!$inserted && ($_POST['action'] ?? '')==='slimstat_post_insights' && strpos($sql,'GROUP BY source')!==false) {
+  $inserted=true;
+  wp_slimstat::$wpdb->insert($GLOBALS['wpdb']->prefix.'slim_stats',['dt'=>wp_slimstat::now(),'visit_id'=>${postId}*100000+92,'resource'=>base64_decode('${encoded}'),'content_id'=>${postId},'browser_type'=>0,'traffic_source'=>'Google']);
+ }
+ return $sql;
+});
+PHP;
+file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
+$GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();
+`);
+  try {
+    await openPost(page);
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['5', '11']);
+    await expect(page.locator(panel)).toContainText('Google (73% of pageviews)');
+  } finally {
+    runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php'); wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix.'slim_stats',['resource'=>base64_decode('${encoded}'),'visit_id'=>${postId}*100000+92]); $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();`);
   }
 });
