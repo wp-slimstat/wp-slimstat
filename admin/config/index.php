@@ -95,6 +95,11 @@ $settings = [
                 'type'        => 'toggle',
                 'description' => __('Show today’s traffic and top pages on Dashboard Home. Requires Dashboard widgets above to be enabled.', 'wp-slimstat'),
             ],
+            'editor_insights' => [
+                'title' => __('Post and page insights', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show traffic for the current page URL in the post and page editor.', 'wp-slimstat'),
+            ],
             'add_posts_column' => [
                 'title'       => __('Posts and pages', 'wp-slimstat'),
                 'type'        => 'toggle',

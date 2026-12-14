@@ -6,7 +6,7 @@
 		panel.dataset.mounted = '1';
 		var content = panel.querySelector('.slimstat-insight__content');
 		var error = panel.querySelector('.slimstat-insight__error');
-		var loading = false, loaded = false, failed = false, last = 0;
+		var loading = false, loaded = false, failed = false, last = 0, controller;
 		function visible() {
 			var box = panel.getBoundingClientRect();
 			return !document.hidden && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
@@ -15,7 +15,7 @@
 			if (loading || !panel.isConnected || (!force && (!visible() || failed || (loaded && (!Number(panel.dataset.refresh) || Date.now() - last < 60000))))) return;
 			loading = true;
 			content.setAttribute('aria-busy', 'true');
-			var controller = new AbortController();
+			controller = new AbortController();
 			var timeout = window.setTimeout(function () { controller.abort(); }, 20000);
 			var body = new URLSearchParams({action: panel.dataset.action, security: panel.dataset.nonce, id: panel.dataset.id});
 			fetch(panel.dataset.url, {method: 'POST', credentials: 'same-origin', body: body, signal: controller.signal})
@@ -30,16 +30,24 @@
 				.catch(function () { failed = true; error.hidden = false; if (!loaded) content.textContent = ''; })
 				.finally(function () { window.clearTimeout(timeout); loading = false; content.setAttribute('aria-busy', 'false'); });
 		}
-		panel.querySelector('[data-retry]').addEventListener('click', function () { load(true); });
+		function retry() { load(true); }
+		panel.querySelector('[data-retry]').addEventListener('click', retry);
 		var observer = window.IntersectionObserver ? new IntersectionObserver(function () { load(false); }) : null;
 		if (observer) observer.observe(panel);
 		function onVisible() { load(false); }
 		document.addEventListener('visibilitychange', onVisible);
+		function cleanup() {
+			if (controller) controller.abort();
+			window.clearInterval(timer);
+			if (observer) observer.disconnect();
+			document.removeEventListener('visibilitychange', onVisible);
+			panel.querySelector('[data-retry]').removeEventListener('click', retry);
+			delete panel.dataset.mounted;
+		}
+		panel.addEventListener('slimstat:insight-unmount', cleanup, {once: true});
 		var timer = Number(panel.dataset.refresh) ? window.setInterval(function () {
 			if (!panel.isConnected) {
-				window.clearInterval(timer);
-				if (observer) observer.disconnect();
-				document.removeEventListener('visibilitychange', onVisible);
+				cleanup();
 				return;
 			}
 			load(false);
