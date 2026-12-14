@@ -17,14 +17,15 @@
 			content.setAttribute('aria-busy', 'true');
 			controller = new AbortController();
 			var timeout = window.setTimeout(function () { controller.abort(); }, 20000);
-			var body = new URLSearchParams({action: panel.dataset.action, security: panel.dataset.nonce, id: panel.dataset.id});
+			var body = new URLSearchParams({action: panel.dataset.action, security: panel.dataset.nonce, id: panel.dataset.id, cursor: panel.dataset.cursor || ''});
 			fetch(panel.dataset.url, {method: 'POST', credentials: 'same-origin', body: body, signal: controller.signal})
 				.then(function (response) { if (!response.ok) throw new Error('request'); return response.json(); })
 				.then(function (response) {
 					if (!response.success || !response.data || typeof response.data.html !== 'string') throw new Error('response');
 					// The authenticated endpoint returns escaped, server-rendered markup.
 					// Avoid replacing the chart while someone is reading its expanded data table.
-					if (!loaded || (!content.contains(document.activeElement) && !content.querySelector('details[open]'))) content.innerHTML = response.data.html;
+					if (force || !loaded || (!content.contains(document.activeElement) && !content.querySelector('details[open]'))) content.innerHTML = response.data.html;
+					if (force && panel.dataset.action === 'slimstat_order_insights') { content.setAttribute('tabindex', '-1'); content.focus(); }
 					loaded = true; failed = false; last = Date.now(); error.hidden = true;
 				})
 				.catch(function () { failed = true; error.hidden = false; if (!loaded) content.textContent = ''; })
@@ -32,6 +33,11 @@
 		}
 		function retry() { load(true); }
 		panel.querySelector('[data-retry]').addEventListener('click', retry);
+		function paginate(event) {
+			var button = event.target.closest('[data-cursor]');
+			if (button && content.contains(button) && !loading) { panel.dataset.cursor = button.dataset.cursor; load(true); }
+		}
+		content.addEventListener('click', paginate);
 		var observer = window.IntersectionObserver ? new IntersectionObserver(function () { load(false); }) : null;
 		if (observer) observer.observe(panel);
 		function onVisible() { load(false); }
@@ -42,6 +48,7 @@
 			if (observer) observer.disconnect();
 			document.removeEventListener('visibilitychange', onVisible);
 			panel.querySelector('[data-retry]').removeEventListener('click', retry);
+			content.removeEventListener('click', paginate);
 			delete panel.dataset.mounted;
 		}
 		panel.addEventListener('slimstat:insight-unmount', cleanup, {once: true});

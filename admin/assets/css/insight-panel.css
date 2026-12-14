@@ -27,3 +27,6 @@
 .slimstat-insight [hidden] { display: none; }
 .slimstat-insight a:focus-visible, .slimstat-insight button:focus-visible, .slimstat-insight summary:focus-visible { outline: 2px solid #2271b1; outline-offset: 3px; }
 @media (forced-colors: active) { .slimstat-insight__chart span { background: CanvasText; } .slimstat-insight__sample { display: none; } }
+.slimstat-insight .slimstat-insight__journey { margin-inline-start: 1.5em; overflow-wrap: anywhere; }
+.slimstat-insight .slimstat-insight__journey > li { margin-block-end: 1em; }
+.slimstat-insight .slimstat-insight__journey ul { list-style: disc; margin-inline-start: 1.5em; }

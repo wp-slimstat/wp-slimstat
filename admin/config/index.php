@@ -100,6 +100,11 @@ $settings = [
                 'type' => 'toggle',
                 'description' => __('Show traffic for the current page URL in the post and page editor.', 'wp-slimstat'),
             ],
+            'order_insights' => [
+                'title' => __('Order visit history', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show verified, retained visit history on WooCommerce orders.', 'wp-slimstat'),
+            ],
             'add_posts_column' => [
                 'title'       => __('Posts and pages', 'wp-slimstat'),
                 'type'        => 'toggle',

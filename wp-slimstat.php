@@ -1295,6 +1295,7 @@ class wp_slimstat
             'add_dashboard_widgets'  => 'on',
             'dashboard_summary'      => 'on',
             'editor_insights'        => 'on',
+            'order_insights'         => 'on',
             'use_separate_menu'      => 'on',
             'add_posts_column'       => 'no',
             'posts_column_pageviews' => 'on',

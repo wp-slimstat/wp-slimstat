@@ -398,6 +398,7 @@ class wp_slimstat_admin
         // Dashboard Widgets
         \SlimStat\Services\Admin\DashboardWidget::boot();
         \SlimStat\Services\Admin\PostStats::boot();
+        \SlimStat\Services\Admin\OrderJourney::boot();
         if ('on' == wp_slimstat::$settings['add_dashboard_widgets']) {
             $sanitized_uri  = esc_url_raw(wp_unslash(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : ''));
             $request_length = strlen($sanitized_uri);

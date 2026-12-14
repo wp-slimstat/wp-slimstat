@@ -185,6 +185,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 == Changelog ==
 
 = Unreleased =
+* New: Optional WooCommerce order journeys from verified checkout associations, with explicit history gaps, bounded reads, and licensed Pro pagination. Supports legacy orders and HPOS without new tracking or schema changes.
 * New: Optional post and page editor insights with current-URL pageviews, recorded sources, a first-publication report link, and licensed Pro trends. Supports the block and Classic editors.
 * New: Optional Dashboard Home summary with scoped traffic, top pages, and a live activity chart for licensed Pro users. Respects Screen Options and existing dashboard preferences.
 * Improved: Failed live analytics reads are not cached as zero traffic; the summary offers a retry without exposing database errors.
