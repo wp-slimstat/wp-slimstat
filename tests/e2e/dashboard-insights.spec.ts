@@ -1,9 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { ADMIN_USER } from './helpers/env';
 import { runWordPressFixture } from './helpers/chart';
 import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
 
 const widget = '#slimstat_dashboard_insights';
+const fingerprint = 'dashboard-insights-' + randomUUID();
 let layout: string;
 
 async function openWidget(page: Page) {
@@ -20,10 +22,10 @@ $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 if (false === $db->query("DELETE FROM {$GLOBALS['wpdb']->prefix}slim_events") || false === $db->query("DELETE FROM $table")) { throw new RuntimeException('Fixture cleanup failed'); }
 $now = wp_slimstat::now(); $today = strtotime('today', $now);
 for ($i = 0; $i < ${views}; $i++) {
-    if (false === $db->insert($table, ['dt' => $now, 'visit_id' => 1 + ($i % 3), 'resource' => '/insight-page-' . ($i % 3), 'browser_type' => 0, 'content_id' => 0, 'ip' => '127.0.0.1'])) { throw new RuntimeException('Fixture insert failed'); }
+    if (false === $db->insert($table, ['dt' => $now, 'visit_id' => 1 + ($i % 3), 'resource' => '/insight-page-' . ($i % 3), 'fingerprint' => '${fingerprint}', 'browser_type' => 0, 'content_id' => 0, 'ip' => '127.0.0.1'])) { throw new RuntimeException('Fixture insert failed'); }
 }
 for ($i = 0; $i < ${yesterday}; $i++) {
-    if (false === $db->insert($table, ['dt' => $today - 60, 'visit_id' => 10 + ($i % 2), 'resource' => '/yesterday', 'browser_type' => 0, 'content_id' => 0, 'ip' => '127.0.0.1'])) { throw new RuntimeException('Fixture insert failed'); }
+    if (false === $db->insert($table, ['dt' => $today - 60, 'visit_id' => 10 + ($i % 2), 'resource' => '/yesterday', 'fingerprint' => '${fingerprint}', 'browser_type' => 0, 'content_id' => 0, 'ip' => '127.0.0.1'])) { throw new RuntimeException('Fixture insert failed'); }
 }
 if ($db->last_error) { throw new RuntimeException($db->last_error); }
 $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'");
@@ -49,6 +51,10 @@ echo wp_json_encode($saved);
 });
 
 test.afterAll(async () => {
+  runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+if (false === wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix . 'slim_stats', ['fingerprint' => '${fingerprint}'])) throw new RuntimeException('Fixture cleanup failed');
+`);
   if (layout) runWordPressFixture(`<?php
 $user = get_user_by('login', '${ADMIN_USER}');
 $saved = json_decode(base64_decode('${Buffer.from(layout).toString('base64')}'), true);
@@ -250,6 +256,28 @@ test('a slow first request does not skip every second minute refresh @compat', a
   await openWidget(page);
   await expect(page.locator(widget)).toContainText('Top pages today');
   await page.clock.runFor(60000);
+  await expect.poll(() => requests).toBe(2);
+  await expect(page.locator(widget).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  await page.clock.runFor(60000);
+  await expect.poll(() => requests).toBe(3);
+});
+
+test('scrolling back resumes refresh without IntersectionObserver @compat', async ({ page }) => {
+  fixture();
+  await page.addInitScript(() => { window.IntersectionObserver = undefined as any; });
+  await page.clock.install();
+  let requests = 0;
+  page.on('request', request => {
+    if (new URLSearchParams(request.postData() || '').get('action') === 'slimstat_dashboard_insights') requests++;
+  });
+  await openWidget(page);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator(widget)).toContainText('Top pages today');
+  await page.locator(widget).evaluate(el => { (el as HTMLElement).style.marginTop = '200vh'; window.scrollTo(0, 0); });
+  await expect(page.locator(widget)).not.toBeInViewport();
+  await page.clock.runFor(60000);
+  expect(requests).toBe(1);
+  await page.locator(widget).scrollIntoViewIfNeeded();
   await expect.poll(() => requests).toBe(2);
   await expect(page.locator(widget).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
   await page.clock.runFor(60000);

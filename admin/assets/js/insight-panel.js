@@ -47,11 +47,17 @@
 		if (observer) observer.observe(panel);
 		function onVisible() { load(false); }
 		document.addEventListener('visibilitychange', onVisible);
+		if (!observer) {
+			window.addEventListener('scroll', onVisible, {passive: true});
+			window.addEventListener('resize', onVisible);
+		}
 		function cleanup() {
 			if (controller) controller.abort();
 			window.clearTimeout(timer);
 			if (observer) observer.disconnect();
 			document.removeEventListener('visibilitychange', onVisible);
+			window.removeEventListener('scroll', onVisible);
+			window.removeEventListener('resize', onVisible);
 			panel.querySelector('[data-retry]').removeEventListener('click', retry);
 			content.removeEventListener('click', paginate);
 			delete panel.dataset.mounted;

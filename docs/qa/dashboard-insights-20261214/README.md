@@ -35,7 +35,7 @@ history instead of triggering DDL or an unrestricted scan.
 | --- | --- |
 | Unit | 913 tests / 2,672 assertions; 13 existing deprecations |
 | Integration | 208 tests / 872 assertions; one existing deprecation |
-| Focused browser suite | 96 placement/permalink tests passed after the review fixes; replaced mock URL tests now use real WordPress and tracker storage |
+| Focused browser suite | 97 placement/permalink tests and 16 AI-message regressions passed after the review fixes; replaced mock URL tests now use real WordPress and tracker storage |
 | FREE-only | 30 placement tests passed with Pro absent |
 | Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
 | Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 85 relevant mutations killed, zero survivors/invalid |
@@ -141,11 +141,20 @@ as an unpublished draft. The test failed before the two status checks were
 corrected. Object permissions and tracking remain unchanged.
 
 Review regressions cover multi-parameter drilldowns, canonical tracker storage,
-zero-today comparisons, one-minute refresh after a slow response, unused referral
+zero-today comparisons, one-minute refresh after a slow response, scrolling back
+without IntersectionObserver, unused referral
 query failures, concurrent pageview arrival, and order-history deletion races in
 HPOS and legacy storage. Simplified mock URL tests were replaced by tests against
-real WordPress serialization and actual tracker storage. License/options/inserted
-rows and saved permalinks are restored by the fixture cleanup.
+real WordPress serialization and actual tracker storage. Fixture cleanup restores
+license options and saved permalinks, and removes the inserted rows. Dashboard
+rows have a unique fixture fingerprint so cleanup also works when the zero-today
+regression runs alone; all analytics fixtures require a disposable database.
+
+The WordPress 7.2 CI lane exposed an existing Copy Prompt message layout conflict:
+core button styles loaded after SlimStat's styles and overrode label alignment
+and text wrapping. One scoped selector now preserves both. The three failing
+mobile/long-translation cases were reproduced locally before the fix; the
+existing assertions remain unchanged.
 
 The public load summary initially included a disposable localhost session from
 the test setup. That field was removed without changing measurements, and all

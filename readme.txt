@@ -185,6 +185,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 == Changelog ==
 
 = Unreleased =
+* Fixed: Copy Prompt message buttons stay centered and long translations wrap when WordPress loads its button styles after SlimStat's styles.
 * Fixed: Typed Permalink fragments such as `hello+world` also find stored spaces, while preserving literal plus signs and escaped LIKE wildcards. Negative filters exclude both spellings. (#459)
 * New: Optional WooCommerce order journeys from verified checkout associations, with explicit history gaps, bounded reads, and licensed Pro pagination. Supports legacy orders and HPOS without new tracking or schema changes.
 * New: Optional post and page editor insights with current-URL pageviews, recorded sources, a first-publication report link, and licensed Pro trends. Supports the block and Classic editors.
