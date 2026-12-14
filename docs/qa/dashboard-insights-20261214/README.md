@@ -38,7 +38,7 @@ history instead of triggering DDL or an unrestricted scan.
 | Focused browser suite | 84 placement/permalink tests passed with Pro present |
 | FREE-only | 30 placement tests passed with Pro absent |
 | Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
-| Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed |
+| Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 84 relevant mutations killed, zero survivors/invalid |
 | Plugin Check | Final packaged artifact: no errors; existing restricted `wp` slug warning |
 | Browsers | 36 panel checks: Chromium, WebKit and Firefox; FREE/Pro; 1440px/390px |
 | Layout/i18n | RTL and doubled text fit; translated/escaped strings; generated catalog checked; zero scoped WCAG A/AA violations |
@@ -55,6 +55,11 @@ paid providers were registered. This changes test setup, not product licensing.
 The macOS Firefox process could not start under its OS sandbox. The standard
 Playwright Linux image subsequently passed all 12 Firefox checks without changing
 host sandbox settings. The local fixture was restored to FREE afterward.
+
+An immediate WebKit mobile axe scan initially logged core stylesheet-fetch
+warnings. Normal navigation and the repeat scan after editor styles settled had
+no page errors. The final 24 Chromium/WebKit checks also recorded no page errors;
+the original observations remain in the local logs. No plugin change was needed.
 
 Full logs and scripts are retained in the workspace QA directory
 `jaan-to/outputs/dev/dashboard-placements-20261214/`. The JSON files alongside this
