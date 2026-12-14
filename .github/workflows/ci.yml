@@ -510,7 +510,7 @@ jobs:
         # a number nothing can check is how the two figures above went stale.)
         #
         # More than one lane, and NOT because escaping is version-invariant — it is not. The
-        # test loads five html-api/ files by name because core moved wp_kses_hair()'s attribute
+        # test loads the required html-api/ files by name because core moved wp_kses_hair()'s attribute
         # parsing onto WP_HTML_Tag_Processor, and each require is file_exists()-guarded exactly
         # because that file set varies by WP version. 6.4 already runs the full E2E suite; the
         # NEWEST lane is where that surface is most likely to move under it again — so this

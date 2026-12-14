@@ -66,6 +66,12 @@ Full logs and scripts are retained in the workspace QA directory
 report provide portable browser, load, frontend-query and rollback evidence.
 Fixture credentials and settings secrets are omitted.
 
+The first GitHub WP 7.2 lane exposed a SHORTINIT test-bootstrap dependency on
+`WP_HTML_Processor` and `WP_HTML_Text_Replacement`. The harness now loads both
+with the existing older-core guards and accepts core’s valid `&#38;` separator
+alongside `&#038;` and `&amp;`. All 109 real-WordPress escaping assertions pass;
+raw separators and double escaping remain rejected. Product escaping was unchanged.
+
 ## Performance and storage
 
 | Measurement | Baseline / before | Candidate / after |
@@ -102,7 +108,9 @@ Fixes prompted by those runs include period/source labels, absent-baseline copy,
 singular labels, the Overview link label, saved-permalink refresh, and no repurchase
 prompt for active Pro installations. PEX's overall warnings include existing
 WordPress/WooCommerce findings and framework execution problems; they are not
-relabeled as product passes. See [PEX-IMPROVEMENTS.md](PEX-IMPROVEMENTS.md).
+relabeled as product passes. The corrected real tracking-off setting was also
+verified by PEX in Dashboard (`ff471e82d85a4a7c9cc6bd42583fa0bc`) and editor
+(`c0c5ffc27020401693dc1e3897f389b6`), three checks each with no gaps. See [PEX-IMPROVEMENTS.md](PEX-IMPROVEMENTS.md).
 
 The once-per-branch simplification pass used Ponytail's review criteria because the
 named `/simplify` command is unavailable in this environment. Callers of shared
