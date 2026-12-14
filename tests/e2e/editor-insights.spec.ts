@@ -22,7 +22,7 @@ async function openPost(page: Page, id = postId) {
 
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
-  await setSlimstatOptions({ tracking: 'on', editor_insights: 'on', ignore_content_types: '', ignore_resources: '', track_admin_pages: 'no' });
+  await setSlimstatOptions({ is_tracking: 'on', editor_insights: 'on', ignore_content_types: '', ignore_resources: '', track_admin_pages: 'no' });
   const data = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable tests-wordpress required'); }
 $user = get_user_by('login', '${ADMIN_USER}');
@@ -91,6 +91,18 @@ test('licensed chart has 28 days and measured time; Free-only retains its previe
   await expect(page.locator(panel).locator('.slimstat-insight__pro')).toHaveCount(0);
   await page.locator(panel).getByText('View chart data', { exact: true }).click();
   await expect(page.locator(panel).locator('details tbody tr')).toHaveCount(28);
+});
+
+test('the existing tracking switch shows an honest disabled state without an upsell @compat', async ({ page }) => {
+  await setSlimstatOptions({ is_tracking: 'no' });
+  try {
+    await openPost(page);
+    await expect(page.locator(panel)).toContainText('Tracking is turned off');
+    await expect(page.locator(panel).locator('.slimstat-insight__pro')).toHaveCount(0);
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics')).toHaveCount(0);
+  } finally {
+    await setSlimstatOptions({ is_tracking: 'on' });
+  }
 });
 
 test('placement opt-out and bad nonce deny requests @compat', async ({ page }) => {

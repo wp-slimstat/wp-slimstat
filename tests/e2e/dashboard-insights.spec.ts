@@ -34,7 +34,7 @@ echo $db->get_var("SELECT COUNT(*) FROM $table");
 
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
-  await setSlimstatOptions({ tracking: 'on', add_dashboard_widgets: 'on', dashboard_summary: 'on', use_separate_menu: 'no', track_admin_pages: 'no' });
+  await setSlimstatOptions({ is_tracking: 'on', add_dashboard_widgets: 'on', dashboard_summary: 'on', use_separate_menu: 'no', track_admin_pages: 'no' });
   layout = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable database required'); }
 $user = get_user_by('login', '${ADMIN_USER}'); $saved = [];
@@ -83,11 +83,11 @@ test('empty data and disabled tracking give useful next steps without upsells @c
   await openWidget(page);
   await expect(page.locator(widget)).toContainText('No visits recorded yet today');
   await expect(page.locator(widget).getByRole('link', { name: /See it in Pro/ })).toHaveCount(0);
-  await setSlimstatOptions({ tracking: 'no' });
+  await setSlimstatOptions({ is_tracking: 'no' });
   await page.reload();
   await page.locator(widget).scrollIntoViewIfNeeded();
   await expect(page.locator(widget)).toContainText('Tracking is turned off');
-  await setSlimstatOptions({ tracking: 'on' });
+  await setSlimstatOptions({ is_tracking: 'on' });
 });
 
 test('top pages honor the existing Display titles preference @compat', async ({ page }) => {

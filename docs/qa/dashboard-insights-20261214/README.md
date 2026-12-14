@@ -1,8 +1,8 @@
 # Dashboard insights and permalink fix: verification evidence
 
 All implementation changes are on `feat/dashboard-insights-and-fixes`, based on
-`cbc49a46`. The implementation tree is `be198e00`; later documentation commits do
-not alter the plugin. This directory is excluded from release ZIPs by the existing
+`cbc49a46`. The initial implementation tree is `be198e00`; a follow-up corrects the two
+tracking-disabled checks to use SlimStat’s existing `is_tracking` setting. This directory is excluded from release ZIPs by the existing
 `/docs` distribution rule. Screenshots use synthetic records.
 
 ## Changes and safety boundaries
@@ -35,7 +35,7 @@ history instead of triggering DDL or an unrestricted scan.
 | --- | --- |
 | Unit | 915 tests / 2,678 assertions; 13 existing deprecations |
 | Integration | 208 tests / 872 assertions; one existing deprecation |
-| Focused browser suite | 84 placement/permalink tests passed with Pro present |
+| Focused browser suite | 84 placement/permalink tests passed with Pro present; the tracking-preference follow-up passed all 18 affected Dashboard/editor tests |
 | FREE-only | 30 placement tests passed with Pro absent |
 | Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
 | Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 84 relevant mutations killed, zero survivors/invalid |
@@ -107,8 +107,10 @@ relabeled as product passes. See [PEX-IMPROVEMENTS.md](PEX-IMPROVEMENTS.md).
 The once-per-branch simplification pass used Ponytail's review criteria because the
 named `/simplify` command is unavailable in this environment. Callers of shared
 counter/chart methods, access boundaries, cached error handling, SQL bounds,
-pagination, editor lifecycle and distribution exclusions were reviewed. No further
-code changes were justified. This is an implementer review, not independent
+pagination, editor lifecycle and distribution exclusions were reviewed. A final side-effect trace found that both disabled-state checks used an unused
+`tracking` key. Both were corrected to the existing `is_tracking` preference.
+The Dashboard regression and a new editor regression failed before the fix; all
+18 affected browser cases passed afterward. No tracking behavior was changed. This is an implementer review, not independent
 benchmark adjudication or a claimed invocation of the unavailable command.
 
 GitHub CI, automated review and the final merge recommendation belong to the PR's

@@ -72,7 +72,7 @@ final class DashboardWidget {
 	private static function content(): void {
 		// Cached reads may execute no SQL; discard errors from earlier plugin callbacks.
 		\wp_slimstat::$wpdb->flush();
-		if ( 'on' !== ( \wp_slimstat::$settings['tracking'] ?? 'on' ) ) {
+		if ( 'on' !== ( \wp_slimstat::$settings['is_tracking'] ?? 'on' ) ) {
 			InsightPanel::trackingMessage( true );
 			return;
 		}

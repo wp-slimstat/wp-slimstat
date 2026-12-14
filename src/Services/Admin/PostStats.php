@@ -94,7 +94,7 @@ final class PostStats {
 			echo '<p>' . esc_html__( 'Stats appear after you publish.', 'wp-slimstat' ) . '</p>';
 			return;
 		}
-		if ( 'on' !== ( \wp_slimstat::$settings['tracking'] ?? 'on' ) ) {
+		if ( 'on' !== ( \wp_slimstat::$settings['is_tracking'] ?? 'on' ) ) {
 			InsightPanel::trackingMessage( true );
 			return;
 		}
