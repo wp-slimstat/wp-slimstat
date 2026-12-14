@@ -1,5 +1,7 @@
 # Dashboard insights and permalink fix: verification evidence
 
+The [prototype comparison and final audit](PROTOTYPE-COMPARISON.md) maps every placement requirement, records the default-order correction, and explains intentional differences and remaining external verification gaps. Screenshots were refreshed after that correction.
+
 All implementation changes are on `feat/dashboard-insights-and-fixes`, based on
 `cbc49a46`. The initial implementation tree is `be198e00`; a follow-up corrects the two
 tracking-disabled checks to use SlimStat’s existing `is_tracking` setting. This directory is excluded from release ZIPs by the existing
