@@ -563,7 +563,21 @@ class wp_slimstat_db
             if (is_array($where[1])) {
                 return $GLOBALS['wpdb']->prepare($where[0], ...$where[1]);
             }
-            return $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            $clause = $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            if ('resource' === $_dimension && false !== strpos($_value, '+')
+                && in_array($_operator, ['equals', 'is_not_equal_to', 'contains', 'does_not_contain', 'starts_with', 'ends_with'], true)) {
+                // Query-string '+' can represent a stored space. Partial filters often omit '?'.
+                // Keep literal '+' matches, never decode path '+' for exact URL comparisons,
+                // and leave regex operators untouched. Both branches retain bound, escaped values.
+                $parts = explode('?', $_value, 2);
+                $alternate = isset($parts[1]) ? $parts[0] . '?' . str_replace('+', '%20', $parts[1])
+                    : (in_array($_operator, ['contains', 'does_not_contain', 'starts_with', 'ends_with'], true) ? str_replace('+', '%20', $_value) : $_value);
+                if ($alternate !== $_value) {
+                    $join = in_array($_operator, ['is_not_equal_to', 'does_not_contain'], true) ? ' AND ' : ' OR ';
+                    return '(' . $clause . $join . self::get_single_where_clause($_dimension, $_operator, $alternate, $_slim_stats_table_alias) . ')';
+                }
+            }
+            return $clause;
         } else {
             return $where[0];
         }

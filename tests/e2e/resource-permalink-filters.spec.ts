@@ -6,7 +6,7 @@ import { closeDb, getPool, snapshotSlimstatOptions, restoreSlimstatOptions, setS
 test.use({ viewport: { width: 1600, height: 900 } });
 
 const marker = `resource-filters-${Date.now()}`;
-const resources = ['/wordpress/?page_id=3401', '/wordpress/?page_id=3402&preview=true', '/caf%c3%a9/?p=3403', '/a+b/100%/?p=3404', '/a%20b/?p=3405', '/a&&&b/?p=3406'];
+const resources = ['/wordpress/?page_id=3401', '/wordpress/?page_id=3402&preview=true', '/caf%c3%a9/?p=3403', '/a+b/100%/?p=3404', '/a%20b/?p=3405', '/a&&&b/?p=3406', '/?s=hello%20world', '/?utm_campaign=qa+%26+smoke+%22test%22'];
 let savedLayout: string;
 const ids: number[] = [];
 
@@ -26,7 +26,8 @@ $resources = json_decode(base64_decode('${Buffer.from(JSON.stringify(resources))
 $rows = [];
 foreach ($resources as $i => $resource) {
     $result = \\SlimStat\\Tracker\\Storage::insertRow([
-        'resource' => \\SlimStat\\Tracker\\Processor::sanitizeResource($resource),
+        // The last fixture reproduces the literal historical value reported in #459.
+        'resource' => $i === 7 ? $resource : \\SlimStat\\Tracker\\Processor::sanitizeResource($resource),
         'dt' => wp_slimstat::now() - $i, 'visit_id' => 452000 + $i, 'ip' => '192.0.2.45',
         'browser' => 'Firefox', 'platform' => 'linux', 'user_agent' => '${marker}',
     ], $wpdb->prefix . 'slim_stats');
@@ -58,6 +59,31 @@ function reportUrl(resource?: string, operator = 'equals'): string {
   if (resource !== undefined) params.set('fs[resource]', `${operator} ${resource}`);
   return `/wp-admin/admin.php?${params}`;
 }
+
+for (const [operator, fragment, index] of [
+  ['contains', 'hello+world', 6],
+  ['starts_with', '/?s=hello+', 6],
+  ['ends_with', '+world', 6],
+  ['contains', 'qa+%26', 7],
+  ['equals', '/?s=hello+world', 6],
+] as const) test(`@compat typed Permalink ${operator} ${fragment} matches stored history (#459)`, async ({ page }) => {
+  await page.goto(reportUrl());
+  await page.locator('#slimstat-filter-name').selectOption('resource');
+  await page.locator('#slimstat-filter-operator').selectOption(operator);
+  await page.locator('.slimstat-select-display').click();
+  await page.locator('.slimstat-select-search input').fill(fragment);
+  await page.locator('#slimstat-filters-form input[type="submit"]').click();
+  const report = page.locator('#slim_p7_02');
+  await expect(report.locator('[data-pageview-id]')).toHaveCount(1);
+  await expect(report.locator(`[data-pageview-id="${ids[index]}"]`)).toHaveCount(1);
+});
+
+test('@compat negative partial-plus filter excludes the space match (#459)', async ({ page }) => {
+  await page.goto(reportUrl('hello+world', 'does_not_contain'));
+  const report = page.locator('#slim_p7_02');
+  await expect(report.locator('[data-pageview-id]')).toHaveCount(resources.length - 1);
+  await expect(report.locator(`[data-pageview-id="${ids[6]}"]`)).toHaveCount(0);
+});
 
 for (const activationKey of ['Enter', 'Space']) {
   test(`@compat apply a Permalink filter using only the keyboard (${activationKey})`, async ({ page }) => {
