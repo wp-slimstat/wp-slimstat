@@ -1293,6 +1293,7 @@ class wp_slimstat
 
             // General - WordPress Integration
             'add_dashboard_widgets'  => 'on',
+            'dashboard_summary'      => 'on',
             'use_separate_menu'      => 'on',
             'add_posts_column'       => 'no',
             'posts_column_pageviews' => 'on',

@@ -327,7 +327,7 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 	 * @return array Chart data
 	 */
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integer minute series, core-prefix table and prepared report_scope predicate; this method owns the scoped, minute-aligned transient cache.
-	public function get_users_chart_data(): array {
+	public function get_users_chart_data( bool $strict = false ): array {
 		$wpdb = \wp_slimstat::$wpdb;
 		$scope = \wp_slimstat::report_scope();
 
@@ -406,6 +406,10 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 
 		// phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL prepared above, including the time window and validated filters; the analytics connection may be external.
 		$results = $wpdb->get_results( $sql, ARRAY_A );
+		$failed = ! empty( $wpdb->last_error );
+		if ( $failed && $strict ) {
+			throw new \RuntimeException( 'Chart unavailable.' );
+		}
 		// phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 		$lookup  = [];
 		foreach ( (array) $results as $row ) {
@@ -434,7 +438,9 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 
 		// Cache TTL: 60 seconds to align with update schedule (:00 of each minute)
 		$ttl = (int) apply_filters( 'slimstat_live_users_cache_ttl', 60 );
-		set_transient( $cache_key, $formatted, $ttl );
+		if ( ! $failed ) {
+			set_transient( $cache_key, $formatted, $ttl );
+		}
 
 		return $formatted;
 	}

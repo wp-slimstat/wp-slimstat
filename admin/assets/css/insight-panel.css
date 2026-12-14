@@ -1,0 +1,29 @@
+/* Slimstat admin insights. @license GPL-2.0-or-later */
+.slimstat-insight { color: #1d2327; font-size: 13px; overflow-wrap: anywhere; }
+.slimstat-insight p { margin-block: 12px; }
+.slimstat-insight h3 { font-size: 14px; margin-block: 20px 10px; }
+.slimstat-insight__period, .slimstat-insight__note, .slimstat-insight__footer span { color: #50575e; font-size: 12px; }
+.slimstat-insight__metrics { display: flex; flex-wrap: wrap; gap: 16px 32px; margin-block: 16px 8px; }
+.slimstat-insight__metrics dt { margin-block-end: 4px; }
+.slimstat-insight__metrics dd { margin: 0; }
+.slimstat-insight__metrics strong { display: block; font-size: 24px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.slimstat-insight__metrics small { display: block; font-size: 12px; margin-block-start: 4px; }
+.slimstat-insight__pages { padding: 0; margin: 0; list-style: none; }
+.slimstat-insight__pages li { display: flex; align-items: baseline; gap: 16px; justify-content: space-between; padding-block: 8px; border-bottom: 1px solid #dcdcde; }
+.slimstat-insight__pages li > span { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.slimstat-insight__pro { position: relative; margin-block: 20px; padding: 16px; border: 1px solid #dcdcde; background: #f6f7f7; overflow: hidden; }
+.slimstat-insight__pro p, .slimstat-insight__pro a { position: relative; }
+.slimstat-insight__pro p { margin-block: 0 12px; }
+.slimstat-insight__pro p span { font-size: 12px; }
+.slimstat-insight__sample { position: absolute; inset: 12px; display: flex; align-items: flex-end; gap: 5px; opacity: .14; filter: blur(3px); pointer-events: none; }
+.slimstat-insight__sample span { flex: 1; background: #2271b1; height: 45%; }
+.slimstat-insight__sample span:nth-child(3n) { height: 85%; }
+.slimstat-insight__sample span:nth-child(3n + 1) { height: 65%; }
+.slimstat-insight__footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid #dcdcde; padding-block-start: 12px; }
+.slimstat-insight__chart { height: 72px; display: flex; align-items: flex-end; gap: 3px; border-bottom: 1px solid #8c8f94; margin-block: 12px; }
+.slimstat-insight__chart span { flex: 1; background: #2271b1; }
+.slimstat-insight summary { cursor: pointer; margin-block: 12px; }
+.slimstat-insight details table { margin-block: 8px; }
+.slimstat-insight [hidden] { display: none; }
+.slimstat-insight a:focus-visible, .slimstat-insight button:focus-visible, .slimstat-insight summary:focus-visible { outline: 2px solid #2271b1; outline-offset: 3px; }
+@media (forced-colors: active) { .slimstat-insight__chart span { background: CanvasText; } .slimstat-insight__sample { display: none; } }

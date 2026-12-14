@@ -5,7 +5,7 @@ Text Domain: wp-slimstat
 Requires at least: 5.6
 Requires PHP: 7.4
 Recommended PHP extensions: fileinfo (required if the Browscap library is enabled)
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 6.1.5
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -183,6 +183,10 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 
 == Changelog ==
+
+= Unreleased =
+* New: Optional Dashboard Home summary with scoped traffic, top pages, and a live activity chart for licensed Pro users. Respects Screen Options and existing dashboard preferences.
+* Improved: Failed live analytics reads are not cached as zero traffic; the summary offers a retry without exposing database errors.
 
 = 6.1.5 - 2026-12-09 =
 
