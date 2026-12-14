@@ -35,7 +35,7 @@ history instead of triggering DDL or an unrestricted scan.
 | --- | --- |
 | Unit | 913 tests / 2,672 assertions; 13 existing deprecations |
 | Integration | 208 tests / 872 assertions; one existing deprecation |
-| Focused browser suite | 84 placement/permalink tests passed with Pro present; the tracking-preference follow-up passed all 18 affected Dashboard/editor tests |
+| Focused browser suite | 95 placement/permalink tests passed after the review fixes; replaced mock URL tests now use real WordPress and tracker storage |
 | FREE-only | 30 placement tests passed with Pro absent |
 | Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
 | Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 84 relevant mutations killed, zero survivors/invalid |
@@ -146,6 +146,17 @@ The public load summary initially included a disposable localhost session from
 the test setup. That field was removed without changing measurements, and all
 sessions for the synthetic administrator on both test sites were revoked. No
 production credentials or customer records were used.
+
+The post-review FREE PEX reruns established all scenario checks: Dashboard 4/4
+(`c00283beca0142d4b8d2c346d707dcb1`), editor 3/3
+(`b767bdee2b5e4ea5a5b5e2396ae77011`), and order 3/3
+(`ef982ba970a04a75b94b02e4a3785324`), with no scenario gaps. Overall results remain
+warnings: existing Overview reports use different time windows; existing
+WooCommerce forms have accessibility findings; sidebar/low-page placement and
+preview dismissal are optional product opportunities. The new Dashboard explicitly
+labels its 30-minute online window and whole-yesterday comparison. Order sources
+explicitly come from SlimStat pageviews, and the FREE list explicitly shows only
+the first two visits. These observations do not establish new data inaccuracies.
 
 GitHub CI, automated review and the final merge recommendation belong to the PR's
 current head. This local evidence alone does not assert that those gates passed.

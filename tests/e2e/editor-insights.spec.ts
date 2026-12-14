@@ -197,7 +197,7 @@ wp_set_current_user($id); echo wp_create_nonce('slimstat_post_insights');
 
 
 test('encoded permalinks match tracker storage and preserve the full report filter @compat', async ({ page }) => {
-  const uri = '/caf%C3%A9/?edition=a%20b&variant=a%2Bb';
+  const uri = '/journal/caf%C3%A9/?edition=a%20b&variant=a%2Bb';
   const encoded = Buffer.from(uri).toString('base64');
   const fixtureData = JSON.parse(runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
@@ -205,14 +205,14 @@ $uri=base64_decode('${encoded}');
 $r=SlimStat\\Tracker\\Storage::insertRow(['dt'=>wp_slimstat::now(),'visit_id'=>${postId}*100000+91,'resource'=>SlimStat\\Tracker\\Processor::sanitizeResource($uri),'content_id'=>${postId},'browser_type'=>0,'traffic_source'=>'Google'], $GLOBALS['wpdb']->prefix.'slim_stats');
 if ($r->state() !== SlimStat\\Tracker\\WriteResult::STORED) throw new RuntimeException('Fixture insert failed');
 $stored=wp_slimstat::$wpdb->get_var(wp_slimstat::$wpdb->prepare('SELECT resource FROM '.$GLOBALS['wpdb']->prefix.'slim_stats WHERE id=%d',$r->id()));
-$code='<?php if (!defined("SLIMSTAT_E2E_TESTING") || !SLIMSTAT_E2E_TESTING || DB_NAME !== "tests-wordpress") return; add_filter("post_link", static function($url,$post) { return $post->ID === ${postId} ? home_url(base64_decode("${encoded}")) : $url; },10,2);';
+$code='<?php if (!defined("SLIMSTAT_E2E_TESTING") || !SLIMSTAT_E2E_TESTING || DB_NAME !== "tests-wordpress") return; add_filter("post_link", static function($url,$post) { return $post->ID === ${postId} ? home_url(base64_decode("${encoded}"))."#overview" : $url; },10,2);';
 file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
 $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat%'"); wp_cache_flush();
-echo wp_json_encode([$r->id(),$stored,SlimStat\\Services\\Admin\\PostStats::resource(home_url($uri))]);
+echo wp_json_encode([$r->id(),$stored,SlimStat\\Services\\Admin\\PostStats::resource(home_url($uri).'#overview')]);
 `));
   const [id, stored, canonical] = fixtureData;
   try {
-    expect(stored).toBe('/caf%c3%a9/?edition=a%20b&variant=a+b');
+    expect(stored).toBe('/journal/caf%c3%a9/?edition=a%20b&variant=a+b');
     expect(canonical).toBe(stored);
     await openPost(page);
     await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['1', '1']);
