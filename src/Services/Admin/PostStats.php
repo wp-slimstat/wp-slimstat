@@ -58,7 +58,7 @@ final class PostStats {
 		wp_localize_script( 'slimstat-editor-insights', 'slimstatEditorInsights', [
 			'html' => $html,
 			'title' => __( 'This post’s stats', 'wp-slimstat' ),
-			'published' => 'publish' === $post->post_status,
+			'published' => in_array( $post->post_status, [ 'publish', 'private' ], true ),
 			'publishLabel' => __( 'Watch the first visitors to this post live', 'wp-slimstat' ),
 			'liveUrl' => add_query_arg( [ 'page' => 'slimview1', 'fs' => [ 'content_id' => rawurlencode( 'equals ' . $post->ID ) ] ], admin_url( 'admin.php' ) ),
 		] );
@@ -95,7 +95,7 @@ final class PostStats {
 	private static function content( \WP_Post $post ): void {
 		// Cached reads may execute no SQL; discard errors from earlier plugin callbacks.
 		\wp_slimstat::$wpdb->flush();
-		if ( 'publish' !== $post->post_status ) {
+		if ( ! in_array( $post->post_status, [ 'publish', 'private' ], true ) ) {
 			echo '<p>' . esc_html__( 'Stats appear after you publish.', 'wp-slimstat' ) . '</p>';
 			return;
 		}

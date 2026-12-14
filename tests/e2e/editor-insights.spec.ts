@@ -91,6 +91,18 @@ test('draft and excluded types avoid irrelevant metrics and upgrade links @compa
   await setSlimstatOptions({ ignore_content_types: '' });
 });
 
+test('privately published posts retain their recorded metrics for authorized editors @compat', async ({ page }) => {
+  runWordPressFixture(`<?php wp_update_post(['ID'=>${postId},'post_status'=>'private']);`);
+  try {
+    await openPost(page);
+    await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['4', '10']);
+    await expect(page.locator(panel)).not.toContainText('Stats appear after you publish');
+    expect(await page.evaluate(() => (window as any).slimstatEditorInsights.published)).toBeTruthy();
+  } finally {
+    runWordPressFixture(`<?php wp_update_post(['ID'=>${postId},'post_status'=>'publish']);`);
+  }
+});
+
 test('licensed chart has 28 days and measured time; Free-only retains its preview @compat', async ({ page }) => {
   const license = await page.request.post('/wp-admin/admin-ajax.php', { form: { action: 'e2e_license', state: 'valid' } });
   const state = (await license.json()).data.state;

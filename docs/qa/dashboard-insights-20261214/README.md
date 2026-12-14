@@ -35,10 +35,10 @@ history instead of triggering DDL or an unrestricted scan.
 | --- | --- |
 | Unit | 913 tests / 2,672 assertions; 13 existing deprecations |
 | Integration | 208 tests / 872 assertions; one existing deprecation |
-| Focused browser suite | 95 placement/permalink tests passed after the review fixes; replaced mock URL tests now use real WordPress and tracker storage |
+| Focused browser suite | 96 placement/permalink tests passed after the review fixes; replaced mock URL tests now use real WordPress and tracker storage |
 | FREE-only | 30 placement tests passed with Pro absent |
 | Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
-| Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 84 relevant mutations killed, zero survivors/invalid |
+| Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed; 85 relevant mutations killed, zero survivors/invalid |
 | Plugin Check | Final packaged artifact: no errors; existing restricted `wp` slug warning |
 | Browsers | 36 panel checks: Chromium, WebKit and Firefox; FREE/Pro; 1440px/390px |
 | Layout/i18n | RTL and doubled text fit; translated/escaped strings; generated catalog checked; zero scoped WCAG A/AA violations |
@@ -134,6 +134,11 @@ pagination, editor lifecycle and distribution exclusions were reviewed. A final 
 The Dashboard regression and a new editor regression failed before the fix; all
 18 affected browser cases passed afterward. No tracking behavior was changed. This is an implementer review, not independent
 benchmark adjudication or a claimed invocation of the unavailable command.
+
+A final edge-case regression verifies that authorized editors can read existing
+analytics for privately published posts; private publication is no longer treated
+as an unpublished draft. The test failed before the two status checks were
+corrected. Object permissions and tracking remain unchanged.
 
 Review regressions cover multi-parameter drilldowns, canonical tracker storage,
 zero-today comparisons, one-minute refresh after a slow response, unused referral
