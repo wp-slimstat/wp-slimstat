@@ -42,7 +42,7 @@ test.beforeAll(async () => {
   layout = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable database required'); }
 $user = get_user_by('login', '${ADMIN_USER}'); $saved = [];
-foreach (['metaboxhidden_dashboard', 'closedpostboxes_dashboard'] as $key) {
+foreach (['metaboxhidden_dashboard', 'closedpostboxes_dashboard', 'meta-box-order_dashboard'] as $key) {
     $saved[$key] = ['exists' => metadata_exists('user', $user->ID, $key), 'value' => get_user_meta($user->ID, $key, true)];
     update_user_meta($user->ID, $key, []);
 }
@@ -170,6 +170,31 @@ if (false === file_put_contents(WPMU_PLUGIN_DIR . '/e2e-insights-stale-error.php
     expect((await response.json()).data.html).toContain('Top pages today');
   } finally {
     runWordPressFixture(`<?php if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required'); unlink(WPMU_PLUGIN_DIR . '/e2e-insights-stale-error.php');`);
+  }
+});
+
+test('default Dashboard starts with SlimStat and preserves a saved widget order @compat', async ({ page }) => {
+  fixture();
+  try {
+    await openWidget(page);
+    await expect(page.locator('#normal-sortables > .postbox').first()).toHaveAttribute('id', 'slimstat_dashboard_insights');
+    const otherWidgets = await page.locator('#normal-sortables > .postbox').evaluateAll(boxes =>
+      boxes.map(box => box.id).filter(id => !['dashboard_right_now', 'slimstat_dashboard_insights'].includes(id)));
+    const nonce = await page.locator('#meta-box-order-nonce').inputValue();
+    const saved = await page.request.post('/wp-admin/admin-ajax.php', { form: {
+      action: 'meta-box-order', _ajax_nonce: nonce, page: 'dashboard', page_columns: '0',
+      'order[normal]': ['dashboard_right_now', 'slimstat_dashboard_insights', ...otherWidgets].join(','),
+    } });
+    expect(saved.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.locator('#normal-sortables > .postbox').first()).toHaveAttribute('id', 'dashboard_right_now');
+    await expect(page.locator('#normal-sortables > .postbox').nth(1)).toHaveAttribute('id', 'slimstat_dashboard_insights');
+  } finally {
+    runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
+$user = get_user_by('login', '${ADMIN_USER}');
+delete_user_meta($user->ID, 'meta-box-order_dashboard');
+`);
   }
 });
 

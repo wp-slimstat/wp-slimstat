@@ -26,6 +26,10 @@ final class DashboardWidget {
 			return;
 		}
 		wp_add_dashboard_widget( 'slimstat_dashboard_insights', __( 'SlimStat: today at a glance', 'wp-slimstat' ), [ self::class, 'render' ], null, null, 'normal', 'high' );
+		// Start the default first column here; WordPress applies saved user ordering afterward.
+		global $wp_meta_boxes;
+		$widgets = &$wp_meta_boxes['dashboard']['normal']['high'];
+		$widgets = [ 'slimstat_dashboard_insights' => $widgets['slimstat_dashboard_insights'] ] + $widgets;
 		InsightPanel::assets();
 	}
 

@@ -1,4 +1,5 @@
 = Unreleased =
+* Improved: The new Dashboard summary starts at the top of the default first column, while preserving saved widget order and visibility.
 * Fixed: Copy Prompt message buttons stay centered and long translations wrap when WordPress loads its button styles after SlimStat's styles.
 * Fixed: Typed Permalink fragments such as `hello+world` also find stored spaces, while preserving literal plus signs and escaped LIKE wildcards. Negative filters exclude both spellings. (#459)
 * New: Optional WooCommerce order journeys from verified checkout associations, with explicit history gaps, bounded reads, and licensed Pro pagination. Supports legacy orders and HPOS without new tracking or schema changes.
