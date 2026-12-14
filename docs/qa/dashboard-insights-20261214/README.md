@@ -1,0 +1,119 @@
+# Dashboard insights and permalink fix: verification evidence
+
+All implementation changes are on `feat/dashboard-insights-and-fixes`, based on
+`cbc49a46`. The implementation tree is `be198e00`; later documentation commits do
+not alter the plugin. This directory is excluded from release ZIPs by the existing
+`/docs` distribution rule. Screenshots use synthetic records.
+
+## Changes and safety boundaries
+
+- Dashboard Home: optional native widget, today/yesterday metrics, online activity,
+  top three pages, literal report links, and a licensed Pro live chart.
+- Post/page editors: current-URL pageviews, recorded sources, explicit 28-day scope,
+  draft/empty states, and licensed Pro trends and measured time on page.
+- WooCommerce orders: existing verified checkout associations, clear retained-data
+  gaps, first two visits in FREE, and bounded history pagination in licensed Pro.
+  Supports HPOS and legacy orders. No matching by email or IP.
+- One labeled Pro illustration per populated FREE panel. Active Pro installations
+  do not receive a repurchase prompt. Empty/draft states have no upsell.
+- The partial-permalink failure in
+  [issue #459's retest](https://github.com/wp-slimstat/wp-slimstat/issues/459#issuecomment-7690982414)
+  is covered: `hello+world` also matches stored `hello%20world`, while literal plus
+  matches remain valid. Negative filters exclude both forms; regex is unchanged.
+  This does not claim the issue's separate Unicode-picker work.
+
+No tracking changes, schema migrations, new analytics tables, index additions, or
+historical rewrites. Existing settings and Dashboard/title preferences remain in
+effect. AJAX handlers check nonce, report permission and object access. Values and
+cursors are bound; output is escaped. Order history is not cached, so erasure is
+rechecked on each request. Missing optional indexes select a narrower verified
+history instead of triggering DDL or an unrestricted scan.
+
+## Local validation
+
+| Check | Verified result |
+| --- | --- |
+| Unit | 915 tests / 2,678 assertions; 13 existing deprecations |
+| Integration | 208 tests / 872 assertions; one existing deprecation |
+| Focused browser suite | 84 placement/permalink tests passed with Pro present |
+| FREE-only | 30 placement tests passed with Pro absent |
+| Broader regression | 48 tracking, licensing, Dashboard, accuracy and upgrade tests passed |
+| Static analysis | PHPStan passed with PHP 7.4 target; mandatory source gates passed |
+| Plugin Check | Final packaged artifact: no errors; existing restricted `wp` slug warning |
+| Browsers | 36 panel checks: Chromium, WebKit and Firefox; FREE/Pro; 1440px/390px |
+| Layout/i18n | RTL and doubled text fit; translated/escaped strings; generated catalog checked; zero scoped WCAG A/AA violations |
+| Compatibility floor | PHP 7.4 / WP 5.6: packaged FREE + licensed Pro 3.1.3 activation, tracking, admin, 25 scans passed |
+| Older Pro | PHP 8.3 / WP 7.2 + Pro 3.1.2: activation, licensed provider, tracking, 25 scans passed |
+| Core upgrade | Actual WordPress 7.1.5 → 7.2 database/core update and placement checks passed |
+| Multisite | Network activation and new child; distinct per-site counts; no network Dashboard widget |
+| External database | All three populated panels passed with analytics in a separate database |
+| Update/rollback | Million-row baseline → candidate → baseline → candidate: seven analytics checksums and every existing setting preserved |
+| Concurrent requests | Five users / 30 seconds / 130 requests; no HTTP or content-check failures |
+
+The initial floor harness needed a guarded local entitlement before asserting that
+paid providers were registered. This changes test setup, not product licensing.
+The macOS Firefox process could not start under its OS sandbox. The standard
+Playwright Linux image subsequently passed all 12 Firefox checks without changing
+host sandbox settings. The local fixture was restored to FREE afterward.
+
+Full logs and scripts are retained in the workspace QA directory
+`jaan-to/outputs/dev/dashboard-placements-20261214/`. The JSON files alongside this
+report provide portable browser, load, frontend-query and rollback evidence.
+Fixture credentials and settings secrets are omitted.
+
+## Performance and storage
+
+| Measurement | Baseline / before | Candidate / after |
+| --- | --- | --- |
+| Existing reports, 1,002,796 rows | 23 report answers | Byte-identical answers; identical deterministic counters for seven measured reports |
+| Warm frontend SQL | 69 statements | Same 69 statements, in the same order |
+| Warm frontend peak memory | 14,680,064 bytes | 14,680,064 bytes; no insight assets |
+| New FREE panels, cold analytics queries | No placement | Dashboard 3; editor 2; order 7 |
+| New licensed Pro panels, cold analytics queries | No placement | Dashboard 5; editor 2; order 6 |
+| Cached Dashboard/editor analytics queries | No placement | 0; order history deliberately remains uncached |
+
+At 253,524 current-day pageviews and one million rows overall, the new top-pages
+aggregation took approximately **0.8–1.0 seconds cold**, including one disk temporary
+table. The complete cold Dashboard renderer took approximately 1–3 seconds on the
+shared local host; cached rendering was approximately 1ms. Editor/order reads were
+usually single-digit milliseconds. These are measured limits, not production SLAs.
+Deferred loading avoids adding these reads to the blocking Dashboard request.
+
+The sampled FREE Dashboard cache used six non-autoloaded option rows, approximately
+0.4KB of values; the editor used four, approximately 0.8KB. Existing expiring
+transients are reused. No journey history is stored in options. Pro charts increase
+cache payloads. Responses are bounded to 200 order pageviews plus a one-row sentinel.
+
+The null control compared identical code against 1,002,599 rows. Its timing
+variation exceeded the observed change for all seven reports. Therefore no existing
+report speedup or latency regression percentage is claimed. Independent blind
+adjudication of the sealed benchmark packet is recorded separately when complete.
+
+## Product experience and review
+
+PEX exercised fresh/empty, sparse, FREE and licensed Pro desktop/mobile journeys,
+upgrade discovery, and the million-row Dashboard. Final scenario oracles passed.
+Fixes prompted by those runs include period/source labels, absent-baseline copy,
+singular labels, the Overview link label, saved-permalink refresh, and no repurchase
+prompt for active Pro installations. PEX's overall warnings include existing
+WordPress/WooCommerce findings and framework execution problems; they are not
+relabeled as product passes. See [PEX-IMPROVEMENTS.md](PEX-IMPROVEMENTS.md).
+
+The once-per-branch simplification pass used Ponytail's review criteria because the
+named `/simplify` command is unavailable in this environment. Callers of shared
+counter/chart methods, access boundaries, cached error handling, SQL bounds,
+pagination, editor lifecycle and distribution exclusions were reviewed. No further
+code changes were justified. This is an implementer review, not independent
+benchmark adjudication or a claimed invocation of the unavailable command.
+
+GitHub CI, automated review and the final merge recommendation belong to the PR's
+current head. This local evidence alone does not assert that those gates passed.
+No merge is authorized.
+
+## Screenshots
+
+| Placement | FREE | Licensed Pro |
+| --- | --- | --- |
+| Dashboard | [Desktop](screenshots/dashboard-free-1440.png), [mobile](screenshots/dashboard-free-390.png) | [Desktop](screenshots/dashboard-pro-1440.png), [mobile](screenshots/dashboard-pro-390.png) |
+| Editor | [Desktop](screenshots/editor-free-1440.png), [mobile](screenshots/editor-free-390.png) | [Desktop](screenshots/editor-pro-1440.png), [mobile](screenshots/editor-pro-390.png) |
+| Order | [Desktop](screenshots/order-free-1440.png), [mobile](screenshots/order-free-390.png) | [Desktop](screenshots/order-pro-1440.png), [mobile](screenshots/order-pro-390.png) |
