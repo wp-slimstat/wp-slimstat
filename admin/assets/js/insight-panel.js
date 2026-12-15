@@ -33,7 +33,7 @@
 				.finally(function () {
 					window.clearTimeout(timeout); loading = false; content.setAttribute('aria-busy', 'false');
 					// Schedule from completion so request latency cannot skip alternate minute ticks.
-					if (!failed && Number(panel.dataset.refresh) && panel.isConnected) timer = window.setTimeout(function () { load(false); }, 60000);
+					if (!failed && Number(panel.dataset.refresh) && panel.isConnected) timer = window.setTimeout(function () { last = 0; load(false); }, 60000);
 				});
 		}
 		function retry() { load(true); }

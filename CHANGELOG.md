@@ -1,11 +1,20 @@
 = Unreleased =
-* Improved: The new Dashboard summary starts at the top of the default first column, while preserving saved widget order and visibility.
-* Fixed: Copy Prompt message buttons stay centered and long translations wrap when WordPress loads its button styles after SlimStat's styles.
-* Fixed: Typed Permalink fragments such as `hello+world` also find stored spaces, while preserving literal plus signs and escaped LIKE wildcards. Negative filters exclude both spellings. (#459)
-* New: Optional WooCommerce order journeys from verified checkout associations, with explicit history gaps, bounded reads, and licensed Pro pagination. Supports legacy orders and HPOS without new tracking or schema changes.
-* New: Optional post and page editor insights with current-URL pageviews, recorded sources, a first-publication report link, and licensed Pro trends. Supports the block and Classic editors.
-* New: Optional Dashboard Home summary with scoped traffic, top pages, and a live activity chart for licensed Pro users. Respects Screen Options and existing dashboard preferences.
-* Improved: Failed live analytics reads are not cached as zero traffic; the summary offers a retry without exposing database errors.
+
+**New**
+
+* Dashboard summary on the WordPress Dashboard home: today's traffic compared with yesterday, top pages, and a live activity chart with SlimStat Pro. It opens at the top of the first column, keeps any saved widget order, and can be hidden from Screen Options.
+* Post and page insights in the block and Classic editors: pageviews for the current URL over the last 28 days, the main traffic source, and a link to the full report once the post is published. SlimStat Pro adds a daily trend.
+* WooCommerce order journeys show the recorded visits that led to an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
+* Each new panel can be switched off in SlimStat settings.
+
+**Improved**
+
+* A failed live analytics read is no longer remembered as zero traffic. The Dashboard summary offers a retry and does not show database errors.
+
+**Fixed**
+
+* Permalink filters such as `hello+world` also find pages stored with a space, while literal plus signs still match. Negative filters exclude both spellings. [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459)
+* Copy Prompt buttons stay centered and long translations wrap, even when WordPress loads its button styles after SlimStat's.
 
 = 6.1.5 - 2026-12-09 =
 

@@ -287,6 +287,22 @@ test('a slow first request does not skip every second minute refresh @compat', a
   await expect.poll(() => requests).toBe(3);
 });
 
+test('a wall clock stepping back does not stop the minute refresh @compat', async ({ page }) => {
+  fixture();
+  await page.clock.install();
+  let requests = 0;
+  page.on('request', request => {
+    if (new URLSearchParams(request.postData() || '').get('action') === 'slimstat_dashboard_insights') requests++;
+  });
+  await openWidget(page);
+  await expect(page.locator(widget)).toContainText('Top pages today');
+  await expect(page.locator(widget).locator('[aria-busy]')).toHaveAttribute('aria-busy', 'false');
+  // NTP sync or early timer rounding: Date.now() lags the monotonic timer that schedules the refresh.
+  await page.clock.setSystemTime(await page.evaluate(() => Date.now() - 5000));
+  await page.clock.runFor(60000);
+  await expect.poll(() => requests).toBe(2);
+});
+
 test('scrolling back resumes refresh without IntersectionObserver @compat', async ({ page }) => {
   fixture();
   await page.addInitScript(() => { window.IntersectionObserver = undefined as any; });
