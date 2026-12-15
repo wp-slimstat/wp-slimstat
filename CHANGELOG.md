@@ -1,3 +1,21 @@
+= Unreleased =
+
+**New**
+
+* Dashboard summary on the WordPress Dashboard home: today's traffic compared with yesterday, top pages, and a live activity chart with SlimStat Pro. It opens at the top of the first column, keeps any saved widget order, and can be hidden from Screen Options.
+* Post and page insights in the block and Classic editors: pageviews for the current URL over the last 28 days, the main traffic source, and a link to the full report once the post is published. SlimStat Pro adds a daily trend.
+* WooCommerce order journeys show the recorded visits that led to an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
+* Each new panel can be switched off in SlimStat settings.
+
+**Improved**
+
+* A failed live analytics read is no longer remembered as zero traffic. The Dashboard summary offers a retry and does not show database errors.
+
+**Fixed**
+
+* Permalink filters such as `hello+world` also find pages stored with a space, while literal plus signs still match. Negative filters exclude both spellings. [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459)
+* Copy Prompt buttons stay centered and long translations wrap, even when WordPress loads its button styles after SlimStat's.
+
 = 6.1.5 - 2026-12-09 =
 
 **Fixed**

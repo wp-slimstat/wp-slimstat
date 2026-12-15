@@ -1,0 +1,48 @@
+{
+  "artifacts": {
+    "base": "f72020b194bcc27536e0b2814532c65ad3403c1bc2f61f552630bf84133a8f42",
+    "candidate": "e348b811309f393c2fc4b751d247ff0816d4c95c7aca2ee31146f94b32ecb670"
+  },
+  "phases": [
+    {
+      "phase": "baseline",
+      "install": "Unpacking the package...\nInstalling the plugin...\nRemoving the old version of the plugin...\nPlugin updated successfully.\nActivating 'wp-slimstat'...\nSuccess: Installed 1 of 1 plugins.\n",
+      "analytics_unchanged": true,
+      "existing_settings_unchanged": true,
+      "snapshot": {
+        "checksums": "tests-wordpress-perf.wp_slim_stats\t735405889\ntests-wordpress-perf.wp_slim_events\t1094559310\ntests-wordpress-perf.wp_slim_ecommerce\t3062405065\ntests-wordpress-perf.wp_slim_stats_archive\t0\ntests-wordpress-perf.wp_slim_events_archive\t0\ntests-wordpress-perf.wp_slim_meta\t1003060198\ntests-wordpress-perf.wp_slim_user_agents\t0\n",
+        "settings_note": "Full settings were compared locally and omitted from public evidence to avoid publishing fixture secrets."
+      }
+    },
+    {
+      "phase": "upgrade",
+      "install": "Unpacking the package...\nInstalling the plugin...\nRemoving the old version of the plugin...\nPlugin updated successfully.\nActivating 'wp-slimstat'...\nSuccess: Installed 1 of 1 plugins.\n",
+      "analytics_unchanged": true,
+      "existing_settings_unchanged": true,
+      "snapshot": {
+        "checksums": "tests-wordpress-perf.wp_slim_stats\t735405889\ntests-wordpress-perf.wp_slim_events\t1094559310\ntests-wordpress-perf.wp_slim_ecommerce\t3062405065\ntests-wordpress-perf.wp_slim_stats_archive\t0\ntests-wordpress-perf.wp_slim_events_archive\t0\ntests-wordpress-perf.wp_slim_meta\t1003060198\ntests-wordpress-perf.wp_slim_user_agents\t0\n",
+        "settings_note": "Full settings were compared locally and omitted from public evidence to avoid publishing fixture secrets."
+      }
+    },
+    {
+      "phase": "rollback",
+      "install": "Unpacking the package...\nInstalling the plugin...\nRemoving the old version of the plugin...\nPlugin updated successfully.\nActivating 'wp-slimstat'...\nSuccess: Installed 1 of 1 plugins.\n",
+      "analytics_unchanged": true,
+      "existing_settings_unchanged": true,
+      "snapshot": {
+        "checksums": "tests-wordpress-perf.wp_slim_stats\t735405889\ntests-wordpress-perf.wp_slim_events\t1094559310\ntests-wordpress-perf.wp_slim_ecommerce\t3062405065\ntests-wordpress-perf.wp_slim_stats_archive\t0\ntests-wordpress-perf.wp_slim_events_archive\t0\ntests-wordpress-perf.wp_slim_meta\t1003060198\ntests-wordpress-perf.wp_slim_user_agents\t0\n",
+        "settings_note": "Full settings were compared locally and omitted from public evidence to avoid publishing fixture secrets."
+      }
+    },
+    {
+      "phase": "reactivate",
+      "install": "Unpacking the package...\nInstalling the plugin...\nRemoving the old version of the plugin...\nPlugin updated successfully.\nActivating 'wp-slimstat'...\nSuccess: Installed 1 of 1 plugins.\nPlugin 'wp-slimstat' deactivated.\nSuccess: Deactivated 1 of 1 plugins.\nPlugin 'wp-slimstat' activated.\nSuccess: Activated 1 of 1 plugins.\n",
+      "analytics_unchanged": true,
+      "existing_settings_unchanged": true,
+      "snapshot": {
+        "checksums": "tests-wordpress-perf.wp_slim_stats\t735405889\ntests-wordpress-perf.wp_slim_events\t1094559310\ntests-wordpress-perf.wp_slim_ecommerce\t3062405065\ntests-wordpress-perf.wp_slim_stats_archive\t0\ntests-wordpress-perf.wp_slim_events_archive\t0\ntests-wordpress-perf.wp_slim_meta\t1003060198\ntests-wordpress-perf.wp_slim_user_agents\t0\n",
+        "settings_note": "Full settings were compared locally and omitted from public evidence to avoid publishing fixture secrets."
+      }
+    }
+  ]
+}

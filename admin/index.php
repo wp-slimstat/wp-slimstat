@@ -396,6 +396,9 @@ class wp_slimstat_admin
         }
 
         // Dashboard Widgets
+        \SlimStat\Services\Admin\DashboardWidget::boot();
+        \SlimStat\Services\Admin\PostStats::boot();
+        \SlimStat\Services\Admin\OrderJourney::boot();
         if ('on' == wp_slimstat::$settings['add_dashboard_widgets']) {
             $sanitized_uri  = esc_url_raw(wp_unslash(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : ''));
             $request_length = strlen($sanitized_uri);
@@ -3831,7 +3834,7 @@ class wp_slimstat_admin
      * @return array{sessions:int,sessions_yesterday:int,views:int,views_yesterday:int,referrals:int,referrals_yesterday:int}
      */
     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table prefix and prepared report_scope predicate; aggregate is cached by site and scope above and stored below.
-    public static function adminbar_today_stats()
+    public static function adminbar_today_stats(bool $strict = false, bool $with_referrals = true)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_today_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3839,6 +3842,16 @@ class wp_slimstat_admin
 
         if (is_array($today_stats)) {
             return $today_stats;
+        }
+
+        $pro = wp_slimstat::pro_is_installed();
+        if (!$with_referrals && $pro) {
+            // Reuse a complete cached summary above; never cache missing referrals for its callers.
+            $transient_key .= '_totals';
+            $today_stats = get_transient($transient_key);
+            if (is_array($today_stats)) {
+                return $today_stats;
+            }
         }
 
         $wpdb  = wp_slimstat::$wpdb;
@@ -3865,6 +3878,10 @@ class wp_slimstat_admin
             $yesterday_start, $yesterday_end,
             $yesterday_start
         ));
+        $failed = !empty($wpdb->last_error);
+        if ($failed && $strict) {
+            throw new \RuntimeException('Stats unavailable.');
+        }
 
         // Referrals: 1 query instead of 2 — and skipped entirely without Pro.
         // Both consumers discard these on free installs (the render path
@@ -3873,7 +3890,7 @@ class wp_slimstat_admin
         // unindexable `referer NOT LIKE '%host%'` scan running every minute and
         // throwing the result away.
         $ref_row = null;
-        if (wp_slimstat::pro_is_installed()) {
+        if ($with_referrals && $pro) {
             $ref_row = $wpdb->get_row($wpdb->prepare(
             "SELECT
                     SUM(CASE WHEN dt >= %d THEN 1 ELSE 0 END) AS referrals_today,
@@ -3885,6 +3902,7 @@ class wp_slimstat_admin
                 $yesterday_start,
                 $referer_like
             ));
+            $failed = $failed || !empty($wpdb->last_error);
         }
 
         $today_stats = [
@@ -3898,7 +3916,9 @@ class wp_slimstat_admin
 
         // Align expiry to the next minute boundary, so the cache turns over in
         // step with the minute-granular chart rather than drifting against it.
-        set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        if (!$failed) {
+            set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        }
 
         return $today_stats;
     }
@@ -3922,7 +3942,7 @@ class wp_slimstat_admin
      * @since 5.6.0
      * @return int
      */
-    public static function online_count()
+    public static function online_count(bool $strict = false)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_online_humans_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3935,6 +3955,12 @@ class wp_slimstat_admin
         }
 
         $count = self::query_online_count();
+        if (!empty(wp_slimstat::$wpdb->last_error)) {
+            if ($strict) {
+                throw new \RuntimeException('Online count unavailable.');
+            }
+            return $count;
+        }
         set_transient($transient_key, $count, max(60 - (current_time('timestamp') % 60), 1));
 
         return $count;
