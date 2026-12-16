@@ -9,6 +9,10 @@ document.addEventListener("DOMContentLoaded", function () {
             var candidate = candidates[c];
             if (candidate.id !== "slimstat_chart_data_" + chartId) continue;
             var legend = candidate.nextElementSibling;
+            // The comparison toggle is inserted between the data element and the legend once the chart renders.
+            while (legend && legend.classList.contains("slimstat-toggle-prev-datasets")) {
+                legend = legend.nextElementSibling;
+            }
             var canvas = legend ? legend.nextElementSibling : null;
             if (legend && legend.id === "slimstat-postbox-custom-legend_" + chartId && canvas && canvas.tagName === "CANVAS" && canvas.id === "slimstat_chart_" + chartId) {
                 return candidate;
