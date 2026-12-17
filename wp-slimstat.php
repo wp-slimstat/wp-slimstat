@@ -2077,7 +2077,7 @@ class wp_slimstat
      */
     public static function registerPrivacyPolicyContent()
     {
-        if (!function_exists('wp_add_privacy_policy_content')) {
+        if (wp_doing_ajax() || !function_exists('wp_add_privacy_policy_content')) {
             return;
         }
 
