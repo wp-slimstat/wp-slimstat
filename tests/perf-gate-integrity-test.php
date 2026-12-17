@@ -423,8 +423,23 @@ if (!is_file($lanes_script)) {
         }
     }
 
+    $hosting = $deploy_jobs['hosting'] ?? '';
+    $steps = slimstat_ci_steps($hosting);
+    $checks = slimstat_ci_steps_containing($steps, 'name: Run hosting checks');
+    $uploads = slimstat_ci_steps_containing($steps, 'name: Upload hosting evidence');
+    if (1 !== count($checks) || 1 !== count($uploads)
+        || !preg_match('/^        run: python3 tests\/hosting\/guard\.py\s*$/m', $checks[0])
+        || preg_match('/^\s+continue-on-error:|^    if:/m', $hosting)
+        || preg_match('/^\s+if:/m', $checks[0])
+        || false === strpos($hosting, 'fetch-depth: 0')
+        || false === strpos($uploads[0], 'uses: actions/upload-artifact@')
+        || false === strpos($uploads[0], 'path: tests/perf/results/hosting.json')
+        || false === strpos($uploads[0], 'if-no-files-found: error')) {
+        $failures[] = 'Hosting checks must run unconditionally with release tags and upload the evidence';
+    }
+
     $expected_lanes = [];
-    foreach (['phpstan' => [], 'minimum-compatibility' => [], 'fast' => ['php'], 'standard' => ['wp', 'php']] as $job => $keys) {
+    foreach (['phpstan' => [], 'minimum-compatibility' => [], 'hosting' => [], 'fast' => ['php'], 'standard' => ['wp', 'php']] as $job => $keys) {
         $name = $job_name($deploy_jobs[$job] ?? '');
         if ('' === $name) {
             $failures[] = sprintf('ci.yml declares no job `%s` with a name — the deploy gate '
