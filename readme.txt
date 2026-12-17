@@ -70,6 +70,16 @@ Love the free plugin? [SlimStat Pro](https://wp-slimstat.com/) is for sites that
 * At least 10 MB of free DB space
 * At least 32 Mb of free PHP memory for the tracker (peak memory usage)
 
+= Privacy setup for new and existing sites =
+
+Go to SlimStat > Settings > Privacy & GDPR. The summary describes saved settings, not a scan of stored personal data or a legal approval. New installs use reduced collection; updates keep your choices and existing history.
+
+If all analytics must wait for consent, turn on Require visitor consent and Wait for consent before any analytics, then select a working consent source. This includes cookieless counts and Pro activity. A missing source stops all counting in this mode. The option is off until you choose it; the reduced-collection preset does not turn it on. Without it, limited counts may continue before consent or after decline. Cookieless analytics, truncated IPs and daily hashes are not automatically exempt from consent requirements.
+
+Test your banner in a private window before choosing, after Decline, after Accept and after withdrawing. Repeat with page caching enabled. Clear cached pages and tracker assets after updating; already-open pages need a reload. WP Consent API needs a banner that sends statistics decisions.
+
+Choose live and archive retention separately; archiving is not deletion. Shortening retention can erase older records during cleanup. Masking only changes report visibility, and turning collection off does not erase history. Use WordPress privacy tools for email-linked data and the Privacy tab for an IP request after verifying the requester. Review backups, downloaded reports, Pro email recipients and external providers separately. The Privacy tab includes a setup guide and links to the WordPress privacy policy guide.
+
 == Installation ==
 1. In your WordPress admin, go to Plugins > Add New
 2. Search for Slimstat Analytics

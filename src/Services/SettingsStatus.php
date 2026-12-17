@@ -16,7 +16,7 @@ final class SettingsStatus
 	/** Consent is required for identifiers, but no source can answer on this site. */
 	public static function consentSourceMissing(array $s, bool $has_source): bool
 	{
-		return !$has_source && 'on' === ($s['gdpr_enabled'] ?? 'off') && \SlimStat\Utils\Consent::collectsIdentifiers($s);
+		return !$has_source && 'on' === ($s['gdpr_enabled'] ?? 'off') && ('on' === ($s['consent_strict'] ?? 'off') || \SlimStat\Utils\Consent::collectsIdentifiers($s));
 	}
 
 	/** Upgraded sites lack the key until an administrator marks the review complete. */
@@ -52,17 +52,19 @@ final class SettingsStatus
 		$source = (string) ($s['consent_integration'] ?? '');
 		if ('on' !== ($s['gdpr_enabled'] ?? 'off')) {
 			$consent = [__('Not required: visitors are tracked without a consent check', 'wp-slimstat'), 'neutral'];
+		} elseif ('on' === ($s['consent_strict'] ?? 'off') && !$has_source) {
+			$consent = [__('Required for all analytics; no working consent source: no visits are counted', 'wp-slimstat'), 'attention'];
 		} elseif (self::consentSourceMissing($s, $has_source)) {
 			$consent = [__('Required, but no working consent source: only limited counts are collected', 'wp-slimstat'), 'attention'];
 		} elseif ($has_source) {
 			/* translators: %s: consent source name, such as SlimStat consent banner. */
-			$consent = [sprintf(__('Required, through %s', 'wp-slimstat'), $sources[$source] ?? $source), 'ok'];
+			$consent = [sprintf(__('Required, through %s', 'wp-slimstat'), $sources[$source] ?? $source), 'neutral'];
 		} else {
-			$consent = [__('Required; no consent source, so tracking stays cookieless', 'wp-slimstat'), 'ok'];
+			$consent = [__('Required; no consent source, so tracking stays cookieless', 'wp-slimstat'), 'neutral'];
 		}
 
 		if ('on' === ($s['hash_ip'] ?? 'off')) {
-			$ip = __('Hashed with a daily salt, never stored', 'wp-slimstat');
+			$ip = __('Daily hash stored instead of the IP; still a pseudonymous identifier', 'wp-slimstat');
 		} elseif ('on' === ($s['anonymize_ip'] ?? 'off')) {
 			$ip = __('Anonymized: the last part is removed', 'wp-slimstat');
 		} else {
@@ -78,6 +80,9 @@ final class SettingsStatus
 
 		return [
 			self::row(__('Visitor consent', 'wp-slimstat'), $consent[0], $consent[1], 9, 'gdpr_enabled'),
+			self::row(__('Before consent or after decline', 'wp-slimstat'), 'on' !== ($s['gdpr_enabled'] ?? 'off')
+				? __('Tracking does not wait for consent', 'wp-slimstat')
+				: ('on' === ($s['consent_strict'] ?? 'off') ? __('No analytics recorded', 'wp-slimstat') : __('Limited counts may continue; review your consent requirements', 'wp-slimstat')), 'neutral', 9, 'consent_strict'),
 			self::row(__('IP addresses', 'wp-slimstat'), $ip, 'neutral', 9, 'anonymize_ip'),
 			self::row(__('Returning visitors', 'wp-slimstat'), 'on' === ($s['set_tracker_cookie'] ?? 'on') ? __('Recognized with a cookie', 'wp-slimstat') : __('Cookieless: estimated', 'wp-slimstat'), 'neutral', 9, 'set_tracker_cookie'),
 			self::row(__('Do Not Track and GPC', 'wp-slimstat'), 'on' === ($s['do_not_track'] ?? 'off') ? __('Respected: no tracking', 'wp-slimstat') : __('Not checked', 'wp-slimstat'), 'neutral', 9, 'do_not_track'),
@@ -117,7 +122,7 @@ final class SettingsStatus
 		} elseif (self::privacyReviewPending($s)) {
 			$privacy = [__('Not reviewed yet', 'wp-slimstat'), 'attention'];
 		} else {
-			$privacy = [__('Reviewed', 'wp-slimstat'), 'ok'];
+			$privacy = [__('Reminder dismissed; consent behavior is not verified', 'wp-slimstat'), 'neutral'];
 		}
 
 		return [
@@ -147,8 +152,8 @@ final class SettingsStatus
 			/* translators: %d: number of days. */
 			return sprintf(_n('Archived after %d day', 'Archived after %d days', $days, 'wp-slimstat'), $days) . '; ' . $archives;
 		}
-		// Not archiving now: mention archives only when older ones still expire.
-		return $archive > 0 ? $live . '; ' . $archives : $live;
+		// Disabling archiving never removes historical archive tables.
+		return $live . '; ' . $archives;
 	}
 
 	private static function row(string $label, string $value, string $state, int $tab, string $anchor): array

@@ -36,7 +36,7 @@ class ConsentHandler
 	 */
 	public static function handleConsentRevoked()
 	{
-		check_ajax_referer('wp_rest', 'nonce');
+		// This revoke-only action cannot grant consent; cached pages may carry expired tokens.
 
 		if (function_exists('wp_cache_delete')) {
 			wp_cache_delete('slimstat_consent_state', 'slimstat');
@@ -95,7 +95,7 @@ class ConsentHandler
 			$pageview_id_raw = isset($_POST['pageview_id']) ? sanitize_text_field(wp_unslash($_POST['pageview_id'])) : '';
 		}
 
-		if (empty($nonce) || !wp_verify_nonce($nonce, 'wp_rest')) {
+		if ('denied' !== $consent && (empty($nonce) || !wp_verify_nonce($nonce, 'wp_rest'))) {
 			if ($return_json) {
 				wp_send_json_error([
 					'message' => __('Invalid security token.', 'wp-slimstat'),

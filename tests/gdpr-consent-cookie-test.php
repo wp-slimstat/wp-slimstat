@@ -456,6 +456,20 @@ $nonce_result = \SlimStat\Services\Privacy\ConsentHandler::handleBannerConsent(f
 ]);
 assert_false($nonce_result, 'handleBannerConsent should return false when nonce verification fails');
 
+// A stale cached page must still be able to withdraw through either public banner endpoint.
+foreach (['', 'stale_nonce'] as $nonce) {
+    $GLOBALS['tracking_cookie_deletions'] = 0;
+    assert_true(\SlimStat\Services\Privacy\ConsentHandler::handleBannerConsent(false, [
+        'nonce' => $nonce, 'consent' => 'denied',
+    ]), 'AJAX withdrawal must accept an empty or expired token');
+    assert_same(1, $GLOBALS['tracking_cookie_deletions'], 'AJAX withdrawal removes the tracking cookie');
+    $GLOBALS['tracking_cookie_deletions'] = 0;
+    $request = new \WP_REST_Request('POST', '/slimstat/v1/gdpr/consent', ['consent' => 'denied', 'nonce' => $nonce]);
+    $result = $controller->handle_consent($request);
+    assert_true($result instanceof \WP_REST_Response, 'REST banner withdrawal accepts expired tokens');
+    assert_same(1, $GLOBALS['tracking_cookie_deletions'], 'REST banner withdrawal removes the tracking cookie');
+}
+
 // ─── Test 11: ConsentHandler::handleBannerConsent succeeds with valid nonce ───
 
 $_stub_user_id     = 1; // logged-in
@@ -542,21 +556,14 @@ $cache_key->setAccessible(true);
 assert_same('', $cache_key->invoke($cc), 'array tracking cookie should disable visitor-scoped consent caching');
 unset($_COOKIE['slimstat_tracking_code']);
 
-// ─── Test 15: ConsentHandler::handleConsentRevoked rejects bad nonce ───
-// handleConsentRevoked uses check_ajax_referer which dies on failure.
-// Our stub throws RuntimeException.
-
-$_stub_user_id     = 0;
+// The legacy revoke-only action cannot grant consent and must work on cached pages.
+$_stub_user_id = 0;
 $_stub_nonce_valid = false;
 $_POST['nonce'] = 'stale';
-
-$revoke_rejected = false;
-try {
-    \SlimStat\Services\Privacy\ConsentHandler::handleConsentRevoked();
-} catch (\RuntimeException $e) {
-    $revoke_rejected = true;
-}
-assert_true($revoke_rejected, 'handleConsentRevoked should reject bad nonce (check_ajax_referer fails)');
+$GLOBALS['tracking_cookie_deletions'] = 0;
+\SlimStat\Services\Privacy\ConsentHandler::handleConsentRevoked();
+assert_same(1, $GLOBALS['tracking_cookie_deletions'], 'legacy withdrawal deletes the cookie without a valid token');
+assert_same('denied', $_COOKIE[\SlimStat\Services\GDPRService::CONSENT_COOKIE_NAME], 'legacy action can only deny consent');
 
 // ═══════════════════════════════════════════════════════════════════════════
 

@@ -1450,9 +1450,10 @@ var SlimStat = (function () {
             cmpAllows = consent === true;
         }
         if (!cmpAllows) markConsentUpgradeDone(false);
+        var limitedCounts = s.consent_strict !== "on" && (anonMode || !collectsPII || !hasSource);
         var decision = {
-            allowed: cmpAllows || anonMode || !collectsPII || !hasSource,
-            mode: cmpAllows ? "full" : (anonMode || !collectsPII || !hasSource ? "anonymous" : "blocked"),
+            allowed: cmpAllows || limitedCounts,
+            mode: cmpAllows ? "full" : (limitedCounts ? "anonymous" : "blocked"),
             reason: cmpAllows ? "cmp_allowed" : (hasSource ? "cmp_denied" : "cmp_missing"),
         };
         maybeEmitConsentChange(decision);

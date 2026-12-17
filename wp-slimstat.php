@@ -1364,6 +1364,7 @@ class wp_slimstat
 			'gdpr_accept_button_text'  => 'Accept',
 			'gdpr_decline_button_text' => 'Decline',
             'gdpr_theme_mode'          => 'auto', // 'light', 'dark', 'auto'
+            'consent_strict'           => 'off', // Opt-in: upgrades keep their existing limited-count behavior.
             'anonymous_tracking'       => 'off',
             'do_not_track'             => 'off',
             'display_opt_out'          => 'no',
@@ -1626,6 +1627,7 @@ class wp_slimstat
         $params['respect_dnt'] = self::$settings['do_not_track'] ?? 'off';
         $gdpr_enabled_setting = strtolower((string) (self::$settings['gdpr_enabled'] ?? 'off'));
         $params['gdpr_enabled'] = in_array($gdpr_enabled_setting, ['off', 'no', 'false', '0'], true) ? 'off' : 'on';
+        $params['consent_strict'] = self::$settings['consent_strict'] ?? 'off';
         $params['anonymous_tracking'] = self::$settings['anonymous_tracking'] ?? 'off';
         $params['anonymize_ip'] = self::$settings['anonymize_ip'] ?? 'no';
         $params['hash_ip'] = self::$settings['hash_ip'] ?? 'no';
@@ -2222,11 +2224,14 @@ class wp_slimstat
         }
 
         $content .= '<p><strong>' . __('Consent Management', 'wp-slimstat') . '</strong></p>';
-        if ('on' === (self::$settings['anonymous_tracking'] ?? 'off')) {
-            $content .= '<p>' . __('This website uses Anonymous Tracking Mode. Initial tracking occurs without collecting personally identifiable information (PII). Full tracking with PII collection only occurs after you grant explicit consent.', 'wp-slimstat') . '</p>';
+        if ('on' !== (self::$settings['gdpr_enabled'] ?? 'off')) {
+            $content .= '<p>' . __('Analytics does not wait for visitor consent on this site. The site owner must explain the applicable legal basis and how visitors can exercise their rights.', 'wp-slimstat') . '</p>';
+        } elseif ('on' === (self::$settings['consent_strict'] ?? 'off')) {
+            $content .= '<p>' . __('All SlimStat analytics waits for consent from the selected consent source. Declining or withdrawing consent stops new tracking; it does not erase previously stored records.', 'wp-slimstat') . '</p>';
         } else {
-            $content .= '<p>' . __('Tracking requires your consent when GDPR mode is enabled. You can grant or revoke consent at any time through the consent management interface.', 'wp-slimstat') . '</p>';
+            $content .= '<p>' . __('Limited analytics may be recorded before consent or after it is declined. Identifying analytics requires permission from the selected consent source. Cookieless counting and daily hashes do not by themselves establish a legal exemption from consent.', 'wp-slimstat') . '</p>';
         }
+        $content .= '<p>' . __('This suggested text describes SlimStat settings, not a completed privacy policy. Review your purposes, legal basis, recipients, retention, contact details and request process. Server logs, backups, downloaded reports and other plugins require separate review.', 'wp-slimstat') . '</p>';
 
         wp_add_privacy_policy_content('SlimStat Analytics', $content);
     }

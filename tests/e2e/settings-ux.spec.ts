@@ -174,7 +174,7 @@ test.describe('Settings redesign keeps every saved setting', () => {
       await page.getByRole('button', { name: 'Mark privacy review as complete' }).click();
       await page.waitForLoadState('load');
       await expect(page.getByText('Privacy review marked as complete. No settings were changed.')).toBeVisible();
-      await expect(page.getByText('Privacy review completed.')).toBeVisible();
+      await expect(page.getByText('Privacy reminder dismissed. Consent behavior has not been automatically verified.')).toBeVisible();
       expect(phpUnserialize(await rawOptions())).toEqual({ ...before, privacy_review_notice: 'no' });
 
       await page.goto(`${BASE_URL}/wp-admin/index.php`);

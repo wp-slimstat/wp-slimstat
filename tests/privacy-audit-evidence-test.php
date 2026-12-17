@@ -111,7 +111,8 @@ namespace {
         'delete after N days'   => [['auto_purge' => '90', 'auto_purge_delete' => 'no'], 'older than 90 days are permanently deleted'],
         'archive lifetime'      => [['archive_retention_days' => '400'], 'Archived records older than 400 days'],
         'privacy tools'         => [['gdpr_enabled' => 'on'], 'WordPress Privacy Tools'],
-        'anonymous mode'        => [['anonymous_tracking' => 'on'], 'Anonymous Tracking Mode'],
+        'limited counts'        => [['gdpr_enabled' => 'on'], 'Limited analytics may be recorded before consent'],
+        'strict consent'        => [['gdpr_enabled' => 'on', 'consent_strict' => 'on'], 'All SlimStat analytics waits for consent'],
     ];
     foreach ($follows as $name => $case) {
         check(!has($base, $case[1]), "M4 control ($name): the line must be absent while the setting is off");

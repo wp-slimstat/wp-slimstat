@@ -23,6 +23,22 @@ for (const [choice, mode] of [[null, 'anonymous'], [false, 'anonymous'], [true, 
 }
 console.log('PASS: unknown/denied banner consent stays anonymous; accepted consent allows PII');
 
+scope.detectWPConsentAPI = () => consent;
+for (const integration of ['', 'slimstat_banner', 'wp_consent_api']) {
+    for (const choice of [null, false, true]) {
+        consent = choice;
+        const strict = {...settings, consent_strict: 'on', set_tracker_cookie: 'off',
+            anonymize_ip: 'on', consent_integration: integration,
+            use_slimstat_banner: integration === 'slimstat_banner' ? 'on' : 'off'};
+        const result = scope.slimstatConsentAllowed(strict, {});
+        const granted = integration !== '' && choice === true;
+        assert.equal(result.allowed, granted, `strict ${integration}:${choice}`);
+        assert.equal(result.mode, granted ? 'full' : 'blocked');
+    }
+}
+console.log('PASS: strict consent blocks limited counts with missing, unknown or denied consent');
+
+
 let upgradeState = 'done';
 scope.markConsentUpgradeDone = success => { upgradeState = success ? 'done' : ''; };
 scope.hasConsentUpgradeSucceeded = () => upgradeState === 'done';

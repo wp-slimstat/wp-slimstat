@@ -9,15 +9,15 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T09:46:17+00:00\n"
+"POT-Creation-Date: 2026-12-17T13:11:05+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
 
 #. Plugin Name of the plugin
 #: wp-slimstat.php
-#: wp-slimstat.php:464
-#: wp-slimstat.php:2158
+#: wp-slimstat.php:471
+#: wp-slimstat.php:2163
 msgid "SlimStat Analytics"
 msgstr ""
 
@@ -48,9 +48,9 @@ msgid "General"
 msgstr ""
 
 #: admin/config/index.php:51
-#: admin/config/index.php:228
+#: admin/config/index.php:234
 #: admin/view/heatmaps.php:40
-#: src/Services/SettingsStatus.php:124
+#: src/Services/SettingsStatus.php:129
 msgid "Tracking"
 msgstr ""
 
@@ -170,203 +170,211 @@ msgid "When enabled, identifying analytics requires consent from the selected in
 msgstr ""
 
 #: admin/config/index.php:121
-msgid "Consent source"
+msgid "Wait for consent before any analytics"
 msgstr ""
 
 #: admin/config/index.php:123
-msgid "Where SlimStat reads each visitor's consent. <strong>SlimStat consent banner:</strong> built in, no other plugin needed. <strong>WP Consent API:</strong> uses a consent plugin that supports the WP Consent API, such as Complianz or CookieYes."
-msgstr ""
-
-#: admin/config/index.php:125
-msgid "Select a consent integration"
-msgstr ""
-
-#: admin/config/index.php:126
-msgid "SlimStat consent banner (recommended)"
+msgid "On: no pageviews, cookieless counts or Pro tracking are recorded until the selected source grants consent. Declining or withdrawing consent stops new tracking. A missing consent source stops all counting. Off: limited counts may continue without consent. Enable Require visitor consent above, choose a source below and test it before using this mode. This can lower visitor counts; existing records are kept."
 msgstr ""
 
 #: admin/config/index.php:127
+msgid "Consent source"
+msgstr ""
+
+#: admin/config/index.php:129
+msgid "Where SlimStat reads each visitor's consent. <strong>SlimStat consent banner:</strong> built in, no other plugin needed. <strong>WP Consent API:</strong> uses a consent plugin that supports the WP Consent API, such as Complianz or CookieYes."
+msgstr ""
+
+#: admin/config/index.php:131
+msgid "Select a consent integration"
+msgstr ""
+
+#: admin/config/index.php:132
+msgid "SlimStat consent banner (recommended)"
+msgstr ""
+
+#: admin/config/index.php:133
 #: src/Services/SettingsStatus.php:49
 #: src/Services/SettingsStatus.php:50
 msgid "WP Consent API"
 msgstr ""
 
-#: admin/config/index.php:135
+#: admin/config/index.php:141
 #: src/Services/SettingsStatus.php:48
 msgid "SlimStat consent banner"
 msgstr ""
 
-#: admin/config/index.php:140
+#: admin/config/index.php:146
 msgid "Consent banner message"
 msgstr ""
 
-#: admin/config/index.php:143
+#: admin/config/index.php:149
 msgid "Content displayed inside the SlimStat consent banner. Basic HTML (p, a, strong, em) is allowed. Links must use full URLs (anchor-only links are stripped). Use the editor above to format your message."
 msgstr ""
 
-#: admin/config/index.php:147
+#: admin/config/index.php:153
 msgid "Accept button label"
 msgstr ""
 
-#: admin/config/index.php:151
+#: admin/config/index.php:157
 msgid "Leave empty to use the default \"Accept\" text."
 msgstr ""
 
-#: admin/config/index.php:155
+#: admin/config/index.php:161
 msgid "Decline button label"
 msgstr ""
 
-#: admin/config/index.php:159
+#: admin/config/index.php:165
 msgid "Leave empty to use the default \"Decline\" text."
 msgstr ""
 
-#: admin/config/index.php:163
+#: admin/config/index.php:169
 msgid "Banner colors"
 msgstr ""
 
-#: admin/config/index.php:165
+#: admin/config/index.php:171
 msgid "Auto follows the light or dark preference of each visitor's device."
 msgstr ""
 
-#: admin/config/index.php:167
+#: admin/config/index.php:173
 msgid "Light"
 msgstr ""
 
-#: admin/config/index.php:168
+#: admin/config/index.php:174
 msgid "Dark"
 msgstr ""
 
-#: admin/config/index.php:169
+#: admin/config/index.php:175
 msgid "Auto"
 msgstr ""
 
-#: admin/config/index.php:175
+#: admin/config/index.php:181
 msgid "Visitor identifiers"
 msgstr ""
 
-#: admin/config/index.php:179
+#: admin/config/index.php:185
 msgid "Respect DNT and Global Privacy Control"
 msgstr ""
 
-#: admin/config/index.php:181
+#: admin/config/index.php:187
 msgid "Honor Do Not Track and Global Privacy Control browser signals. When either signal is enabled, no tracking occurs, including anonymous pageviews."
 msgstr ""
 
-#: admin/config/index.php:184
+#: admin/config/index.php:190
 msgid "Anonymize IP addresses"
 msgstr ""
 
-#: admin/config/index.php:186
+#: admin/config/index.php:192
 msgid "Removes the last part of each IP address before it is stored: 192.168.1.23 becomes 192.168.1.0, and IPv6 addresses lose their last 80 bits. Country and network reports keep working. Off: full IP addresses are stored."
 msgstr ""
 
-#: admin/config/index.php:189
+#: admin/config/index.php:195
 msgid "Hash IP addresses"
 msgstr ""
 
-#: admin/config/index.php:191
-msgid "Stores a one-way hash of the IP address, browser and a daily salt instead of the IP. Unique visitors can be counted without storing IP addresses or cookies. The hash changes every day and cannot be turned back into an IP. Takes priority over anonymization."
+#: admin/config/index.php:197
+msgid "Stores a one-way hash of the IP address, browser and a daily salt instead of the IP. Unique visitors can be counted without storing IP addresses or cookies. The hash changes every day but remains a pseudonymous identifier, not proof of anonymity or a consent exemption. Takes priority over anonymization."
 msgstr ""
 
-#: admin/config/index.php:194
+#: admin/config/index.php:200
 msgid "Use cookies to recognize returning visitors"
 msgstr ""
 
-#: admin/config/index.php:196
+#: admin/config/index.php:202
 msgid "On: a first-party cookie recognizes returning visitors more accurately. Cookies can identify a person, so many regions require consent for them; they follow the consent settings above. Off: cookieless tracking, and returning visitors are estimated."
 msgstr ""
 
-#: admin/config/index.php:199
+#: admin/config/index.php:205
 msgid "Mask personal data in reports"
 msgstr ""
 
-#: admin/config/index.php:201
+#: admin/config/index.php:207
 msgid "Hide visitor IPs, names, emails, fingerprints and notes from report viewers who cannot manage WordPress options, including their exports. Counts and report calculations stay unchanged. Scheduled reports also omit these identifiers."
 msgstr ""
 
-#: admin/config/index.php:205
+#: admin/config/index.php:211
 msgid "Data retention"
 msgstr ""
 
-#: admin/config/index.php:209
+#: admin/config/index.php:215
 msgid "Retention period"
 msgstr ""
 
-#: admin/config/index.php:211
-#: admin/config/index.php:347
+#: admin/config/index.php:217
+#: admin/config/index.php:353
 #: admin/view/wp-slimstat-db.php:134
 msgid "days"
 msgstr ""
 
-#: admin/config/index.php:212
+#: admin/config/index.php:218
 msgid "Age in days at which live analytics is deleted or archived, according to Archive mode. Set 0 to disable live-data cleanup. Choose a retention period appropriate for your site. Archived records have a separate lifetime and still count as retained data."
 msgstr ""
 
-#: admin/config/index.php:215
+#: admin/config/index.php:221
 msgid "Archive mode"
 msgstr ""
 
-#: admin/config/index.php:217
+#: admin/config/index.php:223
 msgid "On archives expired live pageviews and events. Off permanently deletes them. Archived records remain stored until their separate archive retention period expires."
 msgstr ""
 
-#: admin/config/index.php:220
+#: admin/config/index.php:226
 msgid "Archive retention (days)"
 msgstr ""
 
-#: admin/config/index.php:222
+#: admin/config/index.php:228
 msgid "Permanently delete archived pageviews and events older than this many days, measured from the original visit. Set 0 to keep archives indefinitely. Existing archives are preserved until you choose a period. Back up data you need before enabling expiration."
 msgstr ""
 
-#: admin/config/index.php:231
+#: admin/config/index.php:237
 msgid "How tracking works"
 msgstr ""
 
-#: admin/config/index.php:235
+#: admin/config/index.php:241
 msgid "Track WordPress admin activity"
 msgstr ""
 
-#: admin/config/index.php:237
+#: admin/config/index.php:243
 msgid "Records the wp-admin pages your logged-in users open. Off: only the public site is tracked."
 msgstr ""
 
-#: admin/config/index.php:240
+#: admin/config/index.php:246
 msgid "Tracking mode"
 msgstr ""
 
-#: admin/config/index.php:242
+#: admin/config/index.php:248
 msgid "Client"
 msgstr ""
 
-#: admin/config/index.php:243
+#: admin/config/index.php:249
 msgid "Server"
 msgstr ""
 
-#: admin/config/index.php:244
+#: admin/config/index.php:250
 msgid "<strong>Client:</strong> the visitor's browser reports each pageview. Use it with caching plugins; visitors without JavaScript are not counted. <strong>Server:</strong> WordPress records every request it serves. Use it only when pages are not cached."
 msgstr ""
 
-#: admin/config/index.php:247
+#: admin/config/index.php:253
 msgid "Tracking request method"
 msgstr ""
 
-#: admin/config/index.php:249
+#: admin/config/index.php:255
 msgid "How the browser sends tracking data. If the selected method fails, SlimStat tries the next one. Some ad blockers block REST API and Admin-AJAX requests; if visits go missing, try the ad-blocker bypass."
 msgstr ""
 
-#: admin/config/index.php:251
+#: admin/config/index.php:257
 msgid "REST API: fast, falls back to Admin-AJAX if the request fails"
 msgstr ""
 
-#: admin/config/index.php:252
+#: admin/config/index.php:258
 msgid "Admin-AJAX: compatible, but ad blockers may block it too (recommended)"
 msgstr ""
 
-#: admin/config/index.php:253
+#: admin/config/index.php:259
 msgid "Ad-blocker bypass: most reliable, avoids ad blockers"
 msgstr ""
 
-#: admin/config/index.php:258
+#: admin/config/index.php:264
 #: admin/view/wp-slimstat-db.php:2077
 #: admin/view/wp-slimstat-db.php:2084
 #: admin/view/wp-slimstat-db.php:2091
@@ -380,737 +388,737 @@ msgstr ""
 msgid "Visits"
 msgstr ""
 
-#: admin/config/index.php:262
+#: admin/config/index.php:268
 msgid "When should a visit end?"
 msgstr ""
 
-#: admin/config/index.php:264
-#: admin/config/index.php:389
+#: admin/config/index.php:270
+#: admin/config/index.php:395
 msgid "seconds"
 msgstr ""
 
-#: admin/config/index.php:265
+#: admin/config/index.php:271
 msgid "How long one visit lasts. 1800 seconds (30 minutes) is the common standard. Lower values split the same activity into more visits."
 msgstr ""
 
-#: admin/config/index.php:268
+#: admin/config/index.php:274
 msgid "Restart the timer on each page"
 msgstr ""
 
-#: admin/config/index.php:270
+#: admin/config/index.php:276
 msgid "On: every new pageview restarts the visit timer, so an active visitor stays in one visit. Off: a visit ends a fixed time after it starts."
 msgstr ""
 
-#: admin/config/index.php:274
+#: admin/config/index.php:280
 msgid "Links and downloads"
 msgstr ""
 
-#: admin/config/index.php:278
+#: admin/config/index.php:284
 msgid "Same-domain referrers"
 msgstr ""
 
-#: admin/config/index.php:280
+#: admin/config/index.php:286
 msgid "Records referrers from your own domain, which are skipped by default. Turn it on for a multisite network in subfolders, where each site counts as a separate website."
 msgstr ""
 
-#: admin/config/index.php:283
+#: admin/config/index.php:289
 msgid "Downloads"
 msgstr ""
 
-#: admin/config/index.php:285
+#: admin/config/index.php:291
 msgid "File extensions to count as downloads. Links to matching files on other websites also count as downloads, not outbound links."
 msgstr ""
 
-#: admin/config/index.php:290
+#: admin/config/index.php:296
 msgid "Visitor location and browsers"
 msgstr ""
 
-#: admin/config/index.php:295
+#: admin/config/index.php:301
 msgid "Geolocation provider"
 msgstr ""
 
-#: admin/config/index.php:298
+#: admin/config/index.php:304
 msgid "Disabled"
 msgstr ""
 
-#: admin/config/index.php:299
+#: admin/config/index.php:305
 msgid "MaxMind GeoLite2 (recommended)"
 msgstr ""
 
-#: admin/config/index.php:300
+#: admin/config/index.php:306
 msgid "DB-IP City Lite (free)"
 msgstr ""
 
-#: admin/config/index.php:301
+#: admin/config/index.php:307
 msgid "Cloudflare Header"
 msgstr ""
 
-#: admin/config/index.php:303
+#: admin/config/index.php:309
 msgid "<strong>Choose how SlimStat resolves visitor locations:</strong><br /><strong>DB-IP City Lite</strong>: free, no license required. SlimStat downloads a local database and updates it automatically in the background after you save settings. You can also run the update manually using the button below. Works for arbitrary IPs in reports.<br /><strong>MaxMind GeoLite2</strong>: requires a free MaxMind license key. City vs Country precision affects database size and download time. Updates run in the background after saving; you can also update manually. If PHP Phar is disabled on your server, please upload the .mmdb file manually to wp-content/uploads/wp-slimstat/.<br /><strong>Cloudflare Header</strong>: no database needed. SlimStat reads the HTTP_CF_IPCOUNTRY header set by Cloudflare for the current request only. It won't resolve arbitrary test IPs (like 8.8.8.8). Make sure \"IP Geolocation\" is enabled in your Cloudflare dashboard and your site is actually proxied through Cloudflare."
 msgstr ""
 
-#: admin/config/index.php:306
+#: admin/config/index.php:312
 msgid "MaxMind license key"
 msgstr ""
 
-#: admin/config/index.php:308
+#: admin/config/index.php:314
 msgid "Enter your MaxMind license key to enable automatic downloads of the GeoLite2 database. The license key should be 16-40 characters containing only letters, numbers, and underscores. Required only if you select MaxMind as the provider. <strong>Important:</strong> If the PHP Phar extension is not available on your server, automatic extraction will fail, so upload the .mmdb file manually to wp-content/uploads/wp-slimstat/."
 msgstr ""
 
-#: admin/config/index.php:311
+#: admin/config/index.php:317
 msgid "Geolocation database"
 msgstr ""
 
-#: admin/config/index.php:312
+#: admin/config/index.php:318
 msgid "An error occurred while updating the geolocation database."
 msgstr ""
 
-#: admin/config/index.php:312
+#: admin/config/index.php:318
 msgid "Update Database"
 msgstr ""
 
-#: admin/config/index.php:312
+#: admin/config/index.php:318
 msgid "Check Database"
 msgstr ""
 
-#: admin/config/index.php:314
+#: admin/config/index.php:320
 msgid "Download or refresh the selected geolocation database. <strong>DB-IP/MaxMind only</strong>: \"Update Database\" runs it now; after saving settings, SlimStat also schedules a background update. \"Check Database\" verifies that the file exists and is readable. <strong>Cloudflare</strong>: no database is required. The header is used at request time."
 msgstr ""
 
-#: admin/config/index.php:317
+#: admin/config/index.php:323
 msgid "Geolocation precision"
 msgstr ""
 
-#: admin/config/index.php:319
-#: admin/index.php:2991
+#: admin/config/index.php:325
+#: admin/index.php:2992
 #: src/Services/Privacy/DataExporter.php:160
 msgid "Country"
 msgstr ""
 
-#: admin/config/index.php:320
+#: admin/config/index.php:326
 #: admin/view/wp-slimstat-db.php:87
 #: src/Reports/CountryCities.php:134
 #: src/Services/Privacy/DataExporter.php:167
-#: src/Services/SettingsStatus.php:76
-#: src/Services/SettingsStatus.php:112
+#: src/Services/SettingsStatus.php:78
+#: src/Services/SettingsStatus.php:117
 msgid "City"
 msgstr ""
 
-#: admin/config/index.php:321
+#: admin/config/index.php:327
 msgid "Choose between Country and City precision. For DB‑IP and MaxMind, City uses a larger database. For Cloudflare, city-level data requires the <strong>Add visitor location headers</strong> Managed Transform enabled in your Cloudflare dashboard (Rules &gt; Transform Rules &gt; Managed Transforms). Without it, only country is available."
 msgstr ""
 
-#: admin/config/index.php:324
+#: admin/config/index.php:330
 msgid "Browscap library"
 msgstr ""
 
 #. translators: %s: installed Browscap data version, wrapped in strong tags.
-#: admin/config/index.php:327
+#: admin/config/index.php:333
 msgid "We are contributing to the <a href='https://browscap.org/' target='_blank'>Browscap Capabilities Project</a>, which we use to decode your visitors' user agent string into browser name and operating system. We use an <a href='https://github.com/slimstat/browscap-cache' target='_blank'>optimized version of their data structure</a>, for improved performance. When enabled, SlimStat uses this library in addition to the built-in heuristic function, to determine your visitors' browser information. Updates are downloaded automatically every week, when available."
 msgstr ""
 
 #. translators: %s: installed Browscap data version, wrapped in strong tags.
-#: admin/config/index.php:327
+#: admin/config/index.php:333
 #, php-format
 msgid "You are currently using version %s."
 msgstr ""
 
-#: admin/config/index.php:333
+#: admin/config/index.php:339
 msgid "Reports & display"
 msgstr ""
 
-#: admin/config/index.php:336
+#: admin/config/index.php:342
 msgid "Report defaults"
 msgstr ""
 
-#: admin/config/index.php:340
+#: admin/config/index.php:346
 msgid "Current month"
 msgstr ""
 
-#: admin/config/index.php:342
+#: admin/config/index.php:348
 msgid "Determine what time window to use for the reports. Enable this option to default to the current month, disable it to use the past X number of days (see option below). Use the date and time filters for a more granular analysis."
 msgstr ""
 
-#: admin/config/index.php:345
+#: admin/config/index.php:351
 msgid "Time range"
 msgstr ""
 
-#: admin/config/index.php:348
+#: admin/config/index.php:354
 msgid "Default number of days in the time window used to generate all the reports. We set it to 4 weeks so that the comparison charts will overlap nicely (i.e. Monday over Monday) for a more meaningful analysis. This value is ignored if the option above is turned on."
 msgstr ""
 
-#: admin/config/index.php:351
-#: admin/config/index.php:393
+#: admin/config/index.php:357
+#: admin/config/index.php:399
 msgid "Rows to display"
 msgstr ""
 
-#: admin/config/index.php:353
-#: admin/config/index.php:396
-#: admin/config/index.php:697
+#: admin/config/index.php:359
+#: admin/config/index.php:402
+#: admin/config/index.php:703
 msgid "rows"
 msgstr ""
 
-#: admin/config/index.php:354
+#: admin/config/index.php:360
 msgid "Define the number of rows to display in Top and Recent reports. You can adjust this number to improve your server performance."
 msgstr ""
 
-#: admin/config/index.php:357
+#: admin/config/index.php:363
 msgid "IP geolocation"
 msgstr ""
 
-#: admin/config/index.php:359
+#: admin/config/index.php:365
 msgid "Customize the URL of the geolocation service to be used in the Access Log. Default value: <code>https://ip-api.com/#</code>"
 msgstr ""
 
-#: admin/config/index.php:362
+#: admin/config/index.php:368
 msgid "Comparison chart"
 msgstr ""
 
-#: admin/config/index.php:364
+#: admin/config/index.php:370
 msgid "SlimStat displays two sets of charts, allowing you to compare the current time window with the previous one. Disable this option if you find those four charts confusing, and prefer seeing only the selected time range. Please keep in mind that you can always temporarily hide one series by clicking on the corresponding entry in the legend."
 msgstr ""
 
-#: admin/config/index.php:367
+#: admin/config/index.php:373
 msgid "Use display name"
 msgstr ""
 
-#: admin/config/index.php:369
+#: admin/config/index.php:375
 msgid "By default, users are listed by their usernames. Enable this option to show their display names instead."
 msgstr ""
 
-#: admin/config/index.php:372
+#: admin/config/index.php:378
 msgid "Display titles"
 msgstr ""
 
-#: admin/config/index.php:374
+#: admin/config/index.php:380
 msgid "For improved legibility, most reports list post and page titles instead of their permalinks. Use this option to change this behavior."
 msgstr ""
 
-#: admin/config/index.php:377
+#: admin/config/index.php:383
 msgid "Show hostnames"
 msgstr ""
 
-#: admin/config/index.php:379
+#: admin/config/index.php:385
 msgid "Enable this option to display the hostname associated to each IP address. Please note that this might affect performance, as SlimStat will need to query your DNS server for each address."
 msgstr ""
 
-#: admin/config/index.php:383
+#: admin/config/index.php:389
 msgid "Access log and world map"
 msgstr ""
 
-#: admin/config/index.php:387
+#: admin/config/index.php:393
 msgid "Auto refresh"
 msgstr ""
 
-#: admin/config/index.php:390
+#: admin/config/index.php:396
 msgid "When a value greater than zero is entered, the Access Log view will refresh every X seconds. Enter <strong>0</strong> (the number zero) if you would like to deactivate this feature."
 msgstr ""
 
-#: admin/config/index.php:395
+#: admin/config/index.php:401
 msgid "Define the number of rows to visualize in the Access Log."
 msgstr ""
 
-#: admin/config/index.php:399
+#: admin/config/index.php:405
 msgid "Map data points"
 msgstr ""
 
-#: admin/config/index.php:401
+#: admin/config/index.php:407
 msgid "Customize the maximum number of data points displayed on the world map. Please note that larger numbers might negatively affect rendering times."
 msgstr ""
 
-#: admin/config/index.php:402
+#: admin/config/index.php:408
 msgid "points"
 msgstr ""
 
-#: admin/config/index.php:406
+#: admin/config/index.php:412
 msgid "Appearance"
 msgstr ""
 
-#: admin/config/index.php:410
+#: admin/config/index.php:416
 msgid "Custom CSS"
 msgstr ""
 
-#: admin/config/index.php:414
+#: admin/config/index.php:420
 msgid "Enter your own stylesheet definitions to customize the way your reports look. <a href='https://wp-slimstat.com/faq/how-can-i-change-the-colors-associated-to-color-coded-pageviews-known-user-known-visitors-search-engines-etc/' target='_blank'>Check our FAQs</a> for more information on how to use this option."
 msgstr ""
 
-#: admin/config/index.php:417
+#: admin/config/index.php:423
 msgid "Chart colors"
 msgstr ""
 
-#: admin/config/index.php:419
+#: admin/config/index.php:425
 msgid "Customize the look and feel of your charts by assigning your own colors to each metric. List four hex colors, in the following order: metric 1 previous, metric 2 previous, metric 1 current, metric 2 current. For example: <code>#ccc, #999, #bbcc44, #21759b</code>."
 msgstr ""
 
-#: admin/config/index.php:422
+#: admin/config/index.php:428
 msgid "Show user agent"
 msgstr ""
 
-#: admin/config/index.php:424
+#: admin/config/index.php:430
 msgid "Enable this option if you want to see the full user agent string when hovering over each browser icon in the Access Log and elsewhere."
 msgstr ""
 
-#: admin/config/index.php:427
+#: admin/config/index.php:433
 msgid "Reverse the filter bar order"
 msgstr ""
 
-#: admin/config/index.php:429
+#: admin/config/index.php:435
 msgid "Show the filter bar as value, condition, dimension, for subject-object-verb languages such as Japanese."
 msgstr ""
 
-#: admin/config/index.php:435
+#: admin/config/index.php:441
 msgid "Exclusions"
 msgstr ""
 
-#: admin/config/index.php:438
+#: admin/config/index.php:444
 #: src/Shortcodes/Shortcode.php:78
 msgid "Visitors"
 msgstr ""
 
-#: admin/config/index.php:442
+#: admin/config/index.php:448
 msgid "WP users"
 msgstr ""
 
-#: admin/config/index.php:444
+#: admin/config/index.php:450
 msgid "If enabled, logged in WordPress users will not be tracked, neither on the website nor in the backend."
 msgstr ""
 
-#: admin/config/index.php:447
+#: admin/config/index.php:453
 msgid "Spammers"
 msgstr ""
 
-#: admin/config/index.php:449
+#: admin/config/index.php:455
 msgid "If enabled, visits from users identified as spammers by third-party tools like Akismet will not be tracked. Pageviews generated by users whose comments are later marked as spam, will also be removed from the database on a daily basis."
 msgstr ""
 
-#: admin/config/index.php:452
+#: admin/config/index.php:458
 #: admin/view/wp-slimstat-db.php:2190
 msgid "Bots"
 msgstr ""
 
-#: admin/config/index.php:454
+#: admin/config/index.php:460
 msgid "If enabled, pageviews generated by crawlers, spiders, search engine bots, and other automated tools will not be tracked. Please note that if the tracker is set to work in Client mode, some of those pageviews might not be tracked anyway, since these tools usually do not run any embedded JavaScript code."
 msgstr ""
 
-#: admin/config/index.php:457
+#: admin/config/index.php:463
 msgid "Prefetch requests"
 msgstr ""
 
-#: admin/config/index.php:459
+#: admin/config/index.php:465
 msgid "<a href=\"https://en.wikipedia.org/wiki/Link_prefetching\" target=\"_blank\">Link Prefetching</a> loads resources before a visitor follows a link. This setting excludes recognized prefetch requests. Server mode retains modern prefetch requests because a later navigation can reuse the response without another server request. Unused speculative documents can therefore count as pageviews in Server mode."
 msgstr ""
 
-#: admin/config/index.php:462
-#: admin/config/index.php:553
-#: admin/config/index.php:569
-#: admin/config/index.php:585
+#: admin/config/index.php:468
+#: admin/config/index.php:559
+#: admin/config/index.php:575
+#: admin/config/index.php:591
 msgid "Usernames"
 msgstr ""
 
-#: admin/config/index.php:464
+#: admin/config/index.php:470
 msgid "Enter a list of usernames that should not be tracked. Please note that spaces are <em>not</em> ignored and that usernames are case sensitive. See note at the bottom of this page for more information on how to use wildcards."
 msgstr ""
 
-#: admin/config/index.php:467
+#: admin/config/index.php:473
 msgid "Capabilities"
 msgstr ""
 
-#: admin/config/index.php:469
+#: admin/config/index.php:475
 msgid "Enter a list of <a href=\"https://wordpress.org/support/article/roles-and-capabilities/\" target=\"_new\">WordPress capabilities</a>, so that users who have any of them assigned to their role will not be tracked. Please note that although capabilities are case-insensitive, it is recommended to enter them all in lowercase. See note at the bottom of this page for more information on how to use wildcards."
 msgstr ""
 
-#: admin/config/index.php:472
-#: src/Services/SettingsStatus.php:81
+#: admin/config/index.php:478
+#: src/Services/SettingsStatus.php:86
 msgid "IP addresses"
 msgstr ""
 
-#: admin/config/index.php:474
+#: admin/config/index.php:480
 msgid "Enter a list of IP addresses that should not be tracked. Each subnet <strong>must</strong> be defined using the <a href='https://www.iplocation.net/subnet-mask' target='_blank'>CIDR notation</a> (e.g. <em>192.168.0.0/24</em>). This filter applies both to the public IP address and the originating IP address, if available. Using the CIDR notation, you will use octets to determine the mask. For example, 54.0.0.0/8 matches any address that has 54 as the first number; 54.12.0.0/16 matches any address that starts with 54.12, and so on."
 msgstr ""
 
-#: admin/config/index.php:477
+#: admin/config/index.php:483
 msgid "Countries"
 msgstr ""
 
-#: admin/config/index.php:479
+#: admin/config/index.php:485
 msgid "Enter a list of lowercase <a href=\"https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2\" target=\"_blank\">ISO 3166-1 country codes</a> (e.g. <code>us, it, es</code>) that should not be tracked. Please note: this field does not allow wildcards."
 msgstr ""
 
-#: admin/config/index.php:482
+#: admin/config/index.php:488
 msgid "Languages"
 msgstr ""
 
-#: admin/config/index.php:484
+#: admin/config/index.php:490
 msgid "Enter a list of lowercase <a href=\"http://www.lingoes.net/en/translator/langcode.htm\" target=\"_blank\">ISO 639-1 language codes</a> (e.g. <code>en-us, fr-ca, zh-cn</code>) that should not be tracked. Please note: this field does not allow wildcards."
 msgstr ""
 
-#: admin/config/index.php:487
+#: admin/config/index.php:493
 msgid "User agents"
 msgstr ""
 
-#: admin/config/index.php:489
+#: admin/config/index.php:495
 msgid "Enter a list of browser names that should not be tracked. You can specify the browser's version adding a slash after the name (e.g. <em>Firefox/36</em>). Technically speaking, SlimStat will match your list against the visitor's user agent string. Strings are case-insensitive. See note at the bottom of this page for more information on how to use wildcards."
 msgstr ""
 
-#: admin/config/index.php:492
+#: admin/config/index.php:498
 msgid "Operating systems"
 msgstr ""
 
-#: admin/config/index.php:494
+#: admin/config/index.php:500
 msgid "Enter a list of operating system codes that should not be tracked. Please refer to <a href=\"https://wp-slimstat.com/knowledge-base/\" target=\"_blank\">this page</a> in our knowledge base to learn more about which codes can be used. See note at the bottom of this page for more information on how to use wildcards."
 msgstr ""
 
-#: admin/config/index.php:498
+#: admin/config/index.php:504
 msgid "Pages and links"
 msgstr ""
 
-#: admin/config/index.php:502
+#: admin/config/index.php:508
 msgid "Permalinks"
 msgstr ""
 
-#: admin/config/index.php:504
+#: admin/config/index.php:510
 msgid "Enter a list of permalinks that should not be tracked. Do not include your website domain name: <code>/about, ?p=1</code>, etc. See note at the bottom of this page for more information on how to use wildcards. Strings are case-insensitive."
 msgstr ""
 
-#: admin/config/index.php:507
+#: admin/config/index.php:513
 msgid "Ignore resource query parameters"
 msgstr ""
 
-#: admin/config/index.php:509
+#: admin/config/index.php:515
 msgid "Optional comma-separated query parameter names, such as fbclid or gclid, to omit from newly tracked page URLs. Names are case-sensitive. Leave empty to keep all parameters. Campaign attribution is extracted first; historical URLs are unchanged. Do not include parameters that identify different pages or products."
 msgstr ""
 
-#: admin/config/index.php:512
+#: admin/config/index.php:518
 msgid "Link attributes: class names, rel and href"
 msgstr ""
 
-#: admin/config/index.php:514
+#: admin/config/index.php:520
 msgid "Do not track events on page elements whose class names, <em>rel</em> attributes or <em>href</em> attribute contain one of the following strings. Please keep in mind that the class <code>noslimstat</code> is used to avoid tracking interactive links throughout the reports. If you remove it from this list, some features might not work as expected."
 msgstr ""
 
-#: admin/config/index.php:517
+#: admin/config/index.php:523
 msgid "Referring sites"
 msgstr ""
 
-#: admin/config/index.php:519
+#: admin/config/index.php:525
 msgid "Enter a list of referring URLs that should not be tracked: <code>https://mysite.com*</code>, <code>*/ignore-me-please</code>, etc. See note at the bottom of this page for more information on how to use wildcards. Strings are case-insensitive and must include the protocol (http:// or https://)."
 msgstr ""
 
-#: admin/config/index.php:522
+#: admin/config/index.php:528
 msgid "Content types"
 msgstr ""
 
-#: admin/config/index.php:524
+#: admin/config/index.php:530
 msgid "Enter a list of SlimStat content types that should not be tracked: <code>post, page, cpt:attachment, tag, 404, taxonomy, author, archive, search, feed, login</code>, etc. For custom post types, use the <code>cpt:</code> prefix (e.g., <code>cpt:product</code>, <code>cpt:portfolio</code>, <code>cpt:attachment</code>). See note at the bottom of this page for more information on how to use wildcards. Strings are case-insensitive."
 msgstr ""
 
-#: admin/config/index.php:528
+#: admin/config/index.php:534
 msgid "<strong>Wildcards</strong><br>You can use the character <code>*</code> to match <em>any string, including the empty string</em>, and the character <code>!</code> to match <em>any character, including no character</em>. For example, <code>user*</code> matches user12 and userfoo, <code>u*100</code> matches user100 and ur100, <code>user!0</code> matches user10, user0 and user90, but not user100."
 msgstr ""
 
-#: admin/config/index.php:535
+#: admin/config/index.php:541
 msgid "Access & security"
 msgstr ""
 
-#: admin/config/index.php:538
+#: admin/config/index.php:544
 msgid "Who can see reports"
 msgstr ""
 
-#: admin/config/index.php:542
+#: admin/config/index.php:548
 msgid "Restrict authors"
 msgstr ""
 
-#: admin/config/index.php:544
+#: admin/config/index.php:550
 msgid "Enable this option if you want your authors to only see SlimStat reports about their own content."
 msgstr ""
 
-#: admin/config/index.php:547
-#: admin/config/index.php:563
-#: admin/config/index.php:579
+#: admin/config/index.php:553
+#: admin/config/index.php:569
+#: admin/config/index.php:585
 msgid "Minimum capability"
 msgstr ""
 
-#: admin/config/index.php:550
+#: admin/config/index.php:556
 msgid "Specify the minimum <a href='https://wordpress.org/support/article/roles-and-capabilities/' target='_new'>capability</a> your WordPress users must have to access the reports (default: <code>manage_options</code>). The field below can be used to override this option for specific users."
 msgstr ""
 
-#: admin/config/index.php:555
+#: admin/config/index.php:561
 msgid "Enter a list of usernames who should have access to SlimStat. Administrators are implicitly allowed, so you don't need to list them below. Usernames are case sensitive. Wildcards are not allowed."
 msgstr ""
 
-#: admin/config/index.php:559
+#: admin/config/index.php:565
 msgid "Who can customize reports"
 msgstr ""
 
-#: admin/config/index.php:566
+#: admin/config/index.php:572
 msgid "Specify the minimum <a href='https://wordpress.org/support/article/roles-and-capabilities/' target='_new'>capability</a> your WordPress users must have to access the Customizer (default: <code>manage_options</code>). The field below can be used to override this option for specific users."
 msgstr ""
 
-#: admin/config/index.php:571
+#: admin/config/index.php:577
 msgid "Enter a list of usernames who should have access to the customizer. Administrators are implicitly allowed, so you don't need to list them below. Usernames are case sensitive. Wildcards are not allowed."
 msgstr ""
 
-#: admin/config/index.php:575
+#: admin/config/index.php:581
 msgid "Who can change settings"
 msgstr ""
 
-#: admin/config/index.php:582
+#: admin/config/index.php:588
 msgid "Specify the minimum <a href='https://wordpress.org/support/article/roles-and-capabilities/' target='_new'>capability</a> your WordPress users must have to configure SlimStat (default: <code>manage_options</code>). The field below can be used to override this option for specific users."
 msgstr ""
 
-#: admin/config/index.php:587
+#: admin/config/index.php:593
 msgid "Enter a list of usernames who should have access to the plugin settings. Please be advised that administrators <strong>are not</strong> implicitly allowed, so do not forget to include yourself! Usernames are case sensitive. Wildcards are not allowed."
 msgstr ""
 
-#: admin/config/index.php:591
+#: admin/config/index.php:597
 msgid "REST API"
 msgstr ""
 
-#: admin/config/index.php:595
+#: admin/config/index.php:601
 msgid "Tokens"
 msgstr ""
 
-#: admin/config/index.php:597
+#: admin/config/index.php:603
 msgid "Configure a strong random token to enable report API access. Send it in the Authorization: Bearer TOKEN header over HTTPS. Treat tokens as passwords: they grant access to visitor reports. Leaving this field empty disables token access. Query-string tokens remain supported for existing integrations, but can be exposed in server logs and should be replaced with headers."
 msgstr ""
 
-#: admin/config/index.php:603
+#: admin/config/index.php:609
 msgid "Data & maintenance"
 msgstr ""
 
-#: admin/config/index.php:606
+#: admin/config/index.php:612
 msgid "Database"
 msgstr ""
 
-#: admin/config/index.php:610
+#: admin/config/index.php:616
 msgid "Automatic table optimization"
 msgstr ""
 
-#: admin/config/index.php:612
+#: admin/config/index.php:618
 msgid "Disabled by default. Deleted rows leave space that the database can reuse. Enable only with your hosting provider's agreement: rebuilding live tables may reclaim disk space but can delay tracking while locks are held. Runs at most once every 30 days after removing pageviews; archive tables are never optimized."
 msgstr ""
 
-#: admin/config/index.php:615
+#: admin/config/index.php:621
 msgid "Increase performance"
 msgstr ""
 
-#: admin/config/index.php:617
+#: admin/config/index.php:623
 msgid "Enable this option to add column indexes to the main SlimStat table. This will make SQL queries faster and increase the size of the table by about 30%."
 msgstr ""
 
-#: admin/config/index.php:621
+#: admin/config/index.php:627
 msgid "Troubleshooting"
 msgstr ""
 
-#: admin/config/index.php:625
+#: admin/config/index.php:631
 msgid "Last tracker message"
 msgstr ""
 
-#: admin/config/index.php:627
 #: admin/config/index.php:633
-#: admin/config/index.php:778
-#: admin/config/index.php:783
+#: admin/config/index.php:639
+#: admin/config/index.php:784
+#: admin/config/index.php:789
 msgid "No errors."
 msgstr ""
 
-#: admin/config/index.php:627
+#: admin/config/index.php:633
 msgid "Clear this message"
 msgstr ""
 
-#: admin/config/index.php:628
+#: admin/config/index.php:634
 msgid "The last thing the tracker reported. A pageview skipped on purpose, such as a bot or an excluded IP, is shown in grey. A red message means a pageview could not be recorded."
 msgstr ""
 
-#: admin/config/index.php:631
+#: admin/config/index.php:637
 msgid "Geolocation database errors"
 msgstr ""
 
-#: admin/config/index.php:633
+#: admin/config/index.php:639
 msgid "Reset this error"
 msgstr ""
 
-#: admin/config/index.php:634
+#: admin/config/index.php:640
 msgid "The last error from the geolocation database, if any: it could not update, or could not look up a visitor's location."
 msgstr ""
 
-#: admin/config/index.php:637
+#: admin/config/index.php:643
 msgid "Geolocation database updated"
 msgstr ""
 
-#: admin/config/index.php:644
+#: admin/config/index.php:650
 msgid "Never"
 msgstr ""
 
-#: admin/config/index.php:645
+#: admin/config/index.php:651
 msgid "When the geolocation database was last downloaded or refreshed."
 msgstr ""
 
-#: admin/config/index.php:648
+#: admin/config/index.php:654
 msgid "SQL debug"
 msgstr ""
 
-#: admin/config/index.php:650
+#: admin/config/index.php:656
 msgid "Enable this option to display the SQL code associated to each report. This can be useful to troubleshoot issues with data consistency or missing pageviews."
 msgstr ""
 
-#: admin/config/index.php:653
+#: admin/config/index.php:659
 msgid "Tracker debug mode"
 msgstr ""
 
-#: admin/config/index.php:655
+#: admin/config/index.php:661
 msgid "Enable detailed tracker diagnostics. When active, tracking responses include debug headers (X-SlimStat-Transport, X-SlimStat-Outcome, X-SlimStat-Error-Code) and the browser records transport attempts in window.__slimstatDebug. Disable after troubleshooting."
 msgstr ""
 
-#: admin/config/index.php:659
+#: admin/config/index.php:665
 msgid "Danger zone"
 msgstr ""
 
-#: admin/config/index.php:663
+#: admin/config/index.php:669
 msgid "Delete all records"
 msgstr ""
 
-#: admin/config/index.php:665
+#: admin/config/index.php:671
 msgid "Delete all records from your database? This cannot be undone."
 msgstr ""
 
-#: admin/config/index.php:665
+#: admin/config/index.php:671
 msgid "Delete Records"
 msgstr ""
 
-#: admin/config/index.php:666
+#: admin/config/index.php:672
 msgid "Permanently delete active pageview and event records, including linked full Heatmaps records through database relationships. Archives, Ecommerce order summaries, and settings remain. Archive tables may contain older records, but are not a backup of the records being deleted. Restore a database backup to recover deleted records."
 msgstr ""
 
-#: admin/config/index.php:669
+#: admin/config/index.php:675
 msgid "Reset all settings"
 msgstr ""
 
-#: admin/config/index.php:671
+#: admin/config/index.php:677
 msgid "Reset all settings to their defaults?"
 msgstr ""
 
-#: admin/config/index.php:671
+#: admin/config/index.php:677
 msgid "Factory Reset"
 msgstr ""
 
-#: admin/config/index.php:672
+#: admin/config/index.php:678
 msgid "Restore all the settings to their default value. This <strong>does not</strong> delete any records collected by the plugin."
 msgstr ""
 
-#: admin/config/index.php:675
+#: admin/config/index.php:681
 msgid "Delete data on uninstall"
 msgstr ""
 
-#: admin/config/index.php:677
+#: admin/config/index.php:683
 msgid "<strong>Off (default):</strong> deleting the plugin keeps analytics tables and report settings. Scheduled jobs and cached files are removed. Custom database credentials are cleared and must be entered again after reinstalling. <strong>On:</strong> deleting the plugin <strong>permanently</strong> erases every SlimStat table, all collected visits and all plugin settings. This cannot be undone. Turn it on only if you really want the data gone."
 msgstr ""
 
-#: admin/config/index.php:683
+#: admin/config/index.php:689
 msgid "Advanced"
 msgstr ""
 
-#: admin/config/index.php:686
+#: admin/config/index.php:692
 msgid "Performance"
 msgstr ""
 
-#: admin/config/index.php:690
+#: admin/config/index.php:696
 msgid "Async mode"
 msgstr ""
 
-#: admin/config/index.php:692
+#: admin/config/index.php:698
 msgid "Loads each report in its own request instead of one large page. Turn it on if reports load slowly or run out of memory."
 msgstr ""
 
-#: admin/config/index.php:695
+#: admin/config/index.php:701
 msgid "Rows per summary query"
 msgstr ""
 
-#: admin/config/index.php:698
+#: admin/config/index.php:704
 msgid "The most rows one database query reads when it calculates totals, averages and other summaries. Lower it only if reports fail with a PHP memory error. On busy sites, a lower value can make those numbers less complete."
 msgstr ""
 
-#: admin/config/index.php:701
+#: admin/config/index.php:707
 msgid "Relative Ajax"
 msgstr ""
 
-#: admin/config/index.php:703
+#: admin/config/index.php:709
 msgid "Try enabling this option if you are experiencing issues related to the header field X-Requested-With not being allowed by Access-Control-Allow-Headers in preflight response (or similar)."
 msgstr ""
 
-#: admin/config/index.php:707
+#: admin/config/index.php:713
 msgid "External pages"
 msgstr ""
 
-#: admin/config/index.php:711
+#: admin/config/index.php:717
 msgid "Allowed domains"
 msgstr ""
 
-#: admin/config/index.php:713
+#: admin/config/index.php:719
 msgid "If you are getting an error saying that no 'Access-Control-Allow-Origin' header is present on the requested resource, when using the external tracking code above, list the domains (complete with scheme) you would like to allow. For example: <code>https://my.domain.ext</code> (no trailing slash). Please see <a href='https://www.w3.org/TR/cors/#security' target='_blank'>this W3 resource</a> for more information on the security implications of allowing CORS requests."
 msgstr ""
 
-#: admin/config/index.php:717
+#: admin/config/index.php:723
 msgid "Add the following code to all the non-WordPress pages you would like to track, right before the closing BODY tag. Please make sure to change the protocol of all the URLs to HTTPS, if your external site is using a secure channel."
 msgstr ""
 
-#: admin/config/index.php:722
+#: admin/config/index.php:728
 msgid "Third-party services"
 msgstr ""
 
-#: admin/config/index.php:726
+#: admin/config/index.php:732
 msgid "Mozscape access ID"
 msgstr ""
 
-#: admin/config/index.php:728
+#: admin/config/index.php:734
 msgid "Get accurate rankings for your website through the <a href=\"https://moz.com/community/join?redirect=/products/api/keys\" target=\"_blank\">Mozscape API</a>. Sign up for a free community account to get started. Then enter your personal identification code in this field."
 msgstr ""
 
-#: admin/config/index.php:731
+#: admin/config/index.php:737
 msgid "Mozscape secret key"
 msgstr ""
 
-#: admin/config/index.php:733
+#: admin/config/index.php:739
 msgid "This key is needed to query the Mozscape API (see option above). Treat it like a password and do not share it with anyone, or they will be able to make API requests using your account."
 msgstr ""
 
-#: admin/config/index.php:739
+#: admin/config/index.php:745
 msgid "Pro options"
 msgstr ""
 
-#: admin/config/index.php:743
-#: admin/config/index.php:1237
+#: admin/config/index.php:749
+#: admin/config/index.php:1258
 msgid "License"
 msgstr ""
 
-#: admin/config/index.php:756
-#: admin/index.php:698
-#: admin/index.php:708
-#: admin/index.php:753
-#: admin/index.php:778
-#: admin/index.php:5066
+#: admin/config/index.php:762
+#: admin/index.php:697
+#: admin/index.php:707
+#: admin/index.php:752
+#: admin/index.php:777
+#: admin/index.php:5067
 msgid "Insufficient permissions."
 msgstr ""
 
-#: admin/config/index.php:761
-#: admin/config/index.php:771
-#: admin/index.php:785
-#: admin/index.php:789
+#: admin/config/index.php:767
+#: admin/config/index.php:777
+#: admin/index.php:784
+#: admin/index.php:788
 msgid "Invalid settings data."
 msgstr ""
 
-#: admin/config/index.php:799
+#: admin/config/index.php:805
 msgid "Privacy-safe settings applied. Each one can be changed below."
 msgstr ""
 
-#: admin/config/index.php:799
+#: admin/config/index.php:805
 msgid "Privacy review marked as complete. No settings were changed."
 msgstr ""
 
-#: admin/config/index.php:806
+#: admin/config/index.php:812
 msgid "Enter one complete IPv4 or IPv6 address."
 msgstr ""
 
-#: admin/config/index.php:821
+#: admin/config/index.php:827
 #: src/Services/Privacy/DataEraser.php:72
 #: src/Services/Privacy/DataEraser.php:162
 #: src/Services/Privacy/DataEraser.php:186
@@ -1119,274 +1127,318 @@ msgid "SlimStat could not finish erasing the data. Please try again."
 msgstr ""
 
 #. translators: %s: IP address.
-#: admin/config/index.php:827
+#: admin/config/index.php:833
 #, php-format
 msgid "No record stored with IP %s holds personal data."
 msgstr ""
 
 #. translators: 1: anonymized record count, 2: IP address.
-#: admin/config/index.php:830
+#: admin/config/index.php:836
 #: src/Services/Privacy/DataEraser.php:241
 #, php-format
 msgid "Anonymized %1$d record(s) with IP %2$s in SlimStat."
 msgstr ""
 
-#: admin/config/index.php:831
+#: admin/config/index.php:837
 msgid "More records remain: run it again."
 msgstr ""
 
-#: admin/config/index.php:837
+#: admin/config/index.php:843
 msgid "All settings were successfully reset to their default values."
 msgstr ""
 
-#: admin/config/index.php:855
+#: admin/config/index.php:861
 msgid "All your records were successfully deleted."
 msgstr ""
 
-#: admin/config/index.php:856
+#: admin/config/index.php:862
 msgid "Database maintenance failed. Some records may already have been deleted. Check the database connection and retry."
 msgstr ""
 
-#: admin/config/index.php:870
-#: admin/index.php:693
+#: admin/config/index.php:876
+#: admin/index.php:692
 #: src/Migration/Admin/MigrationAdmin.php:70
 #: src/Migration/Admin/MigrationAdmin.php:229
 msgid "Sorry, you are not allowed to access this page."
 msgstr ""
 
-#: admin/config/index.php:917
+#: admin/config/index.php:923
 msgid "Congratulations! SlimStat Analytics is now optimized for <a href=\"https://www.youtube.com/watch?v=ygE01sOhzz0\" target=\"_blank\">ludicrous speed</a>."
 msgstr ""
 
-#: admin/config/index.php:918
+#: admin/config/index.php:924
 msgid "Table indexes have been disabled. Enjoy the extra database space!"
 msgstr ""
 
-#: admin/config/index.php:920
+#: admin/config/index.php:926
 msgid "The database index change could not be completed. The saved preference is unchanged; check the database and retry."
 msgstr ""
 
-#: admin/config/index.php:960
+#: admin/config/index.php:966
 msgid "The geolocation database update has been scheduled in the background. You can also use the Update Database button below to start it now."
 msgstr ""
 
-#: admin/config/index.php:961
+#: admin/config/index.php:967
 msgid "The geolocation database update could not be scheduled. Use the Update Database button below to try again."
 msgstr ""
 
-#: admin/config/index.php:979
+#: admin/config/index.php:985
 msgid "The Browscap data file has been uninstalled from your server."
 msgstr ""
 
-#: admin/config/index.php:982
+#: admin/config/index.php:988
 msgid "There was an error deleting the Browscap data folder on your server. Please check your permissions."
 msgstr ""
 
-#: admin/config/index.php:1065
+#: admin/config/index.php:1071
 msgid "Your new settings have been saved."
 msgstr ""
 
-#: admin/config/index.php:1087
+#: admin/config/index.php:1093
 msgid "Performance Notice:"
 msgstr ""
 
 #. translators: %s: comma-separated list of missing database index names.
-#: admin/config/index.php:1089
+#: admin/config/index.php:1095
 #, php-format
 msgid "The following DB indexes are missing and should be created for optimal performance: %s. Please visit the SlimStat settings or re-activate the plugin to trigger index creation."
 msgstr ""
 
-#: admin/config/index.php:1098
+#: admin/config/index.php:1104
 msgid "enable, disable, pause, stop, on, off"
 msgstr ""
 
-#: admin/config/index.php:1099
+#: admin/config/index.php:1105
 msgid "consent, gdpr, cookie banner, ccpa, opt-in"
 msgstr ""
 
-#: admin/config/index.php:1100
+#: admin/config/index.php:1106
 msgid "cmp, consent api, cookie plugin, banner"
 msgstr ""
 
-#: admin/config/index.php:1101
+#: admin/config/index.php:1107
 msgid "ip, mask, privacy, personal data"
 msgstr ""
 
-#: admin/config/index.php:1102
+#: admin/config/index.php:1108
 msgid "ip, hash, salt, pseudonymize"
 msgstr ""
 
-#: admin/config/index.php:1103
+#: admin/config/index.php:1109
 msgid "cookie, returning visitors, cookieless"
 msgstr ""
 
-#: admin/config/index.php:1104
+#: admin/config/index.php:1110
 msgid "dnt, gpc, global privacy control"
 msgstr ""
 
-#: admin/config/index.php:1105
+#: admin/config/index.php:1111
 msgid "retention, delete old data, purge, cleanup, archive"
 msgstr ""
 
-#: admin/config/index.php:1106
+#: admin/config/index.php:1112
 msgid "backend, wp-admin, dashboard"
 msgstr ""
 
-#: admin/config/index.php:1107
+#: admin/config/index.php:1113
 msgid "session, timeout, visit length"
 msgstr ""
 
-#: admin/config/index.php:1108
+#: admin/config/index.php:1114
 msgid "maxmind, geoip, dbip, country, city, location"
 msgstr ""
 
-#: admin/config/index.php:1109
+#: admin/config/index.php:1115
 msgid "exclude, block, filter, ip address"
 msgstr ""
 
-#: admin/config/index.php:1110
+#: admin/config/index.php:1116
 msgid "exclude, logged in, admins, myself"
 msgstr ""
 
-#: admin/config/index.php:1111
+#: admin/config/index.php:1117
 msgid "crawlers, spiders, robots"
 msgstr ""
 
-#: admin/config/index.php:1112
+#: admin/config/index.php:1118
 msgid "permissions, roles, access, who can see"
 msgstr ""
 
-#: admin/config/index.php:1113
+#: admin/config/index.php:1119
 msgid "sql, query limit, rows, performance"
 msgstr ""
 
-#: admin/config/index.php:1114
+#: admin/config/index.php:1120
 msgid "remove, erase, uninstall, delete everything"
 msgstr ""
 
-#: admin/config/index.php:1115
+#: admin/config/index.php:1121
 msgid "api, token, key, integration"
 msgstr ""
 
-#: admin/config/index.php:1150
+#: admin/config/index.php:1156
 #: admin/index.php:219
 #: admin/view/ai-analysis.php:19
 #: admin/view/partials/header.php:144
 msgid "Settings"
 msgstr ""
 
-#: admin/config/index.php:1156
-#: admin/config/index.php:1157
+#: admin/config/index.php:1162
+#: admin/config/index.php:1163
 msgid "Search settings"
 msgstr ""
 
-#: admin/config/index.php:1158
+#: admin/config/index.php:1164
 msgid "Matching settings"
 msgstr ""
 
-#: admin/config/index.php:1173
+#: admin/config/index.php:1179
 msgid "Setup status"
 msgstr ""
 
-#: admin/config/index.php:1173
+#: admin/config/index.php:1179
 msgid "What your privacy settings do"
 msgstr ""
 
-#: admin/config/index.php:1175
+#: admin/config/index.php:1181
 msgid "A plain summary of how SlimStat treats visitor data with the settings saved below. It is not legal advice: what you must do depends on your site, your visitors and the laws that apply to you."
 msgstr ""
 
-#: admin/config/index.php:1185
+#: admin/config/index.php:1191
 msgid "Needs attention:"
 msgstr ""
 
-#: admin/config/index.php:1194
-msgid "Checked the summary and the settings below? Mark the review complete to stop the reminder. Your settings stay as they are."
+#: admin/config/index.php:1199
+msgid "Finish your privacy setup: new installs and updates"
 msgstr ""
 
-#: admin/config/index.php:1195
-msgid "Mark privacy review as complete"
+#: admin/config/index.php:1200
+msgid "Updates preserve your saved choices and historical records. New installs use reduced collection. This summary describes settings; it does not inspect stored personal data or certify legal compliance."
 msgstr ""
 
-#: admin/config/index.php:1198
-msgid "Privacy review completed."
+#: admin/config/index.php:1202
+msgid "Decide whether all analytics must wait for consent. If so, enable Require visitor consent and Wait for consent before any analytics, then select your banner. WP Consent API is a bridge: it also needs a banner that sends statistics decisions."
 msgstr ""
 
 #: admin/config/index.php:1203
-msgid "Erasure request for an IP address: clears the IP, username, email and fingerprint on every record stored with that full address and keeps the pageviews. Records stored with an anonymized or hashed IP cannot be matched to an address. For a person with an account or email, use Tools, Erase Personal Data."
+msgid "Test as a logged-out visitor in a private window: before choosing, after Decline, after Accept, and after withdrawing through Privacy settings. Check the reports and cookies each time. Repeat with your page cache enabled and on mobile. A connected plugin alone does not prove that consent works."
+msgstr ""
+
+#: admin/config/index.php:1204
+msgid "Review live and archive retention separately. Archiving keeps data. Shorter retention can permanently remove old records at the next cleanup; back up anything you must keep first. Masking reports does not erase stored identifiers."
 msgstr ""
 
 #: admin/config/index.php:1205
-msgid "Anonymize records for this IP"
+msgid "Update your privacy notice with your purposes, data collected, legal basis, retention and contact details. Review Pro email recipients, saved AI analyses and external providers separately. Exported files, delivered emails, backups and server logs are outside this cleanup."
 msgstr ""
 
-#: admin/config/index.php:1217
-msgid "New installs start with stricter privacy settings than this site has saved. Updates never change your settings. To use the stricter ones, apply them here. This changes only:"
+#: admin/config/index.php:1207
+msgid "Open the WordPress privacy policy guide"
 msgstr ""
 
-#: admin/config/index.php:1220
-#: admin/config/index.php:1327
-#: src/Services/SettingsStatus.php:124
-msgid "On"
+#: admin/config/index.php:1207
+msgid "Export Personal Data"
 msgstr ""
 
-#: admin/config/index.php:1220
-#: admin/config/index.php:1327
-#: src/Services/SettingsStatus.php:74
-#: src/Services/SettingsStatus.php:108
-msgid "Off"
+#: admin/config/index.php:1207
+msgid "Erase Personal Data"
+msgstr ""
+
+#: admin/config/index.php:1208
+msgid "If you are unsure which rules apply, review these choices with your privacy adviser. Cookieless analytics, truncated IPs and daily hashes do not by themselves establish a consent exemption."
+msgstr ""
+
+#: admin/config/index.php:1214
+msgid "Checked the summary and the settings below? Mark the review complete to stop the reminder. Your settings stay as they are."
+msgstr ""
+
+#: admin/config/index.php:1215
+msgid "Mark privacy review as complete"
+msgstr ""
+
+#: admin/config/index.php:1218
+msgid "Privacy reminder dismissed. Consent behavior has not been automatically verified."
 msgstr ""
 
 #: admin/config/index.php:1223
-msgid "After that, returning visitors are estimated without a cookie, and visitors who send Do Not Track or Global Privacy Control are no longer counted. Records already stored stay as they are."
-msgstr ""
-
-#: admin/config/index.php:1223
-msgid "The SlimStat consent banner selected below will be shown to visitors."
+msgid "Erasure request for an IP address: clears the IP, username, email and fingerprint on every record stored with that full address and keeps the pageviews. Records stored with an anonymized or hashed IP cannot be matched to an address. For a person with an account or email, use Tools, Erase Personal Data."
 msgstr ""
 
 #: admin/config/index.php:1225
+msgid "Anonymize records for this IP"
+msgstr ""
+
+#: admin/config/index.php:1237
+msgid "New installs start with stricter privacy settings than this site has saved. Updates never change your settings. To use the stricter ones, apply them here. This changes only:"
+msgstr ""
+
+#: admin/config/index.php:1240
+#: admin/config/index.php:1348
+#: src/Services/SettingsStatus.php:129
+msgid "On"
+msgstr ""
+
+#: admin/config/index.php:1240
+#: admin/config/index.php:1348
+#: src/Services/SettingsStatus.php:76
+#: src/Services/SettingsStatus.php:113
+msgid "Off"
+msgstr ""
+
+#: admin/config/index.php:1243
+msgid "After that, returning visitors are estimated without a cookie, and visitors who send Do Not Track or Global Privacy Control are no longer counted. Records already stored stay as they are."
+msgstr ""
+
+#: admin/config/index.php:1243
+msgid "The SlimStat consent banner selected below will be shown to visitors."
+msgstr ""
+
+#: admin/config/index.php:1245
+msgid "This preset does not enable consent-only counting, choose a consent source, change retention or erase old data. Review those separately."
+msgstr ""
+
+#: admin/config/index.php:1246
 msgid "Apply privacy-safe settings"
 msgstr ""
 
-#: admin/config/index.php:1232
+#: admin/config/index.php:1253
 #: admin/view/index.php:22
 msgid "<strong>AdBlock browser extension detected.</strong> If you see this notice, it means that your browser is not loading our stylesheet and/or JavaScript files correctly. This could be caused by an overzealous ad blocker feature enabled in your browser (AdBlock Plus and friends). <a href=\"https://wp-slimstat.com/resources/the-reports-are-not-being-rendered-correctly-or-buttons-do-not-work\" target=\"_blank\">Please make sure to add an exception</a> to your configuration and allow the browser to load these assets."
 msgstr ""
 
-#: admin/config/index.php:1237
+#: admin/config/index.php:1258
 msgid "Pro settings"
 msgstr ""
 
-#: admin/config/index.php:1239
+#: admin/config/index.php:1260
 msgid "Install and activate the Pro plugin, then enter your license key here. Activating the plugin and activating a license are separate steps. Your current Free settings stay unchanged."
 msgstr ""
 
-#: admin/config/index.php:1240
+#: admin/config/index.php:1261
 msgid "Install and activate the Pro plugin to configure these settings. Your current Free settings stay unchanged."
 msgstr ""
 
-#: admin/config/index.php:1243
+#: admin/config/index.php:1264
 msgid "A Pro license gives you plugin updates and support."
 msgstr ""
 
-#: admin/config/index.php:1244
+#: admin/config/index.php:1265
 msgid "With Pro, choose which pages heatmaps track and how often, use an internal IP location lookup and keep stats in an external database."
 msgstr ""
 
-#: admin/config/index.php:1285
+#: admin/config/index.php:1306
 msgid "Network-wide"
 msgstr ""
 
-#: admin/config/index.php:1288
+#: admin/config/index.php:1309
 msgid "Network"
 msgstr ""
 
-#: admin/config/index.php:1288
+#: admin/config/index.php:1309
 msgid "Site"
 msgstr ""
 
-#: admin/config/index.php:1453
+#: admin/config/index.php:1474
 msgid "Save Changes"
 msgstr ""
 
@@ -1490,8 +1542,8 @@ msgid "Define the conversions that matter, then string them into funnels to see 
 msgstr ""
 
 #: admin/index.php:171
-#: admin/index.php:4797
-#: admin/index.php:4825
+#: admin/index.php:4798
+#: admin/index.php:4826
 #: admin/view/wp-slimstat-reports.php:951
 #: src/Shortcodes/Shortcode.php:78
 msgid "Ecommerce"
@@ -1502,9 +1554,9 @@ msgid "Sales, orders and the traffic that drove them."
 msgstr ""
 
 #: admin/index.php:180
-#: admin/index.php:2432
-#: admin/index.php:4805
-#: admin/index.php:4824
+#: admin/index.php:2433
+#: admin/index.php:4806
+#: admin/index.php:4825
 #: admin/view/heatmaps.php:61
 #: admin/view/heatmaps.php:125
 #: admin/view/heatmaps.php:209
@@ -1530,8 +1582,8 @@ msgid "Email Report"
 msgstr ""
 
 #: admin/index.php:204
-#: admin/index.php:2860
-#: admin/index.php:4813
+#: admin/index.php:2861
+#: admin/index.php:4814
 msgid "Shortcodes"
 msgstr ""
 
@@ -1545,7 +1597,7 @@ msgid "Videos"
 msgstr ""
 
 #: admin/index.php:235
-#: admin/index.php:4835
+#: admin/index.php:4836
 #: admin/view/partials/header.php:92
 #: admin/view/partials/pro-adds.php:18
 #: admin/view/upgrade-pro.php:87
@@ -1563,17 +1615,17 @@ msgstr ""
 msgid "Inactive Reports"
 msgstr ""
 
-#: admin/index.php:638
+#: admin/index.php:637
 #: src/Services/Admin/VideoTutorials.php:48
 msgid "New"
 msgstr ""
 
-#: admin/index.php:653
+#: admin/index.php:652
 msgid "Tutorial"
 msgstr ""
 
-#: admin/index.php:656
-#: admin/index.php:2320
+#: admin/index.php:655
+#: admin/index.php:2321
 #: admin/view/partials/ecommerce.php:110
 #: admin/view/partials/header.php:81
 #: admin/view/upgrade-pro.php:116
@@ -1583,135 +1635,135 @@ msgid "Pro"
 msgstr ""
 
 #. translators: %s: site name
-#: admin/index.php:758
+#: admin/index.php:757
 #, php-format
 msgid "[%s] Your SlimStat sample report"
 msgstr ""
 
-#: admin/index.php:799
+#: admin/index.php:798
 msgid "Settings could not be saved."
 msgstr ""
 
-#: admin/index.php:2061
-#: admin/index.php:2078
+#: admin/index.php:2062
+#: admin/index.php:2079
 msgid "SlimStat"
 msgstr ""
 
 #. translators: %s: formatted count for the previous day.
-#: admin/index.php:2222
-#: admin/index.php:2328
-#: admin/index.php:2348
+#: admin/index.php:2223
+#: admin/index.php:2329
+#: admin/index.php:2349
 #, php-format
 msgid "%s yesterday"
 msgstr ""
 
-#: admin/index.php:2223
-#: admin/index.php:2299
+#: admin/index.php:2224
+#: admin/index.php:2300
 #: views/reports/live-analytics.php:72
 msgid "Visitors online"
 msgstr ""
 
-#: admin/index.php:2224
-#: admin/index.php:2300
+#: admin/index.php:2225
+#: admin/index.php:2301
 #: src/Shortcodes/Shortcode.php:81
 msgid "Count"
 msgstr ""
 
-#: admin/index.php:2225
-#: admin/index.php:2286
-#: admin/index.php:2376
+#: admin/index.php:2226
+#: admin/index.php:2287
+#: admin/index.php:2377
 #: src/Modules/Chart.php:177
 msgid "Now"
 msgstr ""
 
-#: admin/index.php:2226
-#: admin/index.php:2287
-#: admin/index.php:2376
+#: admin/index.php:2227
+#: admin/index.php:2288
+#: admin/index.php:2377
 msgid "min ago"
 msgstr ""
 
 #. translators: %s: formatted online visitor count inside its updating HTML span.
-#: admin/index.php:2314
+#: admin/index.php:2315
 #, php-format
 msgid "Online: %s"
 msgstr ""
 
-#: admin/index.php:2316
-#: admin/index.php:2335
+#: admin/index.php:2317
+#: admin/index.php:2336
 #: admin/view/partials/header.php:114
 msgid "Visitors online (last 30 min)"
 msgstr ""
 
-#: admin/index.php:2340
+#: admin/index.php:2341
 msgid "Realtime"
 msgstr ""
 
-#: admin/index.php:2344
+#: admin/index.php:2345
 msgid "Sessions Today"
 msgstr ""
 
-#: admin/index.php:2352
+#: admin/index.php:2353
 msgid "Views Today"
 msgstr ""
 
-#: admin/index.php:2357
+#: admin/index.php:2358
 msgid "Referrals Today"
 msgstr ""
 
-#: admin/index.php:2390
+#: admin/index.php:2391
 msgid "Pro traffic chart preview"
 msgstr ""
 
-#: admin/index.php:2392
+#: admin/index.php:2393
 msgid "See traffic as it happens"
 msgstr ""
 
-#: admin/index.php:2394
+#: admin/index.php:2395
 msgid "See Pro plans"
 msgstr ""
 
-#: admin/index.php:2409
+#: admin/index.php:2410
 #: src/Services/Admin/DashboardWidget.php:137
 msgid "Open Overview"
 msgstr ""
 
-#: admin/index.php:2430
+#: admin/index.php:2431
 msgid "Heatmap"
 msgstr ""
 
-#: admin/index.php:2432
+#: admin/index.php:2433
 #: admin/view/heatmaps.php:110
 msgid "Page heatmap"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2596
+#: admin/index.php:2597
 #, php-format
 msgid "Pageviews in the last %s days"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2596
+#: admin/index.php:2597
 msgid "Views"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2599
+#: admin/index.php:2600
 #, php-format
 msgid "Unique IPs in the last %s days"
 msgstr ""
 
-#: admin/index.php:2630
+#: admin/index.php:2631
 msgid "Check heatmap availability for this page. Recorded activity is required."
 msgstr ""
 
-#: admin/index.php:2630
+#: admin/index.php:2631
 #: admin/assets/js/heatmaps.js:116
 #: admin/assets/js/heatmaps.js:119
 msgid "View heatmap"
 msgstr ""
 
-#: admin/index.php:2683
+#: admin/index.php:2684
 #: admin/view/ai-analysis.php:75
 #: admin/view/videos.php:17
 #: src/Services/Admin/InsightPanel.php:37
@@ -1720,126 +1772,126 @@ msgstr ""
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: admin/index.php:2695
-#: admin/index.php:4614
-#: admin/index.php:4662
+#: admin/index.php:2696
+#: admin/index.php:4615
+#: admin/index.php:4663
 #: src/Migration/Admin/MigrationAdmin.php:320
 #: src/Migration/Admin/MigrationAdmin.php:457
-#: wp-slimstat.php:2964
+#: wp-slimstat.php:2972
 msgid "Permission denied"
 msgstr ""
 
-#: admin/index.php:2704
+#: admin/index.php:2705
 msgid "Invalid notice."
 msgstr ""
 
-#: admin/index.php:2713
-#: admin/index.php:2822
+#: admin/index.php:2714
+#: admin/index.php:2823
 msgid "Could not save dismissal. Try again."
 msgstr ""
 
-#: admin/index.php:2786
+#: admin/index.php:2787
 #: src/Services/ProLicense.php:184
 msgid "Open Plugins"
 msgstr ""
 
-#: admin/index.php:2790
+#: admin/index.php:2791
 msgid "Analytics database changed."
 msgstr ""
 
-#: admin/index.php:2791
+#: admin/index.php:2792
 msgid "New visits are now saved to your WordPress database. Older visits remain in your external database. Reactivate the Custom DB addon or activate SlimStat Pro to reconnect. No data is moved or merged."
 msgstr ""
 
-#: admin/index.php:2799
+#: admin/index.php:2800
 msgid "Custom Database is now part of SlimStat Pro."
 msgstr ""
 
-#: admin/index.php:2800
+#: admin/index.php:2801
 msgid "Your external database is provided by the retired \"SlimStat Analytics - Custom DB\" addon, which no longer receives updates or fixes. SlimStat 6 moved Custom Database into SlimStat Pro. Activate Pro to verify the connection and take over the same database automatically. Your data stays where it is; there is nothing to copy or set up."
 msgstr ""
 
-#: admin/index.php:2802
+#: admin/index.php:2803
 msgid "Activate SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:2802
+#: admin/index.php:2803
 #: admin/view/heatmaps.php:224
 msgid "Get SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:2804
+#: admin/index.php:2805
 msgid "The \"SlimStat Analytics - Custom DB\" addon is active but uses your WordPress database, so it does nothing. You can deactivate it. Your data stays where it is."
 msgstr ""
 
-#: admin/index.php:2851
-#: admin/index.php:2862
+#: admin/index.php:2852
+#: admin/index.php:2863
 msgid "New in SlimStat 6"
 msgstr ""
 
-#: admin/index.php:2852
+#: admin/index.php:2853
 msgid "Dismiss SlimStat 6 announcement"
 msgstr ""
 
-#: admin/index.php:2854
+#: admin/index.php:2855
 msgid "Channels / UTM Campaigns"
 msgstr ""
 
-#: admin/index.php:2854
+#: admin/index.php:2855
 #: admin/view/wp-slimstat-reports.php:939
 msgid "Audience Location"
 msgstr ""
 
-#: admin/index.php:2856
+#: admin/index.php:2857
 #: admin/view/upgrade-pro.php:82
 msgid "Open Ecommerce"
 msgstr ""
 
-#: admin/index.php:2856
+#: admin/index.php:2857
 msgid "Ecommerce: Net sales in Free"
 msgstr ""
 
-#: admin/index.php:2858
+#: admin/index.php:2859
 #: admin/view/upgrade-pro.php:40
 msgid "Open Heatmaps"
 msgstr ""
 
-#: admin/index.php:2858
+#: admin/index.php:2859
 msgid "Heatmaps: page previews, detail in Pro"
 msgstr ""
 
-#: admin/index.php:2862
+#: admin/index.php:2863
 msgid "Explore features"
 msgstr ""
 
-#: admin/index.php:2864
+#: admin/index.php:2865
 #: admin/view/upgrade-pro.php:51
 msgid "Open AI Analysis"
 msgstr ""
 
-#: admin/index.php:2864
+#: admin/index.php:2865
 msgid "AI Analysis: prompts in Free, analysis in Pro"
 msgstr ""
 
-#: admin/index.php:2870
-#: admin/index.php:2897
+#: admin/index.php:2871
+#: admin/index.php:2898
 msgid "Explore Pro"
 msgstr ""
 
-#: admin/index.php:2987
+#: admin/index.php:2988
 msgid "Page URL"
 msgstr ""
 
-#: admin/index.php:2988
+#: admin/index.php:2989
 #: admin/view/right-now.php:318
 msgid "Content Type"
 msgstr ""
 
-#: admin/index.php:2989
+#: admin/index.php:2990
 msgid "Content ID"
 msgstr ""
 
-#: admin/index.php:2990
+#: admin/index.php:2991
 #: admin/view/right-now.php:278
 #: admin/view/wp-slimstat-db.php:63
 #: admin/view/wp-slimstat-reports.php:78
@@ -1850,256 +1902,256 @@ msgstr ""
 msgid "Search Terms"
 msgstr ""
 
-#: admin/index.php:2992
+#: admin/index.php:2993
 #: admin/view/wp-slimstat-db.php:60
 #: src/Services/Privacy/DataExporter.php:138
 msgid "Browser"
 msgstr ""
 
-#: admin/index.php:2993
+#: admin/index.php:2994
 #: admin/view/wp-slimstat-db.php:65
 #: src/Services/Privacy/DataExporter.php:145
 msgid "Operating System"
 msgstr ""
 
-#: admin/index.php:2994
+#: admin/index.php:2995
 #: admin/view/wp-slimstat-db.php:67
 msgid "Referer"
 msgstr ""
 
-#: admin/index.php:2995
+#: admin/index.php:2996
 #: src/Services/Privacy/DataExporter.php:101
 msgid "Username"
 msgstr ""
 
-#: admin/index.php:2996
+#: admin/index.php:2997
 msgid "Event"
 msgstr ""
 
-#: admin/index.php:3120
-#: admin/index.php:3196
-#: admin/index.php:3226
-#: admin/index.php:3305
-#: admin/index.php:3406
-#: admin/index.php:3775
+#: admin/index.php:3121
+#: admin/index.php:3197
+#: admin/index.php:3227
+#: admin/index.php:3306
+#: admin/index.php:3407
+#: admin/index.php:3776
 #: src/Modules/Chart.php:74
 #: src/Reports/Types/Analytics/LiveAnalyticsReport.php:645
 msgid "Insufficient permissions"
 msgstr ""
 
-#: admin/index.php:3125
+#: admin/index.php:3126
 msgid "Invalid goal definition"
 msgstr ""
 
-#: admin/index.php:3154
+#: admin/index.php:3155
 msgid "Too many goals stored. Delete unused goals before adding more."
 msgstr ""
 
 #. translators: %d is the max goal count for the tier
-#: admin/index.php:3173
+#: admin/index.php:3174
 #, php-format
 msgid "Goal limit reached (%d). Upgrade to Pro for more goals."
 msgstr ""
 
-#: admin/index.php:3201
+#: admin/index.php:3202
 msgid "Invalid goal id"
 msgstr ""
 
-#: admin/index.php:3210
+#: admin/index.php:3211
 msgid "Goal not found"
 msgstr ""
 
-#: admin/index.php:3231
+#: admin/index.php:3232
 msgid "Funnels require SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:3237
+#: admin/index.php:3238
 msgid "Funnels require 2-5 steps"
 msgstr ""
 
-#: admin/index.php:3244
+#: admin/index.php:3245
 msgid "Invalid step definition"
 msgstr ""
 
-#: admin/index.php:3261
+#: admin/index.php:3262
 msgid "Funnel name is required"
 msgstr ""
 
 #. translators: %d: maximum number of funnels allowed.
-#: admin/index.php:3283
+#: admin/index.php:3284
 #, php-format
 msgid "Funnel limit reached (%d)."
 msgstr ""
 
-#: admin/index.php:3310
+#: admin/index.php:3311
 msgid "Invalid funnel id"
 msgstr ""
 
-#: admin/index.php:3319
-#: admin/index.php:3352
+#: admin/index.php:3320
+#: admin/index.php:3353
 msgid "Funnel not found"
 msgstr ""
 
-#: admin/index.php:3411
+#: admin/index.php:3412
 msgid "Step is missing required fields"
 msgstr ""
 
-#: admin/index.php:3608
+#: admin/index.php:3609
 msgid "Invalid saved filter data."
 msgstr ""
 
-#: admin/index.php:3617
-#: admin/index.php:3621
-#: admin/index.php:3655
-#: admin/index.php:3688
+#: admin/index.php:3618
+#: admin/index.php:3622
+#: admin/index.php:3656
+#: admin/index.php:3689
 msgid "Invalid filter data."
 msgstr ""
 
-#: admin/index.php:3639
+#: admin/index.php:3640
 msgid "Already saved"
 msgstr ""
 
-#: admin/index.php:3647
+#: admin/index.php:3648
 msgid "Saved"
 msgstr ""
 
-#: admin/index.php:3684
+#: admin/index.php:3685
 msgid "Delete this filter"
 msgstr ""
 
-#: admin/index.php:4621
-#: admin/index.php:4669
+#: admin/index.php:4622
+#: admin/index.php:4670
 #: src/Services/GeoService.php:107
 #: src/Services/GeoService.php:134
 msgid "Geolocation is disabled."
 msgstr ""
 
-#: admin/index.php:4626
+#: admin/index.php:4627
 msgid "Cloudflare geolocation does not require a database."
 msgstr ""
 
-#: admin/index.php:4637
+#: admin/index.php:4638
 #: src/Services/GeoService.php:116
 msgid "Geolocation database updated."
 msgstr ""
 
-#: admin/index.php:4640
+#: admin/index.php:4641
 #: src/Services/GeoService.php:116
 msgid "The geolocation database could not be updated."
 msgstr ""
 
-#: admin/index.php:4642
+#: admin/index.php:4643
 msgid "Please check your MaxMind license key and try again."
 msgstr ""
 
 #. translators: %s: geolocation database error details.
-#: admin/index.php:4647
+#: admin/index.php:4648
 #, php-format
 msgid "Details: %s"
 msgstr ""
 
-#: admin/index.php:4653
+#: admin/index.php:4654
 msgid "An unexpected error occurred while updating the geolocation database."
 msgstr ""
 
-#: admin/index.php:4673
+#: admin/index.php:4674
 msgid "Cloudflare geolocation is active. No database to check."
 msgstr ""
 
-#: admin/index.php:4678
+#: admin/index.php:4679
 msgid "The geolocation database is ready."
 msgstr ""
 
-#: admin/index.php:4678
+#: admin/index.php:4679
 msgid "The geolocation database was not found."
 msgstr ""
 
-#: admin/index.php:4683
+#: admin/index.php:4684
 msgid "An unexpected error occurred while checking the geolocation database."
 msgstr ""
 
-#: admin/index.php:4718
+#: admin/index.php:4719
 msgid "Key terms"
 msgstr ""
 
-#: admin/index.php:4719
+#: admin/index.php:4720
 msgid "Pageview"
 msgstr ""
 
-#: admin/index.php:4719
+#: admin/index.php:4720
 msgid "One page opened by a visitor. SlimStat counts one each time its tracker runs on a page."
 msgstr ""
 
-#: admin/index.php:4720
+#: admin/index.php:4721
 msgid "Visit"
 msgstr ""
 
-#: admin/index.php:4720
+#: admin/index.php:4721
 msgid "The pageviews of one visitor in one sitting. A visit ends after 30 minutes without activity; change this in Settings › Tracker › Visit duration."
 msgstr ""
 
-#: admin/index.php:4721
+#: admin/index.php:4722
 msgid "Human visit"
 msgstr ""
 
-#: admin/index.php:4721
+#: admin/index.php:4722
 msgid "A visit from a person using a browser. Bots are left out."
 msgstr ""
 
-#: admin/index.php:4722
+#: admin/index.php:4723
 msgid "Bot"
 msgstr ""
 
-#: admin/index.php:4722
+#: admin/index.php:4723
 msgid "A program that opens pages on its own, such as a search engine or AI crawler."
 msgstr ""
 
-#: admin/index.php:4723
+#: admin/index.php:4724
 msgid "Known visitor"
 msgstr ""
 
-#: admin/index.php:4723
+#: admin/index.php:4724
 msgid "A visitor SlimStat can name: someone logged in, or someone who left a comment. Names and emails are stored only when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4724
+#: admin/index.php:4725
 msgid "Unique IP"
 msgstr ""
 
-#: admin/index.php:4724
+#: admin/index.php:4725
 msgid "How many different internet addresses visited. People in one office or on one mobile network can share an address, so treat it as an estimate."
 msgstr ""
 
-#: admin/index.php:4725
+#: admin/index.php:4726
 #: admin/view/right-now.php:211
 #: admin/view/wp-slimstat-db.php:93
 msgid "Originating IP"
 msgstr ""
 
-#: admin/index.php:4725
+#: admin/index.php:4726
 msgid "The visitor's own address when they reach you through a proxy. Usually empty."
 msgstr ""
 
-#: admin/index.php:4726
+#: admin/index.php:4727
 #: admin/view/wp-slimstat-db.php:68
 #: src/Reports/AcquisitionReport.php:25
 msgid "Channel"
 msgstr ""
 
-#: admin/index.php:4726
+#: admin/index.php:4727
 msgid "The kind of source that sent a visit, such as Organic Search, Paid Social, Email or Referral."
 msgstr ""
 
-#: admin/index.php:4727
+#: admin/index.php:4728
 #: src/Tracker/Acquisition.php:83
 msgid "Direct / unknown"
 msgstr ""
 
-#: admin/index.php:4727
+#: admin/index.php:4728
 msgid "Visits that arrived without a source, such as typed addresses and bookmarks. Some email apps and chat links land here too."
 msgstr ""
 
-#: admin/index.php:4728
+#: admin/index.php:4729
 #: src/Ecommerce/Report.php:475
 #: src/Ecommerce/Report.php:489
 #: src/Reports/AcquisitionReport.php:108
@@ -2111,763 +2163,763 @@ msgstr ""
 msgid "Unassigned"
 msgstr ""
 
-#: admin/index.php:4728
+#: admin/index.php:4729
 msgid "Pageviews recorded before channel reports were set up, or a link that was missing a campaign tag."
 msgstr ""
 
-#: admin/index.php:4729
+#: admin/index.php:4730
 msgid "Search terms"
 msgstr ""
 
-#: admin/index.php:4729
+#: admin/index.php:4730
 msgid "The words a visitor searched for, when the search engine shares them. Google usually does not."
 msgstr ""
 
-#: admin/index.php:4730
+#: admin/index.php:4731
 msgid "SERP"
 msgstr ""
 
-#: admin/index.php:4730
+#: admin/index.php:4731
 msgid "Short for search engine results page: the list of results a search engine shows."
 msgstr ""
 
-#: admin/index.php:4731
+#: admin/index.php:4732
 msgid "User agent"
 msgstr ""
 
-#: admin/index.php:4731
+#: admin/index.php:4732
 msgid "The text a browser or bot sends to describe itself. SlimStat reads the browser, operating system and device from it."
 msgstr ""
 
-#: admin/index.php:4732
+#: admin/index.php:4733
 msgid "Outbound link"
 msgstr ""
 
-#: admin/index.php:4732
+#: admin/index.php:4733
 msgid "A link on your site that leads to another website."
 msgstr ""
 
-#: admin/index.php:4735
+#: admin/index.php:4736
 msgid "Filters"
 msgstr ""
 
-#: admin/index.php:4735
+#: admin/index.php:4736
 msgid "Filters narrow every report on the page. Pick a filter, a condition such as \"equals\" or \"contains\", and a value."
 msgstr ""
 
-#: admin/index.php:4736
+#: admin/index.php:4737
 msgid "The browser, e.g. Chrome or Safari."
 msgstr ""
 
-#: admin/index.php:4737
+#: admin/index.php:4738
 msgid "Two lowercase letters, e.g. us or de."
 msgstr ""
 
-#: admin/index.php:4738
+#: admin/index.php:4739
 msgid "The visitor's internet address. Your privacy settings may shorten it or replace it with a code."
 msgstr ""
 
-#: admin/index.php:4739
+#: admin/index.php:4740
 msgid "The words a visitor searched for, when the search engine shares them."
 msgstr ""
 
-#: admin/index.php:4740
+#: admin/index.php:4741
 msgid "The browser's language, e.g. en-us or de-de."
 msgstr ""
 
-#: admin/index.php:4741
+#: admin/index.php:4742
 msgid "e.g. win10, macosx, ios or android."
 msgstr ""
 
-#: admin/index.php:4742
+#: admin/index.php:4743
 msgid "The address of a page on your site, e.g. /about/."
 msgstr ""
 
-#: admin/index.php:4743
+#: admin/index.php:4744
 msgid "The full address of the page that sent the visitor."
 msgstr ""
 
-#: admin/index.php:4744
+#: admin/index.php:4745
 msgid "e.g. Organic Search or Email. Start typing and pick one from the list."
 msgstr ""
 
-#: admin/index.php:4745
+#: admin/index.php:4746
 msgid "The site or tag that sent the visit, e.g. google or newsletter."
 msgstr ""
 
-#: admin/index.php:4746
+#: admin/index.php:4747
 msgid "The campaign name in a tagged link, e.g. autumn."
 msgstr ""
 
-#: admin/index.php:4747
+#: admin/index.php:4748
 msgid "Who sent the tagged link, e.g. newsletter."
 msgstr ""
 
-#: admin/index.php:4748
+#: admin/index.php:4749
 msgid "The kind of tagged link, e.g. email or cpc."
 msgstr ""
 
-#: admin/index.php:4749
+#: admin/index.php:4750
 msgid "Which link or ad was clicked, when you tag them apart."
 msgstr ""
 
-#: admin/index.php:4750
+#: admin/index.php:4751
 msgid "The paid search keyword in a tagged link."
 msgstr ""
 
-#: admin/index.php:4751
+#: admin/index.php:4752
 msgid "The campaign ID in a tagged link."
 msgstr ""
 
-#: admin/index.php:4752
+#: admin/index.php:4753
 msgid "The name of a logged-in visitor or commenter, when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4753
+#: admin/index.php:4754
 msgid "The email of a logged-in visitor or commenter, when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4754
+#: admin/index.php:4755
 msgid "The address of a link to another website that the visitor clicked."
 msgstr ""
 
-#: admin/index.php:4755
+#: admin/index.php:4756
 msgid "The visitor's time zone, in minutes from UTC."
 msgstr ""
 
-#: admin/index.php:4756
+#: admin/index.php:4757
 msgid "A code made from browser details that helps tell visitors apart."
 msgstr ""
 
-#: admin/index.php:4757
+#: admin/index.php:4758
 msgid "How long the page took to load, in milliseconds."
 msgstr ""
 
-#: admin/index.php:4760
+#: admin/index.php:4761
 msgid "Advanced filters"
 msgstr ""
 
-#: admin/index.php:4761
+#: admin/index.php:4762
 msgid "e.g. 128."
 msgstr ""
 
-#: admin/index.php:4762
+#: admin/index.php:4763
 msgid "0 for a regular browser, 1 for a bot, 2 for mobile, 3 for a feed reader."
 msgstr ""
 
-#: admin/index.php:4763
+#: admin/index.php:4764
 msgid "The full text a browser or bot sends about itself."
 msgstr ""
 
-#: admin/index.php:4764
+#: admin/index.php:4765
 msgid "Listed only when Settings › Tracker › Geolocation precision is set to City."
 msgstr ""
 
-#: admin/index.php:4765
+#: admin/index.php:4766
 msgid "Latitude and longitude. Listed only when geolocation precision is set to City."
 msgstr ""
 
-#: admin/index.php:4766
+#: admin/index.php:4767
 msgid "Tags SlimStat adds to a pageview, e.g. user:5 for the logged-in user with ID 5. \"Equals\" matches part of the text here."
 msgstr ""
 
-#: admin/index.php:4767
+#: admin/index.php:4768
 msgid "How long your server took to respond, in milliseconds."
 msgstr ""
 
-#: admin/index.php:4768
+#: admin/index.php:4769
 msgid "The username of the post's author."
 msgstr ""
 
-#: admin/index.php:4769
+#: admin/index.php:4770
 msgid "The ID of a category, tag or other term on the post."
 msgstr ""
 
-#: admin/index.php:4770
+#: admin/index.php:4771
 msgid "The visitor's own address behind a proxy, when there is one."
 msgstr ""
 
-#: admin/index.php:4771
+#: admin/index.php:4772
 msgid "The kind of page, e.g. post, page, category, search, home or 404. Custom post types start with cpt:, e.g. cpt:product."
 msgstr ""
 
-#: admin/index.php:4772
+#: admin/index.php:4773
 msgid "The ID of the post or page."
 msgstr ""
 
-#: admin/index.php:4773
 #: admin/index.php:4774
+#: admin/index.php:4775
 msgid "In pixels."
 msgstr ""
 
-#: admin/index.php:4775
+#: admin/index.php:4776
 msgid "The browser window size in pixels, e.g. 1920x1080."
 msgstr ""
 
-#: admin/index.php:4776
+#: admin/index.php:4777
 msgid "The visit a pageview belongs to. For people only, use \"Visit ID is greater than 0\" with \"Browser Type is not equal to 1\"."
 msgstr ""
 
-#: admin/index.php:4777
+#: admin/index.php:4778
 msgid "To filter by date, use the date picker at the top of the page."
 msgstr ""
 
-#: admin/index.php:4779
-#: admin/index.php:4940
+#: admin/index.php:4780
+#: admin/index.php:4941
 msgid "Build campaign link"
 msgstr ""
 
-#: admin/index.php:4780
-#: admin/index.php:4826
+#: admin/index.php:4781
+#: admin/index.php:4827
 msgid "Channels and UTM"
 msgstr ""
 
-#: admin/index.php:4781
+#: admin/index.php:4782
 msgid "Channels group visits by where they came from: search, social, email, other websites, AI assistants and more. When a link carries campaign tags, the tags decide the channel."
 msgstr ""
 
 #. translators: %s: an example link ending with campaign tags.
-#: admin/index.php:4783
+#: admin/index.php:4784
 #, php-format
 msgid "To see a campaign, add tags to the links you share, e.g. %s. Tag links that bring people to your site, not links between your own pages."
 msgstr ""
 
 #. translators: %s: a "Build campaign link" link to the Traffic Sources screen.
-#: admin/index.php:4785
+#: admin/index.php:4786
 #, php-format
 msgid "To make a tagged link, use %s on Traffic Sources."
 msgstr ""
 
-#: admin/index.php:4786
+#: admin/index.php:4787
 msgid "Free shows the top two channels and campaigns in each report. Pro shows more, up to the SQL limit in Settings."
 msgstr ""
 
-#: admin/index.php:4787
+#: admin/index.php:4788
 msgid "Guide: track campaigns with UTM tags"
 msgstr ""
 
-#: admin/index.php:4790
-#: admin/index.php:4823
+#: admin/index.php:4791
+#: admin/index.php:4824
 #: src/Services/Admin/VideoTutorials.php:84
 msgid "Goals and funnels"
 msgstr ""
 
-#: admin/index.php:4791
+#: admin/index.php:4792
 msgid "A goal counts the visits that did something you care about, such as opening your pricing page or finishing checkout. New goals include your past visits, so results show right away."
 msgstr ""
 
-#: admin/index.php:4792
+#: admin/index.php:4793
 msgid "A funnel is 2 to 5 steps in order. It shows how many visitors reach each step and where they leave."
 msgstr ""
 
-#: admin/index.php:4793
+#: admin/index.php:4794
 msgid "Free includes 1 goal. Pro includes 5 goals and 3 funnels."
 msgstr ""
 
-#: admin/index.php:4794
+#: admin/index.php:4795
 msgid "Guide: goals and funnels"
 msgstr ""
 
-#: admin/index.php:4798
+#: admin/index.php:4799
 msgid "Connects WooCommerce orders to your traffic: sales, orders, top products, and the channels and sites that brought buyers."
 msgstr ""
 
-#: admin/index.php:4799
+#: admin/index.php:4800
 msgid "Needs WooCommerce 8.3 or later on 64-bit PHP. Setup imports past orders in the background, and your orders are not changed."
 msgstr ""
 
-#: admin/index.php:4800
+#: admin/index.php:4801
 msgid "An order shows its source only when SlimStat tracked that visit, so consent choices and exclusions can leave some orders without one."
 msgstr ""
 
-#: admin/index.php:4801
+#: admin/index.php:4802
 msgid "Free includes Net sales and two channel, source and product rows. Pro adds Orders, Average order value, Purchase rate, full rankings, campaign and landing-page revenue, coupons, refunds, CSV export and scheduled email reports."
 msgstr ""
 
-#: admin/index.php:4802
+#: admin/index.php:4803
 msgid "Guide: WooCommerce analytics"
 msgstr ""
 
-#: admin/index.php:4806
+#: admin/index.php:4807
 msgid "Free previews two pages and their most-clicked links and buttons, from the clicks SlimStat already records. Pro unlocks the remaining pages and device insights."
 msgstr ""
 
-#: admin/index.php:4807
+#: admin/index.php:4808
 msgid "Use Search pages to find a page by its path, for example /pricing."
 msgstr ""
 
-#: admin/index.php:4808
+#: admin/index.php:4809
 msgid "On your site, the Heatmap button in the admin bar opens the heatmap for the page you are viewing."
 msgstr ""
 
-#: admin/index.php:4809
+#: admin/index.php:4810
 msgid "Pro shows the page itself with the clicks on top, on phone, tablet and desktop. It adds scroll depth, dead clicks (clicks that do nothing), rage clicks (fast repeated clicks), filters by goal or campaign, export to CSV and a Heatmap insights email."
 msgstr ""
 
-#: admin/index.php:4810
+#: admin/index.php:4811
 msgid "Guide: heatmaps"
 msgstr ""
 
-#: admin/index.php:4814
+#: admin/index.php:4815
 msgid "Shortcodes show SlimStat numbers and reports on any page or post, such as a visitor counter."
 msgstr ""
 
-#: admin/index.php:4815
+#: admin/index.php:4816
 msgid "Open SlimStat › Shortcodes, pick a report, check the preview and copy the shortcode. Paste it into a Shortcode block."
 msgstr ""
 
-#: admin/index.php:4816
+#: admin/index.php:4817
 msgid "Some reports show only to people who can view analytics. The preview tells you when."
 msgstr ""
 
-#: admin/index.php:4817
+#: admin/index.php:4818
 msgid "Pro adds Funnels, Heatmap insights, User Overview and Pages by User."
 msgstr ""
 
-#: admin/index.php:4818
+#: admin/index.php:4819
 msgid "Guide: Shortcode Playground"
 msgstr ""
 
-#: admin/index.php:4822
+#: admin/index.php:4823
 msgid "Pro features"
 msgstr ""
 
-#: admin/index.php:4822
+#: admin/index.php:4823
 msgid "Your Pro plan includes:"
 msgstr ""
 
-#: admin/index.php:4822
+#: admin/index.php:4823
 msgid "SlimStat Pro adds:"
 msgstr ""
 
-#: admin/index.php:4823
+#: admin/index.php:4824
 #: admin/view/upgrade-pro.php:39
 msgid "5 goals and 3 funnels"
 msgstr ""
 
-#: admin/index.php:4824
+#: admin/index.php:4825
 #: admin/view/upgrade-pro.php:40
 msgid "See click and scroll maps for each page on mobile, tablet, and desktop. Find dead clicks and rage clicks, and view campaign visitors separately."
 msgstr ""
 
-#: admin/index.php:4825
+#: admin/index.php:4826
 #: admin/view/upgrade-pro.php:37
 msgid "Compare campaign and landing-page net sales, then explore devices, guest orders, coupons and refunds."
 msgstr ""
 
-#: admin/index.php:4826
+#: admin/index.php:4827
 #: admin/view/upgrade-pro.php:41
 msgid "Every group, up to your SQL limit"
 msgstr ""
 
-#: admin/index.php:4827
+#: admin/index.php:4828
 #: admin/view/upgrade-pro.php:54
 msgid "Real-Time Report"
 msgstr ""
 
-#: admin/index.php:4827
+#: admin/index.php:4828
 #: admin/view/upgrade-pro.php:54
 msgid "Follow visits as they happen, without reloading the page."
 msgstr ""
 
-#: admin/index.php:4828
+#: admin/index.php:4829
 #: admin/view/upgrade-pro.php:55
 msgid "Admin Bar Widget"
 msgstr ""
 
-#: admin/index.php:4828
+#: admin/index.php:4829
 #: admin/view/upgrade-pro.php:55
 msgid "Check today's visitors and pageviews from any screen."
 msgstr ""
 
-#: admin/index.php:4829
+#: admin/index.php:4830
 #: admin/view/upgrade-pro.php:58
 #: src/Shortcodes/Shortcode.php:84
 msgid "User Overview"
 msgstr ""
 
-#: admin/index.php:4829
+#: admin/index.php:4830
 #: admin/view/upgrade-pro.php:58
 msgid "See what each registered user viewed, and when."
 msgstr ""
 
-#: admin/index.php:4830
+#: admin/index.php:4831
 #: admin/view/upgrade-pro.php:60
 msgid "Advanced Whois"
 msgstr ""
 
-#: admin/index.php:4830
+#: admin/index.php:4831
 #: admin/view/upgrade-pro.php:60
 msgid "Look up a visitor's location and network details."
 msgstr ""
 
-#: admin/index.php:4831
+#: admin/index.php:4832
 #: admin/view/upgrade-pro.php:63
 msgid "Email Reports"
 msgstr ""
 
-#: admin/index.php:4831
+#: admin/index.php:4832
 #: admin/view/upgrade-pro.php:63
 msgid "Send the reports you choose to your team on a schedule."
 msgstr ""
 
-#: admin/index.php:4832
+#: admin/index.php:4833
 #: admin/view/upgrade-pro.php:64
 msgid "Data Export"
 msgstr ""
 
-#: admin/index.php:4832
+#: admin/index.php:4833
 #: admin/view/upgrade-pro.php:64
 msgid "Download reports with your dates and filters."
 msgstr ""
 
-#: admin/index.php:4833
+#: admin/index.php:4834
 #: admin/view/upgrade-pro.php:65
 msgid "Custom Database"
 msgstr ""
 
-#: admin/index.php:4833
+#: admin/index.php:4834
 #: admin/view/upgrade-pro.php:65
 msgid "Store your analytics in a separate database."
 msgstr ""
 
-#: admin/index.php:4834
+#: admin/index.php:4835
 #: admin/view/upgrade-pro.php:66
 msgid "Network Analytics"
 msgstr ""
 
-#: admin/index.php:4834
+#: admin/index.php:4835
 #: admin/view/upgrade-pro.php:66
 msgid "Read every site in a multisite network together."
 msgstr ""
 
-#: admin/index.php:4835
+#: admin/index.php:4836
 msgid "See all Pro features"
 msgstr ""
 
-#: admin/index.php:4842
+#: admin/index.php:4843
 msgid "More help"
 msgstr ""
 
-#: admin/index.php:4843
+#: admin/index.php:4844
 msgid "Documentation"
 msgstr ""
 
-#: admin/index.php:4844
+#: admin/index.php:4845
 msgid "Upgrading to SlimStat 6"
 msgstr ""
 
-#: admin/index.php:4845
+#: admin/index.php:4846
 msgid "Not recording visits?"
 msgstr ""
 
-#: admin/index.php:4846
+#: admin/index.php:4847
 msgid "Contact support"
 msgstr ""
 
-#: admin/index.php:4918
+#: admin/index.php:4919
 msgid "Export to CSV with Pro"
 msgstr ""
 
-#: admin/index.php:4919
+#: admin/index.php:4920
 msgid "Export (Pro)"
 msgstr ""
 
-#: admin/index.php:4968
+#: admin/index.php:4969
 msgid "A goal is one question you ask of your traffic."
 msgstr ""
 
-#: admin/index.php:4971
+#: admin/index.php:4972
 msgid "String 2 to 5 steps into a journey. A funnel shows the conversion rate and exact drop-off at each stage."
 msgstr ""
 
-#: admin/index.php:5076
+#: admin/index.php:5077
 msgid "Migrations are disabled by SLIMSTAT_DISABLE_MIGRATIONS in wp-config.php."
 msgstr ""
 
-#: admin/index.php:5086
+#: admin/index.php:5087
 msgid "Index already exists."
 msgstr ""
 
-#: admin/index.php:5097
+#: admin/index.php:5098
 msgid "Index added successfully."
 msgstr ""
 
-#: admin/index.php:5099
+#: admin/index.php:5100
 msgid "Unable to add index."
 msgstr ""
 
-#: admin/index.php:5136
+#: admin/index.php:5137
 msgid "Browser detection library"
 msgstr ""
 
-#: admin/index.php:5137
+#: admin/index.php:5138
 msgid "Upload directory setup"
 msgstr ""
 
-#: admin/index.php:5138
+#: admin/index.php:5139
 msgid "Daily IP-hash salt (privacy)"
 msgstr ""
 
-#: admin/index.php:5139
+#: admin/index.php:5140
 msgid "Ad-blocker bypass tracking"
 msgstr ""
 
-#: admin/index.php:5140
+#: admin/index.php:5141
 msgid "REST API tracking endpoints"
 msgstr ""
 
-#: admin/index.php:5141
+#: admin/index.php:5142
 msgid "Consent AJAX handlers"
 msgstr ""
 
-#: admin/index.php:5142
+#: admin/index.php:5143
 msgid "GDPR consent banner setup"
 msgstr ""
 
-#: admin/index.php:5143
+#: admin/index.php:5144
 msgid "GDPR consent banner assets"
 msgstr ""
 
-#: admin/index.php:5144
+#: admin/index.php:5145
 msgid "GDPR consent banner display"
 msgstr ""
 
-#: admin/index.php:5145
+#: admin/index.php:5146
 msgid "REST tracking controller"
 msgstr ""
 
-#: admin/index.php:5146
+#: admin/index.php:5147
 msgid "REST route registration"
 msgstr ""
 
-#: admin/index.php:5147
+#: admin/index.php:5148
 msgid "Consent banner status check"
 msgstr ""
 
-#: admin/index.php:5148
+#: admin/index.php:5149
 msgid "Plugin activation"
 msgstr ""
 
-#: admin/index.php:5149
+#: admin/index.php:5150
 msgid "Plugin deactivation"
 msgstr ""
 
-#: admin/index.php:5150
+#: admin/index.php:5151
 msgid "Setting up sites on this network"
 msgstr ""
 
-#: admin/index.php:5154
+#: admin/index.php:5155
 msgid "Database columns differ from this version"
 msgstr ""
 
-#: admin/index.php:5155
+#: admin/index.php:5156
 msgid "Visit counter initialization"
 msgstr ""
 
-#: admin/index.php:5156
+#: admin/index.php:5157
 msgid "Analytics database connection"
 msgstr ""
 
-#: admin/index.php:5157
+#: admin/index.php:5158
 msgid "Database schema upgrade"
 msgstr ""
 
-#: admin/index.php:5158
+#: admin/index.php:5159
 msgid "Database repair during tracking"
 msgstr ""
 
-#: admin/index.php:5159
+#: admin/index.php:5160
 msgid "Notes format migration"
 msgstr ""
 
-#: admin/index.php:5160
+#: admin/index.php:5161
 msgid "Analytics settings recovery"
 msgstr ""
 
-#: admin/index.php:5161
+#: admin/index.php:5162
 msgid "Character-set conversion"
 msgstr ""
 
-#: admin/index.php:5162
+#: admin/index.php:5163
 msgid "Database unreachable during migration"
 msgstr ""
 
-#: admin/index.php:5163
+#: admin/index.php:5164
 msgid "Migration: visit identity column"
 msgstr ""
 
-#: admin/index.php:5164
+#: admin/index.php:5165
 msgid "Migration: legacy column widths"
 msgstr ""
 
-#: admin/index.php:5165
+#: admin/index.php:5166
 msgid "Migration: browser dimension column"
 msgstr ""
 
-#: admin/index.php:5166
+#: admin/index.php:5167
 msgid "Event could not be recorded"
 msgstr ""
 
-#: admin/index.php:5167
+#: admin/index.php:5168
 msgid "Cookieless visit grouping"
 msgstr ""
 
-#: admin/index.php:5168
+#: admin/index.php:5169
 msgid "Retention: database lock limits"
 msgstr ""
 
-#: admin/index.php:5169
+#: admin/index.php:5170
 msgid "Retention: verified archive and deletion"
 msgstr ""
 
-#: admin/index.php:5170
+#: admin/index.php:5171
 msgid "Retention: deleting expired archives"
 msgstr ""
 
-#: admin/index.php:5171
+#: admin/index.php:5172
 msgid "Retention: deleting unused heatmap labels"
 msgstr ""
 
-#: admin/index.php:5172
+#: admin/index.php:5173
 msgid "Retention: deleting heatmap clicks"
 msgstr ""
 
-#: admin/index.php:5173
+#: admin/index.php:5174
 msgid "Tracking: saving heatmap clicks"
 msgstr ""
 
-#: admin/index.php:5174
+#: admin/index.php:5175
 msgid "Heatmaps: deleting heatmap data"
 msgstr ""
 
-#: admin/index.php:5175
+#: admin/index.php:5176
 msgid "Retention: checking expired data"
 msgstr ""
 
-#: admin/index.php:5176
+#: admin/index.php:5177
 msgid "Heatmaps: scheduling retention cleanup"
 msgstr ""
 
-#: admin/index.php:5177
+#: admin/index.php:5178
 msgid "Retention: checking completion"
 msgstr ""
 
-#: admin/index.php:5178
+#: admin/index.php:5179
 msgid "Retention: archive table columns"
 msgstr ""
 
-#: admin/index.php:5182
+#: admin/index.php:5183
 msgid "Retention has not completed recently"
 msgstr ""
 
-#: admin/index.php:5226
+#: admin/index.php:5227
 msgid "New visits are not being recorded."
 msgstr ""
 
-#: admin/index.php:5227
+#: admin/index.php:5228
 msgid "SlimStat could not initialize tracking on your analytics database. Check the database connection and SlimStat > Migration. This notice returns after 24 hours if the problem remains."
 msgstr ""
 
-#: admin/index.php:5241
+#: admin/index.php:5242
 msgid "SlimStat Analytics is running with reduced functionality."
 msgstr ""
 
-#: admin/index.php:5242
+#: admin/index.php:5243
 msgid "These features failed to load and were disabled so the rest of your site keeps working. This usually means an interrupted update or a stale server cache. Reinstalling the plugin and flushing your PHP opcache normally clears it."
 msgstr ""
 
-#: admin/index.php:5250
+#: admin/index.php:5251
 msgid "SlimStat reported a problem while running."
 msgstr ""
 
-#: admin/index.php:5251
+#: admin/index.php:5252
 msgid "Tracking and reports kept working. These are maintenance tasks that did not complete, so some data may be missing or a column may be absent. Reinstalling the plugin does not clear these; check SlimStat > Migration and Settings > Maintenance."
 msgstr ""
 
-#: admin/index.php:5287
+#: admin/index.php:5288
 msgid "Currently Online Reports"
 msgstr ""
 
-#: admin/index.php:5288
+#: admin/index.php:5289
 msgid "Index on <code>dt_out</code>"
 msgstr ""
 
-#: admin/index.php:5292
+#: admin/index.php:5293
 msgid "World Map & Country Reports"
 msgstr ""
 
-#: admin/index.php:5293
+#: admin/index.php:5294
 msgid "Index on <code>country</code> and <code>dt</code>"
 msgstr ""
 
-#: admin/index.php:5297
+#: admin/index.php:5298
 msgid "Screen Resolution Reports"
 msgstr ""
 
-#: admin/index.php:5298
+#: admin/index.php:5299
 msgid "Index on <code>dt</code>, <code>screen_width</code>, <code>screen_height</code>"
 msgstr ""
 
-#: admin/index.php:5302
+#: admin/index.php:5303
 msgid "Browser Reports"
 msgstr ""
 
-#: admin/index.php:5303
+#: admin/index.php:5304
 msgid "Index on <code>dt</code>, <code>browser</code>, <code>browser_version</code>"
 msgstr ""
 
-#: admin/index.php:5307
+#: admin/index.php:5308
 msgid "Platform Reports"
 msgstr ""
 
-#: admin/index.php:5308
+#: admin/index.php:5309
 msgid "Index on <code>dt</code>, <code>platform</code>"
 msgstr ""
 
-#: admin/index.php:5312
+#: admin/index.php:5313
 msgid "Visitor Counter Performance"
 msgstr ""
 
-#: admin/index.php:5313
+#: admin/index.php:5314
 msgid "Index on <code>dt</code>, <code>visit_id</code>"
 msgstr ""
 
-#: admin/index.php:5333
+#: admin/index.php:5334
 #: admin/view/partials/report-filters.php:32
 #: src/Components/DateRangeHelper.php:228
 msgid "Apply"
 msgstr ""
 
-#: admin/index.php:5349
+#: admin/index.php:5350
 msgid "Improve SlimStat Report Performance"
 msgstr ""
 
-#: admin/index.php:5350
+#: admin/index.php:5351
 msgid "To speed up SlimStat reports, please apply the following database optimizations. These changes are safe and will not affect your data."
 msgstr ""
 
-#: admin/index.php:5368
+#: admin/index.php:5369
 msgid "Apply All"
 msgstr ""
 
-#: admin/index.php:5369
+#: admin/index.php:5370
 msgid "Do not close this tab until all optimizations are complete."
 msgstr ""
 
-#: admin/index.php:5396
+#: admin/index.php:5397
 msgid "Please wait for SlimStat optimizations to finish."
 msgstr ""
 
-#: admin/index.php:5404
+#: admin/index.php:5405
 msgid "In progress..."
 msgstr ""
 
-#: admin/index.php:5412
+#: admin/index.php:5413
 msgid "Done!"
 msgstr ""
 
-#: admin/index.php:5416
+#: admin/index.php:5417
 msgid "Error: "
 msgstr ""
 
@@ -4908,7 +4960,7 @@ msgid "Clear search"
 msgstr ""
 
 #: admin/view/shortcodes.php:31
-#: wp-slimstat.php:2825
+#: wp-slimstat.php:2833
 #: admin/assets/js/shortcodes.js:12
 msgid "Report"
 msgstr ""
@@ -9101,7 +9153,7 @@ msgid "Choose a valid Ecommerce report."
 msgstr ""
 
 #: src/Controllers/Rest/ConsentChangeRestController.php:161
-#: src/Controllers/Rest/GDPRBannerRestController.php:79
+#: src/Controllers/Rest/GDPRBannerRestController.php:75
 #: src/Services/Privacy/ConsentHandler.php:101
 msgid "Invalid security token."
 msgstr ""
@@ -9110,12 +9162,12 @@ msgstr ""
 msgid "Invalid consent data format."
 msgstr ""
 
-#: src/Controllers/Rest/GDPRBannerRestController.php:89
+#: src/Controllers/Rest/GDPRBannerRestController.php:85
 #: src/Services/Privacy/ConsentHandler.php:112
 msgid "SlimStat banner is not enabled."
 msgstr ""
 
-#: src/Controllers/Rest/GDPRBannerRestController.php:103
+#: src/Controllers/Rest/GDPRBannerRestController.php:98
 #: src/Services/Privacy/ConsentHandler.php:135
 msgid "Failed to set consent cookie."
 msgstr ""
@@ -11187,155 +11239,175 @@ msgid "Not required: visitors are tracked without a consent check"
 msgstr ""
 
 #: src/Services/SettingsStatus.php:56
+msgid "Required for all analytics; no working consent source: no visits are counted"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:58
 msgid "Required, but no working consent source: only limited counts are collected"
 msgstr ""
 
 #. translators: %s: consent source name, such as SlimStat consent banner.
-#: src/Services/SettingsStatus.php:59
+#: src/Services/SettingsStatus.php:61
 #, php-format
 msgid "Required, through %s"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:61
+#: src/Services/SettingsStatus.php:63
 msgid "Required; no consent source, so tracking stays cookieless"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:65
-msgid "Hashed with a daily salt, never stored"
-msgstr ""
-
 #: src/Services/SettingsStatus.php:67
-msgid "Anonymized: the last part is removed"
+msgid "Daily hash stored instead of the IP; still a pseudonymous identifier"
 msgstr ""
 
 #: src/Services/SettingsStatus.php:69
+msgid "Anonymized: the last part is removed"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:71
 msgid "Stored in full"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:76
-#: src/Services/SettingsStatus.php:112
+#: src/Services/SettingsStatus.php:78
+#: src/Services/SettingsStatus.php:117
 msgid "Country only"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:80
+#: src/Services/SettingsStatus.php:82
 msgid "Visitor consent"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:82
-msgid "Returning visitors"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:82
-msgid "Recognized with a cookie"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:82
-msgid "Cookieless: estimated"
-msgstr ""
-
 #: src/Services/SettingsStatus.php:83
-msgid "Do Not Track and GPC"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:83
-msgid "Respected: no tracking"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:83
-msgid "Not checked"
+msgid "Before consent or after decline"
 msgstr ""
 
 #: src/Services/SettingsStatus.php:84
-msgid "Personal data in reports"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:84
-msgid "Masked for viewers who cannot manage options"
-msgstr ""
-
-#: src/Services/SettingsStatus.php:84
-msgid "Visible to everyone who can see reports"
+msgid "Tracking does not wait for consent"
 msgstr ""
 
 #: src/Services/SettingsStatus.php:85
-#: src/Services/SettingsStatus.php:126
+msgid "No analytics recorded"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:85
+msgid "Limited counts may continue; review your consent requirements"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:87
+msgid "Returning visitors"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:87
+msgid "Recognized with a cookie"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:87
+msgid "Cookieless: estimated"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:88
+msgid "Do Not Track and GPC"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:88
+msgid "Respected: no tracking"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:88
+msgid "Not checked"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:89
+msgid "Personal data in reports"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:89
+msgid "Masked for viewers who cannot manage options"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:89
+msgid "Visible to everyone who can see reports"
+msgstr ""
+
+#: src/Services/SettingsStatus.php:90
+#: src/Services/SettingsStatus.php:131
 msgid "Visitor location"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:86
+#: src/Services/SettingsStatus.php:91
 msgid "Retention"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:87
+#: src/Services/SettingsStatus.php:92
 msgid "When the plugin is deleted"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:87
+#: src/Services/SettingsStatus.php:92
 msgid "All SlimStat data is erased"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:87
+#: src/Services/SettingsStatus.php:92
 msgid "Data and settings are kept"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:99
+#: src/Services/SettingsStatus.php:104
 msgid "No errors"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:101
+#: src/Services/SettingsStatus.php:106
 msgid "Working: some pageviews were skipped on purpose"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:103
+#: src/Services/SettingsStatus.php:108
 msgid "A pageview could not be recorded"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:110
+#: src/Services/SettingsStatus.php:115
 msgid "The location database reported an error"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:116
+#: src/Services/SettingsStatus.php:121
 msgid "No working consent source"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:118
+#: src/Services/SettingsStatus.php:123
 msgid "Not reviewed yet"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:120
-msgid "Reviewed"
+#: src/Services/SettingsStatus.php:125
+msgid "Reminder dismissed; consent behavior is not verified"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:124
+#: src/Services/SettingsStatus.php:129
 msgid "Off: no new visits are recorded"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:125
+#: src/Services/SettingsStatus.php:130
 msgid "Tracker"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:127
+#: src/Services/SettingsStatus.php:132
 msgid "Privacy review"
 msgstr ""
 
 #. translators: %d: number of days.
-#: src/Services/SettingsStatus.php:138
+#: src/Services/SettingsStatus.php:143
 #, php-format
 msgid "archives deleted after %d day"
 msgid_plural "archives deleted after %d days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Services/SettingsStatus.php:139
+#: src/Services/SettingsStatus.php:144
 msgid "archives kept indefinitely"
 msgstr ""
 
-#: src/Services/SettingsStatus.php:141
+#: src/Services/SettingsStatus.php:146
 msgid "Kept indefinitely"
 msgstr ""
 
 #. translators: %d: number of days.
-#: src/Services/SettingsStatus.php:145
+#: src/Services/SettingsStatus.php:150
 #, php-format
 msgid "Deleted after %d day"
 msgid_plural "Deleted after %d days"
@@ -11343,7 +11415,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of days.
-#: src/Services/SettingsStatus.php:148
+#: src/Services/SettingsStatus.php:153
 #, php-format
 msgid "Archived after %d day"
 msgid_plural "Archived after %d days"
@@ -11820,222 +11892,230 @@ msgid "Pro adds a minute-by-minute chart of who is on your site."
 msgstr ""
 
 #. translators: %d: number of seconds for session duration
-#: wp-slimstat.php:468
+#: wp-slimstat.php:475
 #, php-format
 msgid "%d second"
 msgid_plural "%d seconds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: wp-slimstat.php:471
+#: wp-slimstat.php:478
 msgid "Session cookie that identifies returning visitors for analytics."
 msgstr ""
 
-#: wp-slimstat.php:581
+#: wp-slimstat.php:590
 msgid "SlimStat privacy mode is on but no working consent source is configured. Only anonymous pageview counts are enabled. Configure a consent integration before collecting identifiers."
 msgstr ""
 
-#: wp-slimstat.php:582
+#: wp-slimstat.php:591
 msgid "Review SlimStat privacy settings for your visitors. Existing settings are preserved. Check consent, IP protection, cookies, and archive retention; existing archives are kept until you choose an expiration period."
 msgstr ""
 
-#: wp-slimstat.php:584
-#: wp-slimstat.php:605
+#: wp-slimstat.php:593
+#: wp-slimstat.php:614
 msgid "Review privacy settings"
 msgstr ""
 
-#: wp-slimstat.php:603
+#: wp-slimstat.php:612
 msgid "SlimStat: IP privacy settings reset"
 msgstr ""
 
-#: wp-slimstat.php:604
+#: wp-slimstat.php:613
 msgid "This update restored full-IP storage (the 5.3.x default) by turning off IP anonymization and daily visitor hashing. If your site serves EU visitors, please review your privacy settings."
 msgstr ""
 
-#: wp-slimstat.php:1030
+#: wp-slimstat.php:1031
 msgid "[REST API] The <code>dimension</code> parameter is required. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1034
+#: wp-slimstat.php:1035
 msgid "[REST API] The <code>function</code> parameter is required. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1065
+#: wp-slimstat.php:1066
 msgid "[REST API] You sent an invalid request. Accepted function values include: <code>count, count-all, recent, recent-all, top and top-all</code>. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1086
+#: wp-slimstat.php:1087
 msgid "[REST API] Please use a valid token in order to access the REST API endpoint at this URL."
 msgstr ""
 
-#: wp-slimstat.php:1109
+#: wp-slimstat.php:1110
 msgid "You will need to specify a valid token to be able to query the data. Tokens are defined in SlimStat > Settings > Access Control."
 msgstr ""
 
-#: wp-slimstat.php:1113
+#: wp-slimstat.php:1114
 msgid "This parameter specifies the type of query you would like to perform. Accepted function values include: count, count-all, recent, recent-all, top and top-all."
 msgstr ""
 
-#: wp-slimstat.php:1118
+#: wp-slimstat.php:1119
 msgid "This parameter indicates what dimension to return: * (all data), ip, resource, browser, operating system, etc. You can only specify one dimension at a time."
 msgstr ""
 
-#: wp-slimstat.php:1123
+#: wp-slimstat.php:1124
 msgid "This parameter is used to filter a given dimension (resources, browsers, operating systems, etc) so that it satisfies certain conditions (e.g. browser contains Chrome). Please make sure to urlencode this value, and to use the usual filter format: browser contains Chrome&&&referer contains slim"
 msgstr ""
 
-#: wp-slimstat.php:2159
+#: wp-slimstat.php:2164
 msgid "What personal data we collect and why"
 msgstr ""
 
-#: wp-slimstat.php:2160
+#: wp-slimstat.php:2165
 msgid "SlimStat Analytics collects the following data about website visitors:"
 msgstr ""
 
-#: wp-slimstat.php:2162
+#: wp-slimstat.php:2167
 msgid "IP Address: Collected for analytics and security purposes. May be anonymized or hashed based on your privacy settings."
 msgstr ""
 
-#: wp-slimstat.php:2163
+#: wp-slimstat.php:2168
 msgid "Page URLs: Tracks which pages are visited to analyze website usage."
 msgstr ""
 
-#: wp-slimstat.php:2164
+#: wp-slimstat.php:2169
 msgid "Referrer Information: Tracks where visitors came from (search engines, other websites, etc.)."
 msgstr ""
 
-#: wp-slimstat.php:2165
+#: wp-slimstat.php:2170
 msgid "Browser and Device Information: User agent, screen resolution, and device type for analytics."
 msgstr ""
 
-#: wp-slimstat.php:2166
+#: wp-slimstat.php:2171
 msgid "Timestamp: Date and time of each page visit."
 msgstr ""
 
-#: wp-slimstat.php:2169
+#: wp-slimstat.php:2174
 msgid "Cookies: A tracking cookie is used to identify returning visitors and maintain session continuity."
 msgstr ""
 
-#: wp-slimstat.php:2173
+#: wp-slimstat.php:2178
 msgid "User Information: If you are logged in, your username and email may be associated with your visits (only with consent when GDPR mode is enabled)."
 msgstr ""
 
-#: wp-slimstat.php:2177
+#: wp-slimstat.php:2182
 msgid "Heatmaps: Where visitors click on links, buttons and other page elements, and how far they scroll. What you type is never recorded."
 msgstr ""
 
-#: wp-slimstat.php:2180
+#: wp-slimstat.php:2185
 msgid "Interactions: Clicks, downloads and outbound links may be recorded after consent when GDPR mode is enabled. Sensitive URL parameters are removed before storage."
 msgstr ""
 
-#: wp-slimstat.php:2181
+#: wp-slimstat.php:2186
 msgid "Browser fingerprint: Used for identifying visits only when identifying analytics is allowed. The bundled fingerprint library sends no monitoring requests."
 msgstr ""
 
-#: wp-slimstat.php:2183
+#: wp-slimstat.php:2188
 msgid "Consent preference: The SlimStat consent cookie remembers your choice for one year. Use Privacy settings on the site to change or withdraw consent."
 msgstr ""
 
-#: wp-slimstat.php:2186
+#: wp-slimstat.php:2191
 msgid "Location: The IP address may be used for local geolocation when identifying analytics is allowed."
 msgstr ""
 
-#: wp-slimstat.php:2190
+#: wp-slimstat.php:2195
 msgid "How long we retain your data"
 msgstr ""
 
 #. translators: %d: age in days when live analytics records move to archive tables.
-#: wp-slimstat.php:2197
+#: wp-slimstat.php:2202
 #, php-format
 msgid "Analytics records older than %d days are moved to archive tables. Archiving does not delete personal data."
 msgstr ""
 
 #. translators: %d: age in days when live analytics records are deleted.
-#: wp-slimstat.php:2199
+#: wp-slimstat.php:2204
 #, php-format
 msgid "Analytics records older than %d days are permanently deleted during scheduled cleanup."
 msgstr ""
 
-#: wp-slimstat.php:2202
+#: wp-slimstat.php:2207
 msgid "Automatic deletion of live analytics records is disabled."
 msgstr ""
 
 #. translators: %d: maximum age in days of archived analytics records, from the original visit.
-#: wp-slimstat.php:2206
+#: wp-slimstat.php:2211
 #, php-format
 msgid "Archived records older than %d days from the original visit are permanently deleted during scheduled cleanup."
 msgstr ""
 
-#: wp-slimstat.php:2207
+#: wp-slimstat.php:2212
 msgid "Existing archived records are retained indefinitely until the administrator deletes them or sets an archive retention period."
 msgstr ""
 
-#: wp-slimstat.php:2209
+#: wp-slimstat.php:2214
 msgid "Your rights"
 msgstr ""
 
-#: wp-slimstat.php:2210
+#: wp-slimstat.php:2215
 msgid "Under GDPR, you have the right to:"
 msgstr ""
 
-#: wp-slimstat.php:2212
+#: wp-slimstat.php:2217
 msgid "Access your personal data collected by SlimStat"
 msgstr ""
 
-#: wp-slimstat.php:2213
+#: wp-slimstat.php:2218
 msgid "Request deletion of your personal data (Right to be Forgotten)"
 msgstr ""
 
-#: wp-slimstat.php:2214
+#: wp-slimstat.php:2219
 msgid "Opt-out of tracking by revoking consent (if GDPR mode is enabled)"
 msgstr ""
 
-#: wp-slimstat.php:2218
+#: wp-slimstat.php:2223
 msgid "You can exercise these rights by using the WordPress Privacy Tools (Tools → Export Personal Data / Erase Personal Data) or by contacting the site administrator."
 msgstr ""
 
-#: wp-slimstat.php:2221
+#: wp-slimstat.php:2226
 msgid "Consent Management"
 msgstr ""
 
-#: wp-slimstat.php:2223
-msgid "This website uses Anonymous Tracking Mode. Initial tracking occurs without collecting personally identifiable information (PII). Full tracking with PII collection only occurs after you grant explicit consent."
+#: wp-slimstat.php:2228
+msgid "Analytics does not wait for visitor consent on this site. The site owner must explain the applicable legal basis and how visitors can exercise their rights."
 msgstr ""
 
-#: wp-slimstat.php:2225
-msgid "Tracking requires your consent when GDPR mode is enabled. You can grant or revoke consent at any time through the consent management interface."
+#: wp-slimstat.php:2230
+msgid "All SlimStat analytics waits for consent from the selected consent source. Declining or withdrawing consent stops new tracking; it does not erase previously stored records."
+msgstr ""
+
+#: wp-slimstat.php:2232
+msgid "Limited analytics may be recorded before consent or after it is declined. Identifying analytics requires permission from the selected consent source. Cookieless counting and daily hashes do not by themselves establish a legal exemption from consent."
+msgstr ""
+
+#: wp-slimstat.php:2234
+msgid "This suggested text describes SlimStat settings, not a completed privacy policy. Review your purposes, legal basis, recipients, retention, contact details and request process. Server logs, backups, downloaded reports and other plugins require separate review."
 msgstr ""
 
 #. translators: %s: a number of sites.
-#: wp-slimstat.php:2535
+#: wp-slimstat.php:2543
 #, php-format
 msgid "SlimStat is still setting up %s site on this network. Reload this page to continue."
 msgid_plural "SlimStat is still setting up %s sites on this network. Reload this page to continue."
 msgstr[0] ""
 msgstr[1] ""
 
-#: wp-slimstat.php:2764
+#: wp-slimstat.php:2772
 msgid "Add a SlimStat report to your sidebar"
 msgstr ""
 
-#: wp-slimstat.php:2827
+#: wp-slimstat.php:2835
 msgid "Select a report"
 msgstr ""
 
-#: wp-slimstat.php:2833
+#: wp-slimstat.php:2841
 msgid "Title"
 msgstr ""
 
-#: wp-slimstat.php:2838
+#: wp-slimstat.php:2846
 msgid "Optional filters"
 msgstr ""
 
-#: wp-slimstat.php:2968
+#: wp-slimstat.php:2976
 msgid "Invalid nonce"
 msgstr ""
 
 #. translators: %d: number of cache items cleared.
-#: wp-slimstat.php:2985
+#: wp-slimstat.php:2993
 #, php-format
 msgid "SlimStat cache cleared (%d items)"
 msgstr ""

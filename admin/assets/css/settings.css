@@ -194,6 +194,20 @@ html:has(.slimstat-save-bar) {
     margin: 0;
 }
 
+.slimstat-settings-guidance {
+    display: block;
+}
+
+.slimstat-settings-guidance summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.slimstat-settings-guidance p,
+.slimstat-settings-guidance li {
+    margin-block-start: var(--ss-space-3);
+}
+
 .slimstat-settings-status__safe > div {
     flex: 1 1 320px;
 }

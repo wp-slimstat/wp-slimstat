@@ -45,6 +45,31 @@ class ConsentTest extends WpSlimstatTestCase
         self::assertFalse(Consent::piiAllowed(true));
     }
 
+    public function test_strict_consent_blocks_all_counts_until_granted_including_programmatic_calls(): void
+    {
+        Functions\when('apply_filters')->alias(static fn ($tag, $value) => $value);
+        \wp_slimstat::$settings = array_merge($this->baseSettings, [
+            'consent_strict' => 'on', 'set_tracker_cookie' => 'off',
+            'anonymize_ip' => 'on', 'anonymous_tracking' => 'on',
+        ]);
+        foreach ([false, true] as $programmatic) {
+            \wp_slimstat::$is_programmatic_tracking = $programmatic;
+            foreach (['', 'slimstat_banner', 'wp_consent_api'] as $source) {
+                \wp_slimstat::$settings['consent_integration'] = $source;
+                \wp_slimstat::$settings['use_slimstat_banner'] = 'slimstat_banner' === $source ? 'on' : 'off';
+                foreach (['', 'denied', 'accepted'] as $choice) {
+                    $_COOKIE[\SlimStat\Services\GDPRService::CONSENT_COOKIE_NAME] = $choice;
+                    $expected = 'slimstat_banner' === $source && 'accepted' === $choice;
+                    self::assertSame($expected, Consent::canTrack(), $source . ':' . $choice);
+                    self::assertSame($expected, Consent::piiAllowed());
+                }
+            }
+        }
+        \wp_slimstat::$is_programmatic_tracking = false;
+        \wp_slimstat::$settings['consent_strict'] = 'off';
+        self::assertTrue(Consent::canTrack(), 'Existing limited-count behavior remains available.');
+    }
+
     /** @var array<string,mixed> */
     private array $baseSettings = [
         'gdpr_enabled'         => 'on',

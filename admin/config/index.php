@@ -117,6 +117,12 @@ $settings = [
                 'type'        => 'toggle',
                 'description' => __('When enabled, identifying analytics requires consent from the selected integration. Anonymous or cookieless settings can collect limited counts without identifiers. If the integration is missing, SlimStat collects limited counts only. Disabling this setting permits identifying tracking without a consent check. Review consent, retention and privacy disclosures for your site.', 'wp-slimstat'),
             ],
+            'consent_strict' => [
+                'title'       => __('Wait for consent before any analytics', 'wp-slimstat'),
+                'type'        => 'toggle',
+                'description' => __('On: no pageviews, cookieless counts or Pro tracking are recorded until the selected source grants consent. Declining or withdrawing consent stops new tracking. A missing consent source stops all counting. Off: limited counts may continue without consent. Enable Require visitor consent above, choose a source below and test it before using this mode. This can lower visitor counts; existing records are kept.', 'wp-slimstat'),
+                'conditional' => ['field' => 'gdpr_enabled', 'type' => 'checked'],
+            ],
             'consent_integration' => [
                 'title'         => __('Consent source', 'wp-slimstat'),
                 'type'          => 'select',
@@ -188,7 +194,7 @@ $settings = [
             'hash_ip' => [
                 'title'       => __('Hash IP addresses', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('Stores a one-way hash of the IP address, browser and a daily salt instead of the IP. Unique visitors can be counted without storing IP addresses or cookies. The hash changes every day and cannot be turned back into an IP. Takes priority over anonymization.', 'wp-slimstat'),
+                'description' => __('Stores a one-way hash of the IP address, browser and a daily salt instead of the IP. Unique visitors can be counted without storing IP addresses or cookies. The hash changes every day but remains a pseudonymous identifier, not proof of anonymity or a consent exemption. Takes priority over anonymization.', 'wp-slimstat'),
             ],
             'set_tracker_cookie' => [
                 'title'       => __('Use cookies to recognize returning visitors', 'wp-slimstat'),
@@ -1188,6 +1194,20 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         </div>
                     <?php endforeach; ?>
                 </dl>
+                <?php if (9 === $current_tab) : ?>
+                    <details class="slimstat-settings-status__task slimstat-settings-guidance">
+                        <summary><?php esc_html_e('Finish your privacy setup: new installs and updates', 'wp-slimstat'); ?></summary>
+                        <p><?php esc_html_e('Updates preserve your saved choices and historical records. New installs use reduced collection. This summary describes settings; it does not inspect stored personal data or certify legal compliance.', 'wp-slimstat'); ?></p>
+                        <ol>
+                            <li><?php esc_html_e('Decide whether all analytics must wait for consent. If so, enable Require visitor consent and Wait for consent before any analytics, then select your banner. WP Consent API is a bridge: it also needs a banner that sends statistics decisions.', 'wp-slimstat'); ?></li>
+                            <li><?php esc_html_e('Test as a logged-out visitor in a private window: before choosing, after Decline, after Accept, and after withdrawing through Privacy settings. Check the reports and cookies each time. Repeat with your page cache enabled and on mobile. A connected plugin alone does not prove that consent works.', 'wp-slimstat'); ?></li>
+                            <li><?php esc_html_e('Review live and archive retention separately. Archiving keeps data. Shorter retention can permanently remove old records at the next cleanup; back up anything you must keep first. Masking reports does not erase stored identifiers.', 'wp-slimstat'); ?></li>
+                            <li><?php esc_html_e('Update your privacy notice with your purposes, data collected, legal basis, retention and contact details. Review Pro email recipients, saved AI analyses and external providers separately. Exported files, delivered emails, backups and server logs are outside this cleanup.', 'wp-slimstat'); ?></li>
+                        </ol>
+                        <p><a href="<?php echo esc_url(admin_url('options-privacy.php?tab=policyguide')); ?>"><?php esc_html_e('Open the WordPress privacy policy guide', 'wp-slimstat'); ?></a> · <a href="<?php echo esc_url(admin_url('export-personal-data.php')); ?>"><?php esc_html_e('Export Personal Data', 'wp-slimstat'); ?></a> · <a href="<?php echo esc_url(admin_url('erase-personal-data.php')); ?>"><?php esc_html_e('Erase Personal Data', 'wp-slimstat'); ?></a></p>
+                        <p><?php esc_html_e('If you are unsure which rules apply, review these choices with your privacy adviser. Cookieless analytics, truncated IPs and daily hashes do not by themselves establish a consent exemption.', 'wp-slimstat'); ?></p>
+                    </details>
+                <?php endif; ?>
                 <?php if (9 === $current_tab && $review_pending) : ?>
                     <form method="post" action="<?php echo esc_url(wp_slimstat_admin::$config_url . '9&action=privacy-reviewed'); ?>" class="slimstat-settings-status__task">
                         <?php wp_nonce_field('slimstat_update_settings', 'slimstat_update_settings', false); ?>
@@ -1195,7 +1215,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         <button type="submit" class="button"><?php esc_html_e('Mark privacy review as complete', 'wp-slimstat'); ?></button>
                     </form>
                 <?php elseif (9 === $current_tab) : ?>
-                    <p class="slimstat-settings-status__task"><?php esc_html_e('Privacy review completed.', 'wp-slimstat'); ?></p>
+                    <p class="slimstat-settings-status__task"><?php esc_html_e('Privacy reminder dismissed. Consent behavior has not been automatically verified.', 'wp-slimstat'); ?></p>
                 <?php endif; ?>
                 <?php if (9 === $current_tab) : ?>
                     <form method="post" action="<?php echo esc_url(wp_slimstat_admin::$config_url . '9&action=anonymize-ip'); ?>" class="slimstat-settings-status__task">
@@ -1222,6 +1242,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                             </ul>
                             <p><?php esc_html_e('After that, returning visitors are estimated without a cookie, and visitors who send Do Not Track or Global Privacy Control are no longer counted. Records already stored stay as they are.', 'wp-slimstat'); ?><?php if ($banner_returns) : ?> <?php esc_html_e('The SlimStat consent banner selected below will be shown to visitors.', 'wp-slimstat'); ?><?php endif; ?></p>
                         </div>
+                        <p><?php esc_html_e('This preset does not enable consent-only counting, choose a consent source, change retention or erase old data. Review those separately.', 'wp-slimstat'); ?></p>
                         <button type="submit" class="button"><?php esc_html_e('Apply privacy-safe settings', 'wp-slimstat'); ?></button>
                     </form>
                 <?php endif; ?>

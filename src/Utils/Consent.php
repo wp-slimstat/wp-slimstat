@@ -232,6 +232,9 @@ class Consent
 		if (self::optedOut($settings)) {
 			return false;
 		}
+		if ('on' === ($settings['gdpr_enabled'] ?? 'off') && 'on' === ($settings['consent_strict'] ?? 'off')) {
+			return self::applyCanTrackFilter(self::piiAllowed());
+		}
 		if ('on' !== ($settings['gdpr_enabled'] ?? 'off') || \wp_slimstat::$is_programmatic_tracking) {
 			return self::applyCanTrackFilter(true);
 		}
@@ -273,7 +276,8 @@ class Consent
 			return false;
 		}
 		$anonymous = 'on' === ($settings['anonymous_tracking'] ?? 'off');
-		if (\wp_slimstat::$is_programmatic_tracking) {
+		if (\wp_slimstat::$is_programmatic_tracking
+			&& !('on' === ($settings['gdpr_enabled'] ?? 'off') && 'on' === ($settings['consent_strict'] ?? 'off'))) {
 			return !$anonymous;
 		}
 		if ('on' !== ($settings['gdpr_enabled'] ?? 'off') && !$anonymous) {

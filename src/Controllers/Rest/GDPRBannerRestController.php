@@ -66,14 +66,10 @@ class GDPRBannerRestController implements RestControllerInterface
 	 */
 	public function handle_consent(\WP_REST_Request $request)
 	{
-		// Verify nonce for all users — consent is a state-changing operation.
-		// A cross-site POST without nonce verification could force-accept consent,
-		// enabling PII tracking without genuine user action (GDPR violation).
-		// On cached pages, anonymous users may have a stale/empty nonce — the
-		// request will fail with 403, but the JS cookie still records consent
-		// client-side, and tracking works via the /hit endpoint (PR #235).
+		// A withdrawal only reduces collection and must work on cached pages. Grants still require a nonce.
+		$consent = $request->get_param('consent');
 		$nonce = $request->get_param('nonce');
-		if (!wp_verify_nonce($nonce, 'wp_rest')) {
+		if ('denied' !== $consent && !wp_verify_nonce($nonce, 'wp_rest')) {
 			return new \WP_Error(
 				'rest_forbidden',
 				__('Invalid security token.', 'wp-slimstat'),
@@ -91,7 +87,6 @@ class GDPRBannerRestController implements RestControllerInterface
 			);
 		}
 
-		$consent = $request->get_param('consent');
 		$gdpr_service = new GDPRService(\wp_slimstat::$settings);
 
 		// Set consent cookie
@@ -103,6 +98,11 @@ class GDPRBannerRestController implements RestControllerInterface
 				__('Failed to set consent cookie.', 'wp-slimstat'),
 				['status' => 500]
 			);
+		}
+
+		if ('denied' === $consent) {
+			\SlimStat\Tracker\Session::deleteTrackingCookie();
+			do_action('slimstat_consent_revoked');
 		}
 
 		// Fire action hook for consent change
