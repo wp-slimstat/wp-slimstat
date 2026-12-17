@@ -46,7 +46,7 @@ test('Native form navigation, segments, refresh, AI copy and export agree', asyn
   await page.locator('#slim_forms_01 .refresh').click();
   await expect(completed).toHaveText(total);
   await expect.poll(()=>page.evaluate(()=>!!(window as any).Chart?.getChart(document.querySelector('.ss-forms canvas')))).toBe(true);
-  await page.getByRole('button',{name:'Copy AI Prompt',exact:true}).click();
+  await page.getByRole('button',{name:'Copy Prompt',exact:true}).click();
   const prompt = await page.evaluate(()=>navigator.clipboard.readText());
   expect(prompt).toContain(total);
   expect(prompt).toContain('Completed');
