@@ -20,6 +20,9 @@ expected = subprocess.check_output(['bash', str(root / '.github/expected-lanes.s
 assert expected, 'Existing expected-lane format is empty'
 run = {'id': 42, 'head_sha': sha, 'event': 'push', 'status': 'completed', 'conclusion': 'success', 'updated_at': '2026-09-07T19:00:00Z'}
 jobs = [{'name': name, 'run_id': 42, 'head_sha': sha, 'status': 'completed', 'conclusion': 'success', 'completed_at': '2026-09-07T18:59:00Z'} for name in expected]
+hosting = expected.index('Hosting compatibility')
+jobs[hosting]['steps'] = [{'name': name, 'status': 'completed', 'conclusion': 'success'}
+                          for name in ('Run hosting checks', 'Upload hosting evidence')]
 pages = [{'total_count': len(jobs), 'jobs': jobs}]
 checks = 0
 
@@ -35,6 +38,29 @@ def rehearsal(label, run_value, pages_value, expected_value=expected, valid=Fals
     checks += 1
 
 rehearsal('baseline', run, pages, valid=True)
+rehearsal('hosting removed from expected lanes', run, pages, [n for n in expected if n != 'Hosting compatibility'])
+bad = deepcopy(pages)
+del bad[0]['jobs'][hosting]['steps']
+rehearsal('no hosting steps', run, bad)
+for i in range(2):
+    for result in ('skipped', 'failure', 'absent', 'duplicate'):
+        bad = deepcopy(pages)
+        steps = bad[0]['jobs'][hosting]['steps']
+        if result == 'absent':
+            steps.pop(i)
+        elif result == 'duplicate':
+            steps.append(steps[i])
+        else:
+            steps[i]['conclusion'] = result
+        rehearsal('hosting step ' + result, run, bad)
+for result in ('skipped', 'failure', 'absent'):
+    bad = deepcopy(pages)
+    if result == 'absent':
+        bad[0]['jobs'].pop(hosting)
+        bad[0]['total_count'] -= 1
+    else:
+        bad[0]['jobs'][hosting]['conclusion'] = result
+    rehearsal('hosting ' + result, run, bad)
 rehearsal('missing run', None, pages)
 rehearsal('missing jobs', run, [])
 rehearsal('missing expectations', run, pages, [])
