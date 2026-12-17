@@ -40,19 +40,19 @@ for (const pretty of [false, true]) {
     const result = JSON.parse(runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/index.php';
+require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-reports.php';
 wp_set_current_user(get_user_by('login', '${ADMIN_USER}')->ID);
-update_option('permalink_structure', '${pretty ? '/%postname%/' : ''}');
-$ids = [${ids.join(',')}]; $resources = [];
+$GLOBALS['wp_rewrite']->set_permalink_structure('${pretty ? '/%postname%/' : ''}');
+$ids = [${ids.join(',')}];
 $db = wp_slimstat::$wpdb; $table = $GLOBALS['wpdb']->prefix.'slim_stats';
 $db->delete($table, ['user_agent'=>'${marker}']);
 foreach ($ids as $i => $id) {
   $parts = wp_parse_url(get_permalink($id));
   $resource = $parts['path'].(empty($parts['query']) ? '' : '?'.$parts['query']);
-  $resources[] = $resource;
   foreach (['', (strpos($resource, '?') === false ? '?' : '&').'campaign=test', '#intro'] as $suffix) {
     for ($n = 0; $n <= $i; $n++) {
-      if (false === $db->insert($table, ['resource'=>$resource.$suffix,'content_id'=>$id,'content_type'=>'page','dt'=>wp_slimstat::now()-60,'ip'=>'192.0.2.1','visit_id'=>700000+$i*10+$n,'user_agent'=>'${marker}'])) throw new RuntimeException($db->last_error);
+      if (false === $db->insert($table, ['resource'=>$resource.$suffix,'content_id'=>($i === 1 && $n === 1 ? 999998 : $id),'content_type'=>'page','dt'=>wp_slimstat::now()-60,'ip'=>'192.0.2.1','visit_id'=>700000+$i*10+$n,'user_agent'=>'${marker}'])) throw new RuntimeException($db->last_error);
     }
   }
 }
@@ -60,17 +60,19 @@ foreach ($ids as $i => $id) {
 $db->insert($table, ['resource'=>'/?page_id=999999','content_id'=>999999,'dt'=>wp_slimstat::now()-60,'user_agent'=>'${marker}']);
 $_REQUEST['fs'] = ['user_agent'=>'equals ${marker}'];
 $counts = []; $uniques = [];
+$data = new ReflectionProperty('wp_slimstat_admin', 'data_for_column');
+$data->setAccessible(true);
 foreach ([$ids, array_reverse($ids)] as $order) {
   $GLOBALS['wp_query']->posts = array_map('get_post', $order);
-  wp_slimstat_admin::$data_for_column = [];
+  $data->setValue(null, []);
   wp_slimstat_admin::init_data_for_column();
-  $counts[] = array_map(static function ($id) { return (int) wp_slimstat_admin::$data_for_column['count'][$id]; }, $ids);
+  $counts[] = array_map(static function ($id) use ($data) { return (int) $data->getValue()['count'][$id]; }, $ids);
   wp_slimstat::$settings['posts_column_pageviews'] = 'no';
   wp_slimstat_admin::init_data_for_column();
-  $uniques[] = array_map(static function ($id) { return (int) wp_slimstat_admin::$data_for_column['count'][$id]; }, $ids);
+  $uniques[] = array_map(static function ($id) use ($data) { return (int) $data->getValue()['count'][$id]; }, $ids);
   wp_slimstat::$settings['posts_column_pageviews'] = 'on';
 }
-echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques, 'resources'=>$resources]);
+echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques]);
 `));
     expect(result.counts).toEqual([[3, 6, 9], [3, 6, 9]]);
     expect(result.uniques).toEqual([[3, 3, 3], [3, 3, 3]]);
@@ -91,7 +93,7 @@ echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques, 'resources'=>$resou
     const filters = Buffer.from(JSON.stringify(Object.fromEntries([...target.searchParams].filter(([key]) => key.startsWith('fs[')).map(([key, value]) => [key.slice(3, -1), value])))).toString('base64');
     const count = runWordPressFixture(`<?php
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
-$_REQUEST['fs'] = json_decode(base64_decode('${filters}'), true);
+$_REQUEST['fs'] = wp_slash(json_decode(base64_decode('${filters}'), true));
 wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
 `);
     expect(Number(count)).toBe(6);
