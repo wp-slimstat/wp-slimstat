@@ -78,7 +78,14 @@ try {
         $anchor = $insert(['resource'=>'/review-before', 'dt'=>$before, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
         $insert(['resource'=>'/review-ambiguous-after', 'dt'=>$after, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
         $db->update(Integration::table(), ['stat_id'=>$anchor], ['order_id'=>$order->get_id(), 'item_id'=>0]);
-        if ('dst' !== $scenario) {
+        if (in_array($scenario, ['shared-browser', 'anonymous-prior-day'], true)) {
+            $unrelated = 'anonymous-prior-day' === $scenario ? $before-DAY_IN_SECONDS : $before-10;
+            $insert(['resource'=>'/review-unrelated-private-page', 'dt'=>$unrelated, 'visit_id'=>985004, 'fingerprint'=>$fp, 'browser_type'=>0]);
+            $html = $render(OrderJourney::class, $order);
+            $assert(false !== strpos($html, '/review-before') && false !== strpos($html, '/review-ambiguous-after'), 'Verified checkout visit must retain its pageviews');
+            $assert(false === strpos($html, '/review-unrelated-private-page'), 'A shared fingerprint must not disclose a separate visit');
+            $assert(false !== strpos($html, '1 recorded visit.'), 'Summary must count only the verified checkout visit');
+        } elseif ('dst' !== $scenario) {
             $hook = static function ($sql) use ($db, $order, $scenario, $ids) {
                 static $reads = 0;
                 $final = 0 === strpos($sql, 'SELECT 1 FROM ' . Integration::table()) && 2 === ++$reads;

@@ -99,7 +99,7 @@ final class OrderJourney {
 			return;
 		}
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$anchor = self::rows( Query::select( 's.id, s.visit_id, s.fingerprint, s.dt, e.dt AS order_dt' )->from( Integration::table() . ' e' )
+		$anchor = self::rows( Query::select( 's.id, s.visit_id, s.dt, e.dt AS order_dt' )->from( Integration::table() . ' e' )
 			->join( $table . ' s', 's.id = e.stat_id' )->where( 'e.order_id', '=', $order->get_id() )
 			->where( 'e.item_id', '=', 0 )->where( 'e.erased', '=', 0 )->where( 's.visit_id', '>', 0 )
 			->whereRaw( \wp_slimstat::report_scope()['where'] )->limit( 1 ) );
@@ -126,7 +126,8 @@ final class OrderJourney {
 				$leading[] = $index['Column_name'];
 			}
 		}
-		$identity = ! empty( $anchor['fingerprint'] ) && in_array( 'fingerprint', $leading, true ) ? 'fingerprint' : ( in_array( 'visit_id', $leading, true ) ? 'visit_id' : 'id' );
+		// A browser fingerprint proves neither shopper identity nor consent for another visit.
+		$identity = in_array( 'visit_id', $leading, true ) ? 'visit_id' : 'id';
 		$association = Query::select( '1' )->from( Integration::table() )
 			->where( 'order_id', '=', $order->get_id() )->where( 'item_id', '=', 0 )
 			->where( 'erased', '=', 0 )->where( 'stat_id', '=', $anchor['id'] )->where( 'dt', '=', $end );
@@ -166,12 +167,6 @@ final class OrderJourney {
 		$pro = \wp_slimstat::pro_is_installed();
 		$query = $history( 'id, visit_id, dt, resource, ' . $source );
 		if ( ! $pro ) {
-			$visits = self::rows( $history( 'visit_id, MIN(dt) AS first_dt' )->groupBy( 'visit_id' )->orderBy( 'first_dt ASC, visit_id ASC' )->limit( 2 ) );
-			if ( ! $visits ) {
-				echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
-				return;
-			}
-			$query->where( 'visit_id', 'IN', array_column( $visits, 'visit_id' ) );
 			$cursor = null;
 		} elseif ( $cursor ) {
 			$query->whereRaw( Integration::db()->prepare( '(dt < %d OR (dt = %d AND id < %d))', $cursor[0], $cursor[0], $cursor[1] ) );
@@ -203,8 +198,8 @@ final class OrderJourney {
 			if ( current_user_can( 'manage_options' ) ) {
 				echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=slimstat_migration' ) ) . '">' . esc_html__( 'Review reporting setup', 'wp-slimstat' ) . '</a></p>';
 			}
-		} elseif ( 'visit_id' === $identity ) {
-			echo '<p class="slimstat-insight__note">' . esc_html__( 'Only the verified checkout visit is available; earlier visits cannot be linked with the available records and indexes.', 'wp-slimstat' ) . '</p>';
+		} else {
+			echo '<p class="slimstat-insight__note">' . esc_html__( 'Only the verified checkout visit is shown. Other visits are not linked by browser fingerprint.', 'wp-slimstat' ) . '</p>';
 		}
 
 		$visits = [];
@@ -212,7 +207,7 @@ final class OrderJourney {
 			$visits[ $page['visit_id'] ][] = $page;
 		}
 		if ( ! $pro ) {
-			echo '<p class="slimstat-insight__note">' . esc_html__( 'Up to the first two recorded visits are shown, limited to 200 pageviews.', 'wp-slimstat' ) . '</p>';
+			echo '<p class="slimstat-insight__note">' . esc_html__( 'Up to the first 200 pageviews of the verified checkout visit are shown.', 'wp-slimstat' ) . '</p>';
 		}
 		echo '<ol class="slimstat-insight__journey">';
 		foreach ( $visits as $visit ) {
@@ -231,7 +226,7 @@ final class OrderJourney {
 			/* translators: %s: approximate time from the first retained pageview to the order. */
 			echo '<p>' . esc_html( sprintf( __( 'Recorded time to order: %s', 'wp-slimstat' ), human_time_diff( (int) $summary['first_dt'], $end ) ) ) . '</p><p><a href="' . esc_url( admin_url( 'admin.php?page=slimview7' ) ) . '">' . esc_html__( 'Explore content and sales in Ecommerce', 'wp-slimstat' ) . '</a></p>';
 		} else {
-			InsightPanel::preview( 'order-journey', (int) $summary['visits'] > 2 ? __( 'Explore the full recorded journey and content that leads to sales with Pro', 'wp-slimstat' ) : __( 'Measure time to order and explore content that leads to sales with Pro', 'wp-slimstat' ) );
+			InsightPanel::preview( 'order-journey', __( 'Measure time to order and explore content that leads to sales with Pro', 'wp-slimstat' ) );
 		}
 	}
 }

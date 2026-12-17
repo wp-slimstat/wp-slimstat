@@ -203,11 +203,12 @@ class FixtureDb {
     function get_row($sql, $format) { return ($GLOBALS['argv'][3] ?? '') === 'empty' ? null : ['id'=>7, 'dt'=>$this->dt]; }
     function update($table, $values, $where) {
         if (($GLOBALS['argv'][3] ?? '') === 'write') return false;
-        if ($where !== ['id'=>7] || $values['dt'] !== $values['dt_out']) throw new RuntimeException('Unbounded fixture update');
+        if ($where !== ['id'=>7] || $values['dt'] !== $values['dt_out']
+            || ($values['content_type'] ?? '') !== 'search' || empty($values['searchterms'])) throw new RuntimeException('Invalid bounded report fixture');
         $this->dt = $values['dt']; return 1;
     }
-    function prepare($sql, $value) { return sprintf($sql, $value); }
-    function get_var($sql) { return ($GLOBALS['argv'][3] ?? '') === 'verify' ? 0 : $this->dt; }
+    function prepare($sql, ...$values) { return sprintf($sql, ...$values); }
+    function get_var($sql) { return ($GLOBALS['argv'][3] ?? '') === 'verify' ? 0 : 1; }
 }
 $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new FixtureDb();
 $options = [];

@@ -190,7 +190,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 * Dashboard summary on the WordPress Dashboard: today's traffic compared with yesterday and your top pages, plus a live activity chart with SlimStat Pro. Hide it from Screen Options.
 * Post and page insights in the block and Classic editors: pageviews over the last 28 days and the main traffic source. SlimStat Pro adds a daily trend.
-* WooCommerce order journeys show the recorded visits that led to each order, including HPOS stores. No new tracking or database changes.
+* WooCommerce order journeys show the recorded checkout visit for each order, including HPOS stores. No new tracking or database changes.
 * Each new panel can be switched off in SlimStat settings.
 
 **Improved**
@@ -200,6 +200,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Order insights show only the verified checkout visit. Other visits are no longer associated with an order through a matching browser fingerprint, keeping their pages and sources separate.
 * Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
