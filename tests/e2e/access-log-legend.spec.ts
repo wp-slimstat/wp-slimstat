@@ -11,7 +11,7 @@
  */
 import { test, expect, Page } from '@playwright/test';
 import { BASE_URL } from './helpers/env';
-import { getPool, closeDb, clearStatsTable, seedAuthoredPageview, seedPageviews } from './helpers/setup';
+import { getPool, closeDb, clearStatsTable, seedAuthoredPageview, seedPageviews, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
 
 const SLIMVIEW1 = `${BASE_URL}/wp-admin/admin.php?page=slimview1`;
 
@@ -32,6 +32,14 @@ async function openAccessLog(page: Page): Promise<void> {
 
 test.describe('Access Log colour legend — clarity (seeded)', () => {
   test.setTimeout(60_000);
+
+  test.beforeAll(async () => {
+    await snapshotSlimstatOptions();
+    await setSlimstatOptions({ ip_lookup_service: 'https://example.invalid/ip/' });
+  });
+  test.afterAll(async () => {
+    try { await restoreSlimstatOptions(); } finally { await closeDb(); }
+  });
 
   test.beforeEach(async () => {
     await clearStatsTable();

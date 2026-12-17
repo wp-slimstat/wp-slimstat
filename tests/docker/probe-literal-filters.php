@@ -34,6 +34,7 @@ $cases = [
     ['notes', 'is_not_equal_to', '100%', [2, 4, 5, 6, 7, 8, 9]],
 ];
 $failures = [];
+$caseCount = count($cases);
 try {
     if (false === $db->query("CREATE TEMPORARY TABLE `$table` (id INT PRIMARY KEY, browser VARCHAR(255), resource VARCHAR(255), notes VARCHAR(255))")) {
         throw new RuntimeException('Cannot create temporary fixture: ' . $db->last_error);
@@ -53,6 +54,31 @@ try {
             $failures[] = "$column $operator " . json_encode($value) . ': expected ' . json_encode($expected) . ', got ' . json_encode($actual) . ' ' . $db->last_error;
         }
     }
+    // Both legacy utf8 and modern utf8mb4 resources must keep URL case and plus escapes exact.
+    foreach (['utf8', 'utf8mb4'] as $charset) {
+        $db->query("DELETE FROM `$table`");
+        if (false === $db->query("ALTER TABLE `$table` CONVERT TO CHARACTER SET $charset COLLATE {$charset}_general_ci")) {
+            throw new RuntimeException($db->last_error);
+        }
+        $resource = '/review-case/?edition=US+';
+        foreach ([$resource, '/review-case/?edition=us+', '/review-case/?edition=US%20', $resource . 'extra', '/REVIEW-CASE/?edition=US+'] as $i => $value) {
+            if (false === $db->query($db->prepare("INSERT INTO `$table` (id, resource) VALUES (%d, %s)", $i + 1, $value))) {
+                throw new RuntimeException($db->last_error);
+            }
+        }
+        $db->query("INSERT INTO `$table` (id, resource) VALUES (6, NULL)");
+        $pattern = '^' . preg_quote($resource) . '$';
+        foreach ([['matches', $pattern, [1, 2, 5]], ['matches', '(?-i)' . $pattern, [1]],
+            ['does_not_match', '(?-i)' . $pattern, [2, 3, 4, 5]],
+            ['matches', '(?-i)^' . preg_quote('/review-case/?edition=US%20') . '$', [3]]] as [$operator, $value, $expected]) {
+            $where = wp_slimstat_db::get_single_where_clause('resource', $operator, $value, 's');
+            $actual = array_map('intval', $db->get_col("SELECT id FROM `$table` s WHERE $where ORDER BY id"));
+            if ($actual !== $expected || '' !== $db->last_error) {
+                $failures[] = "$charset $operator " . json_encode($value) . ': expected ' . json_encode($expected) . ', got ' . json_encode($actual) . ' ' . $db->last_error;
+            }
+            ++$caseCount;
+        }
+    }
 } finally {
     $db->query("DROP TEMPORARY TABLE IF EXISTS `$table`");
     wp_slimstat_db::$columns_names = $originalColumns;
@@ -60,6 +86,6 @@ try {
 if ($failures) {
     throw new RuntimeException(implode("\n", $failures));
 }
-echo 'PASS: ' . count($cases) . ' live literal-filter SQL cases on ' . $db->get_var('SELECT VERSION()')
+echo 'PASS: ' . $caseCount . ' live literal-filter SQL cases on ' . $db->get_var('SELECT VERSION()')
     . '; sql_mode=' . $db->get_var('SELECT @@SESSION.sql_mode')
     . "; wildcard decoys and NULL rows distinguished\n";

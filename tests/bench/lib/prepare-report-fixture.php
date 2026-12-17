@@ -1,5 +1,5 @@
 <?php
-// Prepare the disposable benchmark's online user and report definitions.
+// Prepare the disposable benchmark's online user, internal search and report definitions.
 if (!defined('WP_CLI') || !WP_CLI || DB_NAME !== 'wordpress' || getenv('SLIMSTAT_REPORT_FIXTURE') !== '1') {
     throw new RuntimeException('Explicit disposable benchmark fixture required');
 }
@@ -17,17 +17,17 @@ foreach ($usernames as $username) {
         if (is_wp_error($id)) { throw new RuntimeException($id->get_error_message()); }
     }
 }
-// A sparse 180-day corpus may have no logged-in visit in the online window.
-// Move one synthetic user's latest pageview into that window for both frozen arms.
+// A sparse corpus can miss online users or internal searches in the report window.
+// Make one synthetic user's latest pageview a recent internal search for both frozen arms.
 $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 $recent = $db->get_row("SELECT id, dt FROM {$table} WHERE username IS NOT NULL AND username <> '' ORDER BY dt DESC, id DESC LIMIT 1", ARRAY_A);
 if (!$recent || $db->last_error !== '') {
     throw new RuntimeException('Online-user fixture requires a seeded username');
 }
 $now = time();
-if (false === $db->update($table, ['dt'=>$now, 'dt_out'=>$now], ['id'=>$recent['id']])
-    || (int)$db->get_var($db->prepare("SELECT dt FROM {$table} WHERE id=%d", $recent['id'])) !== $now) {
-    throw new RuntimeException('Online-user fixture was not persisted');
+if (false === $db->update($table, ['dt'=>$now, 'dt_out'=>$now, 'content_type'=>'search', 'searchterms'=>'benchmark internal search'], ['id'=>$recent['id']])
+    || (int)$db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE id=%d AND dt=%d AND content_type='search' AND searchterms='benchmark internal search'", $recent['id'], $now)) !== 1) {
+    throw new RuntimeException('Online-user/internal-search fixture was not persisted');
 }
 $goal = ['id'=>901, 'name'=>'Benchmark pageview goal', 'active'=>true, 'dimension'=>'resource', 'operator'=>'contains', 'value'=>'/'];
 $funnel = ['id'=>902, 'name'=>'Benchmark two-page funnel', 'steps'=>[

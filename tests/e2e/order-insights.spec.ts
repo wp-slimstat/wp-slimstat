@@ -46,7 +46,7 @@ test.afterAll(async () => {
   if (errors.length) throw new AggregateError(errors, 'Order fixture cleanup failed');
 });
 
-for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst']) {
+for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst', 'shared-browser', 'anonymous-prior-day']) {
   test(`release review: ${scenario} @woocommerce`, () => {
     expect(runWordPressFixture(`<?php
 $scenario = '${scenario}';
@@ -94,20 +94,23 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
 `);
   });
 
-  test('FREE shows verified totals and the first two visits without exposing later pages', async ({ page }) => {
+  test('FREE limits totals, sources and pages to the verified checkout visit', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'invalid' } })).json()).data.state;
     await open(page);
-    await expect(page.locator(box)).toContainText('4 recorded visits. Across 4 calendar days.');
-    await expect(page.locator(box)).toContainText('First recorded source: Google. Last recorded source: Newsletter.');
-    await expect(page.locator(box)).toContainText('/journey-visit-1/page-1');
-    await expect(page.locator(box)).toContainText('/journey-visit-2/page-2');
-    expect(await page.locator(box).innerHTML()).not.toContain('/journey-visit-3');
+    await expect(page.locator(box)).toContainText('1 recorded visit. Across 1 calendar day.');
+    await expect(page.locator(box)).toContainText('First recorded source: Newsletter. Last recorded source: Newsletter.');
+    await expect(page.locator(box)).toContainText('/journey-visit-4/page-1');
+    await expect(page.locator(box)).toContainText('/journey-visit-4/page-2');
+    for (const visit of [1, 2, 3]) await expect(page.locator(box)).not.toContainText('/journey-visit-' + visit + '/');
     await expect(page.locator(box).locator('.slimstat-insight__pro')).toHaveCount(state === 'no-pro' ? 1 : 0);
   });
 
   test('licensed history shows the checkout visit without an upsell; Free-only retains its preview', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'valid' } })).json()).data.state;
     await open(page);
+    await expect(page.locator(box)).toContainText('1 recorded visit. Across 1 calendar day.');
+    await expect(page.locator(box)).toContainText('First recorded source: Newsletter. Last recorded source: Newsletter.');
+    for (const visit of [1, 2, 3]) await expect(page.locator(box)).not.toContainText('/journey-visit-' + visit + '/');
     if (state === 'no-pro') { await expect(page.locator(box)).toContainText('Pro feature preview, not your data'); return; }
     expect(state).toBe('valid');
     await expect(page.locator(box)).toContainText('/journey-visit-4/page-2');
@@ -134,15 +137,19 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
 `);
     try {
       await open(page);
-      if (state === 'no-pro') { await expect(page.locator(box)).not.toContainText('/pagination-'); return; }
+      if (state === 'no-pro') {
+        await expect(page.locator(box + ' .slimstat-insight__journey ul li')).toHaveCount(200);
+        await expect(page.locator(box).getByRole('button', { name:'Earlier activity', exact:true })).toHaveCount(0);
+        return;
+      }
       expect(state).toBe('valid');
       const entries = page.locator(box + ' .slimstat-insight__journey ul li');
       await expect(entries).toHaveCount(200);
       const recent = await entries.allTextContents();
       await page.locator(box).getByRole('button', { name:'Earlier activity', exact:true }).click();
-      await expect(entries).toHaveCount(13);
+      await expect(entries).toHaveCount(7);
       const earlier = await entries.allTextContents();
-      expect(new Set([...recent,...earlier]).size).toBe(213);
+      expect(new Set([...recent,...earlier]).size).toBe(207);
       await expect(page.locator(box + ' .slimstat-insight__content')).toBeFocused();
       await page.locator(box).getByRole('button', { name:'Most recent activity', exact:true }).click();
       await expect(entries).toHaveCount(200);
@@ -162,7 +169,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
     try {
       await open(page);
       await expect(page.locator(box)).toContainText('1 recorded visit');
-      await expect(page.locator(box)).toContainText('Only the verified checkout visit is available');
+      await expect(page.locator(box)).toContainText('Only the verified checkout visit is shown');
       await expect(page.locator(box)).not.toContainText('/journey-visit-1/');
     } finally {
       runWordPressFixture(`<?php wp_slimstat::$wpdb->update($GLOBALS['wpdb']->prefix.'slim_stats', ['fingerprint'=>'${fingerprint}'], ['id'=>${anchor}]);`);
@@ -183,7 +190,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
 
   test('erasure removes previously viewed history immediately', async ({ page }) => {
     await open(page);
-    await expect(page.locator(box)).toContainText('4 recorded visits');
+    await expect(page.locator(box)).toContainText('1 recorded visit');
     runWordPressFixture(`<?php SlimStat\\Ecommerce\\Integration::db()->update(SlimStat\\Ecommerce\\Integration::table(), ['erased'=>1,'stat_id'=>null], ['order_id'=>${orderId}]);`);
     try {
       await open(page);
@@ -194,7 +201,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
     }
   });
 
-  for (const query of ['SELECT traffic_source AS source', 'SELECT visit_id, MIN(dt) AS first_dt']) test('successful empty lookup stays safe: '+query, async ({ page }) => {
+  for (const query of ['SELECT traffic_source AS source', 'SELECT id, visit_id, dt, resource, traffic_source AS source']) test('successful empty lookup stays safe: '+query, async ({ page }) => {
     await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'e2e_license',state:'invalid'} });
     await open(page);
     const encoded = Buffer.from(query).toString('base64');
@@ -216,7 +223,7 @@ file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
       const html = (await response.json()).data.html;
       expect(html).toContain('No retained pageviews');
       expect(html).not.toContain('/journey-visit-');
-      expect(html).not.toContain('4 recorded visits');
+      expect(html).not.toContain('1 recorded visit');
     } finally {
       runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php');`);
     }

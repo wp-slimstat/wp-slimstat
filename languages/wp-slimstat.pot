@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T15:01:47+00:00\n"
+"POT-Creation-Date: 2026-12-17T16:28:47+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -122,8 +122,8 @@ msgstr ""
 #: admin/view/heatmaps.php:34
 #: admin/view/partials/email-sample.php:22
 #: admin/view/wp-slimstat-db.php:143
-#: admin/view/wp-slimstat-db.php:1511
-#: admin/view/wp-slimstat-db.php:2032
+#: admin/view/wp-slimstat-db.php:1517
+#: admin/view/wp-slimstat-db.php:2038
 #: admin/view/wp-slimstat-reports.php:51
 #: admin/view/wp-slimstat-reports.php:120
 #: admin/view/wp-slimstat-reports.php:129
@@ -375,14 +375,14 @@ msgid "Ad-blocker bypass: most reliable, avoids ad blockers"
 msgstr ""
 
 #: admin/config/index.php:264
-#: admin/view/wp-slimstat-db.php:2077
-#: admin/view/wp-slimstat-db.php:2084
-#: admin/view/wp-slimstat-db.php:2091
-#: admin/view/wp-slimstat-db.php:2098
-#: admin/view/wp-slimstat-db.php:2105
-#: admin/view/wp-slimstat-db.php:2112
-#: admin/view/wp-slimstat-db.php:2119
-#: admin/view/wp-slimstat-db.php:2170
+#: admin/view/wp-slimstat-db.php:2083
+#: admin/view/wp-slimstat-db.php:2090
+#: admin/view/wp-slimstat-db.php:2097
+#: admin/view/wp-slimstat-db.php:2104
+#: admin/view/wp-slimstat-db.php:2111
+#: admin/view/wp-slimstat-db.php:2118
+#: admin/view/wp-slimstat-db.php:2125
+#: admin/view/wp-slimstat-db.php:2176
 #: admin/view/wp-slimstat-reports.php:313
 #: src/Services/Admin/DashboardWidget.php:106
 msgid "Visits"
@@ -692,7 +692,7 @@ msgid "If enabled, visits from users identified as spammers by third-party tools
 msgstr ""
 
 #: admin/config/index.php:458
-#: admin/view/wp-slimstat-db.php:2190
+#: admin/view/wp-slimstat-db.php:2196
 msgid "Bots"
 msgstr ""
 
@@ -5790,237 +5790,237 @@ msgstr ""
 msgid "Offset"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1513
-#: admin/view/wp-slimstat-db.php:2034
+#: admin/view/wp-slimstat-db.php:1519
+#: admin/view/wp-slimstat-db.php:2040
 msgid "A pageview is a request to load a single HTML page on your website."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1515
+#: admin/view/wp-slimstat-db.php:1521
 msgid "Days in Range"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1518
+#: admin/view/wp-slimstat-db.php:1524
 msgid "Average Daily Pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1520
+#: admin/view/wp-slimstat-db.php:1526
 msgid "How many daily pageviews have been generated on average."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1522
+#: admin/view/wp-slimstat-db.php:1528
 msgid "Pageviews with a search term"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1524
+#: admin/view/wp-slimstat-db.php:1530
 msgid "Pageviews that arrived with a search term, from a search engine or your own site search. Most search engines no longer pass the term, so Channels counts more Organic Search."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1526
-#: admin/view/wp-slimstat-db.php:2174
+#: admin/view/wp-slimstat-db.php:1532
+#: admin/view/wp-slimstat-db.php:2180
 #: admin/view/wp-slimstat-reports.php:130
 #: admin/view/wp-slimstat-reports.php:314
 #: admin/view/wp-slimstat-reports.php:608
 msgid "Unique IPs"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1528
+#: admin/view/wp-slimstat-db.php:1534
 msgid "Used to differentiate between multiple requests to download a file from one internet address (IP) and requests originating from many distinct addresses."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1530
+#: admin/view/wp-slimstat-db.php:1536
 msgid "Pageviews, last 30 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1531
+#: admin/view/wp-slimstat-db.php:1537
 msgid "Pageviews in the last 30 minutes. Visitors online counts people, not pageviews."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1534
+#: admin/view/wp-slimstat-db.php:1540
 #: src/Components/DateRangeHelper.php:213
 #: src/Modules/Chart.php:173
 msgid "Today"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:1537
+#: admin/view/wp-slimstat-db.php:1543
 #: src/Components/DateRangeHelper.php:214
 msgid "Yesterday"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2036
+#: admin/view/wp-slimstat-db.php:2042
 msgid "Unique Referrers"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2038
+#: admin/view/wp-slimstat-db.php:2044
 msgid "A referrer (or referring site) is a site that a visitor previously visited before following a link to your site."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2040
+#: admin/view/wp-slimstat-db.php:2046
 msgid "Direct Pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2042
+#: admin/view/wp-slimstat-db.php:2048
 msgid "Visitors who typed your website URL directly into their browser address bar. It can also refer to visitors who clicked on one of their bookmarked links, untagged links within emails, or links in documents that don't include tracking variables."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2043
+#: admin/view/wp-slimstat-db.php:2049
 msgid "It also counts older pageviews with no referrer, recorded before channels were tracked; the Channels report lists those as Unassigned."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2045
+#: admin/view/wp-slimstat-db.php:2051
 msgid "From External SERP"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2047
+#: admin/view/wp-slimstat-db.php:2053
 msgid "Visitors who clicked on a link to your website listed on a search engine result page (SERP). This metric only counts visits coming from <strong>external</strong> search pages."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2049
+#: admin/view/wp-slimstat-db.php:2055
 msgid "Unique Landing Pages"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2051
+#: admin/view/wp-slimstat-db.php:2057
 msgid "A landing page is the first page on your website that a visitors opens, also known as <em>entrance page</em>. For example, if they search for 'Brooklyn Office Space,' and they land on a page on your website, this page gets counted (for that visit) as a landing page."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2053
+#: admin/view/wp-slimstat-db.php:2059
 msgid "Bounce Pages"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2055
+#: admin/view/wp-slimstat-db.php:2061
 msgid "Number of single-page visits tracked over the selected period of time."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2057
+#: admin/view/wp-slimstat-db.php:2063
 #: src/Reports/ReportData.php:51
 msgid "New Visitors Rate"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2059
+#: admin/view/wp-slimstat-db.php:2065
 msgid "Percentage of single-page visits, i.e. visits in which the person left your site from the entrance page."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2061
+#: admin/view/wp-slimstat-db.php:2067
 msgid "Currently from search engines"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2063
+#: admin/view/wp-slimstat-db.php:2069
 msgid "Visitors who clicked on a link to your website listed on a search engine result page (SERP), tracked in the last 5 minutes."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2075
+#: admin/view/wp-slimstat-db.php:2081
 msgid "0 - 30 seconds"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2082
+#: admin/view/wp-slimstat-db.php:2088
 msgid "31 - 60 seconds"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2089
+#: admin/view/wp-slimstat-db.php:2095
 msgid "1 - 3 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2096
+#: admin/view/wp-slimstat-db.php:2102
 msgid "3 - 5 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2103
+#: admin/view/wp-slimstat-db.php:2109
 msgid "5 - 7 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2110
+#: admin/view/wp-slimstat-db.php:2116
 msgid "7 - 10 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2117
+#: admin/view/wp-slimstat-db.php:2123
 msgid "More than 10 minutes"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2138
+#: admin/view/wp-slimstat-db.php:2144
 msgid "Average Visit Duration"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2172
+#: admin/view/wp-slimstat-db.php:2178
 msgid "A visit is a group of pageviews within a 30-minute time span. Returning visitors are counted multiple times if they start a new visit."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2176
+#: admin/view/wp-slimstat-db.php:2182
 msgid "It includes only traffic generated by human visitors."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2178
+#: admin/view/wp-slimstat-db.php:2184
 #: src/Reports/ReportData.php:51
 msgid "Bounce rate"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2180
+#: admin/view/wp-slimstat-db.php:2186
 msgid "Total number of one-page visits divided by the total number of entries to a website. Please see the <a href=\"https://support.google.com/analytics/answer/1009409?hl=en\" target=\"_blank\">official Google docs</a> for more information."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2182
+#: admin/view/wp-slimstat-db.php:2188
 msgid "Known visitors"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2184
+#: admin/view/wp-slimstat-db.php:2190
 msgid "Visitors who have previously left a comment on your blog."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2186
+#: admin/view/wp-slimstat-db.php:2192
 msgid "Single-page Visits"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2188
+#: admin/view/wp-slimstat-db.php:2194
 msgid "Human users that generated one single page view on your website."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2193
+#: admin/view/wp-slimstat-db.php:2199
 msgid "Pageviews per visit"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2196
+#: admin/view/wp-slimstat-db.php:2202
 msgid "Longest visit"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2197
+#: admin/view/wp-slimstat-db.php:2203
 msgid "pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2215
+#: admin/view/wp-slimstat-db.php:2221
 msgid "Content Items"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2217
+#: admin/view/wp-slimstat-db.php:2223
 msgid "This value includes not only posts and pages, but any custom post type, regardless of their status."
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2219
+#: admin/view/wp-slimstat-db.php:2225
 msgid "Posts"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2222
+#: admin/view/wp-slimstat-db.php:2228
 msgid "Pages"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2225
+#: admin/view/wp-slimstat-db.php:2231
 msgid "Attachments"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2228
+#: admin/view/wp-slimstat-db.php:2234
 msgid "Revisions"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2231
+#: admin/view/wp-slimstat-db.php:2237
 msgid "Comments"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2234
+#: admin/view/wp-slimstat-db.php:2240
 msgid "Avg Comments per Post"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2237
+#: admin/view/wp-slimstat-db.php:2243
 msgid "Avg Server Latency"
 msgstr ""
 
-#: admin/view/wp-slimstat-db.php:2239
+#: admin/view/wp-slimstat-db.php:2245
 msgid "Latency is the amount of time it takes for the host server to receive and process a request for a page object. The amount of latency depends largely on how far away the user is from the server."
 msgstr ""
 
@@ -10604,24 +10604,23 @@ msgstr ""
 msgid "Order analytics are still updating. Reopen this panel after Ecommerce synchronization finishes."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:154
-#: src/Services/Admin/OrderJourney.php:161
-#: src/Services/Admin/OrderJourney.php:171
-#: src/Services/Admin/OrderJourney.php:185
+#: src/Services/Admin/OrderJourney.php:155
+#: src/Services/Admin/OrderJourney.php:162
+#: src/Services/Admin/OrderJourney.php:180
 msgid "No retained pageviews in the 28 days before this order."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:183
+#: src/Services/Admin/OrderJourney.php:178
 msgid "No earlier recorded activity is available."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:183
-#: src/Services/Admin/OrderJourney.php:229
+#: src/Services/Admin/OrderJourney.php:178
+#: src/Services/Admin/OrderJourney.php:224
 msgid "Most recent activity"
 msgstr ""
 
 #. translators: %s: recorded visit count.
-#: src/Services/Admin/OrderJourney.php:194
+#: src/Services/Admin/OrderJourney.php:189
 #, php-format
 msgid "%s recorded visit."
 msgid_plural "%s recorded visits."
@@ -10629,7 +10628,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: number of calendar days spanned by the retained activity.
-#: src/Services/Admin/OrderJourney.php:197
+#: src/Services/Admin/OrderJourney.php:192
 #, php-format
 msgid "Across %s calendar day."
 msgid_plural "Across %s calendar days."
@@ -10637,55 +10636,51 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: first recorded source, 2: last recorded source.
-#: src/Services/Admin/OrderJourney.php:199
+#: src/Services/Admin/OrderJourney.php:194
 #, php-format
 msgid "First recorded source: %1$s. Last recorded source: %2$s."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:200
+#: src/Services/Admin/OrderJourney.php:195
 msgid "Available activity in the 28 days before this order. Sources come from SlimStat pageviews. Archived or deleted records are not included. Browser history can be incomplete and does not establish a person’s identity."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:202
+#: src/Services/Admin/OrderJourney.php:197
 msgid "Only the linked checkout pageview is available. Review reporting setup to make more retained history available."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:204
+#: src/Services/Admin/OrderJourney.php:199
 msgid "Review reporting setup"
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:207
-msgid "Only the verified checkout visit is available; earlier visits cannot be linked with the available records and indexes."
+#: src/Services/Admin/OrderJourney.php:202
+msgid "Only the verified checkout visit is shown. Other visits are not linked by browser fingerprint."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:215
-msgid "Up to the first two recorded visits are shown, limited to 200 pageviews."
+#: src/Services/Admin/OrderJourney.php:210
+msgid "Up to the first 200 pageviews of the verified checkout visit are shown."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:226
+#: src/Services/Admin/OrderJourney.php:221
 msgid "Showing up to 200 pageviews at a time. The most recent activity loads first; each page reads in date order."
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:226
+#: src/Services/Admin/OrderJourney.php:221
 msgid "Earlier activity"
 msgstr ""
 
 #. translators: %s: approximate time from the first retained pageview to the order.
-#: src/Services/Admin/OrderJourney.php:232
+#: src/Services/Admin/OrderJourney.php:227
 #, php-format
 msgid "Recorded time to order: %s"
 msgstr ""
 
 #. translators: %s: approximate time from the first retained pageview to the order.
-#: src/Services/Admin/OrderJourney.php:232
+#: src/Services/Admin/OrderJourney.php:227
 msgid "Explore content and sales in Ecommerce"
 msgstr ""
 
-#: src/Services/Admin/OrderJourney.php:234
-msgid "Explore the full recorded journey and content that leads to sales with Pro"
-msgstr ""
-
-#: src/Services/Admin/OrderJourney.php:234
+#: src/Services/Admin/OrderJourney.php:229
 msgid "Measure time to order and explore content that leads to sales with Pro"
 msgstr ""
 

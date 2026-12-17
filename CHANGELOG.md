@@ -17,7 +17,7 @@
 
 * Dashboard summary on the WordPress Dashboard home: today's traffic compared with yesterday, top pages, and a live activity chart with SlimStat Pro. It opens at the top of the first column, keeps any saved widget order, and can be hidden from Screen Options.
 * Post and page insights in the block and Classic editors: pageviews for the current URL over the last 28 days, the main traffic source, and a link to the full report once the post is published. SlimStat Pro adds a daily trend.
-* WooCommerce order journeys show the recorded visits that led to an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
+* WooCommerce order journeys show the recorded checkout visit for an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
 * Each new panel can be switched off in SlimStat settings.
 
 **Improved**
@@ -27,6 +27,7 @@
 
 **Fixed**
 
+* Order insights show only the verified checkout visit. Other visits are no longer associated with an order through a matching browser fingerprint, keeping their pages and sources separate.
 * Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)

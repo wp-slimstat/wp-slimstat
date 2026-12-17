@@ -465,7 +465,13 @@ class wp_slimstat_db
         if (!empty($_slim_stats_table_alias)) {
             $column_with_alias = $_slim_stats_table_alias . '.' . $_dimension;
         }
-        if ((0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) && in_array($_operator, ['matches', 'does_not_match'], true)) {
+        $regex = in_array($_operator, ['matches', 'does_not_match'], true);
+        // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
+        $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
+        if ($case_sensitive) {
+            $_value = substr($_value, 5);
+        }
+        if ($regex && ($case_sensitive || 0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension)) {
             // MySQL 8's ICU regex rejects binary strings; retain case-sensitive UTF-8 matching.
             $column_with_alias = 'CONVERT(' . $column_with_alias . ' USING utf8mb4) COLLATE utf8mb4_bin';
         }

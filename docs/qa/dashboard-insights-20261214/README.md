@@ -185,3 +185,8 @@ No merge is authorized.
 | Dashboard | [Desktop](screenshots/dashboard-free-1440.png), [mobile](screenshots/dashboard-free-390.png) | [Desktop](screenshots/dashboard-pro-1440.png), [mobile](screenshots/dashboard-pro-390.png) |
 | Editor | [Desktop](screenshots/editor-free-1440.png), [mobile](screenshots/editor-free-390.png) | [Desktop](screenshots/editor-pro-1440.png), [mobile](screenshots/editor-pro-390.png) |
 | Order | [Desktop](screenshots/order-free-1440.png), [mobile](screenshots/order-free-390.png) | [Desktop](screenshots/order-pro-1440.png), [mobile](screenshots/order-pro-390.png) |
+
+
+### Order-history privacy correction — 17 December 2026
+
+The release candidate now limits order insights to the verified checkout visit (or its linked pageview if the visit index is unavailable). A matching browser fingerprint no longer links other visits to an order. This supersedes the earlier cross-visit totals, source attribution and first-two-visits behavior recorded above. Free shows up to the first 200 pageviews of that visit; licensed Pro retains pagination within the same visit. Native regressions reproduce disclosure of a separate same-browser visit and a prior-day anonymous visit before the fix, and exclude both after it while retaining checkout-visit pages. Stored analytics and the existing erasure/reassociation checks remain unchanged.
