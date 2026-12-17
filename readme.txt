@@ -210,7 +210,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Security**
 
-* Fixes a stored cross-site scripting (XSS) issue reported through Patchstack: a Contributor could add markup to a post that made the chart script run code for editors previewing the post and for visitors. Charts now read only SlimStat's own markup and show labels as plain text.
+* Fixes a stored cross-site scripting (XSS) issue reported through Patchstack: a Contributor could add markup to a post that made the chart script run code for editors previewing the post and for visitors. Charts now accept data only from markup laid out like SlimStat's own charts, which post content from Contributors cannot produce, and show labels as plain text.
 
 = 6.1.4 - 2026-11-26 =
 

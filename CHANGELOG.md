@@ -27,7 +27,7 @@
 
 **Security**
 
-* Fixes a stored cross-site scripting (XSS) issue in the chart script, reported through Patchstack and present in 6.1.4 and earlier. A user with the Contributor role could place markup in a post that the chart script read as chart data and wrote into the page, so it ran for editors previewing the post and for visitors. Charts now read data only from the markup SlimStat prints, legends and comparison tooltips are built as plain text, and the saved chart interval is matched against the real options.
+* Fixes a stored cross-site scripting (XSS) issue in the chart script, reported through Patchstack and present in 6.1.4 and earlier. A user with the Contributor role could place markup in a post that the chart script read as chart data and wrote into the page, so it ran for editors previewing the post and for visitors. Charts now read data only from markup laid out like SlimStat's own charts (a data element followed by its legend and canvas, which post content from Contributors cannot produce), legends and comparison tooltips are built as plain text, and the saved chart interval is matched against the real options.
 
 = 6.1.4 - 2026-11-26 =
 
