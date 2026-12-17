@@ -149,7 +149,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'             => 'top',
                     'columns'          => 'ip',
-                    'where'            => '(dt_out > ' . (date_i18n('U') - 300) . ') OR (dt > ' . (date_i18n('U') - 300) . ')',
+                    'where'            => '(dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ')',
                     'order_by'         => 'MAX(dt) DESC',
                     'more_select'      => 'MAX(dt) AS dt',
                     'use_date_filters' => false,
@@ -270,7 +270,7 @@ class wp_slimstat_reports
                     'columns' => 'username',
                     // Group OR conditions explicitly to help MySQL use indexes effectively
                     // AND filter excludes anonymous/empty usernames from the deduplication
-                    'where'            => '((dt_out > ' . (date_i18n('U') - 300) . ') OR (dt > ' . (date_i18n('U') - 300) . ')) AND username <> "" AND username IS NOT NULL',
+                    'where'            => '((dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ')) AND username <> "" AND username IS NOT NULL',
                     'use_date_filters' => false,
                     'raw'              => ['wp_slimstat_db', 'get_top'],
                     'empty_title'      => __('No logged-in users in the last 5 minutes.', 'wp-slimstat'),
@@ -1111,7 +1111,7 @@ class wp_slimstat_reports
         // Don't show the header buttons on the frontend
         if (is_admin() && !$hide_header) {
             // Show the refresh button only if the time range is not in the past
-            if (wp_slimstat_db::$filters_normalized['utime']['end'] >= date_i18n('U') - 300) {
+            if (wp_slimstat_db::$filters_normalized['utime']['end'] >= wp_slimstat::now() - 300) {
                 $header_buttons = '<a class="noslimstat refresh" title="' . esc_attr__('Refresh', 'wp-slimstat') . '" href="' . esc_url(self::fs_url()) . '"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.44215 9.33359C2.50187 5.19973 5.89666 1.875 10.0656 1.875C12.8226 1.875 15.239 3.32856 16.5777 5.50601C16.7584 5.80006 16.6666 6.18499 16.3726 6.36576C16.0785 6.54654 15.6936 6.45471 15.5128 6.16066C14.3937 4.34037 12.3735 3.125 10.0656 3.125C6.57859 3.125 3.75293 5.89808 3.69234 9.33181L4.02599 9.00077C4.27102 8.75765 4.66675 8.75921 4.90986 9.00424C5.15298 9.24928 5.15143 9.645 4.90639 9.88812L3.50655 11.277C3.26288 11.5188 2.86982 11.5188 2.62614 11.277L1.2263 9.88812C0.981267 9.645 0.979713 9.24928 1.22283 9.00424C1.46595 8.75921 1.86167 8.75765 2.10671 9.00077L2.44215 9.33359ZM16.4885 8.72215C16.732 8.4815 17.1238 8.4815 17.3672 8.72215L18.7724 10.111C19.0179 10.3537 19.0202 10.7494 18.7776 10.9949C18.5349 11.2404 18.1392 11.2427 17.8937 11.0001L17.5521 10.6624C17.4943 14.8003 14.0846 18.125 9.90191 18.125C7.13633 18.125 4.71134 16.6725 3.3675 14.4949C3.18622 14.2012 3.2774 13.8161 3.57114 13.6348C3.86489 13.4535 4.24997 13.5447 4.43125 13.8384C5.5545 15.6586 7.58316 16.875 9.90191 16.875C13.4071 16.875 16.2433 14.0976 16.302 10.6641L15.962 11.0001C15.7165 11.2427 15.3208 11.2404 15.0782 10.9949C14.8355 10.7494 14.8378 10.3537 15.0833 10.111L16.4885 8.72215Z" fill="#676E74"/></svg></a>';
             }
 
@@ -1203,7 +1203,7 @@ class wp_slimstat_reports
         $pagination = '<p class="pagination"><span class="slimstat-pagination-range" dir="auto">' . sprintf(/* translators: 1: first displayed row, 2: last displayed row, 3: total row count. */
                 __('%1$s–%2$s of %3$s', 'wp-slimstat'), number_format_i18n($effective_start + 1), number_format_i18n($endpoint), number_format_i18n($_count_all_results) . (($_count_all_results == wp_slimstat::$settings['limit_results']) ? '+' : '')) . '</span>';
 
-        if ($_show_refresh_countdown && wp_slimstat::$settings['refresh_interval'] > 0 && wp_slimstat_db::$filters_normalized['utime']['end'] >= date_i18n('U') - 300) {
+        if ($_show_refresh_countdown && wp_slimstat::$settings['refresh_interval'] > 0 && wp_slimstat_db::$filters_normalized['utime']['end'] >= wp_slimstat::now() - 300) {
             $pagination .= ' <span class="refresh-countdown">' . __('Refresh in', 'wp-slimstat') . ' <i class="refresh-timer"></i></span>';
         }
 
