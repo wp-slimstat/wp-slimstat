@@ -116,7 +116,7 @@ wp_slimstat::bump_data_version();
   await page.goto('/wp-admin/admin.php?' + params);
   const report = page.locator('#slim_p4_23');
   await report.scrollIntoViewIfNeeded();
-  const links = report.locator('a.slimstat-filter-link');
+  const links = report.locator('.inside p.slimstat-tooltip-trigger a.slimstat-filter-link');
   await expect(links).toHaveCount(resources.length);
   for (const resource of resources) {
     const hrefs = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).href));
@@ -127,7 +127,7 @@ wp_slimstat::bump_data_version();
     expect(href, `missing filter for ${resource}`).toBeTruthy();
     await page.goto(href!);
     await expect(page.locator('#slim_p4_23')).not.toContainText('No pageviews match');
-    await expect(page.locator('#slim_p4_23 a.slimstat-filter-link')).toHaveCount(1);
+    await expect(links).toHaveCount(1);
     await page.goto('/wp-admin/admin.php?' + params);
     await report.scrollIntoViewIfNeeded();
   }
