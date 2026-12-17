@@ -114,11 +114,22 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       await expect.poll(hasTrackerCookie).toBe(true);
       const html = (await cached!.text()).replace(/"wp_rest_nonce":"[^"]*"/, '"wp_rest_nonce":"expired"');
       await context.addCookies([{ name: 'wp_consent_statistics', value: 'deny', url: BASE_URL }]);
-      await page.route('**/*consent_wire=*-5', route => route.fulfill({ contentType: 'text/html', body: html }));
-      const withdrawal = page.waitForResponse(r => r.url().includes('/consent-change') && r.request().method() === 'POST');
-      await page.goto(`${BASE_URL}/?consent_wire=${marker}-5`, { waitUntil: 'networkidle' });
-      expect((await withdrawal).status()).toBe(200);
+      await page.route('**/*consent_wire=*-*', route => route.fulfill({ contentType: 'text/html', body: html }));
+      const cachedVisit = (n: number) => page.goto(`${BASE_URL}/?consent_wire=${marker}-${n}`, { waitUntil: 'networkidle' });
+      const withdrawals: number[] = [];
+      page.on('response', r => {
+        if (r.url().includes('/consent-change') && r.request().method() === 'POST') withdrawals.push(r.status());
+      });
+      // An unavailable endpoint cannot clear the HttpOnly cookie. The next cached page must retry.
+      await page.route('**/consent-change', route => route.fulfill({ status: 503 }), { times: 1 });
+      await cachedVisit(5);
+      expect(withdrawals).toEqual([503]);
+      expect(await hasTrackerCookie()).toBe(true);
+      await cachedVisit(6);
+      expect(withdrawals).toEqual([503, 200]);
       await expect.poll(hasTrackerCookie).toBe(false);
+      await cachedVisit(7);
+      expect(withdrawals).toEqual([503, 200]);
       expect(await visits()).toHaveLength(3);
     } finally {
       try { await context.close(); } finally {

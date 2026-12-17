@@ -1225,9 +1225,32 @@ var SlimStat = (function () {
         return normalized;
     }
 
-    function sendConsentChangeToServer(source, parsedConsent, pageviewId) {
+    function sendConsentChangeToServer(source, parsedConsent, pageviewId, cachedWithdrawal) {
         try {
             var params = currentSlimStatParams();
+            var cleanupKey, attempt;
+            if (source === "wp_consent_api" && parsedConsent.statistics === "deny") {
+                cleanupKey = consentCleanupKey(params);
+                try {
+                    var pending = localStorage.getItem(cleanupKey);
+                    // Retry on the next page, then at most once per clock hour during an outage.
+                    var hour = "retry:" + Math.floor(Date.now() / 3600000);
+                    if (cachedWithdrawal && (!pending || pending === hour)) return;
+                    if (pending) {
+                        attempt = pending === "1" ? "pending" : hour;
+                        localStorage.setItem(cleanupKey, attempt);
+                    }
+                } catch (err) {
+                    // Explicit withdrawals still work when storage is disabled.
+                    if (cachedWithdrawal && !pending) return;
+                }
+            }
+            var confirmCleanup = function (result) {
+                // A new grant resets the marker to "1", even if this response arrives later.
+                if (attempt && result && result.ok === true && localStorage.getItem(cleanupKey) === attempt) {
+                    localStorage.removeItem(cleanupKey);
+                }
+            };
             var nonce = params.wp_rest_nonce || "";
             var restUrl = "";
 
@@ -1289,6 +1312,7 @@ var SlimStat = (function () {
                         }
                         return response.json();
                     })
+                    .then(confirmCleanup)
                     .catch(function () {});
             } else {
                 var xhr = new XMLHttpRequest();
@@ -1300,7 +1324,7 @@ var SlimStat = (function () {
                 xhr.onload = function () {
                     if (xhr.status >= 200 && xhr.status < 300) {
                         try {
-                            var responseData = JSON.parse(xhr.responseText);
+                            confirmCleanup(JSON.parse(xhr.responseText));
                         } catch (parseError) {
                             /* ignore */
                         }
@@ -1310,6 +1334,10 @@ var SlimStat = (function () {
                 xhr.send(JSON.stringify(payload));
             }
         } catch (error) {}
+    }
+
+    function consentCleanupKey(params) {
+        return "slimstat_consent_cleanup:" + (params.baseurl || "/");
     }
 
     function emitConsentEvent(detail) {
@@ -1340,17 +1368,14 @@ var SlimStat = (function () {
             // so a cached page can request cleanup without posting on every first-visit denial.
             var params = currentSlimStatParams();
             if (params.consent_integration === "wp_consent_api") {
-                var key = "slimstat_consent_cleanup:" + (params.baseurl || "/");
-                try {
-                    if (detail.reason === "cmp_allowed" && params.set_tracker_cookie === "on") {
-                        localStorage.setItem(key, "1");
-                    } else if (detail.reason === "cmp_denied" && (lastConsentSnapshot || "").indexOf("|full|") === -1 && localStorage.getItem(key) === "1") {
-                        // The previous document can observe the denial during pagehide.
-                        // Leave its flag for this document unless a withdrawal was sent.
-                        localStorage.removeItem(key);
-                        sendConsentChangeToServer("wp_consent_api", { statistics: "deny" }, null);
-                    }
-                } catch (err) { /* Uncached requests also expire the cookie server-side. */ }
+                if (detail.reason === "cmp_allowed" && params.set_tracker_cookie === "on") {
+                    try {
+                        localStorage.setItem(consentCleanupKey(params), "1");
+                    } catch (err) { /* Uncached requests also expire the cookie server-side. */ }
+                } else if (detail.reason === "cmp_denied" && (lastConsentSnapshot || "").indexOf("|full|") === -1) {
+                    // The previous document may observe denial during pagehide, before this page loads.
+                    sendConsentChangeToServer("wp_consent_api", { statistics: "deny" }, null, true);
+                }
             }
             detail.withdrawn = detail.mode !== "full" && (lastConsentSnapshot || "").indexOf("|full|") !== -1;
             if (detail.mode !== "full") {
@@ -2206,9 +2231,6 @@ if (!window.requestIdleCallback) {
             // Clear consent upgrade state when consent is denied
             if (!hasConsent) {
                 SlimStat.consent.checkAllowed(params, {});
-                try {
-                    localStorage.removeItem("slimstat_consent_cleanup:" + (params.baseurl || "/"));
-                } catch (err) { /* Storage may be unavailable. */ }
             }
 
             var parsedConsent = SlimStat.consent.normalize({

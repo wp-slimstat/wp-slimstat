@@ -275,22 +275,65 @@ assert.equal(revokeScope.pendingInteractions.length, 0);
 assert.deepEqual(removed.sort(), ['slimstat_offline_queue', 'slimstat_offline_replay', 'slimstat_pending_session'].sort());
 // A cached document cannot run template_redirect or see the HttpOnly cookie.
 const store = new Map(), withdrawals = [];
+let hour = 1;
 const cached = {...revokeScope, lastConsentSnapshot: null,
-    currentSlimStatParams: () => ({consent_integration: 'wp_consent_api', set_tracker_cookie: 'on', baseurl: '/blog/'}),
+    currentSlimStatParams: () => ({consent_integration: 'wp_consent_api', set_tracker_cookie: 'on', baseurl: '/blog/', resturl: '/wp-json/'}),
     localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k)},
-    sendConsentChangeToServer: (source, parsed, id) => withdrawals.push([source, parsed.statistics, id])};
-vm.runInNewContext(source.slice(changeStart, changeEnd), cached);
+    window: {}, Date: {now: () => hour * 3600000},
+    XMLHttpRequest: class {
+        open() {}
+        setRequestHeader() {}
+        send(body) { this.payload = JSON.parse(body); withdrawals.push(this); }
+        respond(status, body) { this.status = status; this.responseText = body; this.onload(); }
+    }};
+const sendStart = source.indexOf('    function sendConsentChangeToServer(');
+vm.runInNewContext(source.slice(sendStart, changeEnd), cached);
 const deny = () => cached.maybeEmitConsentChange({allowed: false, mode: 'blocked', reason: 'cmp_denied'});
+const denyOnLoad = () => { cached.lastConsentSnapshot = null; deny(); };
+const grant = () => cached.maybeEmitConsentChange({allowed: true, mode: 'full', reason: 'cmp_allowed'});
 deny();
 assert.equal(withdrawals.length, 0, 'a first-visit denial must stay silent');
-cached.maybeEmitConsentChange({allowed: true, mode: 'full', reason: 'cmp_allowed'});
+grant();
 deny(); // The departing document rechecks consent during pagehide, without a CMP event.
 assert.equal(withdrawals.length, 0);
-cached.lastConsentSnapshot = null;
+denyOnLoad();
+assert.equal(withdrawals.length, 1);
+assert.equal(withdrawals[0].payload.source, 'wp_consent_api');
+assert.equal(withdrawals[0].payload.parsed.statistics, 'deny');
+assert.equal(withdrawals[0].payload.pageview_id, undefined);
+withdrawals[0].respond(503, '{}');
+denyOnLoad();
+assert.equal(withdrawals.length, 2, 'retry a failed withdrawal on the next cached page');
+withdrawals[1].respond(200, '<html>cached error</html>');
+denyOnLoad();
+assert.equal(withdrawals.length, 2, 'a persistent outage must not cause a POST on every page');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 3);
+grant();
+withdrawals[2].respond(200, '{"ok":true}');
+denyOnLoad();
+assert.equal(withdrawals.length, 4, 'a late acknowledgement must not erase a later grant');
+withdrawals[3].respond(200, '{"ok":true}');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 4, 'stop after confirmed cleanup');
+grant();
 deny();
-cached.lastConsentSnapshot = null;
-deny();
-assert.deepEqual(withdrawals, [['wp_consent_api', 'deny', null]], 'one withdrawal on a cached page after an earlier grant');
+cached.sendConsentChangeToServer('wp_consent_api', {statistics: 'deny'}, '123');
+withdrawals[4].respond(200, '{"ok":false}');
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'retry an unconfirmed same-page withdrawal');
+withdrawals[5].respond(200, '{"ok":true}');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'successful retry clears the marker beyond the throttle window');
+cached.localStorage.getItem = () => { throw new Error('Storage disabled'); };
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'storage unavailable on first denial');
+cached.sendConsentChangeToServer('wp_consent_api', {statistics: 'deny'}, '123');
+assert.equal(withdrawals.length, 7, 'storage restrictions must not block an explicit withdrawal');
+console.log('PASS: cached withdrawals retry after failure, throttle outages and respect later grants');
 const processStart = source.indexOf('    function processQueueItem(');
 const processEnd = source.indexOf('\n    function ', processStart + 1);
 // processQueueItem asks the shared payloadBlocked() guard, so load it beside it.
