@@ -17,6 +17,7 @@ $order = null;
 $post = null;
 $hook = null;
 $clock = null;
+$permalink = null;
 $assert = static function ($condition, $message) { if (!$condition) throw new RuntimeException($message); };
 $render = static function ($class, $object) {
     $method = new ReflectionMethod($class, 'content');
@@ -34,8 +35,8 @@ try {
     wp_slimstat::$settings['is_tracking'] = 'on';
     wp_slimstat::$settings['auto_purge'] = 0;
     if ('case' === $scenario) {
-        $resource = '/review-case/?edition=US+';
-        foreach ([$resource, '/review-case/?edition=us+', '/review-case/?edition=US%20'] as $url) {
+        $resource = '/review-case/?edition=US+X';
+        foreach ([$resource, '/review-case/?edition=us+X', '/review-case/?edition=US%20X'] as $url) {
             $insert(['resource'=>$url, 'dt'=>wp_slimstat::now()-10, 'visit_id'=>985001, 'browser_type'=>0]);
         }
         $query = new ReflectionMethod(PostStats::class, 'query');
@@ -43,7 +44,14 @@ try {
         $rows = $query->invoke(null, 'COUNT(*) AS views', $resource, wp_slimstat::now()-100, wp_slimstat::now()+1)->allowCaching(false)->getAll();
         $assert(1 === (int)$rows[0]['views'], 'Case-only query variants must not count');
         require_once WP_PLUGIN_DIR . '/wp-slimstat/admin/view/wp-slimstat-db.php';
-        $where = wp_slimstat_db::get_single_where_clause('resource', 'matches', '(?-i)^' . preg_quote($resource) . '$');
+        $post = get_post(wp_insert_post(['post_title'=>'Review exact report link', 'post_status'=>'publish']));
+        $permalink = static function () use ($resource) { return home_url(str_replace('+', '%2B', $resource)); };
+        add_filter('post_link', $permalink);
+        $html = $render(PostStats::class, $post);
+        $assert(1 === preg_match('/href="([^"]+)"[^>]*>Full report for this post<\/a>/', $html, $link), 'Editor must render its report link');
+        parse_str((string) wp_parse_url(html_entity_decode($link[1], ENT_QUOTES, 'UTF-8'), PHP_URL_QUERY), $params);
+        [$operator, $value] = explode(' ', rawurldecode($params['fs']['resource']), 2);
+        $where = wp_slimstat_db::get_single_where_clause('resource', $operator, $value);
         $assert(1 === (int)$db->get_var('SELECT COUNT(*) FROM ' . $table . ' t1 WHERE ' . $where), 'Linked report must use the same case-exact resource');
     } elseif ('clock' === $scenario) {
         $post = get_post(wp_insert_post(['post_title'=>'Review clock', 'post_status'=>'publish']));
@@ -93,6 +101,7 @@ try {
 } finally {
     if ($hook) remove_filter('query', $hook);
     if ($clock) remove_filter('pre_option_gmt_offset', $clock);
+    if ($permalink) remove_filter('post_link', $permalink);
     if ($order) { $db->delete(Integration::table(), ['order_id'=>$order->get_id()]); $order->delete(true); }
     foreach ($ids as $id) $db->delete($table, ['id'=>$id]);
     if ($post) wp_delete_post($post->ID, true);

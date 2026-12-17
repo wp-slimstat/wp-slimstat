@@ -25,14 +25,16 @@ echo wp_json_encode($ids);
 });
 
 test.afterAll(async () => {
-  runWordPressFixture(`<?php
+  const errors: unknown[] = [];
+  try { runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix.'slim_stats', ['user_agent'=>'${marker}']);
 foreach ([${ids.join(',')}] as $id) wp_delete_post($id, true);
-`);
-  for (const option of options) await restoreOption(option);
-  await restoreSlimstatOptions();
-  await closeDb();
+`); } catch (error) { errors.push(error); }
+  for (const restore of [...options.map(option => () => restoreOption(option)), restoreSlimstatOptions, closeDb]) {
+    try { await restore(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, 'Resource-link fixture cleanup failed');
 });
 
 for (const pretty of [false, true]) {
