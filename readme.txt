@@ -213,6 +213,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Fix: Historical chart buckets retain all views across database timezone and daylight-saving changes.
 * New installations use privacy-focused defaults. Existing settings are preserved; administrators can set archive retention and mask personal data for report viewers. Global Privacy Control is honored alongside Do Not Track, and report avatars are off by default.
 * Privacy exports include additional stored fields; erasure clears heatmap labels and related caches. Tracker diagnostics store error categories without visitor values.
+* Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
 
 = 6.1.5 - 2026-12-15 =
 
