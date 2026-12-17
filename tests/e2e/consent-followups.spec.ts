@@ -64,6 +64,7 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       await page.evaluate(() => (window as any).wp_set_consent('statistics', 'deny'));
       await page.evaluate(() => (window as any).wp_set_consent('statistics', 'allow'));
       await expect.poll(hasTrackerCookie).toBe(true);
+      const originalCookie = (await context.cookies()).find(c => c.name === 'slimstat_tracking_code')!.value;
       expect(consentPosts).toBe(0);
       const response = page.waitForResponse(r => r.url().includes('/consent-change') && r.request().method() === 'POST', { timeout: 10000 });
       await page.evaluate(() => (window as any).wp_set_consent('statistics', 'deny'));
@@ -71,6 +72,9 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       await expect.poll(hasTrackerCookie).toBe(false);
       await page.evaluate(() => (window as any).wp_set_consent('statistics', 'allow'));
       await expect.poll(hasTrackerCookie).toBe(true);
+      expect((await context.cookies()).find(c => c.name === 'slimstat_tracking_code')!.value).not.toBe(originalCookie);
+      const [rows]: any = await getPool().query('SELECT id FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
+      expect(rows).toHaveLength(1);
     } finally {
       try { await context.close(); } finally {
         await restoreOption('active_plugins');

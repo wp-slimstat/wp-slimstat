@@ -447,6 +447,17 @@ class Ajax
                 \wp_slimstat::set_stat($stat);
 
                 $id = Storage::updateRow($stat)->id();
+                if ($id > 0 && $existingVisit > 0 && $isConsentUpgrade
+                    && 'on' === (\wp_slimstat::$settings['gdpr_enabled'] ?? 'off')
+                    && 'on' === (\wp_slimstat::$settings['set_tracker_cookie'] ?? 'off')
+                    && !isset($_COOKIE['slimstat_tracking_code'])) {
+                    // After withdrawal, a new grant on this same page starts a fresh
+                    // session. Never turn the signed pageview into its old visit cookie.
+                    $newVisit = VisitIdGenerator::generateNextVisitId();
+                    if ($newVisit > 0) {
+                        Session::setTrackingCookie($newVisit);
+                    }
+                }
                 if ($id > 0 && $existingVisit <= 0) {
                     // Another first assignment can win after our read. Its session
                     // must also win in the response cookie, or the next page splits.

@@ -284,6 +284,8 @@ const deny = () => cached.maybeEmitConsentChange({allowed: false, mode: 'blocked
 deny();
 assert.equal(withdrawals.length, 0, 'a first-visit denial must stay silent');
 cached.maybeEmitConsentChange({allowed: true, mode: 'full', reason: 'cmp_allowed'});
+deny(); // The departing document rechecks consent during pagehide, without a CMP event.
+assert.equal(withdrawals.length, 0);
 cached.lastConsentSnapshot = null;
 deny();
 cached.lastConsentSnapshot = null;
