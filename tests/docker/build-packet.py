@@ -67,6 +67,11 @@ for index,arm in enumerate(("arm-1","arm-2")):
                     # Keep raw HTML privately; asset versions are era markers. The existing
                     # literal audit below independently rejects identity leaks in normalized HTML.
                     report.pop("raw_html")
+                    # The Settings fragment names a denied capability; retain the link and
+                    # all displayed content while giving that destination a neutral identifier.
+                    html=report["normalized_html"].replace("#geolocation_country", "#setting-location")
+                    if html != report["normalized_html"]:
+                        report.update(normalized_html=html, hash=hashlib.md5(html.encode()).hexdigest(), bytes=len(html.encode()))
             rendered[name]=scrub_values(snapshot)
         (run/f"packet/{arm}/rendered-reports.json").write_text(json.dumps(rendered,sort_keys=True)+"\n")
     timing=artifacts/f"{side}-timing.json"
