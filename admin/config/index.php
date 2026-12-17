@@ -90,6 +90,21 @@ $settings = [
                 'type'        => 'toggle',
                 'description' => __('Choose if you want to display the SlimStat menu in the sidebar or as a drop down in the admin bar (if visible).', 'wp-slimstat'),
             ],
+            'dashboard_summary' => [
+                'title'       => __('Dashboard summary', 'wp-slimstat'),
+                'type'        => 'toggle',
+                'description' => __('Show today’s traffic and top pages on Dashboard Home. Requires Dashboard widgets above to be enabled.', 'wp-slimstat'),
+            ],
+            'editor_insights' => [
+                'title' => __('Post and page insights', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show traffic for the current page URL in the post and page editor.', 'wp-slimstat'),
+            ],
+            'order_insights' => [
+                'title' => __('Order visit history', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show verified, retained visit history on WooCommerce orders.', 'wp-slimstat'),
+            ],
             'add_posts_column' => [
                 'title'       => __('Posts and pages', 'wp-slimstat'),
                 'type'        => 'toggle',
@@ -532,7 +547,7 @@ $settings = [
             'ignore_prefetch' => [
                 'title'       => __('Prefetch requests', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> is a technique that allows web browsers to pre-load resources, before the user clicks on the corresponding link. If enabled, this kind of requests will not be tracked.', 'wp-slimstat'),
+				'description' => __( '<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> loads resources before a visitor follows a link. This setting excludes recognized prefetch requests. Server mode retains modern prefetch requests because a later navigation can reuse the response without another server request. Unused speculative documents can therefore count as pageviews in Server mode.', 'wp-slimstat' ),
             ],
             'ignore_users' => [
                 'title'       => __('Usernames', 'wp-slimstat'),

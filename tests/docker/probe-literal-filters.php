@@ -39,7 +39,7 @@ try {
         throw new RuntimeException('Cannot create temporary fixture: ' . $db->last_error);
     }
     foreach ($values as $i => $value) {
-        if (false === $db->query($db->prepare("INSERT INTO `$table` VALUES (%d, %s, %s, %s)", $i + 1, $value, '/' . urlencode($value), $value))) {
+        if (false === $db->query($db->prepare("INSERT INTO `$table` VALUES (%d, %s, %s, %s)", $i + 1, $value, '/' . $value, $value))) {
             throw new RuntimeException('Cannot insert temporary fixture: ' . $db->last_error);
         }
     }

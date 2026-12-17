@@ -4,11 +4,36 @@
 
 * Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
 
-= 6.1.5 - 2026-12-04 =
+= 6.1.5 - 2026-12-15 =
+
+**New**
+
+* Dashboard summary on the WordPress Dashboard home: today's traffic compared with yesterday, top pages, and a live activity chart with SlimStat Pro. It opens at the top of the first column, keeps any saved widget order, and can be hidden from Screen Options.
+* Post and page insights in the block and Classic editors: pageviews for the current URL over the last 28 days, the main traffic source, and a link to the full report once the post is published. SlimStat Pro adds a daily trend.
+* WooCommerce order journeys show the recorded visits that led to an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
+* Each new panel can be switched off in SlimStat settings.
+
+**Improved**
+
+* A failed live analytics read is no longer remembered as zero traffic. The Dashboard summary offers a retry and does not show database errors.
 
 **Fixed**
 
+* Permalink filters such as `hello+world` also find pages stored with a space, while literal plus signs still match. Negative filters exclude both spellings. [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459)
+* Copy Prompt buttons stay centered and long translations wrap, even when WordPress loads its button styles after SlimStat's.
+* Automatic Server tracking skips HEAD requests and WordPress-served robots.txt and favicon responses. Explicit tracking API calls retain their consent behavior. Chrome's prefetch proxy and Gort are recognized as automated traffic. Modern browser document prefetches remain eligible in Server mode so cached navigations are not lost; unused speculative documents can also be counted because the server cannot observe activation. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
+* Client tracking waits for prerender activation before starting the existing consent-aware runtime. Unused prerendered documents do not send pageviews.
+* Report date presets use the site timezone consistently, so non-UTC sites include the correct stored pageviews. Custom date ranges and historical analytics remain unchanged.
+* Permalink filters now match plain-permalink URLs, query strings and encoded Unicode paths. Report links preserve equals signs, plus signs and percent escapes. [#452](https://github.com/wp-slimstat/wp-slimstat/issues/452)
+* Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
+* Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
+* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
+
+**Security**
+
+* Fixes a stored cross-site scripting (XSS) issue in the chart script, reported through Patchstack and present in 6.1.4 and earlier. A user with the Contributor role could place markup in a post that the chart script read as chart data and wrote into the page, so it ran for editors previewing the post and for visitors. Charts now read data only from markup laid out like SlimStat's own charts (a data element followed by its legend and canvas, which post content from Contributors cannot produce), legends and comparison tooltips are built as plain text, and the saved chart interval is matched against the real options.
 
 = 6.1.4 - 2026-11-26 =
 

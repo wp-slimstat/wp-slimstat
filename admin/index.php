@@ -64,7 +64,6 @@ class wp_slimstat_admin
 
     protected static $data_for_column = [
         'url'   => [],
-        'sql'   => [],
         'count' => [],
     ];
 
@@ -397,6 +396,9 @@ class wp_slimstat_admin
         }
 
         // Dashboard Widgets
+        \SlimStat\Services\Admin\DashboardWidget::boot();
+        \SlimStat\Services\Admin\PostStats::boot();
+        \SlimStat\Services\Admin\OrderJourney::boot();
         if ('on' == wp_slimstat::$settings['add_dashboard_widgets']) {
             $sanitized_uri  = esc_url_raw(wp_unslash(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : ''));
             $request_length = strlen($sanitized_uri);
@@ -2520,23 +2522,35 @@ class wp_slimstat_admin
             return 0;
         }
 
+        $resource_clauses = [];
+        $resource_values = [];
         foreach ($GLOBALS['wp_query']->posts as $a_post) {
             self::$data_for_column['url'][$a_post->ID] = wp_parse_url(get_permalink($a_post->ID));
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
-            self::$data_for_column['sql'][$a_post->ID] = wp_slimstat::$wpdb->esc_like(self::$data_for_column['url'][$a_post->ID]) . '%';
+            $url = self::$data_for_column['url'][$a_post->ID];
+            if (false === strpos($url, '?')) {
+                $resource_clauses[] = 'resource LIKE %s ESCAPE 0x5c';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url) . '%';
+            } else {
+                // Exclude other IDs before GROUP BY/LIMIT, not only while assigning counts.
+                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
+                $resource_values[] = $url;
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '&') . '%';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
+            }
         }
 
         /**
          * https://wordpress.org/support/topic/you-have-an-error-in-your-sql-syntax-22/#post-12565619
          */
-        if (empty(self::$data_for_column) || empty(self::$data_for_column['url'])) {
+        if (empty($resource_clauses)) {
             return 0;
         }
 
         wp_slimstat_db::init('interval equals -' . wp_slimstat::$settings['posts_column_day_interval']);
 
         $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
-        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', array_fill(1, count(self::$data_for_column['url']), 'resource LIKE %s ESCAPE 0x5c')) . ')', '*', true);
+        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
         $sql = wp_slimstat::$wpdb->prepare("
@@ -2544,7 +2558,7 @@ class wp_slimstat_admin
 			FROM {$GLOBALS['wpdb']->prefix}slim_stats
 			WHERE " . $where . '
 			GROUP BY resource
-			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], self::$data_for_column['sql']);
+			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], $resource_values);
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         $results = wp_slimstat_db::get_results($sql);
@@ -2553,7 +2567,10 @@ class wp_slimstat_admin
             self::$data_for_column['count'][$post_id] = 0;
 
             foreach ($results as $i => $a_row) {
-                if (false !== strpos($a_row['resource'], (string) $a_url)) {
+                $matches = false === strpos($a_url, '?')
+                    ? false !== strpos($a_row['resource'], (string) $a_url)
+                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&') || 0 === strpos($a_row['resource'], $a_url . '#'));
+                if ($matches) {
                     self::$data_for_column['count'][$post_id] += $a_row['counthits'];
                     unset($results[$i]);
                 }
@@ -2599,7 +2616,10 @@ class wp_slimstat_admin
 
         $count = empty(self::$data_for_column['count'][$_post_id]) ? 0 : self::$data_for_column['count'][$_post_id];
 
-        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource starts_with ' . self::$data_for_column['url'][$_post_id] . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
+        $url = self::$data_for_column['url'][$_post_id];
+        $operator = false === strpos($url, '?') ? 'starts_with' : 'matches';
+        $value = 'matches' === $operator ? '^' . preg_quote($url) . '([&#]|$)' : $url;
+        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource ' . $operator . ' ' . rawurlencode($value) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {
             $page = \SlimStat\Heatmap\Query::pageKeyFromUrl((string) get_permalink($post));
@@ -3463,14 +3483,15 @@ class wp_slimstat_admin
 
         $start = null;
         $end   = null;
+        // Calendar presets are UTC instants; convert them to the site clock stored in analytics.
         if ('custom' === $type && '' !== $from && '' !== $to) {
             $start = strtotime($from);
             $end   = strtotime($to . ' 23:59:59');
         } else {
             $range = DateRangeHelper::get_range_by_preset($type);
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
@@ -3478,8 +3499,8 @@ class wp_slimstat_admin
         if (empty($start) || empty($end)) {
             $range = DateRangeHelper::get_range_by_preset('last_28_days');
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
@@ -3685,8 +3706,8 @@ class wp_slimstat_admin
                                 $filter_valid = false;
                                 break;
                             }
-                            // UTM and channel-source values keep their literal text and are percent-encoded for the URL.
-                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || 'traffic_source' === $a_filter_label;
+                            // Preserve literal URL/attribution values through the filter grammar.
+                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
                             $raw_value     = (string) $a_filter_details[1];
                             $encoded_value = htmlentities($is_literal ? $raw_value : str_replace('\\', '', $raw_value), ENT_QUOTES, 'UTF-8');
                             $filter_html[]    = self::saved_filter_display_html($a_filter_label, $a_filter_details[0], $encoded_value);
@@ -3734,7 +3755,7 @@ class wp_slimstat_admin
             return false;
         }
 
-        $is_literal = 0 === strpos($label, 'utm_') || 'traffic_source' === $label;
+        $is_literal = 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
         $value = $is_literal ? (string) $details[1] : urldecode(str_replace('\\', '', (string) $details[1]));
         // The filter grammar cannot preserve line breaks or non-literal separators.
         if (false !== strpbrk($value, "\r\n") || (!$is_literal && false !== strpos($value, '&&&'))) {
@@ -3813,7 +3834,7 @@ class wp_slimstat_admin
      * @return array{sessions:int,sessions_yesterday:int,views:int,views_yesterday:int,referrals:int,referrals_yesterday:int}
      */
     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table prefix and prepared report_scope predicate; aggregate is cached by site and scope above and stored below.
-    public static function adminbar_today_stats()
+    public static function adminbar_today_stats(bool $strict = false, bool $with_referrals = true)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_today_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3821,6 +3842,16 @@ class wp_slimstat_admin
 
         if (is_array($today_stats)) {
             return $today_stats;
+        }
+
+        $pro = wp_slimstat::pro_is_installed();
+        if (!$with_referrals && $pro) {
+            // Reuse a complete cached summary above; never cache missing referrals for its callers.
+            $transient_key .= '_totals';
+            $today_stats = get_transient($transient_key);
+            if (is_array($today_stats)) {
+                return $today_stats;
+            }
         }
 
         $wpdb  = wp_slimstat::$wpdb;
@@ -3847,6 +3878,10 @@ class wp_slimstat_admin
             $yesterday_start, $yesterday_end,
             $yesterday_start
         ));
+        $failed = !empty($wpdb->last_error);
+        if ($failed && $strict) {
+            throw new \RuntimeException('Stats unavailable.');
+        }
 
         // Referrals: 1 query instead of 2 — and skipped entirely without Pro.
         // Both consumers discard these on free installs (the render path
@@ -3855,7 +3890,7 @@ class wp_slimstat_admin
         // unindexable `referer NOT LIKE '%host%'` scan running every minute and
         // throwing the result away.
         $ref_row = null;
-        if (wp_slimstat::pro_is_installed()) {
+        if ($with_referrals && $pro) {
             $ref_row = $wpdb->get_row($wpdb->prepare(
             "SELECT
                     SUM(CASE WHEN dt >= %d THEN 1 ELSE 0 END) AS referrals_today,
@@ -3867,6 +3902,7 @@ class wp_slimstat_admin
                 $yesterday_start,
                 $referer_like
             ));
+            $failed = $failed || !empty($wpdb->last_error);
         }
 
         $today_stats = [
@@ -3880,7 +3916,9 @@ class wp_slimstat_admin
 
         // Align expiry to the next minute boundary, so the cache turns over in
         // step with the minute-granular chart rather than drifting against it.
-        set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        if (!$failed) {
+            set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        }
 
         return $today_stats;
     }
@@ -3904,7 +3942,7 @@ class wp_slimstat_admin
      * @since 5.6.0
      * @return int
      */
-    public static function online_count()
+    public static function online_count(bool $strict = false)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_online_humans_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3917,6 +3955,12 @@ class wp_slimstat_admin
         }
 
         $count = self::query_online_count();
+        if (!empty(wp_slimstat::$wpdb->last_error)) {
+            if ($strict) {
+                throw new \RuntimeException('Online count unavailable.');
+            }
+            return $count;
+        }
         set_transient($transient_key, $count, max(60 - (current_time('timestamp') % 60), 1));
 
         return $count;
@@ -4252,7 +4296,8 @@ class wp_slimstat_admin
         $search_raw = $_POST['search'] ?? '';
         $search = '';
         if (is_string($search_raw)) {
-            $search = trim(sanitize_text_field(wp_unslash($search_raw)));
+            $search = wp_unslash($search_raw);
+            $search = trim('resource' === $dimension ? wp_strip_all_tags(wp_check_invalid_utf8($search)) : sanitize_text_field($search));
             if (strlen($search) < 2 || strlen($search) > 64) {
                 $search = '';
             }
@@ -4406,8 +4451,10 @@ class wp_slimstat_admin
 
         foreach ($results as $row) {
             if (!empty($row['value'])) {
-                // Sanitize output to prevent XSS
-                $sanitized_value = sanitize_text_field($row['value']);
+                // Keep resource percent escapes; the picker renders JSON values as text.
+                $sanitized_value = 'resource' === $dimension
+                    ? wp_strip_all_tags(wp_check_invalid_utf8($row['value']))
+                    : sanitize_text_field($row['value']);
 
                 // Trim whitespace
                 $sanitized_value = trim($sanitized_value);
@@ -4546,7 +4593,7 @@ class wp_slimstat_admin
         $ts_end_bucket   = $time_end ? (int) floor((int) $time_end / 3600) : 0;
         $search_hash     = $search === '' ? '' : substr(md5($search), 0, 8);
         return sprintf(
-            'fopts_%d_%s_%s_%s_%d_%d_%d_%s',
+            'fopts_v2_%d_%s_%s_%s_%d_%d_%d_%s',
             $blog_id,
             $dbhost_hash,
             $capability_hash,

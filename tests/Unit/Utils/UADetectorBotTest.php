@@ -137,6 +137,9 @@ class UADetectorBotTest extends WpSlimstatTestCase
     public static function vendorBotProvider(): array
     {
         return [
+            'Chrome prefetch proxy'        => ['Chrome prefetch proxy', 'Chrome Privacy Preserving Prefetch Proxy'],
+            'Gort comment'                 => ['Gort comment', 'Mozilla/5.0 (Gort)'],
+            'Gort version'                 => ['Gort version', 'Mozilla/5.0 (compatible; Gort/1.0)'],
             'Go HTTP client'               => ['Go HTTP client', 'Go-http-client/2.0'],
             'Go HTTP client with product'  => ['Go HTTP client with product', 'Go-http-client MyApp/1.0'],
             'Python requests'              => ['Python requests', 'python-requests/2.32.3'],
@@ -181,6 +184,8 @@ class UADetectorBotTest extends WpSlimstatTestCase
     public static function realBrowserProvider(): array
     {
         return [
+            'Chrome 120 macOS' => ['Chrome 120 macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'],
+            'Gort substring'   => ['Gort substring', 'Mozilla/5.0 (Gortana)'],
             'Edge'            => ['Real Edge', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'],
             'Safari iOS'      => ['Real Safari iOS', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'],
             'Chrome Android'  => ['Real Chrome Android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'],

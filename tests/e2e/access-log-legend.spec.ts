@@ -87,9 +87,12 @@ test.describe('Access Log colour legend — clarity (seeded)', () => {
   });
 
   test('visitor filter icons keep usable targets on phones and in RTL', async ({ page }) => {
+    await getPool().execute('UPDATE wp_slim_stats SET ip = ? WHERE resource = ?', ['192.0.2.45', '/legend-clarity-0']);
     await openAccessLog(page);
     const icons = page.locator('#slim_p7_02 p.header a.inline-icon');
     await expect(icons).toHaveCount(3);
+    const targets = page.locator('#slim_p7_02 a.inline-icon, #slim_p7_02 a.whois, #slim_p7_02 a.slimstat-font-logout');
+    await expect(targets).toHaveCount(5);
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const direction of ['ltr', 'rtl']) {
@@ -97,11 +100,11 @@ test.describe('Access Log colour legend — clarity (seeded)', () => {
           document.documentElement.dir = dir;
           document.body.classList.toggle('rtl', dir === 'rtl');
         }, direction);
-        for (const icon of await icons.all()) {
+        for (const icon of await targets.all()) {
           // Read both boxes in one frame while direction changes can animate margins.
           const geometry = await icon.evaluate(el => {
-            const box = el.getBoundingClientRect(), image = el.querySelector('img')!.getBoundingClientRect();
-            return { width: box.width, height: box.height, imageInside: image.left >= box.left && image.right <= box.right };
+            const box = el.getBoundingClientRect(), image = el.querySelector('img')?.getBoundingClientRect();
+            return { width: box.width, height: box.height, imageInside: !image || (image.left >= box.left && image.right <= box.right) };
           });
           expect(geometry.width, `${direction} ${width}px target width`).toBeGreaterThanOrEqual(24);
           expect(geometry.height, `${direction} ${width}px target height`).toBeGreaterThanOrEqual(24);

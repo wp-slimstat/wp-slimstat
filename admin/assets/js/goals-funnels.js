@@ -894,6 +894,9 @@
         } else {
             $value.prop('disabled', false).removeAttr('title');
         }
+        if ($value[0] && $value[0]._slimstatSearchable) {
+            $value[0]._slimstatSearchable.setDisabled(isEmptyOp);
+        }
         // Toggle the Value field's required marker (where present — the goal drawer)
         // so the asterisk matches when a value is actually required. No-op for funnel
         // step rows, which have no per-row label marker. (#2)

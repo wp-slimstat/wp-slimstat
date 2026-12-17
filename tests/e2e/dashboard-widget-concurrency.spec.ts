@@ -24,6 +24,8 @@ function singleBody(body: string, id: string): string {
 
 test('Dashboard loads nearby reports in three slots and preserves report HTML', async ({ page }) => {
   test.setTimeout(120_000);
+  // Exercise nearby widgets together instead of revealing one report per observer callback.
+  await page.setViewportSize({ width: 1440, height: 1200 });
   const inFlight = new Set<Request>();
   const requests = new Map<string, string>();
   const batches: string[][] = [];

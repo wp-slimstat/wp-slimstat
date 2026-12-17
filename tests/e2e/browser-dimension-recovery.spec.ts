@@ -55,8 +55,9 @@ test.describe('issue 445: browser dimension recovery', () => {
       foreach (json_decode(base64_decode('${Buffer.from(JSON.stringify(backups)).toString('base64')}'),true) as $backup) {
         $table = $wpdb->prefix . $backup['suffix'];
         if ($backup['ready']) {
-          $query("DROP TABLE {$table}");
-          $query("RENAME TABLE {$table}_issue445_backup TO {$table}");
+          // Keep the live name present so concurrent WordPress requests cannot recreate it.
+          $query("RENAME TABLE {$table} TO {$table}_issue445_discard, {$table}_issue445_backup TO {$table}");
+          $query("DROP TABLE {$table}_issue445_discard");
         } else {
           $query("DROP TABLE {$table}_issue445_backup");
         }

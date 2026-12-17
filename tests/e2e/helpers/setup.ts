@@ -990,7 +990,14 @@ const HEADER_OVERRIDES_FILE = path.join(WP_CONTENT, 'e2e-header-overrides.json')
  * Requires SLIMSTAT_E2E_TESTING constant and the mu-plugin to be installed.
  */
 export function setHeaderOverrides(headers: Record<string, string>): void {
-  fs.writeFileSync(HEADER_OVERRIDES_FILE, JSON.stringify(headers), 'utf8');
+  // PHP must never see a partially written fixture on a mounted filesystem.
+  const pending = `${HEADER_OVERRIDES_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(pending, JSON.stringify(headers), 'utf8');
+    fs.renameSync(pending, HEADER_OVERRIDES_FILE);
+  } finally {
+    fs.rmSync(pending, { force: true });
+  }
 }
 
 /** Remove the header overrides file. */
@@ -1041,7 +1048,7 @@ export function uninstallPluginLifecycle(): void {
 // ─── Fixture file cleanup ────────────────────────────────────────
 
 export function cleanupFixtureFiles(): void {
-  const fixtures = ['e2e-header-overrides.json', 'e2e-consent-state.json'];
+  const fixtures = ['e2e-header-overrides.json', 'e2e-consent-state.json', 'mu-plugins/placements-replay.php', 'mu-plugins/placements-classic.php', 'mu-plugins/e2e-insights-stale-error.php'];
   for (const f of fixtures) {
     const p = path.join(WP_CONTENT, f);
     if (fs.existsSync(p)) fs.unlinkSync(p);

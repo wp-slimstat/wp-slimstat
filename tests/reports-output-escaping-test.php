@@ -63,27 +63,17 @@ require_once ABSPATH . WPINC . '/kses.php';
 // SHORTINIT does not load the block parser stack needed by the default pre_kses hook.
 remove_all_filters('pre_kses');
 
-// Nor does it load the HTML API, which wp_kses_hair() has depended on since core moved
-// attribute parsing onto WP_HTML_Tag_Processor. Without it the first wp_kses_post() of a
-// tag-bearing user agent fatals with "Class WP_HTML_Tag_Processor not found" and the lane dies
-// mid-run — measured here against WordPress 7.1.
-//
-// Measured one at a time against this file's own payloads: tag-processor, attribute-token and
-// decoder are REQUIRED (dropping any one fatals). The other two are reachable only by inputs
-// this file does not yet feed — a named entity inside an attribute, and a duplicate attribute —
-// and are kept so adding such a payload does not resurrect the fatal. text-replacement is NOT
-// here: it is the write path (set_attribute/get_updated_html) and wp_kses_hair only reads.
-//
-// A glob would be worse, not more future-proof: sorted, class-wp-html-processor.php comes first
-// and extends WP_HTML_Tag_Processor, so globbing this directory fatals. Order does not matter
-// among the five below — none extends another — and each is guarded so an older core that ships
-// fewer of them still boots.
+// SHORTINIT omits the HTML API used by KSES. Load its parser and attribute-edit dependencies, guarded
+// for older cores. WordPress 7.2 also calls WP_HTML_Processor::is_void(); its parent
+// WP_HTML_Tag_Processor must be loaded first. No processor instance is constructed.
 foreach ([
     'html5-named-character-references.php',
     'class-wp-html-decoder.php',
     'class-wp-html-span.php',
+    'class-wp-html-text-replacement.php',
     'class-wp-html-attribute-token.php',
     'class-wp-html-tag-processor.php',
+    'class-wp-html-processor.php',
 ] as $html_api_file) {
     $html_api_path = ABSPATH . WPINC . '/html-api/' . $html_api_file;
     if (file_exists($html_api_path)) {
@@ -486,7 +476,7 @@ assert_not_contains("onclick='alert(1)'", $html, 'Raw onclick must not appear in
 // Test 6: The filter link href uses real esc_url() output and is not double-escaped.
 $html = render_column('fingerprint', 'testvalue');
 $href = extract_href($html);
-assert_true(1 === preg_match('/&(?:#038|amp);fs%5Bfingerprint%5D=/', $href), 'Real esc_url() and KSES must HTML-escape query separators');
+assert_true(1 === preg_match('/&(?:#0?38|amp);fs%5Bfingerprint%5D=/', $href), 'Real esc_url() and KSES must HTML-escape query separators');
 assert_not_contains('&amp;amp;', $html, 'href must not be double-escaped');
 
 // Test 7: Filter values are pre-encoded before fs_url() so parse_filters preserves delimiters.

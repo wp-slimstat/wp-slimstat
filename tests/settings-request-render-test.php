@@ -149,7 +149,7 @@ function wp_strip_all_tags($text) { return strip_tags(preg_replace('#<(script|st
 function wp_kses($text, $allowed) { return strip_tags($text, '<' . implode('><', array_keys($allowed)) . '>'); }
 function wpautop($text) { return '<p>' . $text . '</p>'; }
 function get_option($name, $default = []) { return $GLOBALS['saved_filters_fixture'] ?? $default; }
-class wp_slimstat_reports { public static function fs_url($filters) { return '/admin?filter="onmouseover="attack'; } }
+class wp_slimstat_reports { public static $last_filters; public static function fs_url($filters) { self::$last_filters = $filters; return '/admin?filter="onmouseover="attack'; } }
 $admin = file_get_contents(__DIR__ . '/../admin/index.php');
 $methods = '';
 foreach (['wp_slimstat_userdefined_stylesheet' => '', 'add_column_header' => '$_columns = []', 'add_post_column' => '$_column_name, $_post_id', 'show_message' => '$_message = "", $_type = "info", $_dismiss_handle = ""', 'is_valid_saved_filter' => '$label, $details', 'saved_filter_display_html' => '$label, $operator, $encoded_value'] as $name => $args) {
@@ -169,6 +169,14 @@ SlimstatAdminRenderProbe::$data_for_column = ['url' => [7 => '/page'], 'count' =
 ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); $column = ob_get_clean();
 check(strpos($column, '<script>') === false && strpos($column, '&lt;script&gt;') !== false, 'column count unescaped');
 check(strpos($column, 'filter=&quot;onmouseover=&quot;') !== false, 'column URL attribute unescaped');
+check(strpos(wp_slimstat_reports::$last_filters, 'resource starts_with ') === 0, 'pretty permalink column keeps prefix matching');
+SlimstatAdminRenderProbe::$data_for_column['url'][7] = '/?page_id=3';
+ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
+check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'plain permalink column uses a bounded query match');
+$pattern = '~' . rawurldecode($match[1]) . '~';
+foreach (['/?page_id=3' => 1, '/?page_id=3&campaign=one' => 1, '/?page_id=3#comments' => 1, '/?page_id=3&campaign=one#comments' => 1, '/?page_id=3401' => 0, '/?page_id=3401#comments' => 0, '/other/?page_id=3' => 0] as $resource => $expected) {
+    check(preg_match($pattern, $resource) === $expected, 'post-column link matches the wrong resource: ' . $resource);
+}
 ob_start(); SlimstatAdminRenderProbe::show_message('<strong>Keep</strong><script>attack</script>'); $notice = ob_get_clean();
 check(strpos($notice, '<strong>Keep</strong>') !== false && strpos($notice, '<script>') === false, 'notice markup not filtered at output');
 
@@ -177,7 +185,7 @@ $start = strpos($handler, '$new_filter =');
 $end = strpos($handler, '// Check if this filter is already saved', $start);
 check($start !== false && $end !== false, 'saved filter validation missing');
 $validation = str_replace('self::', 'SlimstatAdminRenderProbe::', substr($handler, $start, $end - $start));
-wp_slimstat_db::$all_columns_names = ['resource' => ['Permalink', 'varchar'], 'content_id' => ['Content ID', 'int'], 'no_filter_selected_2' => ['', 'none'], 'interval' => ['Interval', 'int'], 'strtotime' => [0, 'int'], 'utm_campaign' => ['Campaign', 'varchar']];
+wp_slimstat_db::$all_columns_names = ['browser' => ['Browser', 'varchar'], 'resource' => ['Permalink', 'varchar'], 'content_id' => ['Content ID', 'int'], 'no_filter_selected_2' => ['', 'none'], 'interval' => ['Interval', 'int'], 'strtotime' => [0, 'int'], 'utm_campaign' => ['Campaign', 'varchar']];
 wp_slimstat_db::$operator_names = ['equals' => 'equals', 'contains' => 'contains', 'is_empty' => 'is empty'];
 check('strtotime equals 2026-01-15' === SlimstatAdminRenderProbe::saved_filter_display_html('strtotime', 'equals', '2026-01-15'), 'saved date filter lost its column name');
 // The label and operator are listed back in Saved Filters, so only known ones are kept.
@@ -185,10 +193,15 @@ $unknown_label = json_encode(['<img src=x>' => ['equals', 'a']]);
 $unsafe_addon_label = json_encode(['addon_<img src=x>' => ['equals', 'a']]);
 $placeholder_label = json_encode(['no_filter_selected_2' => ['equals', 'a']]);
 $unknown_operator = json_encode(['resource' => ['<b>attack</b>', 'a']]);
-foreach (['null', 'false', '"scalar"', '{broken', '[]', '{"resource":["equals",[]]}', $unknown_label, $unsafe_addon_label, $placeholder_label, $unknown_operator, '{"resource":["equals",""]}', '{"interval":["is_empty",""]}', '{"resource":["equals","%20"]}', '{"resource":["equals","+"]}', '{"resource":["equals","&&&"]}', json_encode(['resource' => ['equals', "\nX"]]), json_encode(['utm_campaign' => ['equals', "\nX"]]), '{"resource":["equals","%0AX"]}', '{"strtotime":["equals","not-a-date"]}', '{"utm_campaign":["equals","<b>"]}', '{"utm_campaign":["equals","<script>x</script>"]}'] as $bad) {
+foreach (['null', 'false', '"scalar"', '{broken', '[]', '{"resource":["equals",[]]}', $unknown_label, $unsafe_addon_label, $placeholder_label, $unknown_operator, '{"resource":["equals",""]}', '{"interval":["is_empty",""]}', '{"browser":["equals","%20"]}', '{"browser":["equals","+"]}', '{"browser":["equals","&&&"]}', json_encode(['resource' => ['equals', "\nX"]]), json_encode(['utm_campaign' => ['equals', "\nX"]]), '{"browser":["equals","%0AX"]}', '{"strtotime":["equals","not-a-date"]}', '{"utm_campaign":["equals","<b>"]}', '{"utm_campaign":["equals","<script>x</script>"]}'] as $bad) {
     $_POST = ['filter_array' => addslashes($bad)]; // WordPress supplies slashed request values, including JSON escapes.
     try { eval($validation); throw new RuntimeException('malformed filter accepted: ' . $bad); }
     catch (LogicException $error) { check($error->getMessage() === 'Invalid filter data.', 'wrong filter rejection'); }
+}
+foreach (['/a&&&b/', '%20', '+', '&&&', '%0AX'] as $resource) {
+    $_POST = ['filter_array' => addslashes(json_encode(['resource' => ['equals', $resource]]))];
+    eval($validation);
+    check($new_filter === ['resource' => ['equals', $resource]], 'literal resource filter changed during validation');
 }
 $filter = ['resource' => ['contains', '<tag> & "literal"'], 'content_id' => ['equals', 123]];
 $_POST = ['filter_array' => addslashes(json_encode($filter))];
@@ -211,7 +224,7 @@ $list_start = strpos($handler, 'echo \'<div id="slim_filters_overlay">\'');
 $list_end = strrpos($handler, 'break;');
 check($list_start !== false && $list_end > $list_start, 'saved-filter list boundary missing');
 $listing = str_replace('self::', 'SlimstatAdminRenderProbe::', substr($handler, $list_start, $list_end - $list_start));
-foreach ([['unknown' => ['equals', 'x']], ['resource' => ['equals', '/allowed'], 'unknown' => ['equals', 'x']], [], 'malformed', ['resource' => ['equals', '']], ['interval' => ['is_empty', '']], ['resource' => ['equals', '%20']], ['resource' => ['equals', '+']], ['resource' => ['equals', '&&&']], ['resource' => ['equals', "\nX"]], ['utm_campaign' => ['equals', "\nX"]], ['strtotime' => ['equals', 'not-a-date']], ['utm_campaign' => ['equals', '<b>']], ['resource' => ['equals', '/restricted'], 'utm_campaign' => ['equals', '<script>x</script>']]] as $legacy) {
+foreach ([['unknown' => ['equals', 'x']], ['resource' => ['equals', '/allowed'], 'unknown' => ['equals', 'x']], [], 'malformed', ['resource' => ['equals', '']], ['interval' => ['is_empty', '']], ['browser' => ['equals', '%20']], ['browser' => ['equals', '+']], ['browser' => ['equals', '&&&']], ['resource' => ['equals', "\nX"]], ['utm_campaign' => ['equals', "\nX"]], ['strtotime' => ['equals', 'not-a-date']], ['utm_campaign' => ['equals', '<b>']], ['resource' => ['equals', '/restricted'], 'utm_campaign' => ['equals', '<script>x</script>']]] as $legacy) {
     $saved_filters = [17 => $legacy];
     ob_start(); eval($listing); $listed = ob_get_clean();
     check(strpos($listed, 'slimstat-filter-link') === false, 'invalid saved entry became a partial or empty apply link');

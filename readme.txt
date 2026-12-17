@@ -5,7 +5,7 @@ Text Domain: wp-slimstat
 Requires at least: 5.6
 Requires PHP: 7.4
 Recommended PHP extensions: fileinfo (required if the Browscap library is enabled)
-Tested up to: 7.1
+Tested up to: 7.2
 Stable tag: 6.1.5
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -167,7 +167,7 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 == Upgrade Notice ==
 
 = 6.1.5 =
-Older versions keep working, added columns stay, and it removes no rows. Adds host-reviewed repair guidance for MyISAM browser columns and clears verified migration warnings. Updating alone does not repair these tables. Back up before host repairs; tracking may pause during a rebuild.
+Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
 
 = 6.1.4 =
 Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
@@ -185,13 +185,36 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 == Changelog ==
 
 = 6.1.6 - Unreleased =
+
 * Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
 
-= 6.1.5 - 2026-12-04 =
+= 6.1.5 - 2026-12-15 =
+
+**New**
+
+* Dashboard summary on the WordPress Dashboard: today's traffic compared with yesterday and your top pages, plus a live activity chart with SlimStat Pro. Hide it from Screen Options.
+* Post and page insights in the block and Classic editors: pageviews over the last 28 days and the main traffic source. SlimStat Pro adds a daily trend.
+* WooCommerce order journeys show the recorded visits that led to each order, including HPOS stores. No new tracking or database changes.
+* Each new panel can be switched off in SlimStat settings.
+
+**Improved**
+
+* When live analytics cannot be read, the Dashboard summary offers a retry instead of showing zero traffic or a database error.
 
 **Fixed**
 
+* Automatic Server tracking excludes HEAD requests and WordPress-served robots.txt and favicon responses, and recognizes the reported prefetch proxy and Gort traffic. Modern browser prefetches remain eligible so reused navigations are not lost; unused prefetches may also count in Server mode. ([#448](https://github.com/wp-slimstat/wp-slimstat/issues/448))
+* Client tracking waits until a prerendered page is opened before starting consent-aware tracking. Unused prerendered pages do not send pageviews.
+* Report date presets use the site timezone consistently, so non-UTC sites include the correct stored pageviews. Custom date ranges and historical analytics remain unchanged.
+* Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. A filter such as `hello+world` also finds pages stored with a space. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452), [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459))
+* Report filter values can be opened and applied with the keyboard, and Saved Filters has a labeled Close button.
+* Report WHOIS and open-page icons have larger click targets, and Copy Prompt buttons stay centered with long translations.
+* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
+
+**Security**
+
+* Fixes a stored cross-site scripting (XSS) issue reported through Patchstack: a Contributor could add markup to a post that made the chart script run code for editors previewing the post and for visitors. Charts now accept data only from markup laid out like SlimStat's own charts, which post content from Contributors cannot produce, and show labels as plain text.
 
 = 6.1.4 - 2026-11-26 =
 
