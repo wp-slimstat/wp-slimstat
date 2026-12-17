@@ -88,12 +88,13 @@ final class PostStats {
 	/** Indexed URL seek bounded to 28 calendar days; never a content_id table scan. */
 	private static function query( string $select, string $resource, int $start, int $end ): Query {
 		return Query::select( $select )->from( $GLOBALS['wpdb']->prefix . 'slim_stats' )
-			->where( 'resource', '=', $resource )->where( 'dt', '>=', $start )->where( 'dt', '<', $end )
-			->whereRaw( \wp_slimstat::report_scope()['where'] )->allowCaching( true, 300 );
+			->where( 'resource', '=', $resource )
+			->whereRaw( \wp_slimstat::$wpdb->prepare( 'BINARY resource = BINARY %s', $resource ) )->where( 'dt', '>=', $start )->where( 'dt', '<', $end )
+			->whereRaw( \wp_slimstat::report_scope()['where'] )->allowCaching( false );
 	}
 
 	private static function content( \WP_Post $post ): void {
-		// Cached reads may execute no SQL; discard errors from earlier plugin callbacks.
+		// Discard errors from earlier plugin callbacks.
 		\wp_slimstat::$wpdb->flush();
 		if ( ! in_array( $post->post_status, [ 'publish', 'private' ], true ) ) {
 			echo '<p>' . esc_html__( 'Stats appear after you publish.', 'wp-slimstat' ) . '</p>';
@@ -104,21 +105,24 @@ final class PostStats {
 			return;
 		}
 		$resource = self::resource( (string) get_permalink( $post ) );
-		$today = (int) strtotime( 'today', \wp_slimstat::now() );
+		$now = \wp_slimstat::now();
+		$today = (int) strtotime( 'today', $now );
+		// Fresh bounded reads follow clock corrections without writing per-second cache entries.
+		$end = $now + 1;
 		$start = $today - 27 * DAY_IN_SECONDS;
 		$pro = \wp_slimstat::pro_is_installed();
 		$select = 'FLOOR(dt / 86400) AS day, COUNT(*) AS views, NULL AS source';
 		if ( $pro ) {
 			$select .= ', SUM(CASE WHEN dt_out > dt THEN dt_out - dt ELSE 0 END) AS seconds, SUM(CASE WHEN dt_out > dt THEN 1 ELSE 0 END) AS timed';
 		}
-		$daily = self::query( $select, $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'day' )->orderBy( 'day' );
+		$daily = self::query( $select, $resource, $start, $end )->groupBy( 'day' )->orderBy( 'day' );
 		$ready = '1' === get_option( Acquisition::readinessKey(), '0' );
 		$query = $daily;
 		if ( $ready ) {
 			$source_select = "NULL AS day, COUNT(*) AS views, COALESCE(NULLIF(traffic_source,''), 'unassigned') AS source" . ( $pro ? ', 0 AS seconds, 0 AS timed' : '' );
-			$source_query = self::query( $source_select, $resource, $start, $today + DAY_IN_SECONDS )->groupBy( 'source' )->orderBy( 'views DESC, source ASC' )->limit( 1 );
-			// One statement and cache entry keep the source share and daily totals on the same snapshot.
-			$query = Query::union( [ '(' . $daily->getSqlQuery() . ')', '(' . $source_query->getSqlQuery() . ')' ] )->allowCaching( true, 300 );
+			$source_query = self::query( $source_select, $resource, $start, $end )->groupBy( 'source' )->orderBy( 'views DESC, source ASC' )->limit( 1 );
+			// One statement keeps the source share and daily totals on the same snapshot.
+			$query = Query::union( [ '(' . $daily->getSqlQuery() . ')', '(' . $source_query->getSqlQuery() . ')' ] )->allowCaching( false );
 		}
 		$result = $query->getAll();
 		if ( ! is_array( $result ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
@@ -150,7 +154,7 @@ final class PostStats {
 		} else {
 			echo '<p>' . esc_html__( 'Source breakdown is unavailable for this reporting schema.', 'wp-slimstat' ) . '</p>';
 		}
-		$url = add_query_arg( [ 'page' => 'slimview2', 'fs' => [ 'resource' => rawurlencode( 'equals ' . $resource ), 'interval' => 'equals -28' ] ], admin_url( 'admin.php' ) );
+		$url = add_query_arg( [ 'page' => 'slimview2', 'fs' => [ 'resource' => rawurlencode( 'matches (?-i)^' . preg_quote( $resource ) . '$' ), 'interval' => 'equals -28' ] ], admin_url( 'admin.php' ) );
 		echo '<p><a href="' . esc_url( $url ) . '">' . esc_html__( 'Full report for this post', 'wp-slimstat' ) . '</a></p>';
 		echo $scope_note; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped markup above.
 		if ( $pro ) {

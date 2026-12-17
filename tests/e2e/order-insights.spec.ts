@@ -18,6 +18,7 @@ update_option('woocommerce_custom_orders_table_enabled', '${enabled ? 'yes' : 'n
 }
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
+  await snapshotOption('slimstat_ecommerce_state');
   await snapshotOption('slimstat_e2e_license_state');
   await snapshotOption('slimstat_pro_license_verdict');
   readinessKey = runWordPressFixture('<?php echo SlimStat\\Tracker\\Acquisition::readinessKey();');
@@ -26,17 +27,33 @@ test.beforeAll(async () => {
   previousHpos = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
 if (!SlimStat\\Ecommerce\\Integration::available()) throw new RuntimeException('WooCommerce is required for this scenario');
-SlimStat\\Ecommerce\\Integration::setup();
+if (!SlimStat\\Ecommerce\\Integration::ready()) {
+  add_filter('pre_as_enqueue_async_action', '__return_zero');
+  add_filter('pre_schedule_event', '__return_false');
+  SlimStat\\Ecommerce\\Integration::setup();
+}
 echo get_option('woocommerce_custom_orders_table_enabled', 'no');
 `);
 });
 test.afterAll(async () => {
-  if (previousHpos) setStorageMode(previousHpos === 'yes');
-  await restoreSlimstatOptions();
-  await restoreOption('slimstat_e2e_license_state');
-  await restoreOption('slimstat_pro_license_verdict');
-  if (readinessKey) await restoreOption(readinessKey); await closeDb();
+  const errors: unknown[] = [];
+  try { if (previousHpos) setStorageMode(previousHpos === 'yes'); } catch (error) { errors.push(error); }
+  for (const restore of [restoreSlimstatOptions, () => restoreOption('slimstat_e2e_license_state'),
+    () => restoreOption('slimstat_pro_license_verdict'), () => restoreOption('slimstat_ecommerce_state'),
+    async () => { if (readinessKey) await restoreOption(readinessKey); }, closeDb]) {
+    try { await restore(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, 'Order fixture cleanup failed');
 });
+
+for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst']) {
+  test(`release review: ${scenario} @woocommerce`, () => {
+    expect(runWordPressFixture(`<?php
+$scenario = '${scenario}';
+require WP_PLUGIN_DIR . '/wp-slimstat/tests/insight-release-review-fixture.php';
+`)).toContain('PASS ' + scenario);
+  });
+}
 
 for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders') + ' @woocommerce', () => {
   let orderId: number, manualId: number, emptyId: number, anchor: number;
@@ -111,7 +128,8 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
   test('large licensed journeys paginate without losing or duplicating pageviews', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'valid' } })).json()).data.state;
     runWordPressFixture(`<?php
-$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=wp_slimstat::now();
+$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=(int)$db->get_var($db->prepare('SELECT dt FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d AND item_id=0', ${orderId}));
+if (!$now) throw new RuntimeException('Missing order timestamp');
 for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'visit_id'=>${orderId}*10+4, 'fingerprint'=>'${fingerprint}', 'resource'=>'/pagination-'.$n, 'browser_type'=>0])) throw new RuntimeException($db->last_error);
 `);
     try {
