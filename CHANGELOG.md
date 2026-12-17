@@ -10,6 +10,8 @@
 * Fix: Historical chart buckets retain all views across database timezone and daylight-saving changes.
 * New installations use privacy-focused defaults. Existing settings are preserved; administrators can set archive retention and mask personal data for report viewers. Global Privacy Control is honored alongside Do Not Track, and report avatars are off by default.
 * Privacy exports include additional stored fields; erasure clears heatmap labels and related caches. Tracker diagnostics store error categories without visitor values.
+* Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
+* Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
 
 = 6.1.5 - 2026-12-15 =

@@ -31,6 +31,7 @@ if ($GLOBALS['wpdb']->queries !== []) { throw new RuntimeException('Malformed re
 $GLOBALS['allowed'] = false;
 $_POST = ['pageview_id' => '1', 'security' => 'valid']; AdminRequest::delete_pageview();
 if ($GLOBALS['wpdb']->queries !== []) { throw new RuntimeException('Unauthorized request deleted a pageview'); }
+function get_option($name) { return ['show_on_front' => 'page', 'page_on_front' => 1][$name] ?? false; }
 function wp_parse_url($url) { return parse_url($url); }
 function get_permalink($id) { return $GLOBALS['column_permalinks'][$id] ?? 'https://example.test/literal_%/post'; }
 class wp_slimstat_db {
@@ -45,8 +46,8 @@ $GLOBALS['wp_query'] = (object) ['posts' => [(object) ['ID' => 1]]];
 wp_slimstat::$wpdb = $GLOBALS['wpdb'];
 wp_slimstat::$settings += ['posts_column_day_interval' => 30, 'posts_column_pageviews' => 'on'];
 ColumnRequest::run();
-if (array_values($GLOBALS['wpdb']->bound) !== ['/literal\\_\\%/post%']) { throw new RuntimeException('Post column treats literal URL characters as LIKE wildcards'); }
-echo "PASS: post-column resource prefixes bind literal URL metacharacters\n";
+if (array_values($GLOBALS['wpdb']->bound) !== [1, '/literal_%/post', '/literal\\_\\%/post?%', '/literal\\_\\%/post#%', 1]) { throw new RuntimeException('Post column treats literal URL characters as LIKE wildcards'); }
+echo "PASS: post-column resource boundaries bind literal URL metacharacters\n";
 
 $GLOBALS['column_permalinks'] = [3 => 'https://example.test/?page_id=3', 3401 => 'https://example.test/?page_id=3401'];
 $GLOBALS['wp_query']->posts = [(object) ['ID' => 3], (object) ['ID' => 3401]];
@@ -67,6 +68,35 @@ if (ColumnRequest::$data_for_column['count'] !== [3 => 0, 3401 => 14]) {
     throw new RuntimeException('Plain-permalink counts mix IDs sharing a numeric prefix');
 }
 echo "PASS: plain-permalink counts respect query-value boundaries and include extra parameters and fragments\n";
+
+// A static front page and parent page must never consume another post's rows (#457).
+foreach (['/', '/wordpress/'] as $root) {
+    foreach (['?page_id=2', 'about/'] as $path) {
+        $GLOBALS['column_permalinks'] = [1 => 'https://example.test' . $root, 2 => 'https://example.test' . $root . $path];
+        $GLOBALS['column_rows'] = [
+            ['resource' => $root, 'content_id' => 1, 'counthits' => 2],
+            ['resource' => $root . '?campaign=one', 'content_id' => 1, 'counthits' => 3],
+            ['resource' => $root . '#intro', 'content_id' => 1, 'counthits' => 5],
+            ['resource' => $root . $path, 'content_id' => 2, 'counthits' => 7],
+            ['resource' => $root . $path . (strpos($path, '?') === false ? '?' : '&') . 'campaign=one', 'content_id' => 2, 'counthits' => 11],
+            ['resource' => $root . $path . '#intro', 'content_id' => 2, 'counthits' => 13],
+            ['resource' => $root . 'about/team/', 'content_id' => 3, 'counthits' => 17],
+            ['resource' => $root . '?page_id=999', 'content_id' => 999, 'counthits' => 19],
+            ['resource' => '/other' . $root . $path, 'content_id' => 4, 'counthits' => 23],
+        ];
+        foreach ($GLOBALS['column_rows'] as &$row) { $row['front_page_hits'] = 1 === $row['content_id'] ? $row['counthits'] : 0; }
+        unset($row);
+        foreach ([[1, 2], [2, 1]] as $order) {
+            $GLOBALS['wp_query']->posts = array_map(static function ($id) { return (object) ['ID' => $id]; }, $order);
+            ColumnRequest::$data_for_column = [];
+            ColumnRequest::run();
+            if (ColumnRequest::$data_for_column['count'][1] !== 10 || ColumnRequest::$data_for_column['count'][2] !== 31) {
+                throw new RuntimeException('Front/parent page overlaps another resource: ' . $root . $path . ' order ' . implode(',', $order));
+            }
+        }
+    }
+}
+echo "PASS: front/parent pages count only their own resources in either order, including subdirectories and query/fragment variants\n";
 
 // Execute real recursive cleanup against an owned tree containing a link to a canary.
 $cleanup = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/admin/index.php'), 'rmdir');
