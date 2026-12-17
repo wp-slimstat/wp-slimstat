@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T13:21:39+00:00\n"
+"POT-Creation-Date: 2026-12-17T13:38:46+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -17,7 +17,7 @@ msgstr ""
 #. Plugin Name of the plugin
 #: wp-slimstat.php
 #: wp-slimstat.php:471
-#: wp-slimstat.php:2167
+#: wp-slimstat.php:2176
 msgid "SlimStat Analytics"
 msgstr ""
 
@@ -1777,7 +1777,7 @@ msgstr ""
 #: admin/index.php:4663
 #: src/Migration/Admin/MigrationAdmin.php:320
 #: src/Migration/Admin/MigrationAdmin.php:457
-#: wp-slimstat.php:2976
+#: wp-slimstat.php:2985
 msgid "Permission denied"
 msgstr ""
 
@@ -4960,7 +4960,7 @@ msgid "Clear search"
 msgstr ""
 
 #: admin/view/shortcodes.php:31
-#: wp-slimstat.php:2837
+#: wp-slimstat.php:2846
 #: admin/assets/js/shortcodes.js:12
 msgid "Report"
 msgstr ""
@@ -11903,223 +11903,227 @@ msgstr[1] ""
 msgid "Session cookie that identifies returning visitors for analytics."
 msgstr ""
 
-#: wp-slimstat.php:590
+#: wp-slimstat.php:594
 msgid "SlimStat privacy mode is on but no working consent source is configured. Only anonymous pageview counts are enabled. Configure a consent integration before collecting identifiers."
 msgstr ""
 
-#: wp-slimstat.php:591
+#: wp-slimstat.php:595
 msgid "Review SlimStat privacy settings for your visitors. Existing settings are preserved. Check consent, IP protection, cookies, and archive retention; existing archives are kept until you choose an expiration period."
 msgstr ""
 
-#: wp-slimstat.php:594
+#: wp-slimstat.php:598
 msgid "SlimStat is set to wait for consent before any analytics. No visits are counted until a working consent source is configured."
 msgstr ""
 
-#: wp-slimstat.php:597
-#: wp-slimstat.php:618
+#: wp-slimstat.php:601
+msgid "WP Consent API is available, but SlimStat records visits without checking consent. In Privacy & GDPR, enable Require visitor consent, select WP Consent API and configure your consent banner. Enable Wait for consent before any analytics if no counts should be recorded before a choice."
+msgstr ""
+
+#: wp-slimstat.php:606
+#: wp-slimstat.php:627
 msgid "Review privacy settings"
 msgstr ""
 
-#: wp-slimstat.php:616
+#: wp-slimstat.php:625
 msgid "SlimStat: IP privacy settings reset"
 msgstr ""
 
-#: wp-slimstat.php:617
+#: wp-slimstat.php:626
 msgid "This update restored full-IP storage (the 5.3.x default) by turning off IP anonymization and daily visitor hashing. If your site serves EU visitors, please review your privacy settings."
 msgstr ""
 
-#: wp-slimstat.php:1035
+#: wp-slimstat.php:1044
 msgid "[REST API] The <code>dimension</code> parameter is required. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1039
+#: wp-slimstat.php:1048
 msgid "[REST API] The <code>function</code> parameter is required. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1070
+#: wp-slimstat.php:1079
 msgid "[REST API] You sent an invalid request. Accepted function values include: <code>count, count-all, recent, recent-all, top and top-all</code>. Please review your request and try again."
 msgstr ""
 
-#: wp-slimstat.php:1091
+#: wp-slimstat.php:1100
 msgid "[REST API] Please use a valid token in order to access the REST API endpoint at this URL."
 msgstr ""
 
-#: wp-slimstat.php:1114
+#: wp-slimstat.php:1123
 msgid "You will need to specify a valid token to be able to query the data. Tokens are defined in SlimStat > Settings > Access Control."
 msgstr ""
 
-#: wp-slimstat.php:1118
+#: wp-slimstat.php:1127
 msgid "This parameter specifies the type of query you would like to perform. Accepted function values include: count, count-all, recent, recent-all, top and top-all."
 msgstr ""
 
-#: wp-slimstat.php:1123
+#: wp-slimstat.php:1132
 msgid "This parameter indicates what dimension to return: * (all data), ip, resource, browser, operating system, etc. You can only specify one dimension at a time."
 msgstr ""
 
-#: wp-slimstat.php:1128
+#: wp-slimstat.php:1137
 msgid "This parameter is used to filter a given dimension (resources, browsers, operating systems, etc) so that it satisfies certain conditions (e.g. browser contains Chrome). Please make sure to urlencode this value, and to use the usual filter format: browser contains Chrome&&&referer contains slim"
 msgstr ""
 
-#: wp-slimstat.php:2168
+#: wp-slimstat.php:2177
 msgid "What personal data we collect and why"
 msgstr ""
 
-#: wp-slimstat.php:2169
+#: wp-slimstat.php:2178
 msgid "SlimStat Analytics collects the following data about website visitors:"
 msgstr ""
 
-#: wp-slimstat.php:2171
+#: wp-slimstat.php:2180
 msgid "IP Address: Collected for analytics and security purposes. May be anonymized or hashed based on your privacy settings."
 msgstr ""
 
-#: wp-slimstat.php:2172
+#: wp-slimstat.php:2181
 msgid "Page URLs: Tracks which pages are visited to analyze website usage."
 msgstr ""
 
-#: wp-slimstat.php:2173
+#: wp-slimstat.php:2182
 msgid "Referrer Information: Tracks where visitors came from (search engines, other websites, etc.)."
 msgstr ""
 
-#: wp-slimstat.php:2174
+#: wp-slimstat.php:2183
 msgid "Browser and Device Information: User agent, screen resolution, and device type for analytics."
 msgstr ""
 
-#: wp-slimstat.php:2175
+#: wp-slimstat.php:2184
 msgid "Timestamp: Date and time of each page visit."
 msgstr ""
 
-#: wp-slimstat.php:2178
+#: wp-slimstat.php:2187
 msgid "Cookies: A tracking cookie is used to identify returning visitors and maintain session continuity."
 msgstr ""
 
-#: wp-slimstat.php:2182
+#: wp-slimstat.php:2191
 msgid "User Information: If you are logged in, your username and email may be associated with your visits (only with consent when GDPR mode is enabled)."
 msgstr ""
 
-#: wp-slimstat.php:2186
+#: wp-slimstat.php:2195
 msgid "Heatmaps: Where visitors click on links, buttons and other page elements, and how far they scroll. What you type is never recorded."
 msgstr ""
 
-#: wp-slimstat.php:2189
+#: wp-slimstat.php:2198
 msgid "Interactions: Clicks, downloads and outbound links may be recorded after consent when GDPR mode is enabled. Sensitive URL parameters are removed before storage."
 msgstr ""
 
-#: wp-slimstat.php:2190
+#: wp-slimstat.php:2199
 msgid "Browser fingerprint: Used for identifying visits only when identifying analytics is allowed. The bundled fingerprint library sends no monitoring requests."
 msgstr ""
 
-#: wp-slimstat.php:2192
+#: wp-slimstat.php:2201
 msgid "Consent preference: The SlimStat consent cookie remembers your choice for one year. Use Privacy settings on the site to change or withdraw consent."
 msgstr ""
 
-#: wp-slimstat.php:2195
+#: wp-slimstat.php:2204
 msgid "Location: The IP address may be used for local geolocation when identifying analytics is allowed."
 msgstr ""
 
-#: wp-slimstat.php:2199
+#: wp-slimstat.php:2208
 msgid "How long we retain your data"
 msgstr ""
 
 #. translators: %d: age in days when live analytics records move to archive tables.
-#: wp-slimstat.php:2206
+#: wp-slimstat.php:2215
 #, php-format
 msgid "Analytics records older than %d days are moved to archive tables. Archiving does not delete personal data."
 msgstr ""
 
 #. translators: %d: age in days when live analytics records are deleted.
-#: wp-slimstat.php:2208
+#: wp-slimstat.php:2217
 #, php-format
 msgid "Analytics records older than %d days are permanently deleted during scheduled cleanup."
 msgstr ""
 
-#: wp-slimstat.php:2211
+#: wp-slimstat.php:2220
 msgid "Automatic deletion of live analytics records is disabled."
 msgstr ""
 
 #. translators: %d: maximum age in days of archived analytics records, from the original visit.
-#: wp-slimstat.php:2215
+#: wp-slimstat.php:2224
 #, php-format
 msgid "Archived records older than %d days from the original visit are permanently deleted during scheduled cleanup."
 msgstr ""
 
-#: wp-slimstat.php:2216
+#: wp-slimstat.php:2225
 msgid "Existing archived records are retained indefinitely until the administrator deletes them or sets an archive retention period."
 msgstr ""
 
-#: wp-slimstat.php:2218
+#: wp-slimstat.php:2227
 msgid "Your rights"
 msgstr ""
 
-#: wp-slimstat.php:2219
+#: wp-slimstat.php:2228
 msgid "Under GDPR, you have the right to:"
 msgstr ""
 
-#: wp-slimstat.php:2221
+#: wp-slimstat.php:2230
 msgid "Access your personal data collected by SlimStat"
 msgstr ""
 
-#: wp-slimstat.php:2222
+#: wp-slimstat.php:2231
 msgid "Request deletion of your personal data (Right to be Forgotten)"
 msgstr ""
 
-#: wp-slimstat.php:2223
+#: wp-slimstat.php:2232
 msgid "Opt-out of tracking by revoking consent (if GDPR mode is enabled)"
 msgstr ""
 
-#: wp-slimstat.php:2227
+#: wp-slimstat.php:2236
 msgid "You can exercise these rights by using the WordPress Privacy Tools (Tools → Export Personal Data / Erase Personal Data) or by contacting the site administrator."
 msgstr ""
 
-#: wp-slimstat.php:2230
+#: wp-slimstat.php:2239
 msgid "Consent Management"
 msgstr ""
 
-#: wp-slimstat.php:2232
+#: wp-slimstat.php:2241
 msgid "Analytics does not wait for visitor consent on this site. The site owner must explain the applicable legal basis and how visitors can exercise their rights."
 msgstr ""
 
-#: wp-slimstat.php:2234
+#: wp-slimstat.php:2243
 msgid "All SlimStat analytics waits for consent from the selected consent source. Declining or withdrawing consent stops new tracking; it does not erase previously stored records."
 msgstr ""
 
-#: wp-slimstat.php:2236
+#: wp-slimstat.php:2245
 msgid "Limited analytics may be recorded before consent or after it is declined. Identifying analytics requires permission from the selected consent source. Cookieless counting and daily hashes do not by themselves establish a legal exemption from consent."
 msgstr ""
 
-#: wp-slimstat.php:2238
+#: wp-slimstat.php:2247
 msgid "This suggested text describes SlimStat settings, not a completed privacy policy. Review your purposes, legal basis, recipients, retention, contact details and request process. Server logs, backups, downloaded reports and other plugins require separate review."
 msgstr ""
 
 #. translators: %s: a number of sites.
-#: wp-slimstat.php:2547
+#: wp-slimstat.php:2556
 #, php-format
 msgid "SlimStat is still setting up %s site on this network. Reload this page to continue."
 msgid_plural "SlimStat is still setting up %s sites on this network. Reload this page to continue."
 msgstr[0] ""
 msgstr[1] ""
 
-#: wp-slimstat.php:2776
+#: wp-slimstat.php:2785
 msgid "Add a SlimStat report to your sidebar"
 msgstr ""
 
-#: wp-slimstat.php:2839
+#: wp-slimstat.php:2848
 msgid "Select a report"
 msgstr ""
 
-#: wp-slimstat.php:2845
+#: wp-slimstat.php:2854
 msgid "Title"
 msgstr ""
 
-#: wp-slimstat.php:2850
+#: wp-slimstat.php:2859
 msgid "Optional filters"
 msgstr ""
 
-#: wp-slimstat.php:2980
+#: wp-slimstat.php:2989
 msgid "Invalid nonce"
 msgstr ""
 
 #. translators: %d: number of cache items cleared.
-#: wp-slimstat.php:2997
+#: wp-slimstat.php:3006
 #, php-format
 msgid "SlimStat cache cleared (%d items)"
 msgstr ""

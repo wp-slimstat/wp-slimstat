@@ -1084,7 +1084,7 @@ var SlimStat = (function () {
         }
     }
 
-    function detectWPConsentAPI(category) {
+    function detectWPConsentAPI(category, requireOptIn) {
         try {
             // This setting is a category, not a service name. Service lookup can
             // fall back to another category and override an explicit denial.
@@ -1095,7 +1095,9 @@ var SlimStat = (function () {
                     // An explicitly empty type also overrides the API's fallback.
                     var savedType = window.wp_consent_type;
                     var consentTypeSet = typeof savedType !== "undefined" ? savedType : window.wp_fallback_consent_type;
-                    if (!consentTypeSet) {
+                    // Strict mode requires a grant even if the CMP defaults to opt-out.
+                    var temporaryType = requireOptIn || !consentTypeSet;
+                    if (temporaryType) {
                         window.wp_consent_type = "optin";
                     }
                     try {
@@ -1103,7 +1105,7 @@ var SlimStat = (function () {
                         if (hasConsent) return true;
                         return false;
                     } finally {
-                        if (!consentTypeSet) {
+                        if (temporaryType) {
                             if (typeof savedType === "undefined") delete window.wp_consent_type;
                             else window.wp_consent_type = savedType;
                         }
@@ -1445,7 +1447,7 @@ var SlimStat = (function () {
             hasSource = s.use_slimstat_banner === "on";
             cmpAllows = hasSource && detectSlimStatBanner(s.gdpr_cookie_name || "slimstat_gdpr_consent") === true;
         } else if (["wp_consent_api", "wpconsent", "wp_consent", "real_cookie_banner", "rcb", "realcookie"].indexOf(integrationKey) !== -1) {
-            var consent = detectWPConsentAPI(consentLevel);
+            var consent = detectWPConsentAPI(consentLevel, s.consent_strict === "on");
             hasSource = consent !== null;
             cmpAllows = consent === true;
         }

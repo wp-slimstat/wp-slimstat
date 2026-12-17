@@ -75,6 +75,7 @@ class Consent
 	 * When no CMP has registered a consent type, wp_has_consent() defaults to true
 	 * regardless of the user's actual consent cookie. This helper temporarily sets
 	 * the consent type to 'optin' if unregistered, then cleans up the filter.
+	 * Strict mode also requires a grant when the CMP otherwise uses opt-out.
 	 *
 	 * @param string $category Consent category (e.g. 'statistics').
 	 * @return bool Whether the user has granted consent for the given category.
@@ -86,20 +87,23 @@ class Consent
 		}
 
 		$callback   = null;
-		$needsFilter = function_exists('wp_get_consent_type') && ! wp_get_consent_type();
+		$strict = 'on' === (\wp_slimstat::$settings['gdpr_enabled'] ?? 'off')
+			&& 'on' === (\wp_slimstat::$settings['consent_strict'] ?? 'off');
+		$needsFilter = $strict || (function_exists('wp_get_consent_type') && ! wp_get_consent_type());
+		$priority = $strict ? PHP_INT_MAX : 10;
 
 		if ($needsFilter) {
 			$callback = static function () {
 				return 'optin';
 			};
-			add_filter('wp_get_consent_type', $callback, 10, 1);
+			add_filter('wp_get_consent_type', $callback, $priority, 1);
 		}
 
 		try {
 			return (bool) \wp_has_consent($category);
 		} finally {
 			if ($needsFilter && $callback !== null) {
-				remove_filter('wp_get_consent_type', $callback, 10);
+				remove_filter('wp_get_consent_type', $callback, $priority);
 			}
 		}
 	}
@@ -225,7 +229,7 @@ class Consent
 		return in_array($key, ['wp_consent_api', 'real_cookie_banner'], true) && function_exists('wp_has_consent');
 	}
 
-	/** Whether this request may record a pageview. Missing CMPs allow only anonymous counts. */
+	/** Whether this request may record a pageview. Strict consent also gates limited counts. */
 	public static function canTrack(): bool
 	{
 		$settings = \wp_slimstat::$settings;

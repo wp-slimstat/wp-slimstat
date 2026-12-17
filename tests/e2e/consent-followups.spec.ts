@@ -83,6 +83,57 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
     }
   });
 
+  test('strict consent waits for an explicit grant even when the provider uses opt-out', async ({ browser }) => {
+    const marker = `strict-optout-${Date.now()}`;
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      await useWpConsentApiAlone();
+      await setSlimstatOptions({ consent_strict: 'on' });
+      // Exercise the real PHP API with the provider's opt-out filter, not a stubbed decision.
+      const results = JSON.parse(runWordPressFixture(`<?php
+        $type = static fn () => 'optout'; add_filter('wp_get_consent_type', $type, 999);
+        $results = [];
+        foreach (['on', 'off'] as $strict) {
+          wp_slimstat::$settings['consent_strict'] = $strict;
+          foreach ([false, true] as $programmatic) {
+            wp_slimstat::$is_programmatic_tracking = $programmatic;
+            foreach (['', 'deny', 'allow'] as $choice) {
+              unset($_COOKIE['wp_consent_statistics']);
+              if ($choice !== '') $_COOKIE['wp_consent_statistics'] = $choice;
+              $results[] = [$strict, $programmatic, $choice, \\SlimStat\\Utils\\Consent::canTrack(), wp_get_consent_type()];
+            }
+          }
+        }
+        remove_filter('wp_get_consent_type', $type, 999); echo wp_json_encode($results);`));
+      for (const [strict, programmatic, choice, allowed, type] of results) {
+        expect(allowed, `${strict}:${programmatic}:${choice}`).toBe(strict === 'on' ? choice === 'allow' : programmatic || choice !== 'deny');
+        expect(type, 'SlimStat must restore the provider policy after its own check').toBe('optout');
+      }
+      const page = await context.newPage();
+      await page.addInitScript(() => { (window as any).wp_consent_type = 'optout'; });
+      let hits = 0;
+      page.on('request', request => { if (request.method() === 'POST' && /(?:slimstat.*\/hit|action=slimtrack)/.test(request.url() + (request.postData() || ''))) hits++; });
+      const count = async () => {
+        const [rows]: any = await getPool().query('SELECT COUNT(*) n FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
+        return Number(rows[0].n);
+      };
+      await page.goto(`${BASE_URL}/?consent_wire=${marker}`, { waitUntil: 'networkidle' });
+      expect(hits).toBe(0);
+      expect(await count()).toBe(0);
+      expect(await page.evaluate(() => (window as any).wp_consent_type)).toBe('optout');
+      await page.evaluate(() => (window as any).wp_set_consent('statistics', 'allow'));
+      await expect.poll(count).toBe(1);
+      await page.evaluate(() => (window as any).wp_set_consent('statistics', 'deny'));
+      await expect.poll(async () => (await context.cookies()).some(cookie => cookie.name === 'slimstat_tracking_code')).toBe(false);
+      await page.reload({ waitUntil: 'networkidle' });
+      expect(await count()).toBe(1);
+    } finally {
+      await context.close();
+      await restoreOption('active_plugins');
+      await getPool().query('DELETE FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
+    }
+  });
+
   // No storage hint is available on older installations. Uncached requests still expire the cookie.
   test('a tracking cookie left from an earlier page is removed by the next page request once consent is denied', async ({ browser }) => {
     const marker = `consent-leftover-${Date.now()}`;

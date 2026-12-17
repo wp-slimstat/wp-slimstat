@@ -215,6 +215,9 @@ for (const type of [undefined, '', 'optin', 'optout']) {
         assert.equal(scope.detectWPConsentAPI('statistics'), choice === 'allow' || (type === 'optout' && choice === ''), `type=${type}, choice=${choice}`);
         assert.equal(scope.window.wp_consent_type, type, 'temporary consent type must be restored');
         assert.equal(Object.hasOwn(scope.window, 'wp_consent_type'), type !== undefined);
+        assert.equal(scope.detectWPConsentAPI('statistics', true), choice === 'allow', `strict type=${type}, choice=${choice}`);
+        assert.equal(scope.window.wp_consent_type, type, 'strict checks must also restore the CMP type');
+        assert.equal(Object.hasOwn(scope.window, 'wp_consent_type'), type !== undefined);
     }
 }
 console.log('PASS: WP Consent API categories respect denial and unset types without changing CMP state');

@@ -585,7 +585,11 @@ class wp_slimstat
         $tab = isset($_GET['tab']) ? absint($_GET['tab']) : 1;
         if (!in_array($pagenow, ['index.php', 'plugins.php'], true) && (0 !== strpos($page, 'slim') || ('slimconfig' === $page && in_array($tab, [1, 9], true)))) { return; }
         $missing = \SlimStat\Services\SettingsStatus::consentSourceMissing(self::$settings, \SlimStat\Utils\Consent::hasConsentSource());
-        if (!$missing && !\SlimStat\Services\SettingsStatus::privacyReviewPending(self::$settings)) { return; }
+        // Some providers register their consent type only in the browser. API
+        // availability is reliable here; it does not prove a banner is configured.
+        $unchecked = 'on' !== (self::$settings['gdpr_enabled'] ?? 'off') && 'on' === (self::$settings['is_tracking'] ?? 'on')
+            && function_exists('wp_has_consent');
+        if (!$missing && !$unchecked && !\SlimStat\Services\SettingsStatus::privacyReviewPending(self::$settings)) { return; }
         $message = $missing
             ? __('SlimStat privacy mode is on but no working consent source is configured. Only anonymous pageview counts are enabled. Configure a consent integration before collecting identifiers.', 'wp-slimstat')
             : __('Review SlimStat privacy settings for your visitors. Existing settings are preserved. Check consent, IP protection, cookies, and archive retention; existing archives are kept until you choose an expiration period.', 'wp-slimstat');
@@ -593,8 +597,13 @@ class wp_slimstat
         if ($missing && $strict) {
             $message = __('SlimStat is set to wait for consent before any analytics. No visits are counted until a working consent source is configured.', 'wp-slimstat');
         }
-        \wp_slimstat_admin::show_dismissible_notice('privacy-review', hash('sha256', $missing ? 'privacy-source-missing-' . ($strict ? 'strict' : 'limited') : 'privacy-review-20261113'), $message,
-            [[__('Review privacy settings', 'wp-slimstat'), admin_url('admin.php?page=slimconfig&tab=9'), false]], $missing ? 'warning' : 'info', $missing ? DAY_IN_SECONDS : 7 * DAY_IN_SECONDS);
+        if ($unchecked) {
+            $message = __('WP Consent API is available, but SlimStat records visits without checking consent. In Privacy & GDPR, enable Require visitor consent, select WP Consent API and configure your consent banner. Enable Wait for consent before any analytics if no counts should be recorded before a choice.', 'wp-slimstat');
+        }
+        $stamp = $unchecked ? 'privacy-consent-disabled' : ($missing ? 'privacy-source-missing-' . ($strict ? 'strict' : 'limited') : 'privacy-review-20261113');
+        $warning = $missing || $unchecked;
+        \wp_slimstat_admin::show_dismissible_notice('privacy-review', hash('sha256', $stamp), $message,
+            [[__('Review privacy settings', 'wp-slimstat'), admin_url('admin.php?page=slimconfig&tab=9'), false]], $warning ? 'warning' : 'info', $warning ? DAY_IN_SECONDS : 7 * DAY_IN_SECONDS);
     }
 
     public static function show_migration_5460_ip_notice(): void

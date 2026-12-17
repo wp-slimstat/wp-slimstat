@@ -72,3 +72,41 @@ preg_match('/data-notice-nonce="([^"]*)"/', $html, $m);
 $_POST['nonce'] = $m[1]; $_POST['snooze'] = '0';
 try { NoticeProbe::dismiss_notice(); throw new RuntimeException('Changed snooze accepted'); } catch (RuntimeException $e) { check($e->getMessage() === 'nonce', $e->getMessage()); }
 echo "PASS: dismissal is per administrator/site/occurrence, expires, and requires capability and bound nonce\n";
+
+// #465: an available consent integration must not make consent-disabled tracking look configured.
+require dirname(__DIR__) . '/src/Services/SettingsStatus.php';
+require dirname(__DIR__) . '/src/Utils/Consent.php';
+class_alias(NoticeProbe::class, 'wp_slimstat_admin');
+$privacy_body = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/wp-slimstat.php'), 'show_privacy_review_notice');
+eval('class wp_slimstat { public static $settings = []; public static function show_privacy_review_notice() {' . $privacy_body . '} }');
+function wp_has_consent($category) { return false; }
+function wp_get_consent_type() { return $GLOBALS['cmp_type']; }
+define('DAY_IN_SECONDS', 86400);
+$GLOBALS['pagenow'] = 'plugins.php';
+$_GET = [];
+$GLOBALS['cmp_type'] = 'optin';
+$GLOBALS['meta'] = [];
+$GLOBALS['allowed'] = true;
+$notice_settings = ['gdpr_enabled' => 'off', 'is_tracking' => 'on', 'privacy_review_notice' => 'no'];
+wp_slimstat::$settings = $notice_settings;
+function privacy_notice() { ob_start(); wp_slimstat::show_privacy_review_notice(); return ob_get_clean(); }
+$html = privacy_notice();
+check(strpos($html, 'records visits without checking consent') !== false, 'An active CMP with consent checks disabled needs a setup notice');
+check(strpos($html, 'slimconfig&amp;tab=9') !== false, 'Setup notice must link to Privacy settings');
+check(wp_slimstat::$settings === $notice_settings, 'Showing the notice must not change saved choices');
+dismiss($html, 'saved');
+check(privacy_notice() === '', 'Setup notice must respect the current administrator dismissal');
+$GLOBALS['meta'] = [];
+foreach (['', 'optin', 'optout'] as $type) {
+    $GLOBALS['cmp_type'] = $type;
+    check(strpos(privacy_notice(), 'WP Consent API is available') !== false, 'A provider may register its consent type only in the browser');
+}
+$GLOBALS['allowed'] = false;
+check(privacy_notice() === '', 'Report-only users must not receive the setup notice');
+$GLOBALS['allowed'] = true;
+wp_slimstat::$settings['is_tracking'] = 'off';
+check(privacy_notice() === '', 'A site with tracking stopped must not be told it records visits');
+wp_slimstat::$settings = $notice_settings;
+wp_slimstat::$settings['gdpr_enabled'] = 'on';
+check(strpos(privacy_notice(), 'records visits without checking consent') === false, 'Enabling consent checks resolves this warning');
+echo "PASS: consent setup warning is read-only, administrator-only, dismissible, and requires the consent API with tracking enabled\n";

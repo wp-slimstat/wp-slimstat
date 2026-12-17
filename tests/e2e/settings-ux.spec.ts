@@ -161,7 +161,8 @@ test.describe('Settings redesign keeps every saved setting', () => {
   });
 
   test('completing the privacy review writes only privacy_review_notice', async ({ page }) => {
-    await setSlimstatOptions({ privacy_review_notice: 'yes', gdpr_enabled: 'off' });
+    // Isolate the review reminder from the warning about active tracking without consent checks.
+    await setSlimstatOptions({ privacy_review_notice: 'yes', gdpr_enabled: 'off', is_tracking: 'off' });
     const before = phpUnserialize(await rawOptions()) as Record<string, unknown>;
     const [meta]: any = await getPool().query("SELECT umeta_id, meta_value FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
     await getPool().query("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
