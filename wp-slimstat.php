@@ -589,7 +589,11 @@ class wp_slimstat
         $message = $missing
             ? __('SlimStat privacy mode is on but no working consent source is configured. Only anonymous pageview counts are enabled. Configure a consent integration before collecting identifiers.', 'wp-slimstat')
             : __('Review SlimStat privacy settings for your visitors. Existing settings are preserved. Check consent, IP protection, cookies, and archive retention; existing archives are kept until you choose an expiration period.', 'wp-slimstat');
-        \wp_slimstat_admin::show_dismissible_notice('privacy-review', hash('sha256', $missing ? 'privacy-source-missing' : 'privacy-review-20261113'), $message,
+        $strict = 'on' === (self::$settings['consent_strict'] ?? 'off');
+        if ($missing && $strict) {
+            $message = __('SlimStat is set to wait for consent before any analytics. No visits are counted until a working consent source is configured.', 'wp-slimstat');
+        }
+        \wp_slimstat_admin::show_dismissible_notice('privacy-review', hash('sha256', $missing ? 'privacy-source-missing-' . ($strict ? 'strict' : 'limited') : 'privacy-review-20261113'), $message,
             [[__('Review privacy settings', 'wp-slimstat'), admin_url('admin.php?page=slimconfig&tab=9'), false]], $missing ? 'warning' : 'info', $missing ? DAY_IN_SECONDS : 7 * DAY_IN_SECONDS);
     }
 

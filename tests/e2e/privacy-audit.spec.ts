@@ -81,7 +81,10 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
   });
 
   test('privacy setup guidance is keyboard accessible and does not change saved options', async ({ page }) => {
+    await setSlimstatOptions({ consent_strict: 'on', consent_integration: '', use_slimstat_banner: 'off' });
     const [before]: any = await getPool().query("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
+    await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview1`);
+    await expect(page.getByText('No visits are counted until a working consent source is configured.', { exact: false })).toBeVisible();
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimconfig&tab=9`);
     const summary = page.locator('summary').filter({ hasText: 'Finish your privacy setup' });
     await summary.focus();

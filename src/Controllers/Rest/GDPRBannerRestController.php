@@ -35,8 +35,8 @@ class GDPRBannerRestController implements RestControllerInterface
 			[
 				'methods'             => 'POST',
 				'callback'            => [$this, 'handle_consent'],
-				// Security: Public endpoint with nonce verification in handle_consent().
-				// Nonce is required and verified via wp_verify_nonce() before any state changes.
+				// Security: Public endpoint; grants require nonce verification in handle_consent().
+				// A withdrawal only reduces collection and accepts expired tokens.
 				// This endpoint only sets the current user's own consent cookie.
 				'permission_callback' => '__return_true',
 				'args'                => [
