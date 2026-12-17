@@ -30,6 +30,14 @@ class Tracker
 
     public static function slimtrack()
     {
+		// Core serves these after template_redirect, without rendering a page.
+		if ( ! \wp_slimstat::$is_programmatic_tracking
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Strict fixed-token comparison only; never stored or rendered.
+			&& ( 'HEAD' === ( $_SERVER['REQUEST_METHOD'] ?? '' )
+				|| ( doing_action( 'template_redirect' ) && ( is_robots() || is_favicon() ) ) ) ) {
+			return false;
+		}
+
         return Processor::process();
     }
 
@@ -72,7 +80,7 @@ class Tracker
         $identifier     = 0;
 
         if (isset($_COOKIE['slimstat_tracking_code'])) {
-            $identifier = Utils::getValueWithoutChecksum(sanitize_text_field(wp_unslash($_COOKIE['slimstat_tracking_code'])));
+            $identifier = Utils::getValueWithoutChecksum(sanitize_text_field(wp_unslash($_COOKIE['slimstat_tracking_code'])), Utils::DOMAIN_VISIT);
             if (false === $identifier) {
                 return false;
             }
@@ -356,7 +364,7 @@ class Tracker
      */
     public static function _get_value_with_checksum($_value = 0)
     {
-        return Utils::getValueWithChecksum($_value);
+        return Utils::getValueWithChecksum($_value, Utils::DOMAIN_VISIT);
     }
 
     /** @deprecated Use SlimStat\Tracker\Utils::getValueWithoutChecksum(). */

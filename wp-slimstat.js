@@ -1335,7 +1335,22 @@ var SlimStat = (function () {
         }
         var snapshot = detail.allowed + "|" + detail.mode + "|" + detail.reason;
         if (snapshot !== lastConsentSnapshot) {
-            // Full consent was seen on this page and is gone now: tell the server, which removes its cookie. A cookie left from an earlier page is removed by the next page request.
+            // The HttpOnly cookie is invisible here. Remember only that consent allowed one,
+            // so a cached page can request cleanup without posting on every first-visit denial.
+            var params = currentSlimStatParams();
+            if (params.consent_integration === "wp_consent_api") {
+                var key = "slimstat_consent_cleanup:" + (params.baseurl || "/");
+                try {
+                    if (detail.reason === "cmp_allowed" && params.set_tracker_cookie === "on") {
+                        localStorage.setItem(key, "1");
+                    } else if (detail.reason === "cmp_denied" && localStorage.getItem(key) === "1") {
+                        localStorage.removeItem(key);
+                        if ((lastConsentSnapshot || "").indexOf("|full|") === -1) {
+                            sendConsentChangeToServer("wp_consent_api", { statistics: "deny" }, null);
+                        }
+                    }
+                } catch (err) { /* Uncached requests also expire the cookie server-side. */ }
+            }
             detail.withdrawn = detail.mode !== "full" && (lastConsentSnapshot || "").indexOf("|full|") !== -1;
             if (detail.mode !== "full") {
                 // Delayed retries must not revive data after withdrawal and a later grant.
@@ -1350,7 +1365,6 @@ var SlimStat = (function () {
             lastConsentSnapshot = snapshot;
             // Only emit consent event if it's a meaningful change (not just initial check)
             // This prevents duplicate pageview requests during initial load
-            var params = currentSlimStatParams();
             var hasPageviewId = params.id && parseInt(params.id, 10) > 0;
 
             // If we have a pageview ID, emit the event (consent changed after tracking)
@@ -1815,6 +1829,12 @@ if (!window.requestIdleCallback) {
 
 // Main initialization (refactored)
 (function initSlimStatRuntime() {
+    // Prerender subrequests carry prefetch headers and may never become a visit.
+    // Start the existing consent-aware runtime only when this document activates.
+    if (document.prerendering) {
+        document.addEventListener("prerenderingchange", initSlimStatRuntime, { once: true });
+        return;
+    }
     // These functions and variables are now defined in this scope
     // and will be shared with the SlimStat object.
     var pendingInteractions = [];

@@ -181,6 +181,10 @@ test('Tasks 19, 23: email search retains hidden selections and header notificati
 
 test('Task 20: chart previews render and redraw from the generated shortcode', async ({ page }, info) => {
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
+  await snapshotOption('timezone_string'); await snapshotOption('gmt_offset');
+  try {
+  // Keep the comparison's calendar day stable even when the real clock crosses midnight.
+  runWordPressFixture("<?php update_option('timezone_string',''); update_option('gmt_offset',12-(int)gmdate('G'));");
   await page.goto('/wp-admin/admin.php?page=slimshortcodes');
   test.setTimeout(90000);
   const charts=['slim_p1_01','slim_p1_19_01','slim_p2_01','slim_p2_22_01','slim_p3_01','slim_p4_26_01'];
@@ -189,7 +193,8 @@ test('Task 20: chart previews render and redraw from the generated shortcode', a
     await expect(page.locator('#ss-sc-preview canvas')).toBeVisible();
     await expect.poll(() => page.locator('#ss-sc-preview canvas').evaluate((el: HTMLCanvasElement) => !!(window as any).Chart.getChart(el))).toBeTruthy();
   }
-  const code='[slimstat f="widget" w="slim_p1_01"]interval equals -30&&&country equals us[/slimstat]';
+  // Both requests must compare the same completed window across a minute boundary.
+  const code='[slimstat f="widget" w="slim_p1_01"]strtotime equals 2025-01-15&&&interval equals -30&&&country equals us[/slimstat]';
   await page.locator('#ss-sc-code').fill(code);
   await expect(page.locator('#ss-sc-preview #slimstat_chart_data_slim_p1_01')).toBeAttached();
   await expect.poll(() => page.locator('#ss-sc-preview canvas').evaluate((el: HTMLCanvasElement) => !!(window as any).Chart.getChart(el))).toBeTruthy();
@@ -212,6 +217,7 @@ test('Task 20: chart previews render and redraw from the generated shortcode', a
   await expect(page.locator('#ss-sc-preview [data-granularity]')).toHaveAttribute('data-granularity','weekly');
   expect(errors).toEqual([]);
   await page.screenshot({ path: info.outputPath('shortcode-chart.png'), fullPage: true });
+  } finally { await restoreOption('timezone_string'); await restoreOption('gmt_offset'); }
 });
 
 test('Task 15: polling pauses when hidden, serializes requests and recovers from failures',async({page})=>{

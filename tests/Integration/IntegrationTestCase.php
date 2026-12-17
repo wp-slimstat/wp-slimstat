@@ -104,6 +104,8 @@ abstract class IntegrationTestCase extends WpSlimstatTestCase
             // 'U' returns the current epoch (used by resolve_requested_date_range()'s
             // end clamp); other formats fall through to PHP date().
             'date_i18n'           => static fn($format, $timestamp = null) => 'U' === $format ? (string) time() : date($format, $timestamp ?? time()),
+            // These handler fixtures use UTC; the native DB suite covers real site timezones.
+            'wp_date'             => static fn($format, $timestamp = null) => gmdate($format, $timestamp ?? time()),
         ]);
 
         // Nonce check: default to valid; tests that assert rejection flip $this->nonceValid.

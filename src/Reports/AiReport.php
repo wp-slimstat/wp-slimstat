@@ -237,7 +237,7 @@ final class AiReport {
 		}
 		$public['rows_included'] = count($rows);
 		$public['definitions'] = array_intersect_key(self::definitions($view, $data['currency']), array_merge(...$rows));
-		$public['limitations'] = __('Net sales is after discounts and refunds, excluding tax and shipping, for processing, completed and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Customer segments mean guest or account, not new or returning customers. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device attribution require a retained visit. Traffic filters exclude unlinked orders. Missing data is unknown, not zero.', 'wp-slimstat');
+		$public['limitations'] = __('Net sales is after discounts and refunds, excluding tax and shipping, for paid and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Customer segments mean guest or account, not new or returning customers. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device attribution require a retained visit. Traffic filters exclude unlinked orders. Missing data is unknown, not zero.', 'wp-slimstat');
 		$public['limitations'] .= ' ' . __('At most 20 rows or intervals are included. Ranked reports start from at most 1,000 groups and may be limited further by access. These rows are not the entire dataset; do not sum them as a store total. Free-form labels and personal identifiers are withheld. Currency is never combined. Comparisons, partial intervals and provisional or retention-limited data must be qualified.', 'wp-slimstat');
 		return array('prompt' => AiPrompt::build($public, $rows), 'context' => $public, 'labels' => $labels);
 	}
@@ -256,7 +256,7 @@ final class AiReport {
 			'period' => __('current is the selected period; previous is the comparison period of equal length.', 'wp-slimstat'),
 			/* translators: %s: currency code. */
 			'net' => sprintf($product ? __('Net product sales in %s: line totals after discounts and itemized refunds, excluding tax and shipping.', 'wp-slimstat') : __('Net sales in %s: order totals after discounts and refunds, excluding tax and shipping.', 'wp-slimstat'), $currency),
-			'orders' => $product ? __('Orders that include this product.', 'wp-slimstat') : ($coupon ? __('Orders that used this coupon.', 'wp-slimstat') : __('Included orders: processing, completed and refunded, by creation date.', 'wp-slimstat')),
+			'orders' => $product ? __('Orders that include this product.', 'wp-slimstat') : ($coupon ? __('Orders that used this coupon.', 'wp-slimstat') : __('Included orders: paid and refunded, by creation date.', 'wp-slimstat')),
 			'matched' => __('Orders linked to a retained SlimStat visit. This is not a count of customers or visits.', 'wp-slimstat'),
 			'wc_attributed' => __('Orders without a retained SlimStat visit that carry WooCommerce order attribution.', 'wp-slimstat'),
 			/* translators: %s: currency code. */

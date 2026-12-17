@@ -27,6 +27,38 @@ class Processor
      */
     public const REFERER_ALLOWED_SCHEMES = ['http', 'https', 'android-app'];
 
+	/** Shared by pageview tracking and commerce attribution. */
+	public static function is_prefetch(): bool {
+		foreach ( array( 'HTTP_SEC_PURPOSE', 'HTTP_PURPOSE', 'HTTP_X_MOZ', 'HTTP_X_PURPOSE' ) as $header ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Type-checked header is matched against fixed tokens only; never stored or rendered.
+			$value = $_SERVER[ $header ] ?? '';
+			$token = 'HTTP_X_PURPOSE' === $header ? 'preview' : 'prefetch';
+			if ( is_string( $value ) && preg_match( '/(?:^|[;,\s])' . $token . '(?=$|[;,\s])/i', $value ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Server mode cannot observe whether a speculative document is later consumed. */
+	public static function should_ignore_prefetch(): bool {
+		if ( 'on' !== ( \wp_slimstat::$settings['ignore_prefetch'] ?? 'on' ) || ! self::is_prefetch() ) {
+			return false;
+		}
+		if ( 'on' === ( \wp_slimstat::$settings['javascript_mode'] ?? 'on' ) ) {
+			return true;
+		}
+		// Missing Fetch Metadata is not evidence that a modern prefetch will go unused.
+		foreach ( array( 'HTTP_SEC_PURPOSE', 'HTTP_PURPOSE' ) as $header ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Fixed-token comparison only; never stored or rendered.
+			$value = $_SERVER[ $header ] ?? '';
+			if ( is_string( $value ) && preg_match( '/(?:^|[;,\s])prefetch(?=$|[;,\s])/i', $value ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
     /** Shared exclusion check for pageviews and consented commerce events. */
     public static function isIpExcluded(string $ip, string $otherIp): bool
     {
@@ -51,9 +83,12 @@ class Processor
     /** A request URI as stored in `resource`: decoded, sanitised, non-ASCII bytes as lowercase %xx. */
     public static function sanitizeResource(string $uri): string
     {
+        // A plus is literal in a URL path; only query values use form decoding.
+        $parts = explode('?', $uri, 2);
+        $decoded = rawurldecode($parts[0]) . (isset($parts[1]) ? '?' . urldecode($parts[1]) : '');
         return (string) preg_replace_callback('/[^\x20-\x7E]/', static function ($m) {
             return '%' . bin2hex($m[0]);
-        }, sanitize_text_field(urldecode($uri)));
+        }, sanitize_text_field($decoded));
     }
 
     /**
@@ -387,14 +422,8 @@ class Processor
             }
         }
 
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Input shape is checked before unslashing and context-specific sanitization below.
-        $x_moz = $_SERVER['HTTP_X_MOZ'] ?? '';
-        $x_moz = is_string($x_moz) ? sanitize_text_field(wp_unslash($x_moz)) : '';
-        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Input shape is checked before unslashing and context-specific sanitization below.
-        $x_purpose = $_SERVER['HTTP_X_PURPOSE'] ?? '';
-        $x_purpose = is_string($x_purpose) ? sanitize_text_field(wp_unslash($x_purpose)) : '';
-        if ('prefetch' === strtolower($x_moz) || 'preview' === strtolower($x_purpose)) {
-            if ('on' == \wp_slimstat::$settings['ignore_prefetch']) {
+		if ( self::is_prefetch() ) {
+			if ( self::should_ignore_prefetch() ) {
                 Query::setProcessingTimestamp(null);
                 return Utils::logError(312);
             } else {
@@ -808,7 +837,7 @@ class Processor
     /** Only a signed current pageview can be upgraded; session identities are insufficient. */
     private static function upgradePageviewId(array $data): int
     {
-        $id = Utils::getValueWithoutChecksum($data['id'] ?? '', 'pageview');
+        $id = Utils::getValueWithoutChecksum($data['id'] ?? '', Utils::DOMAIN_PAGEVIEW);
         return false !== $id && ctype_digit((string) $id) ? max(0, (int) $id) : 0;
     }
 }

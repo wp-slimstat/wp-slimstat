@@ -226,7 +226,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || 'traffic_source' === $safe_name) {
+                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -253,7 +253,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (0 === strpos($field, 'utm_') || 'traffic_source' === $field) {
+            if (0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -480,11 +480,14 @@ class wp_slimstat_db
         }
 
         if ('resource' == $_dimension) {
-            $_value = implode('/', array_map('urlencode', explode('/', $_value)));
+            // Storage keeps URL punctuation literal and encodes spaces/non-ASCII bytes.
+            $_value = preg_replace_callback('/[^\x21-\x7E]/', static function ($match) {
+                return '%' . bin2hex($match[0]);
+            }, $_value);
         }
 
         $where = ['', htmlentities($_value, ENT_QUOTES, 'UTF-8')];
-        if (0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) {
+        if (0 === strpos($_dimension, 'utm_') || in_array($_dimension, ['traffic_source', 'resource'], true)) {
             $where[1] = $_value;
         }
 
@@ -564,7 +567,21 @@ class wp_slimstat_db
             if (is_array($where[1])) {
                 return $GLOBALS['wpdb']->prepare($where[0], ...$where[1]);
             }
-            return $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            $clause = $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            if ('resource' === $_dimension && false !== strpos($_value, '+')
+                && in_array($_operator, ['equals', 'is_not_equal_to', 'contains', 'does_not_contain', 'starts_with', 'ends_with'], true)) {
+                // Query-string '+' can represent a stored space. Partial filters often omit '?'.
+                // Keep literal '+' matches, never decode path '+' for exact URL comparisons,
+                // and leave regex operators untouched. Both branches retain bound, escaped values.
+                $parts = explode('?', $_value, 2);
+                $alternate = isset($parts[1]) ? $parts[0] . '?' . str_replace('+', '%20', $parts[1])
+                    : (in_array($_operator, ['contains', 'does_not_contain', 'starts_with', 'ends_with'], true) ? str_replace('+', '%20', $_value) : $_value);
+                if ($alternate !== $_value) {
+                    $join = in_array($_operator, ['is_not_equal_to', 'does_not_contain'], true) ? ' AND ' : ' OR ';
+                    return '(' . $clause . $join . self::get_single_where_clause($_dimension, $_operator, $alternate, $_slim_stats_table_alias) . ')';
+                }
+            }
+            return $clause;
         } else {
             return $where[0];
         }
@@ -877,8 +894,8 @@ class wp_slimstat_db
                     default:
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
-                        // Acquisition values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && 'traffic_source' !== $a_filter[1]) {
+                        // These values are stored literally, including entities and backslashes.
+                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {
@@ -1499,7 +1516,7 @@ class wp_slimstat_db
         $results[1]['value']  = $days_in_range;
 
         $results[2]['metric']  = __('Average Daily Pageviews', 'wp-slimstat');
-        $results[2]['value']   = number_format_i18n(round(self::$pageviews / $days_in_range, 0));
+        $results[2]['value']   = number_format_i18n(self::$pageviews / $days_in_range, 2);
         $results[2]['tooltip'] = __('How many daily pageviews have been generated on average.', 'wp-slimstat');
 
         $results[3]['metric']  = __('Pageviews with a search term', 'wp-slimstat');
@@ -2056,49 +2073,49 @@ class wp_slimstat_db
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', '	GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30');
         $average_time              = 30 * $count_results;
         $results[0]['metric']      = __('0 - 30 seconds', 'wp-slimstat');
-        $results[0]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[0]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[0]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[0]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60');
         $average_time             += 60 * $count_results;
         $results[1]['metric']      = __('31 - 60 seconds', 'wp-slimstat');
-        $results[1]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[1]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[1]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[1]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180');
         $average_time             += 180 * $count_results;
         $results[2]['metric']      = __('1 - 3 minutes', 'wp-slimstat');
-        $results[2]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[2]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[2]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[2]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300');
         $average_time             += 300 * $count_results;
         $results[3]['metric']      = __('3 - 5 minutes', 'wp-slimstat');
-        $results[3]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[3]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[3]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[3]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420');
         $average_time             += 420 * $count_results;
         $results[4]['metric']      = __('5 - 7 minutes', 'wp-slimstat');
-        $results[4]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[4]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[4]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[4]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600');
         $average_time             += 600 * $count_results;
         $results[5]['metric']      = __('7 - 10 minutes', 'wp-slimstat');
-        $results[5]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[5]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[5]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[5]['counthits']   = $count_results;
 
         $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600');
         $average_time             += 900 * $count_results;
         $results[6]['metric']      = __('More than 10 minutes', 'wp-slimstat');
-        $results[6]['value']       = (($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) : 0) . '%';
+        $results[6]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[6]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[6]['counthits']   = $count_results;
 
@@ -2113,7 +2130,7 @@ class wp_slimstat_db
             // site timezone; 'i:s' = minutes:seconds ('m' was the month token).
             $average_time = gmdate($average_time >= 3600 ? 'H:i:s' : 'i:s', $average_time);
         } else {
-            $average_time = '0:00';
+            $average_time = null;
         }
 
         // Average row always at the bottom
@@ -2141,10 +2158,9 @@ class wp_slimstat_db
 
         $bounce_rate       = ($total_visits > 0) ? (100 * $single_page_visits / $total_visits) : 0;
         $metrics_per_visit = wp_slimstat_db::get_max_and_average_pages_per_visit();
-        // AVG/MAX over no matching rows is one row of NULLs, so empty() alone misses it;
-        // the casts below turn that into 0 (no visit_id > 0 yet, e.g. before Migration).
+        // No matching visits means an unavailable average, distinct from a measured zero.
         if (empty($metrics_per_visit[0])) {
-            $metrics_per_visit[0] = ['avghits' => 0, 'maxhits' => 0];
+            $metrics_per_visit[0] = ['avghits' => null, 'maxhits' => 0];
         }
 
         if (intval($bounce_rate) > 99) {
@@ -2160,7 +2176,7 @@ class wp_slimstat_db
         $results[1]['tooltip'] = __('It includes only traffic generated by human visitors.', 'wp-slimstat');
 
         $results[2]['metric']  = __('Bounce rate', 'wp-slimstat');
-        $results[2]['value']   = number_format_i18n($bounce_rate, 2);
+        $results[2]['value']   = $total_visits > 0 ? number_format_i18n($bounce_rate, 2) : null;
         $results[2]['tooltip'] = __('Total number of one-page visits divided by the total number of entries to a website. Please see the <a href="https://support.google.com/analytics/answer/1009409?hl=en" target="_blank">official Google docs</a> for more information.', 'wp-slimstat');
 
         $results[3]['metric']  = __('Known visitors', 'wp-slimstat');
@@ -2175,7 +2191,7 @@ class wp_slimstat_db
         $results[5]['value']  = number_format_i18n($counts['bots']);
 
         $results[6]['metric'] = __('Pageviews per visit', 'wp-slimstat');
-        $results[6]['value']  = number_format_i18n((float) $metrics_per_visit[0]['avghits'], 2);
+        $results[6]['value']  = isset($metrics_per_visit[0]['avghits']) ? number_format_i18n((float) $metrics_per_visit[0]['avghits'], 2) : null;
 
         $results[7]['metric'] = __('Longest visit', 'wp-slimstat');
         $results[7]['value']  = number_format_i18n((int) $metrics_per_visit[0]['maxhits']) . ' ' . __('pageviews', 'wp-slimstat');

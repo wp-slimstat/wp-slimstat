@@ -229,9 +229,6 @@ class IPHashProvider
         // one already exists, so the old getDailySalt()-then-fall-back pair was an
         // extra get_option() on the tracking path for no behaviour.
         $dailySalt = self::generateDailySalt();
-        if (empty($dailySalt)) {
-            $dailySalt = self::generateDailySalt();
-        }
 
         // Try to generate hash using daily salt
         if (!empty($dailySalt)) {
@@ -312,9 +309,13 @@ class IPHashProvider
     public static function generateDailySalt(): string
     {
         $today  = gmdate('Y-m-d');
-        $stored = get_option(self::SALT_OPTION);
-
-        return self::saltFor($stored, $today) ?: self::claimSaltFor($today, $stored);
+        try {
+            $stored = get_option(self::SALT_OPTION);
+            return self::saltFor($stored, $today) ?: self::claimSaltFor($today, $stored);
+        } catch (\Throwable $e) {
+            \wp_slimstat::record_degradation('ip_hash_salt', $e);
+            return ''; // Both callers have a date-based fallback.
+        }
     }
 
     /**
@@ -353,8 +354,8 @@ class IPHashProvider
     /**
      * Mint today's salt, letting exactly one concurrent request win.
      *
-     * generateDailySalt() runs on EVERY page load, so at UTC midnight whatever traffic
-     * the site has enters this together. The old read-check-write let all of them mint
+     * The first tracking requests that need a hash after UTC midnight can arrive together.
+     * The old read-check-write let all of them mint
      * and all of them write, and the last writer won — so requests served in between
      * hashed against a salt that no longer existed a moment later, and the day's
      * hashes stopped being correlatable with each other, which is the one property a
@@ -378,11 +379,11 @@ class IPHashProvider
         $suppressed = $wpdb->suppress_errors(true);
 
         if (false === $seen) {
-            // No row yet. A bare INSERT, so the unique index picks the winner.
-            // autoload stays 'yes': this is read on every page load, and moving it out
+            // IGNORE makes a concurrent first insert return 0, not a hard-error fallback salt.
+            // autoload stays 'yes': busy sites hash every hit, and moving it out
             // of alloptions trades one write a day for a SELECT on every request.
             $won = $wpdb->query($wpdb->prepare(
-                "INSERT INTO `{$wpdb->options}` (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'yes')",
+                "INSERT IGNORE INTO `{$wpdb->options}` (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'yes')",
                 self::SALT_OPTION,
                 $candidate
             ));
@@ -399,7 +400,7 @@ class IPHashProvider
 
         // A hard error is not a lost race, and conflating them is expensive: on a
         // read-only replica or a full disk the write can never succeed, and this runs
-        // on every page load — so invalidating alloptions here would make every
+        // on every hash request — so invalidating alloptions here would make every
         // request pay a full rebuild (measured: 2.57 ms) forever. Nobody swapped the
         // row, so nothing is stale and there is nothing to re-read.
         if (false === $won) {

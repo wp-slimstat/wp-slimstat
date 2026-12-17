@@ -38,7 +38,7 @@ test('without Pro, report Export opens the Pro page in wp-admin', async ({ page 
 
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview2`);
     const link = page.locator(exportIn('#slim_p1_08'));
-    await expect(link).toHaveText('Export');
+    await expect(link).toHaveText('Export (Pro)');
     await expect(link).not.toHaveAttribute('target', /.+/);
     // A plain GET: admin.js turns filter-link clicks into a POST of the filters form.
     const nav = page.waitForRequest((r) => r.isNavigationRequest() && /page=slimpro/.test(r.url()));

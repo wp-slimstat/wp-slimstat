@@ -129,11 +129,25 @@ class UADetectorBotTest extends WpSlimstatTestCase
     {
         $browser = \SlimStat\Utils\UADetector::get_browser($ua);
         $this->assertSame(1, $browser['browser_type'], "{$label} must be browser_type=1");
+        $browser['browser_type'] = 0;
+        $corrected = \SlimStat\Services\Browscap::apply_bot_safety_net($browser);
+        $this->assertSame(1, $corrected['browser_type'], "{$label} must also be caught by the Browscap safety net");
     }
 
     public static function vendorBotProvider(): array
     {
         return [
+            'Chrome prefetch proxy'        => ['Chrome prefetch proxy', 'Chrome Privacy Preserving Prefetch Proxy'],
+            'Gort comment'                 => ['Gort comment', 'Mozilla/5.0 (Gort)'],
+            'Gort version'                 => ['Gort version', 'Mozilla/5.0 (compatible; Gort/1.0)'],
+            'Go HTTP client'               => ['Go HTTP client', 'Go-http-client/2.0'],
+            'Go HTTP client with product'  => ['Go HTTP client with product', 'Go-http-client MyApp/1.0'],
+            'Python requests'              => ['Python requests', 'python-requests/2.32.3'],
+            'Python requests with product' => ['Python requests with product', 'python-requests MyApp/1.0'],
+            'curl'                         => ['curl', 'curl/8.11.0'],
+            'Wget'                         => ['Wget', 'Wget/1.21.4'],
+            'Java'                         => ['Java', 'Java/21.0.1'],
+            'OkHttp'                       => ['OkHttp', 'okhttp/4.12.0'],
             'Mediapartners-Google'          => ['Mediapartners-Google', 'Mediapartners-Google'],
             'Google-InspectionTool desktop' => ['Google-InspectionTool desktop', 'Mozilla/5.0 (compatible; Google-InspectionTool/1.0)'],
             'Google-InspectionTool mobile'  => ['Google-InspectionTool mobile', 'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.6723.117 Mobile Safari/537.36 (compatible; Google-InspectionTool/1.0)'],
@@ -170,6 +184,8 @@ class UADetectorBotTest extends WpSlimstatTestCase
     public static function realBrowserProvider(): array
     {
         return [
+            'Chrome 120 macOS' => ['Chrome 120 macOS', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'],
+            'Gort substring'   => ['Gort substring', 'Mozilla/5.0 (Gortana)'],
             'Edge'            => ['Real Edge', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'],
             'Safari iOS'      => ['Real Safari iOS', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'],
             'Chrome Android'  => ['Real Chrome Android', 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'],

@@ -83,8 +83,7 @@ test.describe('Access Log custom date range — #287', () => {
     const widget = page.locator('#slim_p7_02');
     await expect(widget).toBeVisible({ timeout: 30_000 });
 
-    // Historical ranges have no live refresh timer and can load only when
-    // scrolled into view. Notices above the report must not stall this journey.
+    // Historical ranges have no refresh timer, so async loading waits for visibility.
     await widget.scrollIntoViewIfNeeded();
     await expect(widget).toContainText(SEED_RESOURCE_PREFIX, { timeout: 15_000 });
 

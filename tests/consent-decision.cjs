@@ -224,6 +224,25 @@ vm.runInNewContext(idle[0], {window: {requestIdleCallback(fn, options) { deadlin
 assert(deadline > 0 && deadline <= 1000, 'initial pageview idle delay has a bounded deadline');
 console.log('PASS: parser-time and late bootstraps dispatch once; idle delay is bounded');
 
+// Prerender initialization must wait for activation, before listeners, offline
+// replay or the initial hit can run. Unsupported browsers initialize normally.
+const runtimeStart = source.indexOf('(function initSlimStatRuntime() {');
+const runtimeBody = source.indexOf('    var pendingInteractions = [];', runtimeStart);
+assert(runtimeStart >= 0 && runtimeBody > runtimeStart);
+const initializationGate = source.slice(runtimeStart, runtimeBody) + ' initialized++; })();';
+for (const prerendering of [true, false, undefined]) {
+    const document = new EventTarget();
+    document.prerendering = prerendering;
+    const environment = vm.createContext({document, initialized: 0});
+    vm.runInContext(initializationGate, environment);
+    assert.equal(environment.initialized, prerendering ? 0 : 1, 'unused prerenders must not initialize tracking');
+    document.prerendering = false;
+    document.dispatchEvent(new Event('prerenderingchange'));
+    document.dispatchEvent(new Event('prerenderingchange'));
+    assert.equal(environment.initialized, 1, 'activation initializes once, including ordinary-browser controls');
+}
+console.log('PASS: prerender activation starts tracking once; unused prerenders stay idle');
+
 // Real storage loader: expiry removes stale data, and failed replay cannot renew its age.
 const queueStart = source.lastIndexOf('    function loadOfflineQueue()');
 const queueEnd = source.indexOf('    function currentSlimStatParams()', queueStart);
@@ -254,6 +273,22 @@ revokeScope.maybeEmitConsentChange({allowed: false, mode: 'blocked', reason: 'cm
 assert.equal(revokeScope.consentGeneration, 1);
 assert.equal(revokeScope.pendingInteractions.length, 0);
 assert.deepEqual(removed.sort(), ['slimstat_offline_queue', 'slimstat_offline_replay', 'slimstat_pending_session'].sort());
+// A cached document cannot run template_redirect or see the HttpOnly cookie.
+const store = new Map(), withdrawals = [];
+const cached = {...revokeScope, lastConsentSnapshot: null,
+    currentSlimStatParams: () => ({consent_integration: 'wp_consent_api', set_tracker_cookie: 'on', baseurl: '/blog/'}),
+    localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k)},
+    sendConsentChangeToServer: (source, parsed, id) => withdrawals.push([source, parsed.statistics, id])};
+vm.runInNewContext(source.slice(changeStart, changeEnd), cached);
+const deny = () => cached.maybeEmitConsentChange({allowed: false, mode: 'blocked', reason: 'cmp_denied'});
+deny();
+assert.equal(withdrawals.length, 0, 'a first-visit denial must stay silent');
+cached.maybeEmitConsentChange({allowed: true, mode: 'full', reason: 'cmp_allowed'});
+cached.lastConsentSnapshot = null;
+deny();
+cached.lastConsentSnapshot = null;
+deny();
+assert.deepEqual(withdrawals, [['wp_consent_api', 'deny', null]], 'one withdrawal on a cached page after an earlier grant');
 const processStart = source.indexOf('    function processQueueItem(');
 const processEnd = source.indexOf('\n    function ', processStart + 1);
 // processQueueItem asks the shared payloadBlocked() guard, so load it beside it.

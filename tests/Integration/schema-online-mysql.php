@@ -4,9 +4,10 @@ global $wpdb;
 if (!defined('WP_CLI') || !WP_CLI || !preg_match('/^(tests?[-_]|wordpress$)/', DB_NAME)) {
     throw new RuntimeException('A disposable WordPress test database is required.');
 }
+$previousDegradations = get_option(\wp_slimstat::DEGRADATION_OPTION, []);
 $table = 'slimstat_ddl_' . bin2hex(random_bytes(6));
 // The refused charset conversion below is recorded as a degradation, which admin screens list for three hours.
-$degradations = get_option(wp_slimstat::DEGRADATION_OPTION, null);
+$originalDegradations = get_option(wp_slimstat::DEGRADATION_OPTION, null);
 $db = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 $holder = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 $db->suppress_errors(true);
@@ -66,6 +67,17 @@ try {
     $holder->query('ROLLBACK');
     $db->query("DROP TABLE IF EXISTS {$table}");
     $holder->close(); $db->close();
-    if (null === $degradations) { delete_option(wp_slimstat::DEGRADATION_OPTION); } else { update_option(wp_slimstat::DEGRADATION_OPTION, $degradations, false); }
+    // The failed conversion is intentional; restore only this fixture's notice.
+    $degradations = get_option(\wp_slimstat::DEGRADATION_OPTION, []);
+    if (isset($previousDegradations['utf8mb4 conversion'])) {
+        $degradations['utf8mb4 conversion'] = $previousDegradations['utf8mb4 conversion'];
+    } else {
+        unset($degradations['utf8mb4 conversion']);
+    }
+    if ($degradations) {
+        update_option(\wp_slimstat::DEGRADATION_OPTION, $degradations, false);
+    } else {
+        delete_option(\wp_slimstat::DEGRADATION_OPTION);
+    }
 }
-if (get_option(wp_slimstat::DEGRADATION_OPTION, null) !== $degradations) { throw new RuntimeException('fixture must leave the stored degradation records as it found them'); }
+if (get_option(wp_slimstat::DEGRADATION_OPTION, null) !== $originalDegradations) { throw new RuntimeException('fixture must leave the stored degradation records as it found them'); }

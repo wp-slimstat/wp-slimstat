@@ -256,7 +256,8 @@ class Slimstat_Fake_Server
             $sql
         );
 
-        return $sql;
+        // Older SQLite parsers require quoting LEFT when it names a function.
+        return preg_replace('/(?<![A-Za-z0-9_])LEFT\s*\(/i', '"left"(', $sql);
     }
 
     /** Evaluate one statement against the corpus. Throws rather than returning falsy — see above. */

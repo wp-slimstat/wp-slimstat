@@ -18,6 +18,11 @@ $data = $args['data'] ?? [];
 $auto_refresh = $args['auto_refresh'] ?? false;
 $refresh_interval = $args['refresh_interval'] ?? 60000;
 $selected_metric = $data['selected_metric'] ?? 'users';
+$metric_titles = [
+	'users' => __( 'Visitors online per minute', 'wp-slimstat' ),
+	'pages' => __( 'Active pages per minute', 'wp-slimstat' ),
+	'countries' => __( 'Active countries per minute', 'wp-slimstat' ),
+];
 
 // Extract data
 $users_live = $data['users_live'] ?? 0;
@@ -113,14 +118,14 @@ $chart_id = 'live_chart_' . uniqid();
 			<div class="live-analytics-chart">
 				<div class="chart-header">
 					<div class="chart-title-wrapper">
-						<span class="live-indicator">
+						<button type="button" class="live-indicator" aria-label="<?php esc_attr_e( 'Refresh live analytics', 'wp-slimstat' ); ?>">
 							<span class="live-dot"></span>
 							<span class="live-text"><?php esc_html_e( 'LIVE', 'wp-slimstat' ); ?></span>
-						</span>
-						<h4><?php esc_html_e( 'Visitors online per minute', 'wp-slimstat' ); ?></h4>
+						</button>
+						<h4 id="<?php echo esc_attr( $chart_id . '_title' ); ?>"><?php echo esc_html( $metric_titles[ $selected_metric ] ?? $metric_titles['users'] ); ?></h4>
 					</div>
 				</div>
-				<div class="chart-container">
+				<div class="chart-container" tabindex="0" role="region" aria-labelledby="<?php echo esc_attr( $chart_id . '_title' ); ?>">
 					<canvas id="<?php echo esc_attr( $chart_id ); ?>"></canvas>
 					<div class="empty-state">
 						<p><?php esc_html_e( "We're not seeing activity in the last 30 minutes yet.", 'wp-slimstat' ); ?></p>
@@ -160,7 +165,8 @@ $chart_id = 'live_chart_' . uniqid();
 			refresh_interval: <?php echo intval( $refresh_interval ); ?>,
 			ajax_url: '<?php echo esc_js( admin_url( 'admin-ajax.php' ) ); ?>',
 			nonce: '<?php echo esc_js( wp_create_nonce( 'slimstat_ajax_nonce' ) ); ?>',
-			current_metric: '<?php echo esc_js( $selected_metric ); ?>'
+			current_metric: '<?php echo esc_js( $selected_metric ); ?>',
+			metric_titles: <?php echo wp_json_encode( $metric_titles ); ?>
 		};
 
 		var liveAnalytics = new LiveAnalytics(config);

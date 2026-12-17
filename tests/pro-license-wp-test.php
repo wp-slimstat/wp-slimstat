@@ -108,6 +108,15 @@ try {
         $check(($hasClient ? $labels : ['Open Plugins']) === array_column($links, 0), 'Links for ' . $state . ': ' . wp_json_encode($links));
         $check($links[0] === ProLicense::action(), 'The header button is the banner\'s first link for ' . $state);
         ob_start();
+        include dirname(__DIR__) . '/admin/view/partials/pro-adds.php';
+        $promotion = (string) ob_get_clean();
+        $check(1 === preg_match('/class="[^"]*slimstat-upgrade-action[^"]*"[^>]*href="' . preg_quote(esc_url($links[0][1]), '/') . '"[^>]*>' . preg_quote(esc_html($links[0][0]), '/') . '<\/a>/', $promotion), 'Locked report primary action matches the licence remedy for ' . $state);
+        wp_set_current_user(0);
+        ob_start();
+        include dirname(__DIR__) . '/admin/view/partials/pro-adds.php';
+        $check(false === strpos((string) ob_get_clean(), '<a '), 'A reader without manage_options gets no licence or purchase action');
+        wp_set_current_user($admin);
+        ob_start();
         ProLicense::render();
         $html = (string) ob_get_clean();
         $tone = $hasClient && in_array($state, ['invalid', 'domain_not_activated'], true) ? 'notice-error' : 'notice-warning';

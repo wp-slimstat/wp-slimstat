@@ -6,12 +6,12 @@ rationale: Extends the current release notice beyond 300 bytes while preserving 
 ---
 --- a/readme.txt
 +++ b/readme.txt
-@@ -160,7 +160,7 @@
+@@ -167,7 +167,7 @@
  == Upgrade Notice ==
  
- = 6.1.1 =
--Older versions keep working, added columns stay, and it removes no rows. Shows scheduled offers and notices that match your Pro license. Improves Persian and English layouts and report scrolling. Back up first; database repairs wait for your click.
-+Older versions keep working, added columns stay, and it removes no rows. Shows scheduled offers and notices that match your Pro license. Improves Persian and English layouts and report scrolling. Back up first; database repairs wait for your click. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
+ = 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
++Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
  
- = 6.1.0 =
- Older versions keep working, added columns stay, and it removes no rows. Adds Copy Prompt, AI Analysis, city drilldown and video tutorials. SlimStat Pro now needs a valid, activated license. Fixes privacy exports, tracking, filters and geolocation. Back up first; repairs wait for your click.
+ = 6.1.4 =
+ Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.

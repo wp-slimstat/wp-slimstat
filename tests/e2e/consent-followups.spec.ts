@@ -79,8 +79,7 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
     }
   });
 
-  // The tracker cannot read the HttpOnly cookie, so it reports a withdrawal only when it saw consent on the same page.
-  // Consent withdrawn where the tracker did not see it leaves the cookie behind: only a page request shows it to the server.
+  // No storage hint is available on older installations. Uncached requests still expire the cookie.
   test('a tracking cookie left from an earlier page is removed by the next page request once consent is denied', async ({ browser }) => {
     const marker = `consent-leftover-${Date.now()}`;
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
@@ -97,7 +96,7 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       // Consent stands: the page request keeps the cookie, so the two pages are one visit.
       await expect.poll(async () => (await visits()).length).toBe(2);
       expect(new Set(await visits()).size).toBe(1);
-      // Withdrawn elsewhere: this page starts with "deny" and never saw consent, so the tracker sends nothing.
+      await page.evaluate(() => localStorage.clear());
       await context.addCookies([{ name: 'wp_consent_statistics', value: 'deny', url: BASE_URL }]);
       let trackerRequests = 0;
       page.on('request', r => { if (/\/consent-change|\/slimstat\/v1\/hit/.test(r.url())) trackerRequests++; });
@@ -105,6 +104,18 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       expect(await hasTrackerCookie()).toBe(false);
       expect(trackerRequests).toBe(0);
       expect(await visits()).toHaveLength(2);
+      // A cached response bypasses template_redirect. Replay HTML with a stale REST nonce.
+      await context.addCookies([{ name: 'wp_consent_statistics', value: 'allow', url: BASE_URL }]);
+      const cached = await page.goto(`${BASE_URL}/?consent_wire=${marker}-4`, { waitUntil: 'networkidle' });
+      await expect.poll(hasTrackerCookie).toBe(true);
+      const html = (await cached!.text()).replace(/"wp_rest_nonce":"[^"]*"/, '"wp_rest_nonce":"expired"');
+      await context.addCookies([{ name: 'wp_consent_statistics', value: 'deny', url: BASE_URL }]);
+      await page.route('**/*consent_wire=*-5', route => route.fulfill({ contentType: 'text/html', body: html }));
+      const withdrawal = page.waitForResponse(r => r.url().includes('/consent-change') && r.request().method() === 'POST');
+      await page.goto(`${BASE_URL}/?consent_wire=${marker}-5`, { waitUntil: 'networkidle' });
+      expect((await withdrawal).status()).toBe(200);
+      await expect.poll(hasTrackerCookie).toBe(false);
+      expect(await visits()).toHaveLength(3);
     } finally {
       try { await context.close(); } finally {
         await restoreOption('active_plugins');

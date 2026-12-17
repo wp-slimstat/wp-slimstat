@@ -17,6 +17,8 @@ $saved_purge = get_option(wp_slimstat::LAST_PURGE_OK_OPTION, 0);
 $saved_detail = get_option('slimstat_tracker_error_detail', '');
 $check = static function ($condition, $message) { if (!$condition) { throw new RuntimeException($message); } };
 try {
+    $fresh = wp_slimstat::get_fresh_defaults();
+    $check(!\SlimStat\Migration\LegacySettings5460::apply($fresh, SLIMSTAT_ANALYTICS_VERSION, false, false)['ran'], 'first page after activation needs no legacy migration write');
     $check('' === wp_slimstat::get_fresh_defaults()['rest_api_tokens'], 'new installs do not enable report token access');
     $request = new WP_REST_Request('GET', '/slimstat/v1/get');
     $request->set_header('authorization', 'Bearer privacy-test-token');

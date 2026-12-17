@@ -3,7 +3,7 @@
  * Plugin Name: SlimStat Analytics
  * Plugin URI: https://wp-slimstat.com/
  * Description: The leading web analytics plugin for WordPress
- * Version: 6.1.1
+ * Version: 6.1.5
  * Author: Jason Crouse, VeronaLabs
  * Text Domain: wp-slimstat
  * Domain Path: /languages
@@ -57,7 +57,7 @@ if (!file_exists(__DIR__ . '/vendor/autoload.php') || !file_exists(__DIR__ . '/v
 }
 
 // Set the plugin version and directory
-define('SLIMSTAT_ANALYTICS_VERSION', '6.1.1');
+define('SLIMSTAT_ANALYTICS_VERSION', '6.1.5');
 define('SLIMSTAT_FILE', __FILE__);
 define('SLIMSTAT_DIR', __DIR__);
 define('SLIMSTAT_URL', plugins_url('', __FILE__));
@@ -220,15 +220,14 @@ class wp_slimstat
     /**
      * Backward-compatible wrapper for the tracking API.
      *
-     * This method delegates to the new namespaced Tracker class while maintaining
-     * the original method signature for third-party integrations.
+     * Explicit calls retain consent checks without automatic non-page exclusions.
      *
      * @since 5.4.3
      * @return int|false The record ID on success, or a negative error code on failure.
      */
     public static function slimtrack()
     {
-        return \SlimStat\Tracker\Tracker::slimtrack();
+        return \SlimStat\Tracker\Processor::process();
     }
 
     /**
@@ -744,7 +743,7 @@ class wp_slimstat
     {
         $message = $e instanceof \Throwable ? $e->getMessage() : (string) $e;
 
-        $message = substr($message, 0, 200);
+        $message = mb_substr($message, 0, 200, 'UTF-8');
         $now     = time();
         $stored  = self::get_degradations();
 
@@ -982,14 +981,6 @@ class wp_slimstat
             self::create_upload_directory();
         } catch (\Throwable $e) {
             self::record_degradation('upload_directory', $e);
-        }
-
-        // Ensure the daily salt exists for IP hashing (GDPR compliance). Runs on
-        // every page load but only generates if missing.
-        try {
-            \SlimStat\Providers\IPHashProvider::generateDailySalt();
-        } catch (\Throwable $e) {
-            self::record_degradation('ip_hash_salt', $e);
         }
 
         // Initialize adblock bypass functionality.
@@ -1287,6 +1278,8 @@ class wp_slimstat
         $defaults = array_merge($defaults, \SlimStat\Services\SettingsStatus::SAFE_PRIVACY, [
             'auto_purge_delete' => 'no', 'privacy_review_notice' => 'no',
             'rest_api_tokens' => '', 'archive_retention_days' => 420,
+            // Fresh settings already use the current consent model. Avoid a migration write on the first page.
+            \SlimStat\Migration\LegacySettings5460::FLAG => SLIMSTAT_ANALYTICS_VERSION,
         ]);
         $defaults['geolocation_provider'] = 'dbip';
         // Heatmaps start on for new installs only; init_options() keeps upgrades opted out.
@@ -1325,6 +1318,9 @@ class wp_slimstat
 
             // General - WordPress Integration
             'add_dashboard_widgets'  => 'on',
+            'dashboard_summary'      => 'on',
+            'editor_insights'        => 'on',
+            'order_insights'         => 'on',
             'use_separate_menu'      => 'on',
             'add_posts_column'       => 'no',
             'posts_column_pageviews' => 'on',
@@ -1336,7 +1332,7 @@ class wp_slimstat
             'archive_retention_days' => 0, // Upgrades must explicitly choose when existing archives expire.
             'auto_purge_optimize' => 'no',
 
-            // Heatmaps (6.1.0): off | main | full; rate in 1/10,000 of pageviews; pages is a
+            // Heatmaps (6.1.2): off | main | full; rate in 1/10,000 of pageviews; pages is a
             // wildcard list like the permalink exclusions, empty for all pages.
             'heatmap_capture' => 'off',
             'heatmap_rate'    => 10000,
@@ -1601,9 +1597,9 @@ class wp_slimstat
             if (empty(self::$stat['id']) || intval(self::$stat['id']) < 0) {
                 return false;
             }
-            $params['id'] = \SlimStat\Tracker\Utils::getValueWithChecksum(intval(self::$stat['id']), 'pageview');
+            $params['id'] = \SlimStat\Tracker\Utils::getValueWithChecksum(intval(self::$stat['id']), \SlimStat\Tracker\Utils::DOMAIN_PAGEVIEW);
         } else {
-            $params['ci'] = \SlimStat\Tracker\Utils::getValueWithChecksum(\SlimStat\Tracker\Utils::base64UrlEncode(wp_json_encode(\SlimStat\Tracker\Utils::getContentInfo())));
+            $params['ci'] = \SlimStat\Tracker\Utils::getValueWithChecksum(\SlimStat\Tracker\Utils::base64UrlEncode(wp_json_encode(\SlimStat\Tracker\Utils::getContentInfo())), \SlimStat\Tracker\Utils::DOMAIN_CONTENT);
         }
 
         // Always generate wp_rest_nonce (needed for consent banner CSRF protection).
@@ -2111,6 +2107,11 @@ class wp_slimstat
 
     public static function wp_slimstat_update_geoip_database()
     {
+        $provider = self::resolve_geolocation_provider();
+        if (!in_array($provider, \SlimStat\Services\GeoService::DB_PROVIDERS, true)) {
+            return;
+        }
+
         // Calculate the most recent "first Tuesday + 2 days" that has already passed
         $this_month_update = strtotime('first Tuesday of this month') + (86400 * 2);
         $current_time = time();
@@ -2123,25 +2124,17 @@ class wp_slimstat
         }
 
         $last_update = get_option('slimstat_last_geoip_dl', 0);
-        if ($last_update < $this_update) {
-
-            // Determine which geolocation provider to use
-            $provider = self::resolve_geolocation_provider();
-            if (false === $provider) {
-                return;
-            }
-
-            try {
-                $geographicProvider = new \SlimStat\Services\Geolocation\GeolocationService($provider, []);
+        try {
+            $geographicProvider = new \SlimStat\Services\Geolocation\GeolocationService($provider, []);
+            if ($last_update < $this_update || !is_readable($geographicProvider->getProvider()->getDbPath())) {
                 $ok = $geographicProvider->updateDatabase();
 
                 if ($ok) {
                     update_option('slimstat_last_geoip_dl', time());
                 }
-
-            } catch (\Throwable $e) {
-                wp_slimstat::log('Geolocation database update failed: ' . $e->getMessage(), 'error');
             }
+        } catch (\Throwable $e) {
+            wp_slimstat::log('Geolocation database update failed: ' . $e->getMessage(), 'error');
         }
     }
 

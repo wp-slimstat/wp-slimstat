@@ -44,9 +44,9 @@ class ReleaseNoticeTest extends IntegrationTestCase
         $bar = $this->render();
         $this->assertSame(1, substr_count($bar, '<aside id="slimstat-notice-latest-news" class="slimstat-release-bar"'));
         $this->assertStringEndsWith('</aside>', $bar);
-        foreach (['New in SlimStat 6', 'page=slimai', 'slimview5', 'slimview7', 'slimheatmap', 'slimshortcodes', 'AI Analysis: prompts in Free, analysis in Pro', 'page=slimpro', 'utm_campaign=banner', 'utm_content=header-strip', 'aria-label="Dismiss SlimStat 6 announcement"', 'data-dismiss-nonce="n0nce"', 'role="status"'] as $value) { $this->assertStringContainsString($value, $bar); }
+        foreach (['New in SlimStat 6', 'page=slimai', 'slimview5', 'page=slimview1#slim_p6_01', 'Audience Location', 'slimview7', 'slimheatmap', 'slimshortcodes', 'AI Analysis: prompts in Free, analysis in Pro', 'page=slimpro', 'utm_campaign=banner', 'utm_content=header-strip', 'aria-label="Dismiss SlimStat 6 announcement"', 'data-dismiss-nonce="n0nce"', 'role="status"'] as $value) { $this->assertStringContainsString($value, $bar); }
         $this->assertStringNotContainsString('class="notice', $bar, 'not a core notice: common.js leaves it in the header');
-        $this->assertSame(6, substr_count($bar, '<a '));
+        $this->assertSame(7, substr_count($bar, '<a '));
         $this->assertSame(1, substr_count($bar, 'class="slimstat-release-bar__ai"'));
         $this->assertLessThan(strpos($bar, 'slimview5'), strpos($bar, 'slimstat-release-bar__ai'), 'the AI pill leads the bar');
         $this->assertContains('slimstat-promotions', $this->scripts);
