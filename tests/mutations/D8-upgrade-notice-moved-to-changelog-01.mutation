@@ -17,4 +17,4 @@ rationale: Moves the current Upgrade Notice entry under == Changelog == with a d
 += 6.1.5 =
 +Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
 +
- = 6.1.5 - 2026-12-15 =
+ = 6.1.5 - 2026-12-17 =

@@ -184,15 +184,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
-= 6.1.6 - Unreleased =
-
-**Fixed**
-
-* Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
-* Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
-* Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
-
-= 6.1.5 - 2026-12-15 =
+= 6.1.5 - 2026-12-17 =
 
 **New**
 
@@ -208,6 +200,10 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
+* Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
+* Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
+* Editor stats keep query-string case variants separate and exclude visits after the current site time. Order journeys recheck erased checkout links and omit ambiguous local times during the repeated daylight-saving hour.
 * Automatic Server tracking excludes HEAD requests and WordPress-served robots.txt and favicon responses, and recognizes the reported prefetch proxy and Gort traffic. Modern browser prefetches remain eligible so reused navigations are not lost; unused prefetches may also count in Server mode. ([#448](https://github.com/wp-slimstat/wp-slimstat/issues/448))
 * Client tracking waits until a prerendered page is opened before starting consent-aware tracking. Unused prerendered pages do not send pageviews.
 * Report date presets use the site timezone consistently, so non-UTC sites include the correct stored pageviews. Custom date ranges and historical analytics remain unchanged.
