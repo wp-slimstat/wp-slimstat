@@ -10,7 +10,8 @@ class HostingTest(unittest.TestCase):
         page = dict(writes=0, option_writes=0, geoip_writes=0, inserts=0, queries=20,
                     Handler_read_key=42, Handler_read_next=24, Rows_examined=100, Created_tmp_disk_tables=0)
         hit = dict(page, inserts=1, writes=2, option_writes=1)
-        self.samples = dict(html=[page, page], tracking=[dict(hit, geoip_writes=1, option_writes=2, writes=3)] + [hit] * 7, report=[page])
+        self.samples = dict(html=[page, page], tracking=[hit] * 8, report=[page],
+                            consented=[dict(hit, geoip_writes=1, option_writes=2, writes=3)] + [hit] * 7)
 
     def test_anonymous(self):
         page = self.samples['html'][0]
@@ -23,13 +24,18 @@ class HostingTest(unittest.TestCase):
             check_page({}, dict(page, writes=1))
 
     def test_tracking(self):
-        hits = self.samples['tracking']
-        check_hits(hits)
+        anonymous, hits = self.samples['tracking'], self.samples['consented']
+        check_hits(anonymous, geoip=False)
+        check_hits(hits, geoip=True)
+        with self.assertRaises(ValueError):
+            check_hits(hits, geoip=False)
+        with self.assertRaises(ValueError):
+            check_hits(anonymous, geoip=True)
         for broken in [[], hits[:7], [hits[-1]] * 8,
                        hits[:1] + [dict(hits[-1], option_writes=2)] * 7, [dict(hits[0], inserts=0)] * 8,
                        [dict(hits[0], geoip_writes=1)] * 8]:
             with self.assertRaises(ValueError):
-                check_hits(broken)
+                check_hits(broken, geoip=True)
 
     def test_counters(self):
         compare(self.samples, self.samples)

@@ -407,12 +407,18 @@ class IPHashProvider
             return $salt;
         }
 
-        // The row moved behind the options API's back. 'alloptions' is the one that
-        // actually held it (the row is autoloaded); 'notoptions' matters on the first
-        // mint, where the pre-write miss cached its non-existence.
+        // The first mint also invalidates the cached miss.
         wp_cache_delete(self::SALT_OPTION, 'options');
         wp_cache_delete('notoptions', 'options');
-        wp_cache_delete('alloptions', 'options');
+        // Patch only the winner's request-local copy. Replacing a shared snapshot
+        // could undo unrelated option changes from another request.
+        $local = $won && !wp_using_ext_object_cache() ? wp_cache_get('alloptions', 'options') : false;
+        if (is_array($local)) {
+            $local[self::SALT_OPTION] = $candidate;
+            wp_cache_set('alloptions', $local, 'options');
+        } else {
+            wp_cache_delete('alloptions', 'options');
+        }
 
         if ($won) {
             // The legacy pair is provably retired: this is only reached once
