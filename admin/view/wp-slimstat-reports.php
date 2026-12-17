@@ -871,6 +871,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'      => 'top',
                     'columns'   => 'resource',
+                    'filter_op' => 'matches',
                     'where'     => 'content_type <> "404"',
                     'having'    => 'HAVING COUNT(visit_id) = 1',
                     'raw'       => ['wp_slimstat_db', 'get_top'],
@@ -1761,6 +1762,10 @@ class wp_slimstat_reports
 
                 if (is_admin()) {
                     $column_value         = is_array($results[$i]) && isset($results[$i][$_args['columns']]) ? (string) $results[$i][$_args['columns']] : '';
+                    if ('resource' === $_args['columns'] && 'matches' === $_args['filter_op']) {
+                        // A selected stored URL must not expand query '+' into a space variant.
+                        $column_value = '^' . preg_quote($column_value) . '$';
+                    }
                     $encoded_column_value = rawurlencode($column_value);
                     $element_value        = "<a class='slimstat-filter-link' href='" . self::fs_url($_args['columns'] . ' ' . $_args['filter_op'] . ' ' . $encoded_column_value) . sprintf("'><span dir='auto'>%s</span></a>", $element_value);
                 }

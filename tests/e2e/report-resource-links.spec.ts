@@ -101,7 +101,7 @@ wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
 }
 
 test('@compat Top Bounce Pages links preserve stored resources and return their pageview (#458)', async ({ page }) => {
-  const resources = [`/${marker}-bounce/`, `/${marker}-bounce`, '/%d8%aa%d8%b3%d8%aa-' + marker + '/', '/?bounce=' + marker];
+  const resources = [`/${marker}-bounce/`, `/${marker}-bounce`, '/%d8%aa%d8%b3%d8%aa-' + marker + '/', '/?bounce=' + marker, `/${marker}/?q=a+b/`, `/${marker}/?q=a%20b/`, `/${marker}/?q=a[.]b+$^/`];
   const encoded = Buffer.from(JSON.stringify(resources)).toString('base64');
   runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
@@ -120,7 +120,10 @@ wp_slimstat::bump_data_version();
   await expect(links).toHaveCount(resources.length);
   for (const resource of resources) {
     const hrefs = await links.evaluateAll(nodes => nodes.map(node => (node as HTMLAnchorElement).href));
-    const href = hrefs.find(value => new URL(value).searchParams.get('fs[resource]') === `equals ${resource}`);
+    const href = hrefs.find(value => {
+      const filter = new URL(value).searchParams.get('fs[resource]') || '';
+      return filter.startsWith('matches ^') && filter.endsWith('$') && new RegExp(filter.slice(8)).test(resource);
+    });
     expect(href, `missing filter for ${resource}`).toBeTruthy();
     await page.goto(href!);
     await expect(page.locator('#slim_p4_23')).not.toContainText('No pageviews match');
