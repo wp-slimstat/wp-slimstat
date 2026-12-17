@@ -446,11 +446,10 @@ class wp_slimstat_admin
         // 'daily', …) — i.e. to whenever the plugin was activated — so it fired at an
         // arbitrary hour, by which point the day's salt already existed and the run was a
         // no-op. The salt is minted on demand instead, under a compare-and-swap, by the
-        // first request of each UTC day (IPHashProvider::generateDailySalt()).
+        // first request that needs a hash each UTC day (IPHashProvider::generateDailySalt()).
         //
         // Not re-anchored to midnight: WP-Cron is request-triggered, so "due at 00:00 UTC"
-        // means "runs inside the first request after 00:00 UTC" — the same request that
-        // already mints. The name is the actual hazard: it promises a rotation the code no
+        // need not coincide with the first hash. The name promises a rotation the code no
         // longer performs, so whoever makes it rotate again would re-deliver the
         // split-population bug from a scheduler, mid-day.
         if (wp_next_scheduled('wp_slimstat_generate_daily_salt')) {
@@ -835,6 +834,8 @@ class wp_slimstat_admin
         if (false === get_option('slimstat_options') && \SlimStat\Migration\MissingSettingsRecovery::isFresh($my_wpdb, $GLOBALS['wpdb']->prefix)) {
             if (add_option('slimstat_options', wp_slimstat::get_fresh_defaults())) {
                 \SlimStat\Services\GeoService::scheduleDatabaseUpdate();
+                // WP_Widget lazily creates its option on first registration, even on public pages.
+                (new slimstat_widget())->get_settings();
             }
         }
 

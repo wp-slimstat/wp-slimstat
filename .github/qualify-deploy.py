@@ -24,6 +24,8 @@ def qualify(run, pages, expected, sha, now=None):
         raise ValueError('stale or future evidence')
     if not expected or len(expected) != len(set(expected)) or any(not isinstance(x, str) or not x.strip() for x in expected):
         raise ValueError('missing or ambiguous expected lanes')
+    if 'Hosting compatibility' not in expected:
+        raise ValueError('hosting checks must be required')
     if not isinstance(pages, list) or not pages:
         raise ValueError('missing jobs pages')
     jobs = []
@@ -46,6 +48,15 @@ def qualify(run, pages, expected, sha, now=None):
             'head_sha': sha, 'run_id': run['id'], 'status': 'completed', 'conclusion': 'success',
         }.items()):
             raise ValueError('mismatched, incomplete or failed lane: ' + name)
+        # A skipped step can leave its job green. Require the measurement and its evidence.
+        if name == 'Hosting compatibility':
+            steps = job.get('steps')
+            if not isinstance(steps, list) or not all(isinstance(step, dict) for step in steps):
+                raise ValueError('missing hosting steps')
+            for required in ('Run hosting checks', 'Upload hosting evidence'):
+                receipts = [(s.get('status'), s.get('conclusion')) for s in steps if s.get('name') == required]
+                if receipts != [('completed', 'success')]:
+                    raise ValueError('missing, duplicate or unsuccessful step: ' + required)
         try:
             completed = datetime.fromisoformat(job['completed_at'].replace('Z', '+00:00'))
             age = (now - completed).total_seconds()

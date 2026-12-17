@@ -13,6 +13,9 @@ namespace {
     require __DIR__ . '/lib/source-scan.php';
     require dirname(__DIR__) . '/src/Migration/MissingSettingsRecovery.php';
 
+    class slimstat_widget {
+        public function get_settings() { $GLOBALS['widget_initialized'] = true; }
+    }
     class wpdb {
         public $prefix = 'wp_', $last_error = '', $tables = [];
         public function suppress_errors($on) { return false; }
@@ -54,12 +57,16 @@ namespace {
         $GLOBALS['added'] = [];
         $GLOBALS['created'] = false;
         $GLOBALS['geoip_scheduled'] = false;
+        $GLOBALS['widget_initialized'] = false;
         if (true !== ActivationProbe::init_environment() || !$GLOBALS['created']) {
             throw new \RuntimeException("$name: activation did not complete");
         }
         $seeded = isset($GLOBALS['added']['slimstat_options']);
         if ($seeded !== $expectSeed) {
             throw new \RuntimeException("$name: new-install defaults " . ($seeded ? 'stored' : 'not stored'));
+        }
+        if ($GLOBALS['widget_initialized'] !== $expectSeed) {
+            throw new \RuntimeException("$name: initialize the widget option on fresh activation only");
         }
         if ($GLOBALS['geoip_scheduled'] !== $expectSeed) {
             throw new \RuntimeException("$name: first GeoIP download was not scheduled with fresh defaults");

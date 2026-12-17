@@ -69,7 +69,7 @@ jobs:
     # and neither name is in it — so every tag would have published two CI scratch files to
     # ~70,000 installs. $RUNNER_TEMP is outside the checkout, which closes the class instead of
     # adding two more names to a list that has to be remembered.
-    - name: Require green Tier 1, static analysis and the blocking Tier 2 lanes for this commit
+    - name: Require green CI and hosting evidence for this commit
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |

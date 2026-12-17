@@ -262,6 +262,12 @@ class wp_slimstat
         return $result;
     }
 
+    /** Keep one-time setup and scheduled maintenance off public HTML requests. */
+    private static function is_maintenance_request(): bool
+    {
+        return (is_admin() && !wp_doing_ajax()) || wp_doing_cron() || (defined('WP_CLI') && WP_CLI);
+    }
+
     /**
      * Initializes variables and actions
      */
@@ -317,7 +323,8 @@ class wp_slimstat
             if ($_legacy['ip_notice']) {
                 set_transient('slimstat_migration_5460_ip_notice', '1', 7 * DAY_IN_SECONDS);
             }
-            if (!$_needs_version_recovery) {
+            // Apply the mapped choices immediately. Persist the migration stamp on maintenance.
+            if (!$_needs_version_recovery && self::is_maintenance_request()) {
                 self::update_option('slimstat_options', self::$settings);
             }
         }
@@ -524,7 +531,9 @@ class wp_slimstat
         \SlimStat\Heatmap\Store::boot();
 
         // WP-Cron has no logged-in user, so its handlers must boot outside the admin library.
-        new \SlimStat\Services\CronEventManager();
+        if (self::is_maintenance_request()) {
+            new \SlimStat\Services\CronEventManager();
+        }
 
         // REST API Support
         add_action('rest_api_init', [self::class, 'register_rest_route']);

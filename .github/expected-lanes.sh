@@ -113,6 +113,8 @@ tier2_wp=$(printf '%s\n%s\n' "$esc_wp" "$block_wp" | grep -E '^[0-9]+\.[0-9]+(\.
 echo "Static analysis · PHPStan"
 echo "WordPress 5.6 · PHP 7.4 · runtime"
 
+echo "Hosting compatibility"
+
 for v in $tier1; do
   echo "Tier 1 · fast · PHP $v"
 done
