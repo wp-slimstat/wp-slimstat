@@ -184,6 +184,10 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
+= 6.1.6 - Unreleased =
+
+* **Form Analytics:** discover supported forms automatically and compare observed visits, starts, builder-confirmed completions, devices, sources and trends. Uses SlimStat privacy settings without collecting answers. Native dates, filters, saved segments and Copy AI Prompt work on the new report.
+
 = 6.1.5 - 2026-12-15 =
 
 **New**
