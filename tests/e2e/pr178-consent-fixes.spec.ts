@@ -101,8 +101,9 @@ test.describe('WP Consent API Safe Guard', () => {
     // Verify it includes the wp_get_consent_type guard
     expect(content).toContain("function_exists('wp_get_consent_type') && ! wp_get_consent_type()");
 
-    // Verify filter cleanup in finally block
-    expect(content).toContain("remove_filter('wp_get_consent_type', $callback, 10)");
+    // Strict consent can run after provider filters; cleanup must use the registration priority.
+    expect(content).toContain("add_filter('wp_get_consent_type', $callback, $priority, 1)");
+    expect(content).toContain("remove_filter('wp_get_consent_type', $callback, $priority)");
   });
 
   test('all PHP callers use wpHasConsentSafe instead of raw wp_has_consent', async () => {
