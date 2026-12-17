@@ -167,7 +167,7 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 == Upgrade Notice ==
 
 = 6.1.5 =
-Older versions keep working, added columns stay, and it removes no rows. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC date presets and automated Server-mode traffic; adds MyISAM repair help. Back up before host repairs; tracking may pause during a rebuild.
+Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
 
 = 6.1.4 =
 Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
@@ -207,6 +207,10 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Report WHOIS and open-page icons have larger click targets, and Copy Prompt buttons stay centered with long translations.
 * Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
+
+**Security**
+
+* Fixes a stored cross-site scripting (XSS) issue reported through Patchstack: a Contributor could add markup to a post that made the chart script run code for editors previewing the post and for visitors. Charts now read only SlimStat's own markup and show labels as plain text.
 
 = 6.1.4 - 2026-11-26 =
 

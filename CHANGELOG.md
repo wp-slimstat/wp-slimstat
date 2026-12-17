@@ -25,6 +25,10 @@
 * Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 
+**Security**
+
+* Fixes a stored cross-site scripting (XSS) issue in the chart script, reported through Patchstack and present in 6.1.4 and earlier. A user with the Contributor role could place markup in a post that the chart script read as chart data and wrote into the page, so it ran for editors previewing the post and for visitors. Charts now read data only from the markup SlimStat prints, legends and comparison tooltips are built as plain text, and the saved chart interval is matched against the real options.
+
 = 6.1.4 - 2026-11-26 =
 
 **Improved**
