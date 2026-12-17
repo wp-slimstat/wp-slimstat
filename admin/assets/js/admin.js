@@ -2,6 +2,18 @@ function SlimStatReportBody(id) {
     return jQuery("#" + id + " .inside");
 }
 
+/** Encode selected filters before navigation so reload and history can restore them. */
+function SlimStatFilterUrl(url, form) {
+    const target = new URL(url, window.location.href);
+    Array.from(target.searchParams.keys()).forEach(name => {
+        if (name.startsWith('fs[')) target.searchParams.delete(name);
+    });
+    form.querySelectorAll('input[name]').forEach(input => {
+        if (input.name.startsWith('fs[')) target.searchParams.set(input.name, input.value);
+    });
+    return target;
+}
+
 if (typeof SlimStatAdminParams == "undefined") {
     SlimStatAdminParams = {
         async_load: "no",
@@ -162,7 +174,7 @@ function SlimStatReportRows(body) {
     return rows.length ? rows : body.innerText.split("\n").map((line) => line.trim()).filter(Boolean);
 }
 
-// ✨ Copy AI Prompt: the report's rows plus the site's name, tagline and address. It goes to the
+// ✨ Copy Prompt: the report's rows plus the site's name, tagline and address. It goes to the
 // clipboard only; the user decides which AI tool, if any, receives it. Period and filters are
 // read from the picker and filter list on screen, so the prompt describes the rows it carries.
 jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
@@ -173,11 +185,30 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
     const body = box.matches(".postbox") ? SlimStatReportBody(box.id)[0] : box;
     const rows = SlimStatReportRows(body);
     const label = button.innerHTML;
+    // Busy, not disabled: a disabled button drops keyboard focus, and the toast's Close returns it here.
+    if (button.getAttribute("aria-disabled") === "true") return;
     const show = (text) => {
-        button.disabled = true;
+        button.setAttribute("aria-disabled", "true");
         button.textContent = text;
-        setTimeout(() => { button.innerHTML = label; button.disabled = false; }, 2500);
+        setTimeout(() => { button.innerHTML = label; button.removeAttribute("aria-disabled"); }, 2500);
     };
+    if (button.dataset.report === 'slim_p10_01') {
+        const feedback = box.querySelector('.ss-ec-copy-feedback');
+        if (feedback) { feedback.textContent = ''; feedback.hidden = true; }
+        try {
+            const selection = window.SlimStatAiContext(button);
+            button.setAttribute("aria-disabled", "true");
+            const data = await wp.apiFetch({ path: '/slimstat/v1/ai/prompt', method: 'POST', data: selection });
+            if (JSON.stringify(window.SlimStatAiContext(button)) !== JSON.stringify(selection)) throw new Error(__('The report selection changed. Try copying again.', 'wp-slimstat'));
+            const copied = await window.SlimStatCopyText(data.prompt);
+            show(copied ? '✓ ' + __('Copied', 'wp-slimstat') : __('Copy failed', 'wp-slimstat'));
+            document.dispatchEvent(new CustomEvent('slimstat:ai-copy', { detail: { copied, trigger: button } }));
+        } catch (error) {
+            show(__('Copy failed', 'wp-slimstat'));
+            if (feedback) { feedback.textContent = error?.message || __('The report could not be prepared. Try again.', 'wp-slimstat'); feedback.hidden = false; }
+        }
+        return;
+    }
     if (!rows.length) return show(__("No data to copy", "wp-slimstat"));
 
     // Visitor text cannot open or close a section of the prompt.
@@ -232,7 +263,7 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
 
     const copied = await window.SlimStatCopyText(prompt);
     show(copied ? "✓ " + __("Copied", "wp-slimstat") : __("Copy failed", "wp-slimstat"));
-    document.dispatchEvent(new CustomEvent('slimstat:ai-copy', { detail: { copied } }));
+    document.dispatchEvent(new CustomEvent('slimstat:ai-copy', { detail: { copied, trigger: button } }));
 });
 
 /**
@@ -529,6 +560,9 @@ window.SlimStatCopyText = async function (text) {
 })(jQuery);
 
 jQuery(function () {
+    // Report bodies scroll independently, including summaries without any links.
+    jQuery('.postbox[id^="slim_"] > .inside').attr('tabindex', '0');
+
     // Show Tracking Request Method only when Tracking Mode = Client
     function toggleTrackingRequestMethod() {
         var clientMode = jQuery("#javascript_mode").prop("checked");
@@ -695,7 +729,7 @@ jQuery(function () {
                 if (jQuery("#" + reportId).data("slimstat-refresh")) continue;
                 var batchIds = [];
                 var freeIds = SlimStatAdminParams.batch_report_ids || [];
-                if (!jQuery('body').hasClass('index-php') && freeIds.indexOf(reportId) !== -1) {
+                if (freeIds.indexOf(reportId) !== -1) {
                     batchIds.push(reportId);
                     pendingReports = pendingReports.filter(function (id) {
                         if (jQuery('#' + id).data('slimstat-refresh')) return false;
@@ -784,6 +818,7 @@ jQuery(function () {
             const hadFocus = document.activeElement === this.element;
             const selection = hadFocus ? [this.element.selectionStart, this.element.selectionEnd] : null;
             this.createWrapper();
+            this.setDisabled(this.isDisabled());
             this.bindEvents();
             // Seed the display + selected state from any value the host input
             // already carries (edit mode / template prefill). Without this a
@@ -823,8 +858,17 @@ jQuery(function () {
             this.selectWrapper = document.createElement("div");
             this.selectWrapper.className = "slimstat-select-wrapper";
 
-            this.display = document.createElement("div");
+            this.display = document.createElement("button");
+            this.display.type = "button";
+            this.display.setAttribute("aria-expanded", "false");
             this.display.className = "slimstat-select-display slimstat-placeholder";
+            const fieldLabel = this.element.getAttribute("aria-label") || this.element.labels?.[0]?.textContent;
+            if (fieldLabel) {
+                const labelSpan = document.createElement("span");
+                labelSpan.className = "screen-reader-text";
+                labelSpan.textContent = fieldLabel.trim() + ": ";
+                this.display.appendChild(labelSpan);
+            }
             // Create elements safely to prevent XSS
             const textSpan = document.createElement("span");
             textSpan.className = "slimstat-select-text";
@@ -847,6 +891,7 @@ jQuery(function () {
             const searchInput = document.createElement("input");
             searchInput.type = "text";
             searchInput.placeholder = this.options.searchPlaceholder;
+            searchInput.setAttribute("aria-label", this.options.searchPlaceholder);
             this.searchContainer.appendChild(searchInput);
 
             this.optionsContainer = document.createElement("div");
@@ -908,14 +953,10 @@ jQuery(function () {
                 if (e.key === "Escape") {
                     this.close();
                 } else if (e.key === "Enter") {
-                    // Commit the typed value immediately instead of forcing a
-                    // click-outside. The value is already in the hidden input via
-                    // syncTypedValue(); close() reflects it in the display, and we
-                    // dispatch change ourselves because Enter doesn't blur. (#14)
-                    // preventDefault stops Enter from submitting the enclosing form.
+                    // Commit without submitting the form; restoring focus also
+                    // dispatches change through the search input's blur handler.
                     e.preventDefault();
                     this.close();
-                    this.dispatchChange();
                 }
             });
 
@@ -1069,6 +1110,7 @@ jQuery(function () {
         }
 
         selectOption(option) {
+            if (this.isDisabled()) return;
             this.selectedValue = option.value;
             this.selectedText = option.label;
             this.selectedOption = option;
@@ -1132,7 +1174,14 @@ jQuery(function () {
 
         isDisabled() {
             // is_empty / is_not_empty operators mark the value field inert.
-            return this.element.readOnly || this.selectWrapper.style.pointerEvents === "none";
+            return this.element.disabled || this.element.readOnly || this.selectWrapper.style.pointerEvents === "none";
+        }
+
+        setDisabled(disabled) {
+            if (disabled) this.close();
+            this.display.disabled = disabled;
+            this.selectWrapper.style.pointerEvents = disabled ? "none" : "auto";
+            this.selectWrapper.style.opacity = disabled ? "0.5" : "1";
         }
 
         syncTypedValue(value) {
@@ -1265,9 +1314,10 @@ jQuery(function () {
         }
 
         open() {
-            if (this.isOpen) return;
+            if (this.isOpen || this.isDisabled()) return;
 
             this.isOpen = true;
+            this.display.setAttribute("aria-expanded", "true");
             this.selectWrapper.classList.add("slimstat-select-open");
             this.dropdown.style.display = "block";
 
@@ -1284,6 +1334,12 @@ jQuery(function () {
             if (!this.isOpen) return;
 
             this.isOpen = false;
+            this.display.setAttribute("aria-expanded", "false");
+            // Return keyboard focus before hiding its current control. Outside
+            // clicks keep focus on the control the user moved to.
+            if (this.dropdown.contains(document.activeElement)) {
+                this.display.focus();
+            }
             this.selectWrapper.classList.remove("slimstat-select-open");
             this.dropdown.style.display = "none";
 
@@ -1365,9 +1421,16 @@ jQuery(function () {
             from: '',
             to: ''
         };
+        // The picker shows the window the reports queried; tab links carry it as fs[...], never as type.
+        var picker = document.querySelector('.slimstat-date-range-input[data-start][data-end]');
 
-        // First, check URL parameters
-        if (urlParams.has('type')) {
+        if (picker) {
+            timeRange.type = 'custom';
+            timeRange.from = picker.getAttribute('data-start');
+            timeRange.to = picker.getAttribute('data-end');
+        }
+        // Then, check URL parameters
+        else if (urlParams.has('type')) {
             var typeParam = urlParams.get('type');
             if (typeParam === 'custom' && urlParams.has('from') && urlParams.has('to')) {
                 timeRange.type = 'custom';
@@ -1538,16 +1601,14 @@ jQuery(function () {
 
             // Disable searchable select if it exists
             if (searchableSelectInstance) {
-                searchableSelectInstance.selectWrapper.style.pointerEvents = "none";
-                searchableSelectInstance.selectWrapper.style.opacity = "0.5";
+                searchableSelectInstance.setDisabled(true);
             }
         } else {
             $textInput.removeAttr("readonly");
 
             // Enable searchable select if it exists
             if (searchableSelectInstance) {
-                searchableSelectInstance.selectWrapper.style.pointerEvents = "auto";
-                searchableSelectInstance.selectWrapper.style.opacity = "1";
+                searchableSelectInstance.setDisabled(false);
             }
         }
     });
@@ -1604,7 +1665,7 @@ jQuery(function () {
 
         var element = jQuery(this);
         jQuery.post(ajaxurl, data, function (response) {
-            element.text(response).fadeOut(1500);
+            element.text(response).delay(1500).hide(0);
         });
     });
 
@@ -1649,11 +1710,23 @@ jQuery(function () {
         });
     });
 
+    // Keep POST-selected filters when the browser restores a report with a GET request.
+    if (jQuery("#slimstat-filters-form").length) {
+        var currentUrl = SlimStatFilterUrl(window.location.href, document.getElementById('slimstat-filters-form'));
+        window.history.replaceState(window.history.state, '', currentUrl);
+    }
+
     // Since we handle all "filter links" as POST requests (see code here above), we need to add dummy form tag to the dashboard,
     // for when our reports are displayed on that page
+    // Pages without the filter bar (AI Analysis, Email Report, Settings) pass the shared dates and filters they arrived with on to the next report.
     if (!jQuery("#slimstat-filters-form").length) {
         jQuery('<form id="slimstat-filters-form" method="post"/>').appendTo("body");
+        SlimStatAdmin.add_url_filters_to_form(window.location.href);
     }
+
+    jQuery('#slimstat-filters-form').on('submit', function () {
+        this.action = SlimStatFilterUrl(this.action, this).href;
+    });
 
     jQuery(document).on("click", ".slimstat-filter-link, #toplevel_page_slimview1 a, #wp-admin-bar-slimstat-header li a:not([target='_blank'])", function (e) {
         // Another handler claimed this click (the country-to-city drilldown opens a dialog).
@@ -1733,7 +1806,23 @@ jQuery(function () {
     // ----- BEGIN: CUSTOMIZER -------------------------------------------------------
     //
 
-    // Initialize sortable for customizer layout
+    function slimstatSaveLayout() {
+        var data = {
+            action: "meta-box-order",
+            _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
+            page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
+            slimstat_layout_scope: SlimStatAdminParams.layout_scope,
+            _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
+            page_columns: 0,
+        };
+        jQuery(".slimstat-layout .meta-box-sortables").each(function () {
+            var area = this.id.split("-")[0];
+            data["order[" + area + "]"] = jQuery(this).sortable("toArray").join(",");
+            jQuery(this).find(".slimstat-report-location").val(area);
+        });
+        jQuery.post(ajaxurl, data);
+    }
+
     if (jQuery(".slimstat-layout").length && jQuery(".meta-box-sortables").length) {
         jQuery(".slimstat-layout .meta-box-sortables").sortable({
             connectWith: ".meta-box-sortables",
@@ -1747,32 +1836,22 @@ jQuery(function () {
             forcePlaceholderSize: true,
             helper: "clone",
             opacity: 0.65,
-            stop: function (event, ui) {
-                // Save the new order
-                var data = {
-                    action: "meta-box-order",
-                    _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
-                    page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
-                    slimstat_layout_scope: SlimStatAdminParams.layout_scope,
-                    _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
-                    page_columns: 0,
-                };
-
-                jQuery(".meta-box-sortables").each(function () {
-                    data["order[" + this.id.split("-")[0] + "]"] = jQuery(this).sortable("toArray").join(",");
-                });
-
-                jQuery.post(ajaxurl, data);
-            },
+            stop: slimstatSaveLayout,
         });
     }
 
-    // Clone and delete report placeholders
+    // Native selects also restore inactive reports without requiring a drag gesture.
+    jQuery(".slimstat-layout").on("change", ".slimstat-report-location", function () {
+        var destination = jQuery("#postbox-container-" + this.value + " .meta-box-sortables");
+        if (destination.length !== 1) return;
+        jQuery(this).closest(".postbox").appendTo(destination);
+        slimstatSaveLayout();
+    });
+
     jQuery(".slimstat-layout .slimstat-header-buttons button").on("click", function (e) {
         e.preventDefault();
         var $btn = jQuery(this);
         if ($btn.hasClass("slimstat-font-docs")) {
-            // The copy's first button deletes it, and says so.
             var del = $btn.data("delete-label");
             $btn.parents(".postbox").clone(true).appendTo($btn.parents(".meta-box-sortables"))
                 .find(".slimstat-font-docs").removeClass("slimstat-font-docs").addClass("slimstat-font-trash").attr({ title: del, "aria-label": del });
@@ -1780,27 +1859,11 @@ jQuery(function () {
             $btn.parents(".postbox").appendTo(jQuery("#postbox-container-inactive .meta-box-sortables"));
             $btn.remove();
         } else {
-            jQuery(this).parents(".postbox").remove();
+            $btn.parents(".postbox").remove();
         }
-
-        // Save the new groups
-        var data = {
-            action: "meta-box-order",
-            _ajax_nonce: jQuery("#meta-box-order-nonce").val(),
-            page: SlimStatAdminParams.page_location + "_page_slimlayout" + (SlimStatAdminParams.layout_scope === "network" ? "-network" : ""),
-                    slimstat_layout_scope: SlimStatAdminParams.layout_scope,
-                    _slimstat_nonce: SlimStatAdminParams.network_layout_nonce,
-            page_columns: 0,
-        };
-
-        jQuery(".meta-box-sortables").each(function () {
-            data["order[" + this.id.split("-")[0] + "]"] = jQuery(this).sortable("toArray").join(",");
-        });
-
-        jQuery.post(ajaxurl, data);
+        slimstatSaveLayout();
     });
 
-    //
     // ----- END: CUSTOMIZER ---------------------------------------------------------
 
     // ----- BEGIN: MISCELLANEOUS ----------------------------------------------------
@@ -1883,7 +1946,9 @@ jQuery(function () {
         tooltip_content = jQuery(this).find(".slimstat-tooltip-content:not(.expanded)");
 
         if (typeof tooltip_content == "undefined" || tooltip_content == null || tooltip_content.length == 0) {
-            tooltip_content = jQuery(this).attr("title");
+            // A title attribute is plain text, and attr() returns it entity-decoded.
+            // qTip inserts content.text as HTML, so escape it first.
+            tooltip_content = jQuery("<div>").text(jQuery(this).attr("title") || "").html();
         } else {
             tooltip_content = tooltip_content[0].innerHTML;
         }
@@ -1925,10 +1990,11 @@ jQuery(function () {
         jQuery("#slimstat-modal-dialog").dialog({
             autoOpen: false,
             closeOnEscape: true,
-            closeText: "",
+            closeText: __("Close", "wp-slimstat"),
             draggable: true,
             modal: true,
             open: function () {
+                jQuery(this).parent().find(".ui-dialog-titlebar-close").attr("aria-label", __("Close", "wp-slimstat"));
                 jQuery(".ui-widget-overlay, .close-dialog").on("click", function () {
                     jQuery("#slimstat-modal-dialog").dialog("close");
                 });
@@ -2020,7 +2086,14 @@ var SlimStatAdmin = {
                     else fallback.push(item);
                 });
             })
-            .fail(function () { fallback = requests.slice(); })
+            .fail(function (xhr) {
+                // Navigation/network cancellation has no HTTP response; do not fan it out into new requests.
+                if (xhr.status === 0) {
+                    requests.forEach(function (item) { item.response.reject(); });
+                } else {
+                    fallback = requests.slice();
+                }
+            })
             .always(retryNext);
         return jQuery.when.apply(jQuery, pending);
     },
@@ -2141,19 +2214,9 @@ var SlimStatAdmin = {
                             SlimStatAdmin._resetAutoRefreshSchedule();
                         }
                     } else {
-                        SlimStatReportBody(id).fadeOut(500, function () {
-                            if (report.data("slimstat-refresh") !== defer) return;
-                            jQuery(this).html(filteredResponse.html()).fadeIn(500, function () {
-                                if (report.data("slimstat-refresh") !== defer) return;
-                                // #156 — for non-Access-Log reports, reset
-                                // scrollTop AFTER fadeIn completes so the
-                                // pagination "next page" lands at the top
-                                // without a visible mid-AJAX jump.
-                                if (opts.scrollToTop) {
-                                    jQuery(this).scrollTop(0);
-                                }
-                            });
-                        });
+                        // Direct swap like the chart branch: a fade held every widget ~1 s after its data arrived (#408).
+                        var body = SlimStatReportBody(id).html(filteredResponse.html());
+                        if (opts.scrollToTop) body.scrollTop(0); // #156: pagination lands at the top
                     }
                 })
                 .always(function () {

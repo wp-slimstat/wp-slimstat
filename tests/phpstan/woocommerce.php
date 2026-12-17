@@ -1,9 +1,16 @@
 <?php
 /** Optional dependency signatures for static analysis only. Never loaded at runtime. */
 namespace {
+	class WC_Order {
+		public function get_id(): int {}
+		public function get_type(): string {}
+		public function get_created_via(): string {}
+		public function get_status(): string {}
+	}
 	function wc_get_orders(array $args = []) {}
 	function wc_get_order($order = false) {}
 	function wc_get_order_statuses(): array {}
+	function wc_get_is_paid_statuses(): array {}
 	function wc_get_page_id(string $page): int {}
 	function get_woocommerce_currency(): string {}
 	function wc_price($price, array $args = []): string {}

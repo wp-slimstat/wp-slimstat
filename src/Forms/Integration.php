@@ -86,7 +86,7 @@ final class Integration {
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The builder validates its submission; this separate signed page context is verified below.
 			$context = isset( $_POST['_slimstat_context'] ) && is_string( $_POST['_slimstat_context'] ) ? sanitize_text_field( wp_unslash( $_POST['_slimstat_context'] ) ) : '';
 		}
-		$page_id = is_string( $context ) ? Utils::getValueWithoutChecksum( $context ) : false;
+		$page_id = is_string( $context ) ? Utils::getValueWithoutChecksum( $context, Utils::DOMAIN_PAGEVIEW ) : false;
 		Store::confirm( $key, $outcome, is_scalar( $page_id ) && ctype_digit( (string) $page_id ) ? (int) $page_id : 0 );
 	}
 }

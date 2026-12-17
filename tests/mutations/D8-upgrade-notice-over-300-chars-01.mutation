@@ -6,12 +6,12 @@ rationale: Extends the current release notice beyond 300 bytes while preserving 
 ---
 --- a/readme.txt
 +++ b/readme.txt
-@@ -159,7 +159,7 @@
+@@ -167,7 +167,7 @@
  == Upgrade Notice ==
  
- = 6.1.0 =
--Older versions keep working and added columns stay. This update removes no rows. Adds Copy AI Prompt, AI Analysis, city drilldown and video tutorials. Fixes privacy exports, consent, tracking and report accuracy. Back up first; database repairs still wait for your click.
-+Older versions keep working and added columns stay. This update removes no rows. Adds Copy AI Prompt, AI Analysis, city drilldown and video tutorials. Fixes privacy exports, consent, tracking and report accuracy. Back up first; database repairs still wait for your click. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
+ = 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
++Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild. Read the full release notes and review every migration step before you begin this update. Keep a separate backup for recovery.
  
- = 6.0.0 =
- SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster reports. Back up first. The update adds columns and indexes and removes no rows; older versions keep working and the added columns stay. Database steps wait for your click. Some totals change on purpose: see changelog.
+ = 6.1.4 =
+ Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.

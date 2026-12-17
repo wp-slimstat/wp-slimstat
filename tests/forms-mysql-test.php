@@ -58,7 +58,13 @@ try {
  $_SERVER['HTTP_REFERER']=home_url('/?page_id=456');
  forms_check(0===Store::ingest(9003,$payload(3)),'Different plain permalink page rejected');
  $_SERVER['HTTP_REFERER']=home_url('/forms-contract/');
- Store::confirm($key,'submitted',9001);Store::confirm($key,'submitted',9001);
+ foreach (['', \SlimStat\Tracker\Utils::DOMAIN_VISIT, \SlimStat\Tracker\Utils::DOMAIN_CONTENT] as $domain) {
+  Integration::outcome('cf7',5,'submitted',\SlimStat\Tracker\Utils::getValueWithChecksum(9001,$domain));
+ }
+ forms_check(0===$wpdb->get_var("SELECT SUM(submitted) FROM $daily")*1,'Only a pageview signature may confirm an outcome');
+ $context=\SlimStat\Tracker\Utils::getValueWithChecksum(9001,\SlimStat\Tracker\Utils::DOMAIN_PAGEVIEW);
+ Integration::outcome('cf7',5,'submitted',$context);
+ Integration::outcome('cf7',5,'submitted',$context);
  forms_check(1===$wpdb->get_var("SELECT SUM(submitted) FROM $daily")*1,'Duplicate outcome counted once');
  forms_check(1===$wpdb->get_var("SELECT COUNT(*) FROM $events WHERE notes LIKE '%[type:form_complete]%'")*1,'One confirmed Goal event');
  forms_check(0===$wpdb->get_var("SELECT COUNT(*) FROM $events WHERE notes LIKE '%[type:submit]%'")*1,'Existing attempt Goal vocabulary unchanged');

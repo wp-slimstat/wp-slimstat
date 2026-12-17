@@ -84,14 +84,14 @@ class SessionTest extends WpSlimstatTestCase
         $db->shouldReceive('flush')->once();
         $db->shouldReceive('suppress_errors')->andReturn(false);
         $db->shouldReceive('prepare')->andReturnUsing(static fn($sql) => $sql);
-        $db->shouldReceive('get_var')->with('SELECT LAST_INSERT_ID()')->once()->andReturn(42);
         $db->shouldReceive('get_var')->once()->andReturn(null);
-        $db->shouldReceive('query')->once()->with(\Mockery::pattern('/UPDATE wp_options/'))->andReturn(1);
         $hadGlobal = array_key_exists('wpdb', $GLOBALS);
         $originalGlobal = $GLOBALS['wpdb'] ?? null;
         $originalAnalytics = \wp_slimstat::$wpdb;
         $GLOBALS['wpdb'] = \wp_slimstat::$wpdb = $db;
         $cookieCalls = 0;
+        class_exists(\SlimStat\Tracker\VisitIdGenerator::class);
+        \Patchwork\redefine('SlimStat\\Tracker\\VisitIdGenerator::generateNextVisitId', static fn() => 42);
         class_exists(\SlimStat\Tracker\Session::class);
         \Patchwork\redefine('SlimStat\\Tracker\\Session::setTrackingCookie', static function () use (&$cookieCalls) {
             $cookieCalls++;
@@ -184,6 +184,8 @@ class SessionTest extends WpSlimstatTestCase
     public function test_failed_allocation_never_invents_time_id_or_sets_cookie(): void
     {
         class_exists(\SlimStat\Tracker\VisitIdGenerator::class);
+        class_exists(\SlimStat\Tracker\VisitIdGenerator::class);
+        \Patchwork\redefine('SlimStat\\Tracker\\VisitIdGenerator::generateNextVisitId', static fn() => 42);
         class_exists(\SlimStat\Tracker\Session::class);
         class_exists(\SlimStat\Utils\Consent::class);
         \Patchwork\redefine('SlimStat\\Tracker\\VisitIdGenerator::generateNextVisitId', static fn() => 0);
@@ -201,6 +203,26 @@ class SessionTest extends WpSlimstatTestCase
             $this->assertSame([], \wp_slimstat::get_stat());
         }
         $this->assertSame(0, $cookieCalls);
+    }
+
+    public function test_anonymous_hit_drops_identity_when_column_unreadable(): void
+    {
+        class_exists(\SlimStat\Tracker\VisitIdGenerator::class);
+        class_exists(\SlimStat\Tracker\Session::class);
+        class_exists(\SlimStat\Utils\Consent::class);
+        \Patchwork\redefine('SlimStat\\Tracker\\VisitIdGenerator::generateNextVisitId', static fn() => 42);
+        \Patchwork\redefine('SlimStat\\Tracker\\Session::generateAnonymousVidHash', static fn() => str_repeat('a', 32));
+        \Patchwork\redefine('SlimStat\\Utils\\Consent::getIntegrationKey', static fn() => '');
+        \Patchwork\redefine('SlimStat\\Utils\\Consent::piiAllowed', static fn() => false);
+        \wp_slimstat::$settings['anonymous_tracking'] = 'on';
+        foreach ([0 => true, -1 => false] as $probe => $identityKept) {
+            \Patchwork\redefine('SlimStat\\Tracker\\Session::findExistingAnonymousVisitId', static fn() => $probe);
+            \wp_slimstat::set_stat(['resource' => '/page', 'dt' => time()]);
+            $this->assertTrue(\SlimStat\Tracker\Session::ensureVisitId(true));
+            $stat = \wp_slimstat::get_stat();
+            $this->assertSame(42, $stat['visit_id']);
+            $this->assertSame($identityKept, isset($stat['vid_hash']), 'A vid_hash column that cannot be read must not be named in the INSERT.');
+        }
     }
 
     // -----------------------------------------------------------------------

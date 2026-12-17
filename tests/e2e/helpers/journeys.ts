@@ -14,20 +14,24 @@ export async function waitForTracking(page: Page, runId: string, expectedCount: 
   await expect.poll(async () => (await getCorrelatedRows(runId)).length).toBeGreaterThanOrEqual(expectedCount);
 }
 
-export async function shopperJourney(page: Page, runId: string, store: { product: string; email: string }, blocks = false, tracked = true): Promise<{ orderUrl: string }> {
+export async function shopperJourney(page: Page, runId: string, store: { product: string; email: string }, blocks = false, tracked = true, navigate?: (url: string) => Promise<void>): Promise<{ orderUrl: string }> {
   // Keep correlation on real redirects without changing any tracker inputs.
   await page.addInitScript(id => {
+    if (!/^https?:$/.test(location.protocol)) return;
     const url = new URL(location.href);
     url.searchParams.set('e2e_run', id);
     history.replaceState(null, '', url.href);
   }, runId);
-  await page.goto(store.product, { waitUntil: 'networkidle' });
+  if (navigate) await navigate(store.product);
+  else await page.goto(store.product, { waitUntil: 'networkidle' });
   const cookieAccept = page.getByRole('button', { name: 'Accept All', exact: true });
   if (await cookieAccept.isVisible()) await cookieAccept.click();
   if (tracked) await waitForTracking(page, runId, 1);
   await page.locator('button.single_add_to_cart_button').click();
   await expect(page.locator(blocks ? '.wp-block-woocommerce-cart' : '.woocommerce-cart-form')).toBeVisible();
   if (tracked) await waitForTracking(page, runId, 2);
+  // WooCommerce hides its sticky checkout control in short viewports until scrolled into view.
+  if (blocks) await page.locator('.wp-block-woocommerce-cart-totals-block').scrollIntoViewIfNeeded();
   await page.locator(blocks ? '.wc-block-cart__submit-button' : 'a.checkout-button').click();
   await expect(page.locator(blocks ? '.wc-block-checkout__form' : 'form.checkout')).toBeVisible();
   if (tracked) await waitForTracking(page, runId, 3);

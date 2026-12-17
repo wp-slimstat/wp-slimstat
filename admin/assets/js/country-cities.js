@@ -16,7 +16,8 @@
         dialog.innerHTML = '<div class="ss-report-dialog__heading"><h2 id="slimstat-country-cities-title"><img class="ss-cc__flag" alt="" width="24" height="24" hidden><span></span></h2>'
             + '<button type="button" class="button" data-dialog-close></button></div><div class="ss-cc__body" aria-live="polite"></div>';
         dialog.querySelector('[data-dialog-close]').textContent = __('Close', 'wp-slimstat');
-        dialog.addEventListener('close', () => request && request.abort());
+        // A queued close event must not cancel a request started after reopening.
+        dialog.addEventListener('close', () => !dialog.open && request && request.abort());
         dialog.addEventListener('click', event => {
             const more = event.target.closest('[data-ss-cc-more]');
             if (more) load(parseInt(more.dataset.ssCcMore, 10) || 0, more);

@@ -64,7 +64,6 @@ class wp_slimstat_admin
 
     protected static $data_for_column = [
         'url'   => [],
-        'sql'   => [],
         'count' => [],
     ];
 
@@ -84,6 +83,12 @@ class wp_slimstat_admin
                 'empty_title' => __('You are up to date!', 'wp-slimstat'),
                 'empty_inbox' => __('No notifications in your inbox.', 'wp-slimstat'),
                 'empty_dismissed' => __('No dismissed notifications.', 'wp-slimstat'),
+                'copy' => __('Copy', 'wp-slimstat'),
+                'copied' => __('Copied', 'wp-slimstat'),
+                'copy_failed' => __('Could not copy. Select the code and copy it manually.', 'wp-slimstat'),
+                'notification_error' => __('Could not update notifications. Please try again.', 'wp-slimstat'),
+                /* translators: %1$s: days, %2$s: hours, %3$s: minutes remaining in the offer. */
+                'ends_in' => __('Ends in %1$sd %2$sh %3$sm', 'wp-slimstat'),
             ];
             wp_localize_script('slimstat_notifications', 'slimstat_admin', $notification_params);
         }
@@ -95,6 +100,9 @@ class wp_slimstat_admin
     public static function init()
     {
         add_action('admin_enqueue_scripts', [self::class, 'enqueue_promotions']);
+        add_action('wp_ajax_slimstat_dismiss_notice', [self::class, 'dismiss_notice']);
+        add_action('admin_init', [self::class, 'reconcile_custom_db_notices'], 100);
+        add_action('admin_notices', [self::class, 'show_custom_db_notice']);
 
         // Action for reset layout
         add_action('admin_post_slimstat_reset_layout', ['wp_slimstat_admin', 'handle_reset_layout']);
@@ -117,7 +125,7 @@ class wp_slimstat_admin
                 'is_report_group' => true,
                 'show_in_sidebar' => true,
                 'title'           => __('Overview', 'wp-slimstat'),
-                'lead'            => __('Traffic, top content and sources for the selected period.', 'wp-slimstat'),
+                'lead'            => __('Traffic, top content and sources for the selected period. Today and live counters use their labeled time windows.', 'wp-slimstat'),
                 'capability'      => 'can_view',
                 'callback'        => [self::class, 'wp_slimstat_include_view'],
             ],
@@ -226,6 +234,7 @@ class wp_slimstat_admin
                 'is_report_group' => false,
                 'show_in_sidebar' => true,
                 'title'           => __('Videos', 'wp-slimstat'),
+                'tutorial_badge'  => true,
                 'capability'      => 'can_view',
                 'callback'        => [self::class, 'wp_slimstat_include_videos'],
             ],
@@ -396,6 +405,9 @@ class wp_slimstat_admin
         }
 
         // Dashboard Widgets
+        \SlimStat\Services\Admin\DashboardWidget::boot();
+        \SlimStat\Services\Admin\PostStats::boot();
+        \SlimStat\Services\Admin\OrderJourney::boot();
         if ('on' == wp_slimstat::$settings['add_dashboard_widgets']) {
             $sanitized_uri  = esc_url_raw(wp_unslash(is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : ''));
             $request_length = strlen($sanitized_uri);
@@ -465,6 +477,10 @@ class wp_slimstat_admin
         if (!wp_next_scheduled('wp_slimstat_update_geoip_database')) {
             $nextRunInterval = wp_slimstat::get_schedule_interval('weekly');
             wp_schedule_event(time() + $nextRunInterval, 'weekly', 'wp_slimstat_update_geoip_database');
+        }
+
+        if (!wp_doing_ajax() && current_user_can(\wp_slimstat::$settings['capability_can_admin'])) {
+            \SlimStat\Services\GeoService::scheduleMissingDatabaseUpdate();
         }
 
         // Fallback: if WP-Cron is disabled or scheduling failed, trigger a non-blocking direct update
@@ -549,9 +565,6 @@ class wp_slimstat_admin
 
         // Add lock export button in report header
         add_filter('slimstat_report_header_buttons', fn ($_header_buttons, $_report_id) => self::add_lock_export_button($_header_buttons, $_report_id), 10, 2);
-
-        // ✨ Copy AI Prompt, left of Export (which prepends at 10)
-        add_filter('slimstat_report_header_buttons', fn ($_header_buttons, $_report_id) => \SlimStat\Reports\AiPromptButton::html((string) $_report_id, \wp_slimstat_reports::$reports[$_report_id] ?? [], wp_slimstat_db::$filters_normalized['columns'] ?? [], wp_slimstat::pro_is_installed()) . ' ' . $_header_buttons, 15, 2);
 
         self::register_goals_funnels_header_hooks();
 
@@ -651,6 +664,9 @@ class wp_slimstat_admin
         $label = $screen_info['title'];
         if (!empty($screen_info['new_badge'])) {
             $label .= self::new_badge($screen_info['new_badge']);
+        }
+        if (!empty($screen_info['tutorial_badge'])) {
+            $label .= ' <span class="slimstat-menu-pro-badge slimstat-menu-tutorial-badge">' . esc_html__('Tutorial', 'wp-slimstat') . '</span>';
         }
         if (!$pro_installed && !empty($screen_info['pro_badge'])) {
             $label .= ' <span class="slimstat-menu-pro-badge">' . esc_html__('Pro', 'wp-slimstat') . '</span>';
@@ -833,7 +849,9 @@ class wp_slimstat_admin
         // and apply upgrade defaults: no DB-IP, heatmaps off with Pro, the 6.0 release notice.
         // Store the new-install defaults while the database still shows a new site.
         if (false === get_option('slimstat_options') && \SlimStat\Migration\MissingSettingsRecovery::isFresh($my_wpdb, $GLOBALS['wpdb']->prefix)) {
-            add_option('slimstat_options', wp_slimstat::get_fresh_defaults());
+            if (add_option('slimstat_options', wp_slimstat::get_fresh_defaults())) {
+                \SlimStat\Services\GeoService::scheduleDatabaseUpdate();
+            }
         }
 
         // Create the tables and reconcile every index in the manifest. The five probe-and-create
@@ -842,15 +860,18 @@ class wp_slimstat_admin
         // `SHOW INDEX` round trip and its own unconditional "yes" stamp.
         $report = self::init_tables($my_wpdb);
         if (!empty($report['failed'])) {
-            wp_slimstat::record_degradation('activation', 'Analytics schema setup did not complete.', wp_slimstat::DEGRADATION_OPERATIONAL);
+            wp_slimstat::record_degradation('activation', 'Analytics schema setup did not complete.', \SlimStat\Tracker\VisitIdGenerator::isInitialized() ? wp_slimstat::DEGRADATION_OPERATIONAL : wp_slimstat::DEGRADATION_TRACKING);
             return false;
         }
 
         // Initialize atomic visit ID counter (fix for issue #155 - performance regression)
         if (\SlimStat\Tracker\VisitIdGenerator::initializeCounter() < 0) {
-            wp_slimstat::record_degradation('activation', 'Visit counter initialization did not complete.', wp_slimstat::DEGRADATION_OPERATIONAL);
+            wp_slimstat::record_degradation('visit counter initialization', 'Visit counter initialization did not complete.', wp_slimstat::DEGRADATION_TRACKING);
             return false;
         }
+
+        wp_slimstat::clear_degradation('activation');
+        wp_slimstat::clear_degradation('visit counter initialization');
 
         // Hard-flush rewrite rules so the adblock bypass rewrite is written to .htaccess.
         // Caching plugins (WP Rocket, W3TC) route requests via .htaccess before WordPress
@@ -978,7 +999,9 @@ class wp_slimstat_admin
     {
         $stored = get_option(self::COLUMN_DRIFT_OPTION, []);
 
-        if (!is_array($stored) || [] === $stored) {
+        // Older versions could clear the drift entry but leave a failed repair behind.
+        if (!is_array($stored) || ([] === $stored
+            && !isset(get_option(wp_slimstat::DEGRADATION_OPTION, [])['legacy_column_width_repair']))) {
             return;
         }
 
@@ -1017,6 +1040,7 @@ class wp_slimstat_admin
             // The physical observation also resolves the notice recorded before repair.
             // Preserve every unrelated degradation and never clear on a failed probe.
             wp_slimstat::clear_degradation('schema column drift');
+            wp_slimstat::clear_degradation('legacy_column_width_repair');
 
             return [];
         }
@@ -1169,9 +1193,15 @@ class wp_slimstat_admin
         }
 
         try {
-            return self::run_schema_upgrade();
+            $complete = self::run_schema_upgrade();
+            if ($complete) {
+                wp_slimstat::clear_degradation('schema upgrade');
+                wp_slimstat::clear_degradation('activation');
+                wp_slimstat::clear_degradation('visit counter initialization');
+            }
+            return $complete;
         } catch (\Throwable $e) {
-            wp_slimstat::record_degradation('schema upgrade', $e, wp_slimstat::DEGRADATION_OPERATIONAL);
+            wp_slimstat::record_degradation('schema upgrade', $e, \SlimStat\Tracker\VisitIdGenerator::isInitialized() ? wp_slimstat::DEGRADATION_OPERATIONAL : wp_slimstat::DEGRADATION_TRACKING);
 
             return false;
         } finally {
@@ -1552,7 +1582,7 @@ class wp_slimstat_admin
         update_option('slimstat_goals_cache_ver', (string) microtime(true), false);
 
         // Do not declare the upgrade complete while historical visit IDs could be reused.
-        if (\SlimStat\Tracker\VisitIdGenerator::initializeCounter() < 0) {
+        if (\SlimStat\Tracker\VisitIdGenerator::initializeCounter() < 0 || !\SlimStat\Tracker\VisitIdGenerator::isInitialized()) {
             throw new \RuntimeException('Visit counter initialization did not complete.');
         }
 
@@ -1572,12 +1602,18 @@ class wp_slimstat_admin
         wp_slimstat::$settings['version'] = SLIMSTAT_ANALYTICS_VERSION;
         wp_slimstat::update_option('slimstat_options', wp_slimstat::$settings);
 
+        $stored_settings = is_network_admin() ? get_site_option('slimstat_options', []) : get_option('slimstat_options', []);
+        if (($stored_settings['version'] ?? '') !== SLIMSTAT_ANALYTICS_VERSION) {
+            throw new \RuntimeException('The database upgrade version could not be saved.');
+        }
+
         return true;
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
     // END: update_tables_and_options
 
+    /** Registers the Slimstat reports chosen for the WP Dashboard as widgets, with the assets they need. */
     public static function add_dashboard_widgets()
     {
         if (!self::can_view_stats()) {
@@ -1602,6 +1638,10 @@ class wp_slimstat_admin
                 // registering this specific widget, avoiding cross-request leaks.
                 if (in_array($a_report_id, self::COMPACT_DASHBOARD_REPORTS, true)) {
                     wp_slimstat_reports::$reports[$a_report_id]['callback_args']['is_widget'] = true;
+                }
+                // The widget body arrives over AJAX, too late to enqueue the map library.
+                if ('slim_p6_01' === $a_report_id) {
+                    wp_slimstat_reports::enqueue_world_map_assets();
                 }
                 wp_add_dashboard_widget($a_report_id, wp_slimstat_reports::$reports[$a_report_id]['title'], ['wp_slimstat_reports', 'callback_wrapper']);
             }
@@ -1667,6 +1707,12 @@ class wp_slimstat_admin
             wp_enqueue_style('wp-slimstat-forms', plugins_url('/admin/assets/css/forms.css', __DIR__), ['wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
             wp_register_script('slimstat_chartjs', plugins_url('/admin/assets/js/chartjs/chart.min.js', __DIR__), [], '4.2.1', true);
             wp_enqueue_script('slimstat-forms-report', plugins_url('/admin/assets/js/forms.js', __DIR__), ['slimstat_chartjs'], SLIMSTAT_ANALYTICS_VERSION, true);
+        }
+
+        // In the head on the screen that holds the map, so it does not reflow when its late-enqueued copy prints in the footer.
+        // The Dashboard enqueues it in add_dashboard_widgets(), which runs before this hook.
+        if (class_exists('wp_slimstat_reports', false) && in_array('slim_p6_01', (array) (wp_slimstat_reports::$user_reports[self::$current_screen] ?? []), true)) {
+            wp_enqueue_style('wp-slimstat-world-map', plugins_url('/admin/assets/css/world-map.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
         }
         if ('slimheatmap' === self::$current_screen) {
             wp_enqueue_style('wp-slimstat-heatmaps', plugins_url('/admin/assets/css/heatmaps.css', __DIR__), ['wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
@@ -1840,9 +1886,9 @@ class wp_slimstat_admin
             wp_enqueue_script('jquery-ui-sortable');
         }
 
-        // Enqueue the built-in code editor to use on the Settings
-        if ($current_screen) {
-            wp_enqueue_code_editor(['type' => 'text/html']);
+        // The Settings CSS field is the only code editor.
+        if ('slimconfig' === self::$current_screen) {
+            wp_enqueue_code_editor(['type' => 'text/css']);
         }
 
         // Enqueue date range picker assets for report pages
@@ -1919,7 +1965,7 @@ class wp_slimstat_admin
             'clear_cache_nonce' => wp_create_nonce('slimstat_clear_cache'),
             'goals_nonce'       => wp_create_nonce('slimstat_goals_nonce'),
             'ajax_url'          => admin_url('admin-ajax.php'),
-            // Website context for Copy AI Prompt (wp_localize_script decodes the stored entities).
+            // Website context for Copy Prompt (wp_localize_script decodes the stored entities).
             'site_name'         => get_bloginfo('name'),
             'site_description'  => get_bloginfo('description'),
             'site_url'          => home_url('/'),
@@ -1928,6 +1974,8 @@ class wp_slimstat_admin
                 'native' => false,
                 'can_manage' => current_user_can('manage_options'),
                 'upgrade' => \SlimStat\Utils\ProLinks::url('ai-analysis', 'reports', true),
+                // The copy toast's Explore Pro AI: the AI Analysis page itself, with no attribution.
+                'explore' => admin_url('admin.php?page=slimai'),
             ]),
             // Shared with the filter form-builder so value-less operators (is_empty/
             // is_not_empty) are never treated as a "remove filter" signal. See #305.
@@ -2493,23 +2541,35 @@ class wp_slimstat_admin
             return 0;
         }
 
+        $resource_clauses = [];
+        $resource_values = [];
         foreach ($GLOBALS['wp_query']->posts as $a_post) {
             self::$data_for_column['url'][$a_post->ID] = wp_parse_url(get_permalink($a_post->ID));
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
-            self::$data_for_column['sql'][$a_post->ID] = wp_slimstat::$wpdb->esc_like(self::$data_for_column['url'][$a_post->ID]) . '%';
+            $url = self::$data_for_column['url'][$a_post->ID];
+            if (false === strpos($url, '?')) {
+                $resource_clauses[] = 'resource LIKE %s ESCAPE 0x5c';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url) . '%';
+            } else {
+                // Exclude other IDs before GROUP BY/LIMIT, not only while assigning counts.
+                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
+                $resource_values[] = $url;
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '&') . '%';
+                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
+            }
         }
 
         /**
          * https://wordpress.org/support/topic/you-have-an-error-in-your-sql-syntax-22/#post-12565619
          */
-        if (empty(self::$data_for_column) || empty(self::$data_for_column['url'])) {
+        if (empty($resource_clauses)) {
             return 0;
         }
 
         wp_slimstat_db::init('interval equals -' . wp_slimstat::$settings['posts_column_day_interval']);
 
         $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
-        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', array_fill(1, count(self::$data_for_column['url']), 'resource LIKE %s ESCAPE 0x5c')) . ')', '*', true);
+        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
         $sql = wp_slimstat::$wpdb->prepare("
@@ -2517,7 +2577,7 @@ class wp_slimstat_admin
 			FROM {$GLOBALS['wpdb']->prefix}slim_stats
 			WHERE " . $where . '
 			GROUP BY resource
-			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], self::$data_for_column['sql']);
+			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], $resource_values);
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         $results = wp_slimstat_db::get_results($sql);
@@ -2526,7 +2586,10 @@ class wp_slimstat_admin
             self::$data_for_column['count'][$post_id] = 0;
 
             foreach ($results as $i => $a_row) {
-                if (false !== strpos($a_row['resource'], (string) $a_url)) {
+                $matches = false === strpos($a_url, '?')
+                    ? false !== strpos($a_row['resource'], (string) $a_url)
+                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&') || 0 === strpos($a_row['resource'], $a_url . '#'));
+                if ($matches) {
                     self::$data_for_column['count'][$post_id] += $a_row['counthits'];
                     unset($results[$i]);
                 }
@@ -2572,7 +2635,10 @@ class wp_slimstat_admin
 
         $count = empty(self::$data_for_column['count'][$_post_id]) ? 0 : self::$data_for_column['count'][$_post_id];
 
-        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource starts_with ' . self::$data_for_column['url'][$_post_id] . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
+        $url = self::$data_for_column['url'][$_post_id];
+        $operator = false === strpos($url, '?') ? 'starts_with' : 'matches';
+        $value = 'matches' === $operator ? '^' . preg_quote($url) . '([&#]|$)' : $url;
+        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource ' . $operator . ' ' . rawurlencode($value) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {
             $page = \SlimStat\Heatmap\Query::pageKeyFromUrl((string) get_permalink($post));
@@ -2610,10 +2676,164 @@ class wp_slimstat_admin
 
     // END: show_message
 
+    /** Dismissals belong to one administrator and site, and only to this occurrence. */
+    public static function notice_is_dismissed($key, $stamp): bool
+    {
+        $records = get_user_meta(get_current_user_id(), 'slimstat_notice_dismissals_' . get_current_blog_id(), true);
+        $record = is_array($records) ? ($records[$key] ?? []) : [];
+        return ($record['stamp'] ?? '') === $stamp
+            && (0 === ($record['until'] ?? -1) || (int) ($record['until'] ?? 0) > time());
+    }
+
+    /** Shared license-banner styling, with occurrence-bound dismissal and optional snooze. */
+    public static function show_dismissible_notice($key, $stamp, $message, $buttons = [], $tone = 'warning', $snooze = 0): void
+    {
+        if (self::notice_is_dismissed($key, $stamp)) {
+            return;
+        }
+        $tone = in_array($tone, ['error', 'warning', 'info', 'success'], true) ? $tone : 'warning';
+        $snooze = max(0, (int) $snooze);
+        $nonce = wp_create_nonce('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze);
+        echo '<div class="notice notice-' . esc_attr($tone) . ' slimstat-notice slimstat-pro-license-notice slimstat-custom-db-notice' . ('migration' === $key ? ' slimstat-migration-notice slimstat-migration-notice-show' : '') . ' is-dismissible" role="status" data-notice-key="' . esc_attr($key) . '" data-notice-stamp="' . esc_attr($stamp) . '" data-notice-snooze="' . esc_attr((string) $snooze) . '" data-notice-nonce="' . esc_attr($nonce) . '" data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '"><div class="slimstat-alert-content" dir="auto">' . wp_kses_post(wpautop($message)) . '</div>';
+        if ($buttons) {
+            echo '<p class="slimstat-pro-license-notice__actions">';
+            foreach ($buttons as $i => [$label, $url, $external]) {
+                echo '<a class="button' . (0 === $i ? ' button-primary' : '') . '" href="' . esc_url($url) . '"' . ($external ? ' target="_blank" rel="noopener noreferrer"' : '') . '>' . esc_html($label);
+                if ($external) {
+                    echo '<span class="screen-reader-text"> ' . esc_html__('(opens in a new tab)', 'wp-slimstat') . '</span>';
+                }
+                echo '</a> ';
+            }
+            echo '</p>';
+        }
+        echo '<span class="screen-reader-text slimstat-notice-dismiss-status" role="status"></span></div>';
+    }
+
+    public static function dismiss_notice(): void
+    {
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(__('Permission denied', 'wp-slimstat'), 403);
+        }
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact key/hash/duration whitelists below reject invalid values before verifying their bound nonce.
+        $key = isset($_POST['key']) && is_string($_POST['key']) ? wp_unslash($_POST['key']) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact whitelist validation below preserves the nonce-bound value without lossy sanitization.
+        $stamp = isset($_POST['stamp']) && is_string($_POST['stamp']) ? wp_unslash($_POST['stamp']) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact whitelist validation below preserves the nonce-bound value without lossy sanitization.
+        $snooze = isset($_POST['snooze']) && is_string($_POST['snooze']) ? wp_unslash($_POST['snooze']) : '';
+        if (!preg_match('/^[a-z0-9_-]{1,80}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $stamp) || !in_array($snooze, ['0', '86400'], true)) {
+            wp_send_json_error(__('Invalid notice.', 'wp-slimstat'), 400);
+        }
+        check_ajax_referer('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze, 'nonce');
+        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+        $records = get_user_meta(get_current_user_id(), $meta_key, true);
+        $records = is_array($records) ? $records : [];
+        $records[$key] = ['stamp' => $stamp, 'until' => (int) $snooze ? time() + (int) $snooze : 0];
+        update_user_meta(get_current_user_id(), $meta_key, $records);
+        if (!self::notice_is_dismissed($key, $stamp)) {
+            wp_send_json_error(__('Could not save dismissal. Try again.', 'wp-slimstat'), 500);
+        }
+        wp_send_json_success();
+    }
+
+    /** Detection reads the active plugin lists already loaded by WordPress. */
+    public static function legacy_custom_db_plugin(): string
+    {
+        $plugins = (array) get_option('active_plugins', []);
+        if (is_multisite()) {
+            $plugins = array_merge($plugins, array_keys((array) get_site_option('active_sitewide_plugins', [])));
+        }
+        foreach ($plugins as $plugin) {
+            // The original addon ZIP includes its numeric version in the directory name.
+            if (preg_match('~^wp-slimstat-custom-db(?:-[0-9]+(?:\.[0-9]+)*)?/~', $plugin)) {
+                return $plugin;
+            }
+        }
+        return '';
+    }
+
+    public static function custom_db_is_external(): bool
+    {
+        $name = (string) (wp_slimstat::$settings['addon_custom_db_dbname'] ?? '');
+        $host = (string) (wp_slimstat::$settings['addon_custom_db_dbhost'] ?? '');
+        return '' !== $name && ($name !== constant('DB_NAME') || ('' !== $host && $host !== constant('DB_HOST')));
+    }
+
+    /** Admin-only recovery and occurrence tracking; no pageview work. */
+    public static function reconcile_custom_db_notices(): void
+    {
+        if (!current_user_can('manage_options') || wp_doing_ajax()) {
+            return;
+        }
+        if (wp_slimstat::$wpdb !== $GLOBALS['wpdb'] && empty(wp_slimstat::$wpdb->dbh)) {
+            if ('on' === (wp_slimstat::$settings['is_tracking'] ?? '')) {
+                wp_slimstat::record_degradation('analytics database unavailable', 'The analytics database connection is unavailable.', wp_slimstat::DEGRADATION_TRACKING);
+            }
+        } else {
+            wp_slimstat::clear_degradation('analytics database unavailable');
+            $failures = wp_slimstat::get_degradations();
+            if (($failures['activation']['severity'] ?? '') === wp_slimstat::DEGRADATION_TRACKING
+                || ($failures['schema upgrade']['severity'] ?? '') === wp_slimstat::DEGRADATION_TRACKING) {
+                // Reuse the bounded, locked schema path before clearing its outage warning.
+                self::update_tables_and_options();
+            }
+            if (!\SlimStat\Tracker\VisitIdGenerator::isInitialized()) {
+                if (\SlimStat\Tracker\VisitIdGenerator::initializeCounter() < 0
+                    && 'on' === (wp_slimstat::$settings['is_tracking'] ?? '')) {
+                    wp_slimstat::record_degradation('visit counter initialization', 'Visit counter initialization did not complete.', wp_slimstat::DEGRADATION_TRACKING);
+                }
+            }
+            if (\SlimStat\Tracker\VisitIdGenerator::isInitialized()) {
+                wp_slimstat::clear_degradation('visit counter initialization');
+            }
+        }
+        $changed = !has_filter('slimstat_custom_wpdb') && self::custom_db_is_external()
+            && ('on' === (wp_slimstat::$settings['addon_custom_db_enable'] ?? '')
+                || ('' === self::legacy_custom_db_plugin() && !wp_slimstat::pro_plugin_active()));
+        if ($changed) {
+            add_option('slimstat_custom_db_changed_since', time(), '', false);
+        } else {
+            delete_option('slimstat_custom_db_changed_since');
+        }
+    }
+
+    public static function show_custom_db_notice(): void
+    {
+        $screen = get_current_screen();
+        if (!current_user_can('manage_options') || !current_user_can('activate_plugins') || !$screen
+            || (!in_array($screen->base, ['dashboard', 'plugins'], true) && false === strpos($screen->id, 'slim'))) {
+            return;
+        }
+        $plugins = [[__('Open Plugins', 'wp-slimstat'), admin_url('plugins.php'), false]];
+        $since = get_option('slimstat_custom_db_changed_since', 0);
+        if ($since) {
+            self::show_dismissible_notice('custom-db-changed', hash('sha256', (string) $since),
+                '<strong>' . esc_html__('Analytics database changed.', 'wp-slimstat') . '</strong> ' .
+                esc_html__('New visits are now saved to your WordPress database. Older visits remain in your external database. Reactivate the Custom DB addon or activate SlimStat Pro to reconnect. No data is moved or merged.', 'wp-slimstat'), $plugins);
+            return;
+        }
+        if ('' === self::legacy_custom_db_plugin() || wp_slimstat::pro_plugin_active()) {
+            return;
+        }
+        $external = self::custom_db_is_external();
+        if ($external) {
+            $message = '<strong>' . esc_html__('Custom Database is now part of SlimStat Pro.', 'wp-slimstat') . '</strong> ' .
+                esc_html__('Your external database is provided by the retired "SlimStat Analytics - Custom DB" addon, which no longer receives updates or fixes. SlimStat 6 moved Custom Database into SlimStat Pro. Activate Pro to verify the connection and take over the same database automatically. Your data stays where it is; there is nothing to copy or set up.', 'wp-slimstat');
+            $activation = \SlimStat\Utils\ProLinks::activation();
+            $plugins = [[$activation ? __('Activate SlimStat Pro', 'wp-slimstat') : __('Get SlimStat Pro', 'wp-slimstat'), $activation ?: \SlimStat\Utils\ProLinks::url('custom-db-notice', 'legacy-addon'), !$activation]];
+        } else {
+            $message = esc_html__('The "SlimStat Analytics - Custom DB" addon is active but uses your WordPress database, so it does nothing. You can deactivate it. Your data stays where it is.', 'wp-slimstat');
+        }
+        self::show_dismissible_notice('custom-db-guide', hash('sha256', $external ? 'external' : 'unused'), $message, $plugins);
+    }
+
     public static function enqueue_promotions(): void
     {
-        if (!self::can_view_stats()) { return; }
+        if (!self::can_view_stats() && !current_user_can('manage_options')) { return; }
         wp_enqueue_style('slimstat-promotions', plugins_url('admin/assets/css/promotions.css', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION);
+        // The locked-Pro banner's buttons use SlimStat's button roles there too, not WordPress blue.
+        if (\SlimStat\Services\ProLicense::on_screen() || current_user_can('manage_options')) {
+            wp_enqueue_style('wp-slimstat-tokens', plugins_url('admin/assets/css/tokens.css', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION);
+        }
         wp_enqueue_script('slimstat-promotions', plugins_url('admin/assets/js/promotions.js', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION, true);
         wp_localize_script('slimstat-promotions', 'SlimStatPromotions', [
             'scope' => current_user_can('manage_options') ? get_current_blog_id() . ':' . get_current_user_id() : '',
@@ -2657,7 +2877,10 @@ class wp_slimstat_admin
             $link = static function ($page, $text) {
                 return '<a href="' . esc_url(admin_url('admin.php?page=' . $page)) . '">' . esc_html($text) . '</a>';
             };
-            $rows = [['admin-links', __('Channels and UTM Campaigns', 'wp-slimstat'), __('Side by side, in one report.', 'wp-slimstat'), 'slimview5', __('Open Traffic Sources', 'wp-slimstat')]];
+            $rows = [
+                ['admin-links', __('Channels and UTM Campaigns', 'wp-slimstat'), __('Side by side, in one report.', 'wp-slimstat'), 'slimview5', __('Open Traffic Sources', 'wp-slimstat')],
+                ['location-alt', __('Audience Location', 'wp-slimstat'), __('Pageviews by country and city on a world map.', 'wp-slimstat'), 'slimview1#slim_p6_01', __('Open the map', 'wp-slimstat')],
+            ];
             if ($commerce) {
                 $rows[] = ['cart', __('Ecommerce', 'wp-slimstat'), __('Net sales, orders and top products.', 'wp-slimstat'), 'slimview7', __('Open Ecommerce', 'wp-slimstat')];
             }
@@ -2666,7 +2889,12 @@ class wp_slimstat_admin
             $html = '<div id="slimstat-notice-latest-news" class="notice notice-info slimstat-release-notice" role="region"' . $attributes
                 . '<p><strong class="slimstat-release-notice__title">' . esc_html__('SlimStat 6 is here.', 'wp-slimstat') . '</strong> '
                 . esc_html__('Reports are faster, and your settings and data carry over. Includes important security hardening.', 'wp-slimstat')
-                . ($is_pro ? ' ' . esc_html__('SlimStat Pro 3.0.0 adds heatmap page previews and Ecommerce email reports.', 'wp-slimstat') : '') . '</p><ul class="slimstat-whats-new">';
+                . ($is_pro ? ' ' . esc_html__('SlimStat Pro 3.0.0 adds heatmap page previews and Ecommerce email reports.', 'wp-slimstat') : '') . '</p>'
+                // AI Analysis leads as its own block, with the ✨ of "AI Analysis" and one primary action.
+                . '<div class="slimstat-ai-spotlight"><span class="slimstat-ai-spark" aria-hidden="true">✨</span><p><strong>' . esc_html__('AI Analysis', 'wp-slimstat') . '</strong> '
+                . esc_html__('Turn any report into plain-language findings.', 'wp-slimstat') . ' <span class="slimstat-ai-spotlight__how">'
+                . esc_html($is_pro ? __('Analyze reports inside WordPress 7.0 or newer; results stay in a private, searchable library.', 'wp-slimstat') : __('Free copies a ready-made prompt for ChatGPT, Claude or Gemini; Pro runs the analysis inside WordPress.', 'wp-slimstat'))
+                . '</span></p><a class="button button-primary" href="' . esc_url(admin_url('admin.php?page=slimai')) . '">' . esc_html__('Try AI Analysis', 'wp-slimstat') . '</a></div><ul class="slimstat-whats-new">';
             foreach ($rows as [$icon, $name, $why, $page, $open]) {
                 $html .= '<li><span class="dashicons dashicons-' . esc_attr($icon) . '" aria-hidden="true"></span><strong>' . esc_html($name) . '</strong><span class="slimstat-whats-new__why">' . esc_html($why) . '</span>' . $link($page, $open) . '</li>';
             }
@@ -2676,7 +2904,7 @@ class wp_slimstat_admin
             return;
         }
 
-        $links = ['slimview5' => __('Channels / UTM Campaigns', 'wp-slimstat')];
+        $links = ['slimview5' => __('Channels / UTM Campaigns', 'wp-slimstat'), 'slimview1#slim_p6_01' => __('Audience Location', 'wp-slimstat')];
         if ($commerce) {
             $links['slimview7'] = $is_pro ? __('Open Ecommerce', 'wp-slimstat') : __('Ecommerce: Net sales in Free', 'wp-slimstat');
         }
@@ -2684,7 +2912,9 @@ class wp_slimstat_admin
         if (current_user_can('manage_options')) {
             $links['slimshortcodes'] = __('Shortcodes', 'wp-slimstat');
         }
-        $html = '<aside id="slimstat-notice-latest-news" class="slimstat-release-bar"' . $attributes . '<strong>' . esc_html__('New in SlimStat 6', 'wp-slimstat') . '</strong><nav aria-label="' . esc_attr__('Explore features', 'wp-slimstat') . '">';
+        $html = '<aside id="slimstat-notice-latest-news" class="slimstat-release-bar"' . $attributes . '<strong>' . esc_html__('New in SlimStat 6', 'wp-slimstat') . '</strong><nav aria-label="' . esc_attr__('Explore features', 'wp-slimstat') . '">'
+            . '<a class="slimstat-release-bar__ai" href="' . esc_url(admin_url('admin.php?page=slimai')) . '"><span class="slimstat-ai-spark" aria-hidden="true">✨</span>'
+            . esc_html($is_pro ? __('Open AI Analysis', 'wp-slimstat') : __('AI Analysis: prompts in Free, analysis in Pro', 'wp-slimstat')) . '</a>';
         foreach ($links as $page => $label) {
             $html .= '<a href="' . esc_url(admin_url('admin.php?page=' . $page)) . '">' . esc_html($label) . '</a>';
         }
@@ -3272,14 +3502,15 @@ class wp_slimstat_admin
 
         $start = null;
         $end   = null;
+        // Calendar presets are UTC instants; convert them to the site clock stored in analytics.
         if ('custom' === $type && '' !== $from && '' !== $to) {
             $start = strtotime($from);
             $end   = strtotime($to . ' 23:59:59');
         } else {
             $range = DateRangeHelper::get_range_by_preset($type);
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
@@ -3287,8 +3518,8 @@ class wp_slimstat_admin
         if (empty($start) || empty($end)) {
             $range = DateRangeHelper::get_range_by_preset('last_28_days');
             if ($range) {
-                $start = $range['start'];
-                $end   = $range['end'];
+                $start = strtotime(wp_date('Y-m-d H:i:s', (int) $range['start']) . ' UTC');
+                $end   = strtotime(wp_date('Y-m-d H:i:s', (int) $range['end']) . ' UTC');
             }
         }
 
@@ -3494,8 +3725,8 @@ class wp_slimstat_admin
                                 $filter_valid = false;
                                 break;
                             }
-                            // UTM and channel-source values keep their literal text and are percent-encoded for the URL.
-                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || 'traffic_source' === $a_filter_label;
+                            // Preserve literal URL/attribution values through the filter grammar.
+                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
                             $raw_value     = (string) $a_filter_details[1];
                             $encoded_value = htmlentities($is_literal ? $raw_value : str_replace('\\', '', $raw_value), ENT_QUOTES, 'UTF-8');
                             $filter_html[]    = self::saved_filter_display_html($a_filter_label, $a_filter_details[0], $encoded_value);
@@ -3543,7 +3774,7 @@ class wp_slimstat_admin
             return false;
         }
 
-        $is_literal = 0 === strpos($label, 'utm_') || 'traffic_source' === $label;
+        $is_literal = 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
         $value = $is_literal ? (string) $details[1] : urldecode(str_replace('\\', '', (string) $details[1]));
         // The filter grammar cannot preserve line breaks or non-literal separators.
         if (false !== strpbrk($value, "\r\n") || (!$is_literal && false !== strpos($value, '&&&'))) {
@@ -3622,7 +3853,7 @@ class wp_slimstat_admin
      * @return array{sessions:int,sessions_yesterday:int,views:int,views_yesterday:int,referrals:int,referrals_yesterday:int}
      */
     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core table prefix and prepared report_scope predicate; aggregate is cached by site and scope above and stored below.
-    public static function adminbar_today_stats()
+    public static function adminbar_today_stats(bool $strict = false, bool $with_referrals = true)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_today_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3630,6 +3861,16 @@ class wp_slimstat_admin
 
         if (is_array($today_stats)) {
             return $today_stats;
+        }
+
+        $pro = wp_slimstat::pro_is_installed();
+        if (!$with_referrals && $pro) {
+            // Reuse a complete cached summary above; never cache missing referrals for its callers.
+            $transient_key .= '_totals';
+            $today_stats = get_transient($transient_key);
+            if (is_array($today_stats)) {
+                return $today_stats;
+            }
         }
 
         $wpdb  = wp_slimstat::$wpdb;
@@ -3656,6 +3897,10 @@ class wp_slimstat_admin
             $yesterday_start, $yesterday_end,
             $yesterday_start
         ));
+        $failed = !empty($wpdb->last_error);
+        if ($failed && $strict) {
+            throw new \RuntimeException('Stats unavailable.');
+        }
 
         // Referrals: 1 query instead of 2 — and skipped entirely without Pro.
         // Both consumers discard these on free installs (the render path
@@ -3664,7 +3909,7 @@ class wp_slimstat_admin
         // unindexable `referer NOT LIKE '%host%'` scan running every minute and
         // throwing the result away.
         $ref_row = null;
-        if (wp_slimstat::pro_is_installed()) {
+        if ($with_referrals && $pro) {
             $ref_row = $wpdb->get_row($wpdb->prepare(
             "SELECT
                     SUM(CASE WHEN dt >= %d THEN 1 ELSE 0 END) AS referrals_today,
@@ -3676,6 +3921,7 @@ class wp_slimstat_admin
                 $yesterday_start,
                 $referer_like
             ));
+            $failed = $failed || !empty($wpdb->last_error);
         }
 
         $today_stats = [
@@ -3689,7 +3935,9 @@ class wp_slimstat_admin
 
         // Align expiry to the next minute boundary, so the cache turns over in
         // step with the minute-granular chart rather than drifting against it.
-        set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        if (!$failed) {
+            set_transient($transient_key, $today_stats, max(60 - (current_time('timestamp') % 60), 1));
+        }
 
         return $today_stats;
     }
@@ -3713,7 +3961,7 @@ class wp_slimstat_admin
      * @since 5.6.0
      * @return int
      */
-    public static function online_count()
+    public static function online_count(bool $strict = false)
     {
         $scope = wp_slimstat::report_scope();
         $transient_key = 'slimstat_adminbar_online_humans_' . get_current_blog_id() . '_' . $scope['cache'];
@@ -3726,6 +3974,12 @@ class wp_slimstat_admin
         }
 
         $count = self::query_online_count();
+        if (!empty(wp_slimstat::$wpdb->last_error)) {
+            if ($strict) {
+                throw new \RuntimeException('Online count unavailable.');
+            }
+            return $count;
+        }
         set_transient($transient_key, $count, max(60 - (current_time('timestamp') % 60), 1));
 
         return $count;
@@ -4061,7 +4315,8 @@ class wp_slimstat_admin
         $search_raw = $_POST['search'] ?? '';
         $search = '';
         if (is_string($search_raw)) {
-            $search = trim(sanitize_text_field(wp_unslash($search_raw)));
+            $search = wp_unslash($search_raw);
+            $search = trim('resource' === $dimension ? wp_strip_all_tags(wp_check_invalid_utf8($search)) : sanitize_text_field($search));
             if (strlen($search) < 2 || strlen($search) > 64) {
                 $search = '';
             }
@@ -4215,8 +4470,10 @@ class wp_slimstat_admin
 
         foreach ($results as $row) {
             if (!empty($row['value'])) {
-                // Sanitize output to prevent XSS
-                $sanitized_value = sanitize_text_field($row['value']);
+                // Keep resource percent escapes; the picker renders JSON values as text.
+                $sanitized_value = 'resource' === $dimension
+                    ? wp_strip_all_tags(wp_check_invalid_utf8($row['value']))
+                    : sanitize_text_field($row['value']);
 
                 // Trim whitespace
                 $sanitized_value = trim($sanitized_value);
@@ -4355,7 +4612,7 @@ class wp_slimstat_admin
         $ts_end_bucket   = $time_end ? (int) floor((int) $time_end / 3600) : 0;
         $search_hash     = $search === '' ? '' : substr(md5($search), 0, 8);
         return sprintf(
-            'fopts_%d_%s_%s_%s_%d_%d_%d_%s',
+            'fopts_v2_%d_%s_%s_%s_%d_%d_%d_%s',
             $blog_id,
             $dbhost_hash,
             $capability_hash,
@@ -4487,7 +4744,7 @@ class wp_slimstat_admin
 
         $doc = static function (string $path, string $campaign, string $text): string {
             $url = 'pricing/' === $path ? \SlimStat\Utils\ProLinks::url($campaign, 'help-panel')
-                : 'https://wp-slimstat.com/' . $path . '?utm_source=wp-slimstat&utm_medium=help&utm_campaign=' . $campaign;
+                : 'https://wp-slimstat.com/' . $path . '?utm_source=wp-slimstat&utm_medium=help&utm_campaign=' . $campaign . '&utm_content=help-panel';
             return '<a href="' . esc_url($url) . '" target="_blank" rel="noopener">' . esc_html($text) . '</a>';
         };
         $p    = static fn(string ...$lines): string => '<p>' . implode('</p><p>', $lines) . '</p>';
@@ -4596,6 +4853,7 @@ class wp_slimstat_admin
 
         $tabs['heatmaps'] = [__('Heatmaps', 'wp-slimstat'), $p(
             esc_html__('Free previews two pages and their most-clicked links and buttons, from the clicks SlimStat already records. Pro unlocks the remaining pages and device insights.', 'wp-slimstat'),
+            esc_html__('Use Search pages to find a page by its path, for example /pricing.', 'wp-slimstat'),
             esc_html__('On your site, the Heatmap button in the admin bar opens the heatmap for the page you are viewing.', 'wp-slimstat'),
             esc_html__('Pro shows the page itself with the clicks on top, on phone, tablet and desktop. It adds scroll depth, dead clicks (clicks that do nothing), rage clicks (fast repeated clicks), filters by goal or campaign, export to CSV and a Heatmap insights email.', 'wp-slimstat'),
             $doc('resources/how-to-enable-and-view-the-heatmap/', 'heatmaps', __('Guide: heatmaps', 'wp-slimstat'))
@@ -4707,7 +4965,7 @@ class wp_slimstat_admin
 
         return '<a class="button-export-to-xls slimstat-font-download noslimstat" href="' . esc_url(\SlimStat\Utils\ProLinks::url('export', $report, true, 'ss-pro-share')) . '"' . $attributes
             . ' title="' . esc_attr__('Export to CSV with Pro', 'wp-slimstat') . '"><span class="dashicons dashicons-download" aria-hidden="true"></span>'
-            . esc_html__('Export', 'wp-slimstat') . '</a>';
+            . esc_html__('Export (Pro)', 'wp-slimstat') . '</a>';
     }
 
     /**
@@ -4756,10 +5014,10 @@ class wp_slimstat_admin
     public static function inject_goals_funnels_header_subtitle($_html = '', $_report_id = '')
     {
         if ('slim_p9_01' === $_report_id) {
-            return '<p class="slimstat-gf-postbox-subtitle">' . esc_html__('A goal is one question you ask of your traffic.', 'wp-slimstat') . '</p>';
+            return '<p class="slimstat-gf-postbox-subtitle"><span dir="auto">' . esc_html__('A goal is one question you ask of your traffic.', 'wp-slimstat') . '</span></p>';
         }
         if ('slim_p9_02' === $_report_id) {
-            return '<p class="slimstat-gf-postbox-subtitle">' . esc_html__('String 2 to 5 steps into a journey. A funnel shows the conversion rate and exact drop-off at each stage.', 'wp-slimstat') . '</p>';
+            return '<p class="slimstat-gf-postbox-subtitle"><span dir="auto">' . esc_html__('String 2 to 5 steps into a journey. A funnel shows the conversion rate and exact drop-off at each stage.', 'wp-slimstat') . '</span></p>';
         }
         return $_html;
     }
@@ -4943,6 +5201,8 @@ class wp_slimstat_admin
             // Operational steps. Everything below kept working; none of it is a load failure,
             // and none of it is fixed by reinstalling.
             'schema column drift'  => __('Database columns differ from this version', 'wp-slimstat'),
+            'visit counter initialization' => __('Visit counter initialization', 'wp-slimstat'),
+            'analytics database unavailable' => __('Analytics database connection', 'wp-slimstat'),
             'schema upgrade'       => __('Database schema upgrade', 'wp-slimstat'),
             'schema repair from the tracking path' => __('Database repair during tracking', 'wp-slimstat'),
             'notes format migration' => __('Notes format migration', 'wp-slimstat'),
@@ -4973,6 +5233,8 @@ class wp_slimstat_admin
             'purge (no successful run)'   => __('Retention has not completed recently', 'wp-slimstat'),
         ];
 
+        $tracking_items    = '';
+        $occurrences       = [];
         $load_items        = '';
         $operational_items = '';
 
@@ -4997,11 +5259,24 @@ class wp_slimstat_admin
             // which is what they all were; they age out within DEGRADATION_TTL anyway.
             $severity = isset($record['severity']) ? (string) $record['severity'] : wp_slimstat::DEGRADATION_LOAD;
 
-            if (wp_slimstat::DEGRADATION_OPERATIONAL === $severity) {
+            $occurrences[$severity][$step] = $record['since'] ?? $record['time'] ?? 0;
+            if (wp_slimstat::DEGRADATION_TRACKING === $severity) {
+                $tracking_items .= $item;
+            } elseif (wp_slimstat::DEGRADATION_OPERATIONAL === $severity) {
                 $operational_items .= $item;
             } else {
                 $load_items .= $item;
             }
+        }
+
+        foreach ($occurrences as &$occurrence) { ksort($occurrence); }
+        unset($occurrence);
+
+        if ('' !== $tracking_items) {
+            self::show_dismissible_notice('degradation-tracking', hash('sha256', serialize($occurrences[wp_slimstat::DEGRADATION_TRACKING])),
+                '<strong>' . esc_html__('New visits are not being recorded.', 'wp-slimstat') . '</strong> ' .
+                esc_html__('SlimStat could not initialize tracking on your analytics database. Check the database connection and SlimStat > Migration. This notice returns after 24 hours if the problem remains.', 'wp-slimstat') .
+                '<ul class="ul-disc">' . $tracking_items . '</ul>', [], 'error', DAY_IN_SECONDS);
         }
 
         // TWO NOTICES, TWO SEVERITIES, because one sentence cannot be true of both.
@@ -5013,20 +5288,20 @@ class wp_slimstat_admin
         // comment records rejecting this channel for that reason. So the copy stays where it is
         // true and the rest gets copy that is.
         if ('' !== $load_items) {
-            self::show_message(
+            self::show_dismissible_notice('degradation-load', hash('sha256', serialize($occurrences[wp_slimstat::DEGRADATION_LOAD])),
                 '<strong>' . esc_html__('SlimStat Analytics is running with reduced functionality.', 'wp-slimstat') . '</strong><br>' .
                 esc_html__('These features failed to load and were disabled so the rest of your site keeps working. This usually means an interrupted update or a stale server cache. Reinstalling the plugin and flushing your PHP opcache normally clears it.', 'wp-slimstat') .
                 '<ul class="ul-disc">' . $load_items . '</ul>',
-                'error'
+                [], 'error'
             );
         }
 
         if ('' !== $operational_items) {
-            self::show_message(
+            self::show_dismissible_notice('degradation-operational', hash('sha256', serialize($occurrences[wp_slimstat::DEGRADATION_OPERATIONAL])),
                 '<strong>' . esc_html__('SlimStat reported a problem while running.', 'wp-slimstat') . '</strong><br>' .
                 esc_html__('Tracking and reports kept working. These are maintenance tasks that did not complete, so some data may be missing or a column may be absent. Reinstalling the plugin does not clear these; check SlimStat > Migration and Settings > Maintenance.', 'wp-slimstat') .
                 '<ul class="ul-disc">' . $operational_items . '</ul>',
-                'warning'
+                [], 'warning'
             );
         }
     }

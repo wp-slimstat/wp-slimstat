@@ -49,6 +49,7 @@ $is_empty       = (0 === $totals['current']['v1'] && 0 === $totals['current']['v
         <select
             id="slimstat_granularity_<?php echo esc_attr($chart_args['id']); ?>"
             name="granularity_<?php echo esc_attr($chart_args['id']); ?>"
+            aria-label="<?php esc_attr_e('Chart interval', 'wp-slimstat'); ?>"
             class="slimstat-granularity-select">
             <option value="yearly" <?php echo $disableYearly ? 'disabled' : ''; ?>
                 <?php selected($chart_args['granularity'], 'yearly'); ?>><?php echo esc_html($translations['yearly']); ?>

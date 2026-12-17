@@ -38,35 +38,45 @@
         return node;
     }
     /**
-     * Use the server-provided contextual upgrade URL.
+     * Use a server-provided contextual upgrade URL.
      *
+     * @param {string} href config.upgrade (report surfaces) or config.explore (copy toast).
      * @returns {HTMLAnchorElement} The Pro invitation link.
      */
-    function upgrade() {
-        return el('a', __('Explore Pro AI →', 'wp-slimstat'), { href: config.upgrade, class: 'button button-primary' });
+    function upgrade(href = config.upgrade) {
+        return el('a', __('Explore Pro AI →', 'wp-slimstat'), { href, class: 'button button-primary' });
     }
     /**
      * Confirm a completed copy without interrupting keyboard or pointer interaction.
      *
      * @param {string} title Localized status heading.
      * @param {string} description Localized supporting text.
-     * @param {boolean} offer Allow the once-per-page administrator Pro invitation.
+     * @param {Object} options offer: the once-per-page administrator Pro invitation;
+     *                         explore: lead the action row with Explore Pro AI;
+     *                         trigger: the control that gets focus back on Close.
      */
-    function toast(title, description, offer = false) {
+    function toast(title, description, { offer = false, explore = false, trigger = null } = {}) {
         clearTimeout(toastTimer);
         document.getElementById('slimstat-ai-toast')?.remove();
         const node = el('aside', '', { id: 'slimstat-ai-toast', class: 'ss-ai-toast', 'aria-label': __('AI prompt', 'wp-slimstat') });
         const status = el('div', '', { role: 'status' });
-        status.append(el('strong', title), el('p', description));
+        status.append(el('strong', title), el('p', description, { class: 'ss-ai-toast-lead' }));
         node.append(status);
         if (offer && config.can_manage && !promoted) {
             promoted = true;
             const more = el('div', '', { class: 'ss-ai-toast-offer' });
             more.append(el('strong', __('Want AI insights without leaving WordPress?', 'wp-slimstat')),
-                el('p', __('With SlimStat Pro, connect your AI provider and analyze reports in one click.', 'wp-slimstat')), upgrade());
+                el('p', __('With SlimStat Pro, connect your AI provider and analyze reports in one click.', 'wp-slimstat')));
             node.append(more);
         }
-        node.append(action(__('Dismiss', 'wp-slimstat'), () => node.remove()));
+        // Close hides this message only; it is not an opt-out.
+        const actions = el('div', '', { class: 'ss-ai-toast-actions' });
+        if (explore) actions.append(upgrade(config.explore));
+        const close = action(__('Close', 'wp-slimstat'), () => { node.remove(); if (trigger?.isConnected) trigger.focus(); });
+        // Unique beside the analysis dialog's own Close, and still starting with the visible label.
+        close.setAttribute('aria-label', __('Close message', 'wp-slimstat'));
+        actions.append(close);
+        node.append(actions);
         (dialog?.open ? dialog : document.body).append(node);
         const expire = () => { toastTimer = setTimeout(() => { if (!node.contains(document.activeElement)) node.remove(); }, 12000); };
         node.addEventListener('mouseenter', () => clearTimeout(toastTimer));
@@ -78,7 +88,8 @@
     document.addEventListener('slimstat:ai-copy', event => {
         if (!event.detail?.copied) return;
         toast(__('✓ AI Prompt Copied!', 'wp-slimstat'),
-            __('Paste it into ChatGPT, Claude, Gemini, Grok, or your favorite AI to analyze your report.', 'wp-slimstat'), !config.native);
+            __('Paste it into ChatGPT, Claude, Gemini, Grok, or your favorite AI to analyze your report.', 'wp-slimstat'),
+            { offer: !config.native, explore: true, trigger: event.detail.trigger });
     });
 
     /**
@@ -101,6 +112,19 @@
             if (match) filters[match[1]] = value;
         });
         const result = { report, from: range?.dataset.start || '', to: range?.dataset.end || '', filters };
+        if (report === 'slim_p10_01') {
+            const dashboard = trigger.closest('[data-ecommerce]') || document.querySelector('[data-ecommerce]');
+            if (!trigger.isConnected || !dashboard || dashboard.getAttribute('aria-busy') === 'true') throw new Error(__('Wait for the report to finish loading.', 'wp-slimstat'));
+            const panel = trigger.closest('[data-dimension]');
+            const view = trigger.closest('[data-ec-view]')?.dataset.ecView || 'summary';
+            result.ecommerce = {
+                view,
+                metric: view === 'journey' ? 'net' : panel?.querySelector('[data-rank-metric]')?.value || dashboard.querySelector('[data-chart-metric][aria-pressed="true"]')?.dataset.chartMetric || 'net',
+                compare: dashboard.querySelector('[data-compare]')?.checked ?? true,
+                ascending: panel?.querySelector('[data-sort]')?.getAttribute('aria-pressed') === 'true',
+            };
+            result.granularity = dashboard.querySelector('[data-interval]')?.value || 'daily';
+        }
         if (report === 'slimheatmap') {
             result.device = document.querySelector('.ss-hm [name="device"]')?.value || '';
             result.search = document.querySelector('.ss-hm [name="q"]')?.value || '';
@@ -109,6 +133,7 @@
         if (granularity?.value) result.granularity = granularity.value;
         return result;
     }
+    window.SlimStatAiContext = context;
     /**
      * Send one authenticated REST request without an automatic retry.
      *
@@ -145,43 +170,139 @@
      * Reuse the existing Free clipboard action for the same report.
      *
      * @param {HTMLElement} body Panel content container.
-     * @param {HTMLElement} trigger Original report action.
+     * @param {HTMLElement} trigger Original report action, which may have been replaced.
+     * @param {HTMLAnchorElement|null} link Optional settings recovery link.
      */
-    function fallback(body, trigger) {
-        body.append(action(__('Copy Prompt Instead', 'wp-slimstat'), () => {
+    function fallback(body, trigger, link = null) {
+        const actions = el('div', '', { class: 'ss-ai-actions' });
+        const view = trigger.closest('[data-ec-view]')?.dataset.ecView;
+        if (link) actions.append(link);
+        actions.append(action(__('Copy Prompt Instead', 'wp-slimstat'), () => {
             dialog.close();
-            document.querySelector('.slimstat-ai-prompt[data-report="' + trigger.dataset.report + '"]')?.click();
+            const local = trigger.parentElement?.querySelector('.slimstat-ai-prompt');
+            const scope = view ? document.querySelector('[data-ec-view="' + CSS.escape(view) + '"]') : document;
+            (local?.isConnected ? local : scope?.querySelector('.slimstat-ai-prompt[data-report="' + trigger.dataset.report + '"]'))?.click();
         }));
+        body.append(actions);
     }
+    /**
+     * Whether the browser lost the site response, so the server may still have finished.
+     *
+     * @param {Object} exception REST or local error.
+     * @returns {boolean} True for apiFetch network and non-JSON gateway failures.
+     */
+    function lost(exception) {
+        return exception?.code === 'fetch_error' || exception?.code === 'invalid_json';
+    }
+    // Configuration errors link to the screen that fixes them; the URLs exist only for administrators.
+    const fixes = {
+        slimstat_ai_license: ['license', __('License settings →', 'wp-slimstat')],
+        slimstat_ai_credentials: ['connectors', __('AI Connections →', 'wp-slimstat')],
+        slimstat_ai_model: ['settings', __('AI Analysis Settings →', 'wp-slimstat')],
+        slimstat_ai_rejected: ['settings', __('AI Analysis Settings →', 'wp-slimstat')],
+        slimstat_ai_timeout: ['settings', __('AI Analysis Settings →', 'wp-slimstat')],
+    };
     /**
      * Replace only the error notice so a successful previous result stays readable.
      *
      * @param {HTMLElement} body Panel or library-entry content container.
      * @param {Object} exception Safe REST or locally constructed error.
+     * @param {Function|null} retry Explicit user retry for recoverable failures.
+     * @param {boolean} paid Whether retrying sends a new provider request.
      */
-    function error(body, exception) {
+    function error(body, exception, retry = null, paid = false) {
         body.querySelector('.ss-ai-error')?.remove();
-        body.prepend(el('p', exception?.message || __('AI analysis could not load. Please try again.', 'wp-slimstat'), { class: 'ss-ai-error', role: 'alert' }));
+        const notice = el('div', '', { class: 'ss-ai-error', role: 'alert' });
+        notice.append(el('p', lost(exception)
+            ? __('Your browser lost contact with this site before the response arrived. Check your connection, then retry.', 'wp-slimstat')
+            : exception?.message || __('AI analysis could not load. Please try again.', 'wp-slimstat')));
+        /* translators: %s: HTTP status and error type, for example "HTTP 429 · ClientException". */
+        if (exception?.data?.diagnostic) notice.append(el('p', sprintf(__('Provider error: %s', 'wp-slimstat'), exception.data.diagnostic), { class: 'ss-ai-meta', dir: 'ltr' }));
+        const [key, label] = fixes[exception?.code] || [];
+        if (key && config[key]) notice.append(el('a', label, { href: config[key] }));
+        let wait = Math.ceil(Number(exception?.data?.retry_after) || 0);
+        if (retry && (lost(exception) || exception?.data?.retryable) && wait <= 300) {
+            const button = action(__('Retry', 'wp-slimstat'), () => { notice.remove(); retry(); });
+            const tick = () => {
+                button.disabled = wait > 0;
+                /* translators: %d: seconds until retrying is allowed. */
+                button.textContent = wait > 0 ? sprintf(__('Retry in %ds', 'wp-slimstat'), wait) : __('Retry', 'wp-slimstat');
+                if (wait-- > 0) setTimeout(() => { if (notice.isConnected) tick(); }, 1000);
+            };
+            tick();
+            notice.append(button);
+            if (paid) notice.append(el('p', __('A new attempt may incur another provider charge.', 'wp-slimstat'), { class: 'ss-ai-meta' }));
+        }
+        body.prepend(notice);
+    }
+    // ***both***, **bold** or *italic*: no space inside the markers, so "2 * 3" and unclosed markers stay literal.
+    const EMPHASIS = /\*\*\*([^*\s](?:[^*]*[^*\s])?)\*\*\*|\*\*([^*\s](?:[^*]*[^*\s])?)\*\*|\*([^*\s](?:[^*]*[^*\s])?)\*/g;
+    /**
+     * Build the replacer that swaps opaque row labels for the local names saved with this snapshot.
+     *
+     * @param {Object} labels Map of opaque label to local name.
+     * @returns {function(string): string} Replaces known labels in plain text.
+     */
+    function named(labels) {
+        const keys = Object.keys(labels || {}).sort((a, b) => b.length - a.length);
+        if (!keys.length) return text => text;
+        // Longest first and never before a digit, so "Row 1" cannot match inside "Row 12".
+        const pattern = new RegExp('(?:' + keys.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?!\\d)', 'g');
+        return text => text.replace(pattern, key => labels[key]);
     }
     /**
-     * Render headings and lists as text nodes; provider text never enters HTML parsing.
+     * Append text with supported emphasis as elements; everything else stays a text node.
+     *
+     * @param {HTMLElement} node Target element.
+     * @param {string} text Untrusted provider text.
+     * @param {function(string): string} name Label replacer from named().
+     * @returns {HTMLElement} The target element.
+     */
+    function inline(node, text, name) {
+        let at = 0;
+        for (const match of text.matchAll(EMPHASIS)) {
+            const [, both, bold, italic] = match;
+            const strong = el(italic ? 'em' : 'strong', both ? '' : name(bold || italic));
+            if (both) strong.append(el('em', name(both)));
+            node.append(name(text.slice(at, match.index)), strong);
+            at = match.index + match[0].length;
+        }
+        node.append(name(text.slice(at)));
+        return node;
+    }
+    /**
+     * Render headings, lists and emphasis as DOM nodes; provider text never enters HTML parsing.
      *
      * @param {string} text Untrusted provider output.
+     * @param {Object} labels Local label map saved with the analysis.
      * @returns {HTMLElement} The inert result content.
      */
-    function markdown(text) {
+    function markdown(text, labels) {
         const section = el('div', '', { class: 'ss-ai-result' });
+        const name = named(labels);
         let list = null;
         String(text).split('\n').forEach(line => {
-            const heading = /^#{1,6}\s+(.+)$/.exec(line);
-            const bullet = /^(?:[-*+] |\d+[.)] )(.+)$/.exec(line);
-            if (heading) { section.append(el('h3', heading[1])); list = null; }
+            const heading = /^\s*#{1,6}\s+(.+)$/.exec(line);
+            const bullet = /^\s*(?:[-*+]|(\d+)[.)]) (.+)$/.exec(line);
+            if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) { list = null; }
+            else if (heading) { section.append(inline(el('h3'), heading[1], name)); list = null; }
             else if (bullet) {
-                if (!list) { list = el('ul'); section.append(list); }
-                list.append(el('li', bullet[1]));
-            } else if (line.trim()) { section.append(el('p', line)); list = null; }
+                const tag = bullet[1] ? 'OL' : 'UL';
+                if (list?.tagName !== tag) { list = el(tag.toLowerCase(), '', bullet[1] ? { start: bullet[1] } : {}); section.append(list); }
+                list.append(inline(el('li'), bullet[2], name));
+            } else if (line.trim()) { section.append(inline(el('p'), line, name)); list = null; }
         });
         return section;
+    }
+    /**
+     * Readable clipboard text: local names, no emphasis or heading markers.
+     *
+     * @param {string} text Provider output.
+     * @param {Object} labels Local label map.
+     * @returns {string} Plain text.
+     */
+    function plain(text, labels) {
+        return named(labels)(String(text).replace(EMPHASIS, (match, both, bold, italic) => both || bold || italic).replace(/^[ \t]*#{1,6}[ \t]+/gm, ''));
     }
     /**
      * Present one result with its original context and the shared clipboard fallback.
@@ -202,9 +323,9 @@
         if (cached) section.append(el('p', matches
             ? __('Saved result. Analytics may have changed since it was generated.', 'wp-slimstat')
             : __('This saved result belongs to another date range, filter or report selection.', 'wp-slimstat'), { class: 'ss-ai-cache' }));
-        section.append(markdown(saved.content), action(__('Copy Result', 'wp-slimstat'), async () => {
+        section.append(markdown(saved.content, saved.labels), action(__('Copy Result', 'wp-slimstat'), async () => {
             try {
-                if (!await window.SlimStatCopyText(saved.content)) throw new Error('Clipboard unavailable');
+                if (!await window.SlimStatCopyText(plain(saved.content, saved.labels))) throw new Error('Clipboard unavailable');
                 toast(__('Analysis copied', 'wp-slimstat'), __('Your analysis is ready to paste.', 'wp-slimstat'));
             } catch (_) { error(body, new Error(__('Copy failed. Select the result text and copy it manually.', 'wp-slimstat'))); }
         }));
@@ -272,11 +393,11 @@
             if (status.saved) result(body, status.saved, true, status.matches);
             if (!status.enabled) {
                 body.append(el('p', __('AI analysis is disabled. An administrator can enable it in SlimStat’s AI Analysis settings.', 'wp-slimstat')));
-                if (config.settings) body.append(el('a', __('AI Analysis Settings →', 'wp-slimstat'), { href: config.settings }));
-                fallback(body, trigger);
+                fallback(body, trigger, config.settings ? el('a', __('AI Analysis Settings →', 'wp-slimstat'), { href: config.settings }) : null);
                 return;
             }
             const controls = el('div', '', { class: 'ss-ai-controls' });
+            let last = status.saved?.generated || 0;
             const prepare = action(status.saved ? (status.matches ? __('Regenerate Analysis', 'wp-slimstat') : __('Analyze Current Report', 'wp-slimstat')) : __('Analyze with AI', 'wp-slimstat'), async () => {
                 if (active) return;
                 active = true;
@@ -299,8 +420,18 @@
                     consent.checked = !!connection.consented;
                     const label = el('label', '', { class: 'ss-ai-consent' });
                     label.append(consent, document.createTextNode(__('I agree to send this minimized report to the selected provider.', 'wp-slimstat')));
+                    let blocked = false;
+                    const done = (analysis, saved) => {
+                        result(body, analysis, false, true);
+                        last = analysis.generated;
+                        if (!saved) body.prepend(el('p', __('Analysis complete. This result was not saved.', 'wp-slimstat'), { role: 'status' }));
+                        controls.replaceChildren(prepare);
+                        prepare.textContent = __('Regenerate Analysis', 'wp-slimstat');
+                        prepare.disabled = false;
+                    };
                     const perform = async () => {
                         if (active || !consent.checked) return;
+                        body.querySelector('.ss-ai-error')?.remove();
                         try {
                             if (JSON.stringify(context(trigger)) !== JSON.stringify(selection)) throw new Error(__('The report selection changed. Close this panel and reopen it for the current report.', 'wp-slimstat'));
                         } catch (exception) { error(body, exception); return; }
@@ -309,7 +440,7 @@
                         consent.disabled = true;
                         const loading = el('div', '', { class: 'ss-ai-loading', role: 'status' });
                         loading.append(el('strong', __('Analyzing your report…', 'wp-slimstat')),
-                            el('p', __('Reviewing your data and finding useful insights.', 'wp-slimstat')), el('div', '', { class: 'ss-ai-skeleton', 'aria-hidden': 'true' }));
+                            el('p', __('Reviewing your data and finding useful insights. Large reports can take up to a minute.', 'wp-slimstat')), el('div', '', { class: 'ss-ai-skeleton', 'aria-hidden': 'true' }));
                         controls.append(loading);
                         try {
                             const answer = await api('/analyze', { ...selection, consent: true, selection: connection.selection });
@@ -317,27 +448,39 @@
                             if (JSON.stringify(context(trigger)) !== JSON.stringify(selection)) {
                                 throw new Error(__('The report selection changed. Close this panel and reopen it for the current report.', 'wp-slimstat'));
                             }
-                            result(body, answer.analysis, false, true);
-                            if (!answer.saved) body.prepend(el('p', __('Analysis complete. This result was not saved.', 'wp-slimstat'), { role: 'status' }));
-                            controls.replaceChildren(prepare);
-                            prepare.textContent = __('Regenerate Analysis', 'wp-slimstat');
-                            prepare.disabled = false;
-                        } catch (exception) { if (id === sequence && dialog.open) error(body, exception); }
-                        finally { active = false; loading.remove(); run.disabled = !consent.checked; consent.disabled = false; }
+                            done(answer.analysis, answer.saved);
+                        } catch (exception) {
+                            if (id !== sequence || !dialog.open) return;
+                            if (lost(exception)) {
+                                // The site may have finished after the browser lost the response: show that result instead of paying again.
+                                const latest = await api('/status', selection).catch(() => null);
+                                if (id !== sequence || !dialog.open) return;
+                                if (latest?.matches && latest.saved?.generated > last) { done(latest.saved, true); return; }
+                            }
+                            // Quota, credential and configuration failures repeat until someone fixes them.
+                            blocked = exception?.data?.retryable === false;
+                            error(body, exception, perform, true);
+                        } finally { active = false; loading.remove(); run.disabled = blocked || !consent.checked; consent.disabled = false; }
                     };
                     const run = action(__('Analyze Current Report', 'wp-slimstat'), perform, true);
                     run.disabled = !consent.checked;
-                    consent.addEventListener('change', () => { run.disabled = !consent.checked; });
+                    consent.addEventListener('change', () => { run.disabled = blocked || !consent.checked; });
                     controls.append(label, run);
                     if (connection.consented) { active = false; await perform(); }
-                } catch (exception) { if (id === sequence && dialog.open) error(body, exception); }
+                } catch (exception) { if (id === sequence && dialog.open) error(body, exception, () => prepare.click()); }
                 finally { active = false; prepare.disabled = false; }
             }, true);
             controls.append(prepare);
             body.append(controls);
             fallback(body, trigger);
             if (!status.saved) prepare.click();
-        } catch (exception) { if (id === sequence && dialog.open) { body.replaceChildren(); error(body, exception); fallback(body, trigger); } }
+        } catch (exception) {
+            if (id === sequence && dialog.open) {
+                body.replaceChildren();
+                error(body, exception, () => { body.replaceChildren(); native(body, trigger, id); });
+                fallback(body, trigger);
+            }
+        }
     }
     document.addEventListener('click', event => {
         const trigger = event.target.closest('.slimstat-ai-analyze');
@@ -349,8 +492,8 @@
         else {
             body.append(el('h3', __('From copy and paste to one-click insights', 'wp-slimstat')),
                 el('p', __('With SlimStat Pro, connect your AI provider through WordPress and analyze reports without leaving your dashboard.', 'wp-slimstat')),
-                el('p', __('Requires WordPress 7.0 or newer. Provider API charges may apply.', 'wp-slimstat')), upgrade());
-            fallback(body, trigger);
+                el('p', __('Requires WordPress 7.0 or newer. Provider API charges may apply.', 'wp-slimstat')));
+            fallback(body, trigger, upgrade());
         }
     });
 })();

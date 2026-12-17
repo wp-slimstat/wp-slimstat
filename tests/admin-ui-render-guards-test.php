@@ -139,7 +139,8 @@ check(['index.php', 'plugins.php'] === $pages[1] && false === strpos($gate, 'sli
 $dismiss = read_or_die('admin/assets/js/promotions.js');
 check(false !== strpos($dismiss, "action: 'slimstat_notice_latest_news'") && false !== strpos($dismiss, 'security: bar.dataset.dismissNonce'), 'Release notice: dismissal posts the shared nonce-protected AJAX action');
 check(false !== strpos($admin, "wp_create_nonce('meta-box-order')") && false !== strpos($admin, 'self::enqueue_promotions();'), 'Release notice: rendered bar has its dismiss nonce and shared script');
-check(false !== strpos($dismiss, "closest('.slimstat-release-dismiss')") && false === strpos($dismiss, 'notice-dismiss'), 'Release notice: its dedicated button cannot trigger core notice handlers');
+preg_match('/<button[^>]*class="[^"]*slimstat-release-dismiss[^"]*"/', $admin, $release_button);
+check(false !== strpos($dismiss, "closest('.slimstat-release-dismiss')") && !empty($release_button) && false === strpos($release_button[0], 'notice-dismiss'), 'Release notice: its dedicated button cannot trigger core notice handlers');
 check(false !== strpos(read_or_die('admin/view/partials/header.php'), "show_latest_news(null, null, null, 'bar')"), 'Release bar: shared header renders it across SlimStat pages');
 check(false !== strpos(read_or_die('src/Migration/MigrationService.php'), 'public static function manager(): ?MigrationManager'), 'Release notice: MigrationService exposes the manager so the notice can wait for migrations');
 // Plugin Check (WordPress.Security.EscapeOutput) flags `echo $var` even when $var holds escaped
@@ -159,7 +160,7 @@ preg_match('/\$converts = \[(.*?)\n\];/s', $upgrade, $converts);
 check(false !== strpos($converts[1] ?? '', "__('Channels and UTM Campaigns', 'wp-slimstat')"), 'Pro page: "See all channels with Pro" lands on a section that lists Channels and UTM Campaigns');
 $proAdds = read_or_die('admin/view/partials/pro-adds.php');
 preg_match('/<\?php if \(current_user_can\(\'manage_options\'\)\) : \?>(.*?)<\?php endif; \?>/s', $proAdds, $proAddsLinks);
-check(3 === substr_count($proAdds, '<a ') && 3 === substr_count($proAddsLinks[1] ?? '', '<a '), 'Pro adds: purchase and alternative activation/comparison links stay inside manage_options');
+check(5 === substr_count($proAdds, '<a ') && 5 === substr_count($proAddsLinks[1] ?? '', '<a '), 'Pro adds: licence, purchase and alternative activation/comparison links stay inside manage_options');
 $ecommerce = read_or_die('admin/view/partials/ecommerce.php');
 check(false !== strpos($ecommerce, "'action' => __('Unlock Ecommerce insights with Pro', 'wp-slimstat')") && false !== strpos($ecommerce, "'campaign' => 'ecommerce', 'content' => 'kpi-blur'"), 'Ecommerce: the KPI unlock uses the shared capability-aware attributed action');
 // B1 (release review 2026-10-13): the setup-failure reason renders before the setup CTA, or the
@@ -174,12 +175,13 @@ check(false !== $engineCheck && $engineCheck < (int) strpos($setupBody[1] ?? '',
 // S3 (release review 2026-10-13): MyISAM has no online index build, so the Migration page says
 // tracking pauses while it runs, and only when the controller found a MyISAM table.
 $migrationPage = read_or_die('src/view/migration-page.php');
-check((bool) preg_match('/<\?php if \(\$analytics_myisam\) \{ echo \' \' \. esc_html__\(\'[^\']*MyISAM[^\']*tracking pauses/', $migrationPage), 'Migration page: the MyISAM sentence is drawn only under $analytics_myisam');
+check((bool) preg_match('/<\?php if \(\$analytics_myisam\) \{ echo \' \' \. esc_html__\(\'[^\']*MyISAM[^\']*pause tracking/', $migrationPage), 'Migration page: the MyISAM sentence is drawn only under $analytics_myisam');
 $migrationAdmin = read_or_die('src/Migration/Admin/MigrationAdmin.php');
 check(false !== strpos($migrationAdmin, 'Schema::tableEngine('), 'Migration page: renderPage() reads the analytics table engine');
 // Required steps also build idx_events_notes_dt, which write-locks a MyISAM slim_events (CodeRabbit, PR #349).
 check((bool) preg_match("/\['slim_stats', 'slim_events'\]/", $migrationAdmin), 'Migration page: the MyISAM probe covers slim_stats and slim_events');
 check(false === strpos($ecommerce, 'wp-slimstat.com/pricing') && false === strpos(read_or_die('src/Reports/AcquisitionReport.php'), 'wp-slimstat.com/pricing'), 'Ecommerce and Channels: no pricing link for users who cannot buy');
+
 
 if ($failures > 0) {
     fwrite(STDERR, "{$failures} check(s) failed in admin-ui-render-guards-test.php\n");

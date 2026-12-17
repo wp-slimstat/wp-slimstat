@@ -82,7 +82,7 @@ test.describe('Video tutorials', () => {
     const labels = items.map((text) => text.replace(/\s+/g, ' ').trim());
     const settings = labels.indexOf('Settings');
     expect(settings, labels.join(' | ')).toBeGreaterThan(0);
-    expect(labels[settings + 1], labels.join(' | ')).toBe('Videos');
+    expect(labels[settings + 1], labels.join(' | ')).toBe('Videos Tutorial');
 
     await page.goto(VIDEOS_PAGE);
     await expect(page.getByRole('heading', { level: 1, name: 'Video tutorials' })).toBeVisible();
@@ -90,7 +90,8 @@ test.describe('Video tutorials', () => {
     await expect(page.locator('[data-show="consent"]').getByText('your browser and the address of this site'), 'disclosed before consent').toBeVisible();
     await expect(page.locator('.ss-videos-row')).toHaveCount(0);
     const browse = page.getByRole('link', { name: /Browse the videos on wp-slimstat\.com/ });
-    await expect(browse).toHaveAttribute('href', `${ORIGIN}/videos/`);
+    await expect(browse).toHaveAttribute('href', `${ORIGIN}/videos/?utm_source=wp-slimstat&utm_medium=link&utm_campaign=videos&utm_content=browse-videos`);
+    await expect(page.locator('.slimstat-menu-tutorial-badge')).toHaveText('Tutorial');
     await expect(browse).toHaveAttribute('rel', 'noopener noreferrer');
     await page.goto('/wp-admin/edit.php');
     expect(r.requests.map((q) => q.url()), 'no request to wp-slimstat.com without consent').toEqual([]);
@@ -109,8 +110,13 @@ test.describe('Video tutorials', () => {
     const cards = page.locator('.ss-videos-card');
     await expect(cards).toHaveCount(example.videos.length);
     for (const video of example.videos) {
-      const card = page.locator(`.ss-videos-card[href="${ORIGIN}/videos/${video.slug}/"]`);
+      const card = page.locator(`.ss-videos-card[href^="${ORIGIN}/videos/${video.slug}/?"]`);
       await expect(card).toHaveCount(1);
+      const destination = new URL((await card.getAttribute('href'))!);
+      expect(destination.pathname).toBe(`/videos/${video.slug}/`);
+      expect(Object.fromEntries(destination.searchParams)).toMatchObject({utm_source:'wp-slimstat',utm_medium:'link',utm_content:'content-link'});
+      expect(destination.searchParams.get('utm_campaign')).toContain('slimvideos');
+      expect([...destination.searchParams]).toHaveLength(4);
       await expect(card).toHaveAttribute('target', '_blank');
       await expect(card).toHaveAttribute('rel', 'noopener noreferrer');
       await expect(card.locator('.ss-videos-title')).toHaveText(video.title);
@@ -134,9 +140,11 @@ test.describe('Video tutorials', () => {
 
     // The watch page opens in a new tab, cut off from this one.
     const first = example.videos[0];
-    const [popup] = await Promise.all([context.waitForEvent('page'), page.locator(`.ss-videos-card[href="${ORIGIN}/videos/${first.slug}/"]`).click()]);
+    const firstCard = page.locator(`.ss-videos-card[href^="${ORIGIN}/videos/${first.slug}/?"]`);
+    const destination = await firstCard.getAttribute('href');
+    const [popup] = await Promise.all([context.waitForEvent('page'), firstCard.click()]);
     await popup.waitForLoadState();
-    expect(popup.url()).toBe(`${ORIGIN}/videos/${first.slug}/`);
+    expect(popup.url()).toBe(destination);
     expect(await popup.evaluate(() => window.opener)).toBeNull();
     await popup.close();
 
@@ -189,7 +197,7 @@ test.describe('Video tutorials', () => {
     await page.getByRole('button', { name: 'Show videos' }).click();
     const error = page.getByRole('alert');
     await expect(error).toContainText('could not be loaded');
-    await expect(error.getByRole('link', { name: /Browse the videos on wp-slimstat\.com/ })).toHaveAttribute('href', `${ORIGIN}/videos/`);
+    await expect(error.getByRole('link', { name: /Browse the videos on wp-slimstat\.com/ })).toHaveAttribute('href', `${ORIGIN}/videos/?utm_source=wp-slimstat&utm_medium=link&utm_campaign=videos&utm_content=browse-videos`);
     r.fail = false;
     await error.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('.ss-videos-card')).toHaveCount(example.videos.length);
@@ -257,6 +265,8 @@ test.describe('Video tutorials', () => {
     const r = await remote(context);
     await showVideos(page, true);
     await ageCache(page);
+    // Leave the Videos page first: its lazy thumbnails can still be loading and would count as front-end requests.
+    await page.goto('about:blank');
     const before = r.requests.length;
     await page.goto('/');
     await page.waitForLoadState('load');

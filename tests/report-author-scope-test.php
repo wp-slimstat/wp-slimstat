@@ -24,17 +24,18 @@ $GLOBALS['wpdb'] = new class {
     public function get_row($sql) { $this->sql[] = $sql; return (object) []; }
 };
 $main = file_get_contents(dirname(__DIR__) . '/wp-slimstat.php');
-eval('class wp_slimstat { public static $wpdb, $settings = ["restrict_authors_view" => "on"]; public static function now() { return 1760000041; } public static function pro_is_installed() { return true; } public static function report_scope(): array {' . slimstat_function_body($main, 'report_scope') . '} }');
+eval('class wp_slimstat { public static $wpdb, $settings = ["restrict_authors_view" => "on"]; public static function now() { return 1760000041; } public static function pro_is_installed() { return true; } public static function pro_plugin_active() { return true; } public static function report_scope(): array {' . slimstat_function_body($main, 'report_scope') . '} }');
 wp_slimstat::$wpdb = $GLOBALS['wpdb'];
 $admin_source = file_get_contents(dirname(__DIR__) . '/admin/index.php');
 $class = 'class ScopedAdmin {';
 foreach (['adminbar_today_stats', 'online_count', 'query_online_count', 'build_filter_options_cache_key'] as $method) {
     $args = $method === 'build_filter_options_cache_key' ? '$dimension, $time_start, $time_end, $search, $limit' : '';
+    if ($method === 'adminbar_today_stats') { $args = 'bool $strict = false, bool $with_referrals = true'; }
     $class .= ' public static function ' . $method . '(' . $args . ') {' . slimstat_function_body($admin_source, $method) . '}';
 }
 eval($class . '}');
 $live = file_get_contents(dirname(__DIR__) . '/src/Reports/Types/Analytics/LiveAnalyticsReport.php');
-eval('class ScopedLive { public function count($window_seconds): int {' . slimstat_function_body($live, 'get_sessions_count_within_window') . '} public function chart() {' . slimstat_function_body($live, 'get_users_chart_data') . '} public static function clear_cache() {' . slimstat_function_body($live, 'clear_cache') . '} private function is_tracking_enabled() { return true; } private function generate_chart_labels() { return []; } private function find_peak_index($data) { return null; } }');
+eval('class ScopedLive { private function recent_activity_sql($columns, $start): string {' . slimstat_function_body($live, 'recent_activity_sql') . '} public function count($window_seconds): int {' . slimstat_function_body($live, 'get_sessions_count_within_window') . '} public function chart() {' . slimstat_function_body($live, 'get_users_chart_data') . '} public static function clear_cache() {' . slimstat_function_body($live, 'clear_cache') . '} private function is_tracking_enabled() { return true; } private function generate_chart_labels() { return []; } private function find_peak_index($data) { return null; } }');
 $GLOBALS['admin'] = false;
 $GLOBALS['cache'] = [];
 $keys = [];

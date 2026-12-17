@@ -3,7 +3,7 @@
  * Plugin Name: SlimStat Analytics
  * Plugin URI: https://wp-slimstat.com/
  * Description: The leading web analytics plugin for WordPress
- * Version: 6.1.0
+ * Version: 6.1.5
  * Author: Jason Crouse, VeronaLabs
  * Text Domain: wp-slimstat
  * Domain Path: /languages
@@ -52,23 +52,23 @@ if (PHP_VERSION_ID < 70400) {
 }
 
 // Both first-party and scoped dependency autoloaders are required.
-if (!file_exists(__DIR__ . '/vendor/autoload.php') || !file_exists(__DIR__ . '/src/Dependencies/autoload.php')) {
+if (!file_exists(__DIR__ . '/vendor/autoload.php') || !file_exists(__DIR__ . '/vendor-prefixed/autoload.php')) {
     return;
 }
 
 // Set the plugin version and directory
-define('SLIMSTAT_ANALYTICS_VERSION', '6.1.0');
+define('SLIMSTAT_ANALYTICS_VERSION', '6.1.5');
 define('SLIMSTAT_FILE', __FILE__);
 define('SLIMSTAT_DIR', __DIR__);
 define('SLIMSTAT_URL', plugins_url('', __FILE__));
 
 // include the autoloader if it exists
 require_once __DIR__ . '/vendor/autoload.php';
-require_once __DIR__ . '/src/Dependencies/autoload.php';
+require_once __DIR__ . '/vendor-prefixed/autoload.php';
 
 // Load the scoped polyfill bootstraps in dependency order. Each short-circuits
 // when the native extension/runtime already provides its functions.
-$slimstat_dependency_root = __DIR__ . '/src/Dependencies/veronalabs/browscap-php/src/Symfony/Polyfill/';
+$slimstat_dependency_root = __DIR__ . '/vendor-prefixed/veronalabs/browscap-php/src/Symfony/Polyfill/';
 require_once $slimstat_dependency_root . 'Ctype/bootstrap.php';
 require_once $slimstat_dependency_root . 'Mbstring/bootstrap.php';
 require_once $slimstat_dependency_root . 'Intl/Normalizer/bootstrap.php';
@@ -220,15 +220,14 @@ class wp_slimstat
     /**
      * Backward-compatible wrapper for the tracking API.
      *
-     * This method delegates to the new namespaced Tracker class while maintaining
-     * the original method signature for third-party integrations.
+     * Explicit calls retain consent checks without automatic non-page exclusions.
      *
      * @since 5.4.3
      * @return int|false The record ID on success, or a negative error code on failure.
      */
     public static function slimtrack()
     {
-        return \SlimStat\Tracker\Tracker::slimtrack();
+        return \SlimStat\Tracker\Processor::process();
     }
 
     /**
@@ -418,7 +417,8 @@ class wp_slimstat
 
             // Is server-side tracking active?
             if ('on' != self::$settings['javascript_mode']) {
-                add_action(is_admin() ? 'admin_init' : 'wp', [\SlimStat\Tracker\Tracker::class, 'slimtrack'], 5);
+                // Canonical redirects run at template_redirect priority 10, before a page is rendered.
+                add_action(is_admin() ? 'admin_init' : 'template_redirect', [\SlimStat\Tracker\Tracker::class, 'slimtrack'], is_admin() ? 5 : 20);
 
                 if ('on' != self::$settings['ignore_wp_users']) {
                     add_action('login_init', [\SlimStat\Tracker\Tracker::class, 'slimtrack'], 10);
@@ -696,6 +696,8 @@ class wp_slimstat
 
     const DEGRADATION_OPERATIONAL = 'operational';
 
+    const DEGRADATION_TRACKING = 'tracking';
+
     /**
      * Record a fail-soft degradation so it is visible WITHOUT WP_DEBUG.
      *
@@ -723,21 +725,23 @@ class wp_slimstat
     public static function record_degradation($step, $e, $severity = self::DEGRADATION_LOAD)
     {
         $message = $e instanceof \Throwable ? $e->getMessage() : (string) $e;
-        self::log(sprintf('SlimStat: %s failed: %s', $step, $message), 'error');
 
-        $message = substr($message, 0, 200);
+        $message = mb_substr($message, 0, 200, 'UTF-8');
         $now     = time();
         $stored  = self::get_degradations();
 
         // Same failure, recorded recently → nothing new to say, skip the write.
         if (isset($stored[$step]['message'], $stored[$step]['time'])
             && $stored[$step]['message'] === $message
+            && ($stored[$step]['severity'] ?? self::DEGRADATION_LOAD) === $severity
             && ($now - (int) $stored[$step]['time']) < self::DEGRADATION_REFRESH
         ) {
             return;
         }
 
-        $stored[$step] = ['message' => $message, 'time' => $now, 'severity' => $severity];
+        self::log(sprintf('SlimStat: %s failed: %s', $step, $message), 'error');
+        $since = $stored[$step]['since'] ?? $stored[$step]['time'] ?? $now;
+        $stored[$step] = ['message' => $message, 'time' => $now, 'since' => $since, 'severity' => $severity];
         // autoload=false, and it is not cosmetic (C34). Without the third argument this
         // option joins the `alloptions` blob and is fetched on EVERY request — on exactly
         // the sites already unhealthy enough to be recording degradations. It is read only
@@ -772,9 +776,8 @@ class wp_slimstat
     }
 
     /**
-     * Currently-true degradations, newest first. Records past DEGRADATION_TTL are
-     * filtered out here so a healed failure stops being reported immediately, even
-     * before reconcile_degradations() prunes the stored option.
+     * Currently-true degradations. Pending tracking schema recovery survives the
+     * notice TTL until reconciliation verifies it; other old failures expire.
      *
      * @return array<string,array>
      */
@@ -786,11 +789,13 @@ class wp_slimstat
         }
 
         $cutoff  = time() - self::DEGRADATION_TTL;
-        $current = array_filter($stored, static function ($record) use ($cutoff) {
-            return isset($record['time']) && (int) $record['time'] >= $cutoff;
-        });
+        $current = array_filter($stored, static function ($record, $step) use ($cutoff) {
+            $pending_schema = ($record['severity'] ?? '') === self::DEGRADATION_TRACKING
+                && in_array($step, ['activation', 'schema upgrade'], true);
+            return isset($record['time']) && ($pending_schema || (int) $record['time'] >= $cutoff);
+        }, ARRAY_FILTER_USE_BOTH);
 
-        // C34 — synthesised, not stored. Every recorded degradation expires after
+        // C34 — synthesised, not stored. Operational degradations expire after
         // DEGRADATION_TTL (3 h) while the purge runs twicedaily (12 h), so a purge failing on
         // every run was visible for 3 hours and invisible for 9. Deriving this from the
         // last-success stamp makes the durable fact — "it has not succeeded" — the one that
@@ -806,6 +811,7 @@ class wp_slimstat
                     gmdate('Y-m-d H:i', $last_ok) . ' UTC'
                 ),
                 'time'     => time(),
+                'since'    => $last_ok,
                 'severity' => self::DEGRADATION_OPERATIONAL,
             ];
         }
@@ -1254,7 +1260,7 @@ class wp_slimstat
         $defaults = self::init_options();
         $defaults['geolocation_provider'] = 'dbip';
         // Heatmaps start on for new installs only; init_options() keeps upgrades opted out.
-        $defaults['heatmap_capture'] = self::pro_is_installed() ? 'full' : 'off';
+        $defaults['heatmap_capture'] = self::pro_plugin_active() ? 'full' : 'off';
         // The release notice is for updated sites; new installs get Get started instead.
         $defaults['notice_latest_news'] = 'no';
         return $defaults;
@@ -1289,6 +1295,9 @@ class wp_slimstat
 
             // General - WordPress Integration
             'add_dashboard_widgets'  => 'on',
+            'dashboard_summary'      => 'on',
+            'editor_insights'        => 'on',
+            'order_insights'         => 'on',
             'use_separate_menu'      => 'on',
             'add_posts_column'       => 'no',
             'posts_column_pageviews' => 'on',
@@ -1299,7 +1308,7 @@ class wp_slimstat
             'auto_purge_delete' => 'on',
             'auto_purge_optimize' => 'no',
 
-            // Heatmaps (6.1.0): off | main | full; rate in 1/10,000 of pageviews; pages is a
+            // Heatmaps (6.1.2): off | main | full; rate in 1/10,000 of pageviews; pages is a
             // wildcard list like the permalink exclusions, empty for all pages.
             'heatmap_capture' => 'off',
             'heatmap_rate'    => 10000,
@@ -1563,9 +1572,9 @@ class wp_slimstat
             if (empty(self::$stat['id']) || intval(self::$stat['id']) < 0) {
                 return false;
             }
-            $params['id'] = \SlimStat\Tracker\Utils::getValueWithChecksum(intval(self::$stat['id']));
+            $params['id'] = \SlimStat\Tracker\Utils::getValueWithChecksum(intval(self::$stat['id']), \SlimStat\Tracker\Utils::DOMAIN_PAGEVIEW);
         } else {
-            $params['ci'] = \SlimStat\Tracker\Utils::getValueWithChecksum(\SlimStat\Tracker\Utils::base64UrlEncode(wp_json_encode(\SlimStat\Tracker\Utils::getContentInfo())));
+            $params['ci'] = \SlimStat\Tracker\Utils::getValueWithChecksum(\SlimStat\Tracker\Utils::base64UrlEncode(wp_json_encode(\SlimStat\Tracker\Utils::getContentInfo())), \SlimStat\Tracker\Utils::DOMAIN_CONTENT);
         }
 
         // Always generate wp_rest_nonce (needed for consent banner CSRF protection).
@@ -2030,6 +2039,11 @@ class wp_slimstat
 
     public static function wp_slimstat_update_geoip_database()
     {
+        $provider = self::resolve_geolocation_provider();
+        if (!in_array($provider, \SlimStat\Services\GeoService::DB_PROVIDERS, true)) {
+            return;
+        }
+
         // Calculate the most recent "first Tuesday + 2 days" that has already passed
         $this_month_update = strtotime('first Tuesday of this month') + (86400 * 2);
         $current_time = time();
@@ -2042,25 +2056,17 @@ class wp_slimstat
         }
 
         $last_update = get_option('slimstat_last_geoip_dl', 0);
-        if ($last_update < $this_update) {
-
-            // Determine which geolocation provider to use
-            $provider = self::resolve_geolocation_provider();
-            if (false === $provider) {
-                return;
-            }
-
-            try {
-                $geographicProvider = new \SlimStat\Services\Geolocation\GeolocationService($provider, []);
+        try {
+            $geographicProvider = new \SlimStat\Services\Geolocation\GeolocationService($provider, []);
+            if ($last_update < $this_update || !is_readable($geographicProvider->getProvider()->getDbPath())) {
                 $ok = $geographicProvider->updateDatabase();
 
                 if ($ok) {
                     update_option('slimstat_last_geoip_dl', time());
                 }
-
-            } catch (\Throwable $e) {
-                wp_slimstat::log('Geolocation database update failed: ' . $e->getMessage(), 'error');
             }
+        } catch (\Throwable $e) {
+            wp_slimstat::log('Geolocation database update failed: ' . $e->getMessage(), 'error');
         }
     }
 
@@ -2605,9 +2611,18 @@ class wp_slimstat
     }
 
     /**
-     * Check if slimstat pro plugin is installed
+     * Whether Pro features may run: the Pro plugin is active AND its license is verified for this site.
+     * Activation alone is not entitlement; see \SlimStat\Services\ProLicense.
      */
     public static function pro_is_installed($pluginSlug = 'wp-slimstat-pro/wp-slimstat-pro.php')
+    {
+        return self::pro_plugin_active($pluginSlug) && \SlimStat\Services\ProLicense::active();
+    }
+
+    /**
+     * Whether the Pro plugin is active, licensed or not. Use it only for license and activation UI.
+     */
+    public static function pro_plugin_active($pluginSlug = 'wp-slimstat-pro/wp-slimstat-pro.php')
     {
         include_once(ABSPATH . 'wp-admin/includes/plugin.php');
         return (bool) is_plugin_active($pluginSlug);
@@ -2733,7 +2748,7 @@ class slimstat_widget extends WP_Widget
 
         <p>
             <label for="<?php echo esc_attr($this->get_field_id('slimstat_widget_filters')); ?>"><?php esc_html_e('Optional filters', 'wp-slimstat'); ?></label>
-            <a href="https://wp-slimstat.com/resources/what-is-the-syntax-of-a-slimstat-shortcode-#slimstat-operators" target="_blank">[?]</a>
+            <a href="<?php echo esc_url(\SlimStat\Utils\ProLinks::tag('https://wp-slimstat.com/resources/what-is-the-syntax-of-a-slimstat-shortcode-#slimstat-operators', 'shortcodes', 'operators-help')); ?>" target="_blank" rel="noopener noreferrer">[?]</a>
             <textarea class="widefat" id="<?php echo esc_attr($this->get_field_id('slimstat_widget_filters')); ?>" name="<?php echo esc_attr($this->get_field_name('slimstat_widget_filters')); ?>"><?php echo esc_textarea(trim(wp_strip_all_tags($slimstat_widget_filters))) ?></textarea>
         </p>
         <?php
@@ -2846,6 +2861,7 @@ if (function_exists('add_action')) {
     add_action('init', ['wp_slimstat', 'load_textdomain'], 1);
 
     // Add the appropriate actions
+    \SlimStat\Services\ProLicense::register();
     add_action('plugins_loaded', ['wp_slimstat', 'init'], 20);
     // Add the action to fetch chart data
     add_action('wp_ajax_slimstat_fetch_chart_data', [\SlimStat\Modules\Chart::class, 'ajaxFetchChartData']);

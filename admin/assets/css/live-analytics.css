@@ -15,7 +15,8 @@
     align-items: flex-start;
     padding: 16px;
     width: 100%;
-    height: 321px;
+    min-height: 321px;
+    height: auto;
     background: #ffffff;
     border-radius: 8px;
     position: relative;
@@ -33,7 +34,8 @@
     padding: 0px;
     gap: 24px;
     width: 100%;
-    height: 289px;
+    min-height: 289px;
+    height: auto;
     flex: none;
     order: 0;
     align-self: stretch;
@@ -53,8 +55,8 @@
     padding: 0px;
     width: 249px;
     min-width: 249px;
-    height: 289px;
-    border-right: 1px dashed #ebebeb;
+    height: auto;
+    border-inline-end: 1px dashed #dadce0;
     border-radius: 0px;
     flex: none;
     order: 0;
@@ -65,15 +67,21 @@
 }
 
 .live-metric-item {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font: inherit;
+    text-align: start;
     box-sizing: border-box;
     display: flex;
     flex-direction: row;
     align-items: flex-start;
-    padding: 20px 0px 20px 12px;
+    padding: 16px;
     gap: 12px;
-    width: 249px;
-    height: 99px;
-    border-bottom: 1px dashed #ebebeb;
+    width: 100%;
+    min-height: 96px;
+    height: auto;
+    border-bottom: 1px dashed #dadce0;
     flex: none;
     flex-grow: 0;
     position: relative;
@@ -85,7 +93,7 @@
 .live-metric-item:last-child {
     border-bottom: none;
     padding-bottom: 12px;
-    height: 91px;
+    height: auto;
 }
 
 /* Hover state is now handled by .clickable-metric:hover */
@@ -124,7 +132,9 @@
     padding: 0px;
     gap: 12px;
     width: auto;
-    height: 59px;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
     flex: none;
     order: 0;
     flex-grow: 0;
@@ -138,14 +148,16 @@
     align-items: center;
     padding: 0px;
     gap: 4px;
-    height: 18px;
+    min-height: 18px;
+    height: auto;
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-style: normal;
     font-weight: 600;
     font-size: 14px;
     line-height: 17px;
     color: #676e74;
-    mix-blend-mode: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
     flex: none;
     order: 0;
     flex-grow: 0;
@@ -164,7 +176,9 @@
     flex-direction: row;
     justify-content: center;
     align-items: center;
-    padding: 0px 0px 0px 22px;
+    padding: 0;
+    padding-inline-start: 22px;
+    font-variant-numeric: tabular-nums;
     gap: 8px;
     height: 29px;
     font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -255,6 +269,8 @@
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
+    min-height: 24px;
+    border: 0;
     background: rgba(239, 68, 68, 0.08);
     border-radius: 4px;
     flex-shrink: 0;
@@ -292,7 +308,14 @@
     line-height: 14px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: #ef4444;
+    color: #b91c1c;
+    color: oklch(50.5% 0.213 27.518);
+}
+
+#slim_live_analytics .live-indicator:focus-visible,
+#slim_live_analytics .chart-container:focus-visible {
+    outline: 2px solid var(--ss-focus, #2271b1);
+    outline-offset: -2px;
 }
 
 /* LIVE Indicator Animations */
@@ -357,17 +380,20 @@
     animation: liveRippleFast 0.8s ease-in-out infinite;
 }
 
-.live-indicator.updating .live-text {
-    color: #dc2626;
-}
-
 /* Clickable Metric Items */
 .clickable-metric {
     cursor: pointer;
-    transition: all 0.2s ease;
+    transition: background-color 0.2s ease;
 }
 
-.clickable-metric:hover .metric-label {
+#slim_live_analytics .clickable-metric:focus-visible {
+    outline: 2px solid var(--ss-focus, #2271b1);
+    outline-offset: -2px;
+}
+
+#slim_live_analytics .clickable-metric:disabled { cursor: default; }
+
+#slim_live_analytics .clickable-metric:not(:disabled):hover .metric-label {
     text-decoration: underline;
     text-decoration-style: dashed;
 }
@@ -384,14 +410,16 @@
 }
 
 [id^="slim_"] .clickable-metric.active .metric-value {
-    color: var(--ss-brand-700, #dc3232) !important;
+    color: #b91c1c !important;
+    color: oklch(50.5% 0.213 27.518) !important;
 }
 
 .clickable-metric.active .metric-label,
 .clickable-metric.active .users-label,
 .clickable-metric.active .pages-label,
 .clickable-metric.active .countries-label {
-    color: #e7294b !important;
+    color: #b91c1c !important;
+    color: oklch(50.5% 0.213 27.518) !important;
 }
 
 .clickable-metric.active .metric-icon svg,
@@ -687,20 +715,20 @@
 @media (max-width: 1280px) {
     .live-analytics-container {
         max-width: 100%;
-        height: 321px; /* Match desktop height */
+        min-height: 321px;
     }
 
     .live-analytics-grid {
         flex-direction: row; /* Keep horizontal */
-        height: 100%;
+        height: auto;
         gap: 16px; /* Reduce gap */
     }
 
     .live-analytics-metrics {
         width: 180px; /* Smaller metrics panel */
         min-width: 180px;
-        height: 100%;
-        border-right: 1px dashed #ebebeb;
+        height: auto;
+        border-inline-end: 1px dashed #dadce0;
         border-bottom: none;
         padding-bottom: 0;
         order: 0;
@@ -709,13 +737,13 @@
 
     .live-metric-item {
         width: 100%;
-        height: 96px;
-        padding: 12px 0px 12px 8px;
+        height: auto;
+        padding: 12px;
     }
 
     .live-analytics-chart {
         width: 100%;
-        height: 100%;
+        height: 289px;
         order: 1;
         flex-grow: 1;
         min-width: 0;
@@ -734,11 +762,12 @@
 @media (max-width: 768px) {
     .live-analytics-container {
         padding: 10px;
-        height: 260px; /* Adjusted height */
+        min-height: 260px;
     }
 
     .live-analytics-grid {
         gap: 12px;
+        min-height: 240px;
     }
 
     .live-analytics-metrics {
@@ -747,8 +776,9 @@
     }
 
     .live-metric-item {
-        padding: 8px 0px 8px 8px;
-        height: 80px;
+        padding: 8px;
+        min-height: 80px;
+        height: auto;
         gap: 8px;
     }
 
@@ -764,7 +794,7 @@
 
     .metric-value {
         font-size: 18px;
-        padding-left: 14px;
+        padding-inline-start: 18px;
         line-height: 22px;
     }
 
@@ -774,7 +804,7 @@
     }
 
     .live-analytics-chart {
-        height: 100%;
+        height: 240px;
     }
 
     .chart-container {
@@ -803,10 +833,11 @@
         border-radius: 10px;
     }
 
-    .empty-state {
-        position: sticky;
-        left: 0;
-        width: 100%;
+    #slim_live_analytics .empty-state {
+        position: absolute;
+        left: 12px;
+        right: 12px;
+        width: auto;
         transform: translateY(-50%);
         top: 50%;
     }
@@ -823,7 +854,7 @@
 @media (max-width: 480px) {
     .live-analytics-container {
         padding: 6px;
-        height: 200px; /* Scaled down */
+        min-height: 200px;
     }
 
     .live-analytics-grid {
@@ -836,8 +867,9 @@
     }
 
     .live-metric-item {
-        padding: 6px 0px 6px 4px;
-        height: 62px;
+        padding: 8px;
+        min-height: 62px;
+        height: auto;
         gap: 4px;
     }
 
@@ -847,7 +879,7 @@
 
     .metric-value {
         font-size: 14px;
-        padding-left: 10px;
+        padding-inline-start: 16px;
         line-height: 18px;
         letter-spacing: 0.5px;
     }
@@ -1043,4 +1075,21 @@
     clip: rect(0, 0, 0, 0);
     white-space: nowrap;
     border: 0;
+}
+
+#slim_live_analytics.postbox { height: auto !important; }
+
+/* Give translated live metrics room on phones instead of shrinking labels to 10px. */
+@media (max-width: 600px) {
+    #slim_live_analytics .live-analytics-container { height: auto; padding: 12px; }
+    #slim_live_analytics .live-analytics-grid { flex-direction: column; height: auto; gap: 16px; }
+    #slim_live_analytics .live-analytics-metrics { width: 100%; min-width: 0; height: auto; border-inline-end: 0; border-bottom: 1px dashed var(--ss-border, #e2e4e7); }
+    #slim_live_analytics .live-metric-item, #slim_live_analytics .live-metric-item:last-child { height: auto; min-height: 52px; padding: 12px; }
+    #slim_live_analytics .metric-content { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; gap: 12px; }
+    #slim_live_analytics .metric-label { min-width: 0; flex: 0 1 auto; font-size: 14px; line-height: 20px; height: auto; gap: 6px; }
+    #slim_live_analytics .metric-value { padding: 0; height: auto; font-size: 20px; line-height: 26px; letter-spacing: normal; }
+    #slim_live_analytics .metric-icon, #slim_live_analytics .metric-icon svg { width: 18px; height: 18px; }
+    /* The column layout needs a fixed flex basis to stop Chart.js growing its own container. */
+    #slim_live_analytics .live-analytics-chart:not(.live-analytics-chart--locked) { flex: 0 0 240px; height: 240px; min-height: 0; }
+    #slim_live_analytics .live-analytics-chart--locked { height: auto; }
 }

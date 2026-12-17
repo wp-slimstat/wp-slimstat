@@ -160,9 +160,9 @@ $html = $render($last, ['browser' => ['equals', 'Firefox']]);
 es_assert(false !== strpos($html, 'No pageviews match these filters.'), 'filters active -> blames the filters', $failures);
 es_assert(false === strpos($html, 'Last 90 days'), 'filters active -> no date-range button', $failures);
 
-// Empty range, no filters: never mention filters; offer 90 days and the real last date (C6).
+// Empty report, no filters: it may exclude pageviews without a search term or other required data.
 $html = $render($last);
-es_assert(false !== strpos($html, 'No pageviews in this date range.'), 'empty range -> "No pageviews in this date range."', $failures);
+es_assert(false !== strpos($html, 'No matching data in this date range.'), 'empty report does not claim the entire range has no pageviews', $failures);
 es_assert(false === stripos($html, 'filter'), 'empty range without filters -> the word "filter" never appears (E2)', $failures);
 es_assert(false !== strpos($html, 'The last pageview was on 2026-03-14.'), 'empty range -> names the last pageview date', $failures);
 es_assert(false !== strpos($html, 'href="https://example.test/wp-admin/admin.php?page=slimview4&amp;type=last_90_days"'), 'empty range -> "Last 90 days" links to this screen', $failures);

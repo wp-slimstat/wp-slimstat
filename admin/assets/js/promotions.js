@@ -41,12 +41,28 @@
         }}));
     }
     var observed = new WeakSet();
+    function attributeLinks() {
+        // Include plugin metadata and AJAX links; only our exact website hosts qualify below.
+        document.querySelectorAll('a[href*="wp-slimstat.com"]').forEach(function (link) {
+            var url;
+            try { url = new URL(link.href); } catch (e) { return; }
+            if (!/^https?:$/.test(url.protocol) || url.username || url.password ||
+                ['wp-slimstat.com', 'www.wp-slimstat.com', 'my.wp-slimstat.com'].indexOf(url.hostname) === -1) return;
+            var params = {utm_source: 'wp-slimstat', utm_medium: 'link', utm_campaign: config.page || 'plugin', utm_content: 'content-link'};
+            var changed = false;
+            Object.keys(params).forEach(function (key) {
+                if (!(url.searchParams.get(key) || '').trim()) { url.searchParams.set(key, params[key]); changed = true; }
+            });
+            if (changed) link.href = url.href;
+        });
+    }
     var observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver(function (entries) {
         entries.forEach(function (entry) {
             if (entry.isIntersecting && entry.intersectionRatio >= 0.5) record(entry.target, 'impression');
         });
     }, {threshold: 0.5}) : null;
     function scan() {
+        attributeLinks();
         if (!observer || !config.scope) return;
         document.querySelectorAll('a[href*="utm_campaign="][href*="utm_content="]').forEach(function (link) {
             if (!observed.has(link)) { observed.add(link); observer.observe(link); }
@@ -59,6 +75,28 @@
             });
         }
     });
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('.slimstat-custom-db-notice .notice-dismiss');
+        if (!button) return;
+        // Core removes notices immediately; retain this one until its dismissal is saved.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var notice = button.closest('.slimstat-custom-db-notice');
+        button.disabled = true;
+        fetch(notice.dataset.ajaxUrl, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({
+            action: 'slimstat_dismiss_notice', key: notice.dataset.noticeKey,
+            stamp: notice.dataset.noticeStamp, snooze: notice.dataset.noticeSnooze,
+            nonce: notice.dataset.noticeNonce
+        })}).then(function (response) { if (!response.ok) throw new Error(); return response.json(); }).then(function (result) {
+            if (!result.success) throw new Error();
+            notice.remove();
+        }).catch(function () {
+            button.disabled = false;
+            var status = notice.querySelector('.slimstat-notice-dismiss-status');
+            status.classList.remove('screen-reader-text');
+            status.textContent = config.dismissError || '';
+        });
+    }, true);
     document.addEventListener('click', function (event) {
         var dismiss = event.target.closest('.slimstat-release-dismiss');
         if (dismiss) {

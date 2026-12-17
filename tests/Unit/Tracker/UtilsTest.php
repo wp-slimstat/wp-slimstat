@@ -7,6 +7,38 @@ use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
 
 class UtilsTest extends WpSlimstatTestCase
 {
+    public function test_forwarded_headers_require_a_trusted_connecting_peer(): void
+    {
+        $this->stubCommonWpFunctions();
+        $saved = $_SERVER;
+        try {
+            $_SERVER = ['REMOTE_ADDR' => '8.8.8.8', 'HTTP_X_FORWARDED_FOR' => '1.1.1.1',
+                'HTTP_CF_RAY' => 'forged', 'HTTP_CF_CONNECTING_IP' => '1.1.1.1'];
+            $this->assertSame(['8.8.8.8', ''], \SlimStat\Tracker\Utils::getRemoteIp());
+            $this->assertSame(['8.8.8.8', ''], \SlimStat\Tracker\Tracker::_get_remote_ip());
+            $geo = (new \ReflectionClass(\SlimStat\Services\GeoService::class))->newInstanceWithoutConstructor();
+            $this->assertSame('8.8.8.8', $geo->getUserIP());
+            $this->assertNull(\SlimStat\Tracker\Utils::getCfClientIp());
+            foreach (['173.245.48.1', '2606:4700::1'] as $edge) {
+                $_SERVER['REMOTE_ADDR'] = $edge;
+                $this->assertSame('1.1.1.1', \SlimStat\Tracker\Utils::getCfClientIp());
+                $this->assertSame([$edge, '1.1.1.1'], \SlimStat\Tracker\Utils::getRemoteIp());
+            }
+            $_SERVER['REMOTE_ADDR'] = '173.245.64.1'; // Just outside the /20.
+            $this->assertNull(\SlimStat\Tracker\Utils::getCfClientIp());
+            $_SERVER['REMOTE_ADDR'] = '10.0.0.1';
+            $_SERVER['HTTP_X_FORWARDED_FOR'] = '1.1.1.1, 8.8.8.8, 10.0.0.2';
+            \Brain\Monkey\Filters\expectApplied('slimstat_trusted_proxy')->andReturnUsing(static function ($trusted, $ip) {
+                return in_array($ip, ['10.0.0.1', '10.0.0.2'], true);
+            });
+            $this->assertSame(['10.0.0.1', '8.8.8.8'], \SlimStat\Tracker\Utils::getRemoteIp());
+            $this->assertSame(['10.0.0.1', '8.8.8.8'], \SlimStat\Tracker\Tracker::_get_remote_ip());
+            $this->assertSame('8.8.8.8', $geo->getUserIP());
+        } finally {
+            $_SERVER = $saved;
+        }
+    }
+
     /** @test */
     public function test_dtrPton_returns_empty_string_for_empty_input(): void
     {
@@ -109,5 +141,43 @@ class UtilsTest extends WpSlimstatTestCase
         $signed = \SlimStat\Tracker\Utils::getValueWithChecksum('99');
 
         $this->assertSame('99', \SlimStat\Tracker\Utils::getValueWithoutChecksum($signed));
+    }
+
+    // ── Signing domains: a visit signature must never pass as a pageview id ──
+
+    public function test_a_visit_cookie_signature_is_not_a_valid_pageview_id(): void
+    {
+        \wp_slimstat::$settings['secret'] = 'test-secret';
+        $U = \SlimStat\Tracker\Utils::class;
+
+        // The cookie an anonymous visitor is handed for visit id 42.
+        $visitCookie = $U::getValueWithChecksum('42', $U::DOMAIN_VISIT);
+        $this->assertFalse($U::getValueWithoutChecksum($visitCookie, $U::DOMAIN_PAGEVIEW));
+
+        // The pre-domain bare signature, which old cookies still carry.
+        $bare = '42.' . hash_hmac('sha256', '42', 'test-secret');
+        $this->assertFalse($U::getValueWithoutChecksum($bare, $U::DOMAIN_PAGEVIEW));
+        $this->assertSame('42', $U::getValueWithoutChecksum($bare, $U::DOMAIN_VISIT));
+    }
+
+    public function test_a_pageview_token_round_trips_only_in_its_own_domain(): void
+    {
+        \wp_slimstat::$settings['secret'] = 'test-secret';
+        $U = \SlimStat\Tracker\Utils::class;
+
+        $token = $U::getValueWithChecksum('7', $U::DOMAIN_PAGEVIEW);
+        $this->assertSame('7', $U::getValueWithoutChecksum($token, $U::DOMAIN_PAGEVIEW));
+        $this->assertFalse($U::getValueWithoutChecksum($token, $U::DOMAIN_VISIT));
+        $this->assertFalse($U::getValueWithoutChecksum($token, $U::DOMAIN_CONTENT));
+    }
+
+    public function test_the_legacy_md5_cookie_is_accepted_as_a_visit_but_never_as_a_pageview_id(): void
+    {
+        \wp_slimstat::$settings['secret'] = 'test-secret';
+        $U = \SlimStat\Tracker\Utils::class;
+
+        $legacy = '42.' . md5('42' . 'test-secret');
+        $this->assertSame('42', $U::getValueWithoutChecksum($legacy, $U::DOMAIN_VISIT));
+        $this->assertFalse($U::getValueWithoutChecksum($legacy, $U::DOMAIN_PAGEVIEW));
     }
 }

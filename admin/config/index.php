@@ -90,6 +90,21 @@ $settings = [
                 'type'        => 'toggle',
                 'description' => __('Choose if you want to display the SlimStat menu in the sidebar or as a drop down in the admin bar (if visible).', 'wp-slimstat'),
             ],
+            'dashboard_summary' => [
+                'title'       => __('Dashboard summary', 'wp-slimstat'),
+                'type'        => 'toggle',
+                'description' => __('Show today’s traffic and top pages on Dashboard Home. Requires Dashboard widgets above to be enabled.', 'wp-slimstat'),
+            ],
+            'editor_insights' => [
+                'title' => __('Post and page insights', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show traffic for the current page URL in the post and page editor.', 'wp-slimstat'),
+            ],
+            'order_insights' => [
+                'title' => __('Order visit history', 'wp-slimstat'),
+                'type' => 'toggle',
+                'description' => __('Show verified, retained visit history on WooCommerce orders.', 'wp-slimstat'),
+            ],
             'add_posts_column' => [
                 'title'       => __('Posts and pages', 'wp-slimstat'),
                 'type'        => 'toggle',
@@ -532,7 +547,7 @@ $settings = [
             'ignore_prefetch' => [
                 'title'       => __('Prefetch requests', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> is a technique that allows web browsers to pre-load resources, before the user clicks on the corresponding link. If enabled, this kind of requests will not be tracked.', 'wp-slimstat'),
+				'description' => __( '<a href="https://en.wikipedia.org/wiki/Link_prefetching" target="_blank">Link Prefetching</a> loads resources before a visitor follows a link. This setting excludes recognized prefetch requests. Server mode retains modern prefetch requests because a later navigation can reuse the response without another server request. Unused speculative documents can therefore count as pageviews in Server mode.', 'wp-slimstat' ),
             ],
             'ignore_users' => [
                 'title'       => __('Usernames', 'wp-slimstat'),
@@ -945,14 +960,12 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                         'license'   => $license,
                         'precision' => $precision,
                     ]);
-                    $dbExists = file_exists($service->getProvider()->getDbPath());
+                    $dbExists = is_readable($service->getProvider()->getDbPath());
 
                     if (!$dbExists || $provider !== $prevProvider) {
-                        // Schedule a single-run background job shortly after save
-                        if (!wp_next_scheduled('wp_slimstat_update_geoip_database')) {
-                            wp_schedule_single_event(time() + 10, 'wp_slimstat_update_geoip_database');
-                        }
-                        $save_messages[] = __('The geolocation database update has been scheduled in the background. You can also use the Update Database button below to start it now.', 'wp-slimstat');
+                        $save_messages[] = \SlimStat\Services\GeoService::scheduleDatabaseUpdate()
+                            ? __('The geolocation database update has been scheduled in the background. You can also use the Update Database button below to start it now.', 'wp-slimstat')
+                            : __('The geolocation database update could not be scheduled. Use the Update Database button below to try again.', 'wp-slimstat');
                     }
                 } catch (\Exception $e) {
                     $save_messages[] = $e->getMessage();
@@ -991,6 +1004,9 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                 if ('rich_text' === $settings[$current_tab]['rows'][$a_post_slug]['type']) {
                     // Rich text editor: use wp_kses_post to sanitize HTML
                     wp_slimstat::$settings[$a_post_slug] = wp_kses_post($a_post_value);
+                } elseif ('heatmap_pages' === $a_post_slug) {
+                    // Text sanitizers delete percent-encoded path bytes from pasted URLs.
+                    wp_slimstat::$settings[$a_post_slug] = wp_strip_all_tags(wp_check_invalid_utf8($a_post_value));
                 } elseif (empty($settings[$current_tab]['rows'][$a_post_slug]['use_code_editor'])) {
                     wp_slimstat::$settings[$a_post_slug] = sanitize_text_field($a_post_value);
                 } else {
@@ -1104,7 +1120,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
             <?php echo wp_kses_post(__('<strong>AdBlock browser extension detected.</strong> If you see this notice, it means that your browser is not loading our stylesheet and/or JavaScript files correctly. This could be caused by an overzealous ad blocker feature enabled in your browser (AdBlock Plus and friends). <a href="https://wp-slimstat.com/resources/the-reports-are-not-being-rendered-correctly-or-buttons-do-not-work" target="_blank">Please make sure to add an exception</a> to your configuration and allow the browser to load these assets.', 'wp-slimstat')); ?>
         </div>
 
-        <?php if (!wp_slimstat::pro_is_installed() && current_user_can('manage_options') && in_array($current_tab, [7, 8], true)) : ?>
+        <?php if (!wp_slimstat::pro_plugin_active() && current_user_can('manage_options') && in_array($current_tab, [7, 8], true)) : ?>
             <section class="slimstat-settings-preview">
                 <h2><?php echo esc_html(8 === $current_tab ? __('License', 'wp-slimstat') : __('Pro settings', 'wp-slimstat')); ?></h2>
                 <p><?php echo esc_html(8 === $current_tab

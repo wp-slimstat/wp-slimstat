@@ -18,6 +18,7 @@ import { BASE_URL, ADMIN_USER, ADMIN_PASS } from './helpers/env';
 import {
   fillAndConfirm,
   installOptionMutator,
+  installHeaderInjector, uninstallHeaderInjector, setHeaderOverrides, clearHeaderOverrides,
   uninstallOptionMutator,
   setSlimstatOption,
   snapshotSlimstatOptions,
@@ -65,6 +66,7 @@ test.describe('CF-IPCountry stored XSS (#5)', () => {
 
   test.beforeAll(async () => {
     installOptionMutator();
+    installHeaderInjector();
   });
 
   test.beforeEach(async ({ page }) => {
@@ -75,17 +77,20 @@ test.describe('CF-IPCountry stored XSS (#5)', () => {
   });
 
   test.afterEach(async () => {
+    clearHeaderOverrides();
     await restoreSlimstatOptions();
   });
 
   test.afterAll(async () => {
+    uninstallHeaderInjector();
     uninstallOptionMutator();
     await closeDb();
   });
 
   // ─── A: input validation rejects the payload ──────────────────────
   test('A1: quote-bearing CF-IPCountry header is never stored', async ({ page, context }) => {
-    await context.setExtraHTTPHeaders({
+    setHeaderOverrides({
+      'REMOTE_ADDR': '173.245.48.1',
       'CF-Ray': 'xss-e2e-reject',
       'CF-Connecting-IP': '8.8.8.8',
       'CF-IPCountry': POISON,
@@ -100,7 +105,8 @@ test.describe('CF-IPCountry stored XSS (#5)', () => {
   });
 
   test('A2: a legitimate CF-IPCountry (US) still resolves and is stored', async ({ page, context }) => {
-    await context.setExtraHTTPHeaders({
+    setHeaderOverrides({
+      'REMOTE_ADDR': '173.245.48.1',
       'CF-Ray': 'xss-e2e-ok',
       'CF-Connecting-IP': '8.8.8.8',
       'CF-IPCountry': 'US',
@@ -143,13 +149,8 @@ test.describe('CF-IPCountry stored XSS (#5)', () => {
       .evaluateAll((els) => els.map((e) => e.getAttribute('alt')));
     expect(altValues).toContain(POISON);
 
-    const tooltip = await page.evaluate(() => {
-      const $ = (window as any).jQuery;
-      const label = $('<div>');
-      $('#map_slim_p6_01').trigger('labelShow.jqvmap', [label, 'us', 'United States']);
-      return label.text();
-    });
-    expect(tooltip).toContain('2 Pageviews');
+    await page.locator('#map_slim_p6_01 path[data-code="US"]').dispatchEvent('mouseover');
+    await expect(page.locator('.jvm-tooltip.active')).toContainText('2 pageviews');
 
     // And nothing executed.
     expect(await page.evaluate(() => window.__xss_fired === true)).toBe(false);

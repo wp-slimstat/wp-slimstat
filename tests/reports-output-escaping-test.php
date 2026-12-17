@@ -58,31 +58,22 @@ if (!defined('WP_ADMIN')) {
 
 require_once $wp_load_path;
 require_once ABSPATH . WPINC . '/http.php';
+require_once ABSPATH . WPINC . '/class-wp-http.php';
 require_once ABSPATH . WPINC . '/kses.php';
 // SHORTINIT does not load the block parser stack needed by the default pre_kses hook.
 remove_all_filters('pre_kses');
 
-// Nor does it load the HTML API, which wp_kses_hair() has depended on since core moved
-// attribute parsing onto WP_HTML_Tag_Processor. Without it the first wp_kses_post() of a
-// tag-bearing user agent fatals with "Class WP_HTML_Tag_Processor not found" and the lane dies
-// mid-run — measured here against WordPress 7.1.
-//
-// Measured one at a time against this file's own payloads: tag-processor, attribute-token and
-// decoder are REQUIRED (dropping any one fatals). The other two are reachable only by inputs
-// this file does not yet feed — a named entity inside an attribute, and a duplicate attribute —
-// and are kept so adding such a payload does not resurrect the fatal. text-replacement is NOT
-// here: it is the write path (set_attribute/get_updated_html) and wp_kses_hair only reads.
-//
-// A glob would be worse, not more future-proof: sorted, class-wp-html-processor.php comes first
-// and extends WP_HTML_Tag_Processor, so globbing this directory fatals. Order does not matter
-// among the five below — none extends another — and each is guarded so an older core that ships
-// fewer of them still boots.
+// SHORTINIT omits the HTML API used by KSES. Load its parser and attribute-edit dependencies, guarded
+// for older cores. WordPress 7.2 also calls WP_HTML_Processor::is_void(); its parent
+// WP_HTML_Tag_Processor must be loaded first. No processor instance is constructed.
 foreach ([
     'html5-named-character-references.php',
     'class-wp-html-decoder.php',
     'class-wp-html-span.php',
+    'class-wp-html-text-replacement.php',
     'class-wp-html-attribute-token.php',
     'class-wp-html-tag-processor.php',
+    'class-wp-html-processor.php',
 ] as $html_api_file) {
     $html_api_path = ABSPATH . WPINC . '/html-api/' . $html_api_file;
     if (file_exists($html_api_path)) {
@@ -194,6 +185,7 @@ if (!class_exists('wp_slimstat')) {
             'rows_to_show'                   => 20,
             'show_hits'                      => 'off',
             'show_display_name'              => 'off',
+            'convert_ip_addresses'          => 'off',
             'show_complete_user_agent_tooltip' => 'off',
             'limit_results'                  => 0,
         ];
@@ -356,7 +348,7 @@ class TestDataProvider
 require_once __DIR__ . '/../src/Reports/ReportData.php';
 require_once __DIR__ . '/../admin/view/wp-slimstat-reports.php';
 
-function render_column(string $column, ?string $value): string
+function render_column(string $column, ?string $value, string $where = '', bool $use_date_filters = true): string
 {
     $test_data = [
         [$column => $value, 'counthits' => 1],
@@ -367,12 +359,27 @@ function render_column(string $column, ?string $value): string
         'columns'   => $column,
         'type'      => 'top',
         'raw'       => make_data_callback($test_data),
-        'where'     => '',
+        'where'     => $where,
         'filter_op' => 'equals',
+        'use_date_filters' => $use_date_filters,
     ]);
 
     return ob_get_clean();
 }
+
+// Live rows use their own five-minute window; the selected period's total cannot
+// be their denominator, even when it happens to be nonzero.
+foreach ([0, 1, 100] as $historical_pageviews) {
+    wp_slimstat_db::$pageviews = $historical_pageviews;
+    $live_row = render_column('ip', '192.0.2.1', '', false);
+    assert_contains('class="slimstat-count-pct" dir="ltr">1</span>', $live_row, 'Live count stays visible independently of historical totals');
+    assert_not_contains('class="slimstat-pct"', $live_row, 'Live rows do not divide by the selected historical period');
+    assert_not_contains('slimstat-tooltip-bar-wrap', $live_row, 'Live rows do not draw a bar from an unrelated denominator');
+}
+wp_slimstat_db::$pageviews = 100;
+$period_row = render_column('ip', '192.0.2.1');
+assert_contains('(1.00%)', $period_row, 'Period-scoped rows retain their measured percentage');
+assert_contains('style="width:1%"', $period_row, 'Period-scoped rows retain their percentage bar');
 
 function extract_href(string $html): string
 {
@@ -382,6 +389,48 @@ function extract_href(string $html): string
     }
 
     return '';
+}
+
+// SHORTINIT omits URL helpers. Keep a port and subdirectory in the site fixture.
+if (!function_exists('get_site_url')) {
+    function get_site_url($blog_id = null) { return 'https://example.test:8443/subsite'; }
+}
+$resource = '/wp-login.php?redirect_to=http://example.test:9790/wp-admin/&reauth=1';
+wp_slimstat::$settings['convert_resource_urls_to_titles'] = 'no';
+$resource_html = render_column('resource', $resource, 'resource IS NOT NULL');
+assert_same('https://example.test:8443' . $resource, html_entity_decode(extract_href($resource_html), ENT_QUOTES), 'Resource open links survive KSES with a URL and port in their query');
+foreach (['/subsite/a%2Fb?value=a%26b', '/search?q=日本語', 'https://other.example/path?next=http://example.test:9790/'] as $path) {
+    $expected = strpos($path, 'https://') === 0 ? $path : 'https://example.test:8443' . $path;
+    $expected = str_replace('日本語', '%E6%97%A5%E6%9C%AC%E8%AA%9E', $expected);
+    assert_same($expected, html_entity_decode(extract_href(render_column('resource', $path, 'resource IS NOT NULL')), ENT_QUOTES), 'Resource open links preserve encoded paths, Unicode and absolute URLs');
+}
+assert_same('', extract_href(render_column('resource', 'javascript:alert(1)', 'resource IS NOT NULL')), 'Unsafe resource schemes remain blocked');
+
+// The Users by Page renderer must also accept supplied historical rows with a NULL resource.
+set_error_handler(static function ($severity, $message, $file, $line) {
+    throw new ErrorException($message, 0, $severity, $file, $line);
+});
+try {
+    foreach ([null, ''] as $missing_resource) {
+        assert_same(get_site_url(), wp_slimstat_reports::get_resource_url($missing_resource), 'Missing resources keep the existing empty-path URL');
+        ob_start();
+        try {
+            wp_slimstat_reports::show_group_by([
+                'columns'      => 'resource',
+                'column_group' => 'username',
+                'raw'          => make_data_callback([
+                    ['resource' => $missing_resource, 'column_group' => 'historical-user', 'counthits' => 2],
+                ]),
+            ]);
+        } finally {
+            $group_html = ob_get_clean();
+        }
+        assert_contains('historical-user', $group_html, 'Users by Page preserves the user when the resource is missing');
+        assert_contains('<span>2</span>', $group_html, 'Users by Page preserves the count when the resource is missing');
+        assert_same(get_site_url(), extract_href($group_html), 'Users by Page keeps its existing empty-path link');
+    }
+} finally {
+    restore_error_handler();
 }
 
 // A nonempty numeric name must survive rendering, while genuinely missing names stay Guest.
@@ -401,6 +450,7 @@ foreach (['username', 'author'] as $column) {
 $html = render_column('fingerprint', 'abc123def456');
 assert_contains('abc123def456', $html, 'Clean fingerprint must appear in rendered output');
 assert_contains('slimstat-filter-link', $html, 'Filter link must be rendered');
+assert_contains('<span dir="auto">abc123def456</span>', str_replace("'", '"', $html), 'Filter direction survives KSES on supported WordPress versions');
 assert_contains('fingerprint', $html, 'href must reference fingerprint column');
 
 // Test 2: Script tag in fingerprint is escaped via esc_html() in the default case.
@@ -426,7 +476,7 @@ assert_not_contains("onclick='alert(1)'", $html, 'Raw onclick must not appear in
 // Test 6: The filter link href uses real esc_url() output and is not double-escaped.
 $html = render_column('fingerprint', 'testvalue');
 $href = extract_href($html);
-assert_true(1 === preg_match('/&(?:#038|amp);fs%5Bfingerprint%5D=/', $href), 'Real esc_url() and KSES must HTML-escape query separators');
+assert_true(1 === preg_match('/&(?:#0?38|amp);fs%5Bfingerprint%5D=/', $href), 'Real esc_url() and KSES must HTML-escape query separators');
 assert_not_contains('&amp;amp;', $html, 'href must not be double-escaped');
 
 // Test 7: Filter values are pre-encoded before fs_url() so parse_filters preserves delimiters.

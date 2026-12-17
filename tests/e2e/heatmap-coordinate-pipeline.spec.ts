@@ -71,6 +71,16 @@ add_action('template_redirect', static function(){
       expect(drawn.find((p:any)=>p.x===121)).toMatchObject({y:131,value:2});
       expect(data.clicks.legacy).toEqual([]);
       for(const point of expected) expect(data.clicks.bins.some((b:any)=>Math.abs(b.x-point.x)<=2&&Math.abs(b.y-point.y)<=2)).toBe(true);
+      // A notice shifts the targets after capture without changing viewport or page height.
+      // Stored coordinates stay untouched; the live overlay follows the recorded element offsets.
+      await frame.locator('button').evaluateAll(nodes=>nodes.forEach(node=>{
+        (node as HTMLElement).style.top=(parseFloat(getComputedStyle(node).top)+80)+'px';
+      }));
+      await expect.poll(()=>frame.locator('body').evaluate(()=>(window as any).__heatmapPoints)).toEqual(
+        drawn.map((p:any)=>({...p,y:p.y+(p.tip ? 80 : 0)}))
+      );
+      const [afterLayout]=await getPool().query('SELECT x,y,vw,vh FROM wp_slim_heatmap WHERE id=? AND kind=0 ORDER BY seq',[id]);
+      expect(afterLayout).toEqual(stored);
       await page.locator('.ss-hmv-stage').screenshot({path:info.outputPath(`embedded-${device}.png`)});
       const standalone=await browser.newContext({viewport:{width,height},deviceScaleFactor:dpr,storageState:await page.context().storageState()});
       await standalone.addInitScript(recordPoints);

@@ -1,27 +1,20 @@
 target:    readme.txt
 gate:      composer test:db-floor-metadata
 kind:      restore-defect
-expect:    has no `= 6.1.0 =` entry under `== Upgrade Notice ==`
-rationale: Deletes the current Upgrade Notice entry and leaves a dateless changelog heading; only section-scoped extraction rejects it.
+expect:    has no `= 6.1.5 =` entry under `== Upgrade Notice ==`
+rationale: Moves the current Upgrade Notice entry under == Changelog == with a dateless heading; a whole-file search still finds it, only section-scoped extraction rejects it.
 ---
 --- a/readme.txt
 +++ b/readme.txt
-@@ -158,9 +158,6 @@
- 
+@@ -167,5 +167,2 @@
  == Upgrade Notice ==
- 
--= 6.1.0 =
--Older versions keep working and added columns stay. This update removes no rows. Adds Copy AI Prompt, AI Analysis, city drilldown and video tutorials. Fixes privacy exports, consent, tracking and report accuracy. Back up first; database repairs still wait for your click.
 -
- = 6.0.0 =
- SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster reports. Back up first. The update adds columns and indexes and removes no rows; older versions keep working and the added columns stay. Database steps wait for your click. Some totals change on purpose: see changelog.
+-= 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
  
-@@ -171,7 +168,7 @@
+@@ -186,2 +183,5 @@
  
- * **Form Analytics:** discover supported forms automatically and compare observed visits, starts, builder-confirmed completions, devices, sources and trends. Uses SlimStat privacy settings without collecting answers. Native dates, filters, saved segments and Copy AI Prompt work on the new report.
- 
--= 6.1.0 - 2026-11-04 =
-+= 6.1.0 =
- 
- **New**
- 
++= 6.1.5 =
++Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
++
+ = 6.1.5 - 2026-12-15 =
