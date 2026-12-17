@@ -2524,22 +2524,25 @@ class wp_slimstat_admin
             return 0;
         }
 
+        $front_page = 'page' === get_option('show_on_front') ? (int) get_option('page_on_front') : 0;
         $resource_clauses = [];
         $resource_values = [];
         foreach ($GLOBALS['wp_query']->posts as $a_post) {
             self::$data_for_column['url'][$a_post->ID] = wp_parse_url(get_permalink($a_post->ID));
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
             $url = self::$data_for_column['url'][$a_post->ID];
-            if (false === strpos($url, '?')) {
-                $resource_clauses[] = 'resource LIKE %s ESCAPE 0x5c';
-                $resource_values[] = wp_slimstat::$wpdb->esc_like($url) . '%';
-            } else {
-                // Exclude other IDs before GROUP BY/LIMIT, not only while assigning counts.
-                $resource_clauses[] = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
-                $resource_values[] = $url;
-                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '&') . '%';
-                $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
+            $separator = false === strpos($url, '?') ? '?' : '&';
+            // Bound paths and query IDs before grouping, so unrelated rows cannot consume the limit.
+            $clause = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
+            $resource_values[] = $url;
+            $resource_values[] = wp_slimstat::$wpdb->esc_like($url . $separator) . '%';
+            $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
+            if ($front_page === (int) $a_post->ID) {
+                // Plain permalinks share the home path; recorded content identifies its own visits.
+                $clause = '(' . $clause . ' AND content_id = %d)';
+                $resource_values[] = $front_page;
             }
+            $resource_clauses[] = $clause;
         }
 
         /**
@@ -2553,10 +2556,15 @@ class wp_slimstat_admin
 
         $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
         $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
+        $front_page_select = '';
+        if (isset(self::$data_for_column['url'][$front_page])) {
+            $front_page_select = ", COUNT( DISTINCT CASE WHEN content_id = %d THEN {$column} END ) AS front_page_hits";
+            array_unshift($resource_values, $front_page);
+        }
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
         $sql = wp_slimstat::$wpdb->prepare("
-			SELECT resource, COUNT( DISTINCT {$column} ) as counthits
+			SELECT resource, COUNT( DISTINCT {$column} ) as counthits {$front_page_select}
 			FROM {$GLOBALS['wpdb']->prefix}slim_stats
 			WHERE " . $where . '
 			GROUP BY resource
@@ -2568,13 +2576,11 @@ class wp_slimstat_admin
         foreach (self::$data_for_column['url'] as $post_id => $a_url) {
             self::$data_for_column['count'][$post_id] = 0;
 
-            foreach ($results as $i => $a_row) {
-                $matches = false === strpos($a_url, '?')
-                    ? false !== strpos($a_row['resource'], (string) $a_url)
-                    : ($a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . '&') || 0 === strpos($a_row['resource'], $a_url . '#'));
+            $separator = false === strpos($a_url, '?') ? '?' : '&';
+            foreach ($results as $a_row) {
+                $matches = $a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . $separator) || 0 === strpos($a_row['resource'], $a_url . '#');
                 if ($matches) {
-                    self::$data_for_column['count'][$post_id] += $a_row['counthits'];
-                    unset($results[$i]);
+                    self::$data_for_column['count'][$post_id] += $front_page === (int) $post_id ? $a_row['front_page_hits'] : $a_row['counthits'];
                 }
             }
         }
@@ -2619,9 +2625,12 @@ class wp_slimstat_admin
         $count = empty(self::$data_for_column['count'][$_post_id]) ? 0 : self::$data_for_column['count'][$_post_id];
 
         $url = self::$data_for_column['url'][$_post_id];
-        $operator = false === strpos($url, '?') ? 'starts_with' : 'matches';
-        $value = 'matches' === $operator ? '^' . preg_quote($url) . '([&#]|$)' : $url;
-        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url('resource ' . $operator . ' ' . rawurlencode($value) . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
+        $boundary = false === strpos($url, '?') ? '([?#]|$)' : '([&#]|$)';
+        $filter = 'resource matches ' . rawurlencode('^' . preg_quote($url) . $boundary);
+        if ('page' === get_option('show_on_front') && (int) get_option('page_on_front') === (int) $_post_id) {
+            $filter .= '&&&content_id equals ' . (int) $_post_id;
+        }
+        echo '<a href="' . esc_url(wp_slimstat_reports::fs_url($filter . '&&&interval equals -' . wp_slimstat::$settings['posts_column_day_interval'])) . '">' . esc_html($count) . '</a>';
         $post = get_post($_post_id);
         if (self::can_view_stats() && $post && 'publish' === $post->post_status && in_array($post->post_type, ['post', 'page'], true) && current_user_can('read_post', $_post_id)) {
             $page = \SlimStat\Heatmap\Query::pageKeyFromUrl((string) get_permalink($post));

@@ -148,7 +148,7 @@ require_once __DIR__ . '/lib/source-scan.php';
 function wp_strip_all_tags($text) { return strip_tags(preg_replace('#<(script|style)[^>]*>.*?</\1>#is', '', $text)); }
 function wp_kses($text, $allowed) { return strip_tags($text, '<' . implode('><', array_keys($allowed)) . '>'); }
 function wpautop($text) { return '<p>' . $text . '</p>'; }
-function get_option($name, $default = []) { return $GLOBALS['saved_filters_fixture'] ?? $default; }
+function get_option($name, $default = []) { return ['show_on_front' => 'page', 'page_on_front' => 1][$name] ?? ($GLOBALS['saved_filters_fixture'] ?? $default); }
 class wp_slimstat_reports { public static $last_filters; public static function fs_url($filters) { self::$last_filters = $filters; return '/admin?filter="onmouseover="attack'; } }
 $admin = file_get_contents(__DIR__ . '/../admin/index.php');
 $methods = '';
@@ -169,7 +169,19 @@ SlimstatAdminRenderProbe::$data_for_column = ['url' => [7 => '/page'], 'count' =
 ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); $column = ob_get_clean();
 check(strpos($column, '<script>') === false && strpos($column, '&lt;script&gt;') !== false, 'column count unescaped');
 check(strpos($column, 'filter=&quot;onmouseover=&quot;') !== false, 'column URL attribute unescaped');
-check(strpos(wp_slimstat_reports::$last_filters, 'resource starts_with ') === 0, 'pretty permalink column keeps prefix matching');
+check(strpos(wp_slimstat_reports::$last_filters, 'resource matches ') === 0, 'pretty permalink column bounds the path');
+foreach (['/about/', '/wordpress/about/', '/literal_%/post'] as $url) {
+    SlimstatAdminRenderProbe::$data_for_column['url'][7] = $url;
+    ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
+    check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'missing bounded resource filter');
+    $pattern = '~' . rawurldecode($match[1]) . '~';
+    foreach ([$url => 1, $url . '?campaign=one' => 1, $url . '#intro' => 1, $url . 'child/' => 0, '/other' . $url => 0] as $resource => $expected) {
+        check(preg_match($pattern, $resource) === $expected, 'pretty permalink link matches the wrong resource: ' . $resource);
+    }
+}
+SlimstatAdminRenderProbe::$data_for_column['url'][1] = '/';
+ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 1); ob_end_clean();
+check(strpos(wp_slimstat_reports::$last_filters, '&&&content_id equals 1') !== false, 'front page filter includes other plain-permalink content');
 SlimstatAdminRenderProbe::$data_for_column['url'][7] = '/?page_id=3';
 ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
 check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'plain permalink column uses a bounded query match');
