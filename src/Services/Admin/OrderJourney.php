@@ -226,7 +226,7 @@ final class OrderJourney {
 			/* translators: %s: approximate time from the first retained pageview to the order. */
 			echo '<p>' . esc_html( sprintf( __( 'Recorded time to order: %s', 'wp-slimstat' ), human_time_diff( (int) $summary['first_dt'], $end ) ) ) . '</p><p><a href="' . esc_url( admin_url( 'admin.php?page=slimview7' ) ) . '">' . esc_html__( 'Explore content and sales in Ecommerce', 'wp-slimstat' ) . '</a></p>';
 		} else {
-			InsightPanel::preview( 'order-journey', __( 'Measure time to order and explore content that leads to sales with Pro', 'wp-slimstat' ) );
+			InsightPanel::preview( 'order-journey', __( 'See recorded time to order, browse longer checkout visits and explore deeper Ecommerce reports with Pro.', 'wp-slimstat' ) );
 		}
 	}
 }

@@ -9,6 +9,8 @@
 
 **Improved**
 
+* New insight panels explain their Pro additions with contextual examples. Hide a Pro preview without hiding your stats; existing customers get activation or license guidance.
+
 * With default client tracking, SlimStat keeps setup writes off the first public page after activation. Pageviews still save in a separate request.
 * A failed live analytics read is no longer remembered as zero traffic. The Dashboard summary offers a retry and does not show database errors.
 

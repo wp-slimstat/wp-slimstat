@@ -176,7 +176,7 @@ final class PostStats {
 				echo '<p><a href="' . esc_url( $heatmap ) . '">' . esc_html__( 'Heatmap of this page', 'wp-slimstat' ) . '</a></p>';
 			}
 		} else {
-			InsightPanel::preview( 'post-editor', __( 'Explore trends, time on page, and heatmaps with Pro', 'wp-slimstat' ) );
+			InsightPanel::preview( 'post-editor', __( 'See how this page’s traffic changes over 28 days. Pro adds the daily trend, measured time on page and a link to its heatmap.', 'wp-slimstat' ) );
 		}
 	}
 }

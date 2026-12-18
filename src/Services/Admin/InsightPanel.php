@@ -25,17 +25,30 @@ final class InsightPanel {
 
 	/** A labeled illustration, never real data concealed with CSS. */
 	public static function preview( string $placement, string $benefit ): void {
-		// Installed Pro users already have license guidance; do not ask them to buy it again.
-		if ( \wp_slimstat::pro_plugin_active() ) {
+		if ( ! current_user_can( 'manage_options' ) ) { return; }
+		$recovery = \SlimStat\Services\ProLicense::action();
+		$activation = ProLinks::activation();
+		if ( $recovery || $activation ) {
+			$action = $recovery ?: [ __( 'Activate Pro', 'wp-slimstat' ), $activation ];
+			echo '<p class="slimstat-insight__recovery">' . esc_html__( 'Complete Pro setup to use these insights. Your settings and data are kept.', 'wp-slimstat' ) . ' <a href="' . esc_url( $action[1] ) . '">' . esc_html( $action[0] ) . '</a></p>';
 			return;
 		}
+		$key = 'insight-' . $placement;
+		$stamp = hash( 'sha256', 'insight-preview' );
+		if ( \wp_slimstat::pro_plugin_active() || 'on' !== ( \wp_slimstat::$settings['display_notifications'] ?? 'on' )
+			|| \wp_slimstat_admin::notice_is_dismissed( $key, $stamp ) ) { return; }
+		$labels = [
+			'post-editor' => __( 'Explore Pro page insights', 'wp-slimstat' ),
+			'dashboard-home' => __( 'See the Pro live chart', 'wp-slimstat' ),
+			'order-journey' => __( 'Explore Pro order insights', 'wp-slimstat' ),
+		];
 		?>
-		<div class="slimstat-insight__pro">
+		<div class="slimstat-insight__pro" data-preview-key="<?php echo esc_attr( $key ); ?>">
 			<div class="slimstat-insight__sample" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
 			<p><strong><?php echo esc_html( $benefit ); ?></strong><br><span><?php esc_html_e( 'Pro feature preview, not your data', 'wp-slimstat' ); ?></span></p>
-			<?php if ( current_user_can( 'manage_options' ) ) : ?>
-				<a class="button" href="<?php echo esc_url( ProLinks::url( 'admin-insights', $placement ) ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'See it in Pro', 'wp-slimstat' ); ?><span class="screen-reader-text"> <?php esc_html_e( '(opens in a new tab)', 'wp-slimstat' ); ?></span></a>
-			<?php endif; ?>
+			<a class="button" href="<?php echo esc_url( ProLinks::url( 'admin-insights', $placement, true, 'ss-pro-' . $placement ) ); ?>"><?php echo esc_html( $labels[$placement] ?? __( 'Explore Pro', 'wp-slimstat' ) ); ?></a>
+			<button type="button" class="button-link" data-dismiss-preview data-stamp="<?php echo esc_attr( $stamp ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'slimstat_dismiss_notice|' . $key . '|' . $stamp . '|0' ) ); ?>"><?php esc_html_e( 'Hide Pro preview', 'wp-slimstat' ); ?></button>
+			<p class="slimstat-insight__dismiss-error" role="status" hidden><?php esc_html_e( 'Could not save dismissal. Try again.', 'wp-slimstat' ); ?></p>
 		</div>
 		<?php
 	}

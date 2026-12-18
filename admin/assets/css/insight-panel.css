@@ -30,3 +30,5 @@
 .slimstat-insight .slimstat-insight__journey { margin-inline-start: 1.5em; overflow-wrap: anywhere; }
 .slimstat-insight .slimstat-insight__journey > li { margin-block-end: 1em; }
 .slimstat-insight .slimstat-insight__journey ul { list-style: disc; margin-inline-start: 1.5em; }
+
+.slimstat-insight__pro [data-dismiss-preview] { position: relative; display: block; margin-block-start: 12px; min-height: 24px; }

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { ADMIN_USER } from './helpers/env';
 import { runWordPressFixture } from './helpers/chart';
+import { requireProBooted, setProLicense } from './helpers/pro-state';
 import { closeDb, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, snapshotOption, restoreOption } from './helpers/setup';
 
 const widget = '#slimstat_dashboard_insights';
@@ -85,14 +86,14 @@ test('FREE shows exact counts, a literal drilldown and one labeled PRO preview @
   const url = new URL((await link.getAttribute('href'))!);
   expect(url.searchParams.get('fs[resource]')).toBe('equals /insight-page-0');
   expect(url.searchParams.get('page')).toBe('slimview2');
-  if (licenseState === 'no-pro') expect(new URL((await panel.getByRole('link', { name: /See it in Pro/ }).getAttribute('href'))!).searchParams.get('utm_content')).toBe('dashboard-home');
+  if (licenseState === 'no-pro') expect(new URL((await panel.getByRole('link', { name: /See the Pro live chart/ }).getAttribute('href'))!).searchParams.get('utm_content')).toBe('dashboard-home');
 });
 
 test('empty data and disabled tracking give useful next steps without upsells @compat', async ({ page }) => {
   fixture(0, 0);
   await openWidget(page);
   await expect(page.locator(widget)).toContainText('No visits recorded yet today');
-  await expect(page.locator(widget).getByRole('link', { name: /See it in Pro/ })).toHaveCount(0);
+  await expect(page.locator(widget).getByRole('link', { name: /See the Pro live chart/ })).toHaveCount(0);
   await setSlimstatOptions({ is_tracking: 'no' });
   await page.reload();
   await page.locator(widget).scrollIntoViewIfNeeded();
@@ -349,5 +350,84 @@ $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_na
     expect((await response.json()).data.html).toContain('Top pages today');
   } finally {
     runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php');`);
+  }
+});
+
+
+test('locked and unverifiable licenses offer recovery beside the Free stats @compat', async ({ page }) => {
+  await requireProBooted(page);
+  fixture();
+  try {
+    await setSlimstatOptions({ display_notifications: 'no' });
+    for (const [state, label] of [['none', 'Activate license'], ['invalid', 'Open License settings'], ['unreachable', 'Open License settings']] as const) {
+      expect(await setProLicense(page, state)).toBe(state === 'unreachable' ? 'unverified' : state);
+      await openWidget(page);
+      const panel = page.locator(widget);
+      await expect(panel.locator('.slimstat-insight__metrics strong')).toHaveText(['3', '6']);
+      await expect(panel.locator('.slimstat-insight__recovery').getByRole('link', { name: label })).toHaveAttribute('href', /page=slimconfig&tab=8$/);
+      await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
+    }
+  } finally {
+    await setProLicense(page, 'valid');
+    await setSlimstatOptions({ display_notifications: 'on' });
+  }
+});
+
+test('new insight previews keep context, recover from dismissal failure and retain stats after hiding @compat', async ({ page }) => {
+  const saved = runWordPressFixture(`<?php
+$user=get_user_by('login','${ADMIN_USER}'); $key='slimstat_notice_dismissals_'.get_current_blog_id();
+echo wp_json_encode(['plugins'=>get_option('active_plugins'), 'meta'=>get_user_meta($user->ID,$key,true)]);
+deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php'); delete_user_meta($user->ID,$key);
+`);
+  try {
+    await setSlimstatOptions({ display_notifications: 'on' });
+    fixture();
+    await openWidget(page);
+    const panel = page.locator(widget);
+    const installed = runWordPressFixture("<?php echo (int) file_exists(WP_PLUGIN_DIR.'/wp-slimstat-pro/wp-slimstat-pro.php');");
+    if (installed === '1') {
+      await expect(panel.getByRole('link', { name: 'Activate Pro', exact: true })).toHaveAttribute('href', /plugins.php$/);
+      await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
+      return;
+    }
+    const invitation = panel.getByRole('link', { name: 'See the Pro live chart' });
+    await invitation.click();
+    await expect(page).toHaveURL(/page=slimpro.*utm_content=dashboard-home#ss-pro-dashboard-home$/);
+    const section = page.locator('#ss-pro-dashboard-home');
+    await expect(section.getByRole('heading', { name: 'Live activity on your Dashboard' })).toBeVisible();
+    await expect(section).toContainText('Illustrative example, not your data');
+    const purchase = new URL((await section.getByRole('link', { name: /Get Pro for these insights/ }).getAttribute('href'))!);
+    expect(purchase.searchParams.get('utm_content')).toBe('dashboard-home');
+    expect(purchase.searchParams.get('utm_campaign')).toBe('admin-insights');
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const dir of ['ltr', 'rtl']) {
+        await page.evaluate(d => { document.documentElement.dir=d; }, dir);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth+1)).toBe(true);
+      }
+    }
+    await page.clock.install();
+    await openWidget(page);
+    await page.route('**/admin-ajax.php', route => route.request().postData()?.includes('action=slimstat_dismiss_notice') ? route.fulfill({ status: 500, body: '{}' }) : route.continue());
+    await panel.getByRole('button', { name: 'Hide Pro preview' }).click();
+    await expect(panel).toContainText('Could not save dismissal. Try again.');
+    await expect(panel.getByRole('button', { name: 'Hide Pro preview' })).toBeEnabled();
+    await page.unroute('**/admin-ajax.php');
+    await panel.getByRole('button', { name: 'Hide Pro preview' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
+    await expect(panel.locator('.slimstat-insight__metrics strong')).toHaveText(['3', '6']);
+    await openWidget(page);
+    await expect(panel.locator('.slimstat-insight__metrics strong')).toHaveText(['3', '6']);
+    await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
+    const refreshed = page.waitForResponse(response => response.request().postData()?.includes('action=slimstat_dashboard_insights') === true);
+    await page.clock.runFor(60000);
+    expect((await refreshed).ok()).toBe(true);
+    await expect(panel.locator('.slimstat-insight__metrics strong')).toHaveText(['3', '6']);
+    await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
+    const records=JSON.parse(runWordPressFixture(`<?php $u=get_user_by('login','${ADMIN_USER}'); echo wp_json_encode(get_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id(),true));`));
+    expect(Object.keys(records)).toEqual(['insight-dashboard-home']);
+  } finally {
+    runWordPressFixture(`<?php $v=json_decode(base64_decode('${Buffer.from(saved).toString('base64')}'),true); $u=get_user_by('login','${ADMIN_USER}');update_option('active_plugins',$v['plugins']);update_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id(),$v['meta']);`);
   }
 });

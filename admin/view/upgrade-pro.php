@@ -3,7 +3,8 @@
 if (!defined('ABSPATH')) { exit; }
 $is_pro = wp_slimstat::pro_is_installed();
 // Pro is active but locked (no key, wrong site, expired or unverified): the next step is its license, not a purchase.
-$buyer = !$is_pro && !wp_slimstat::pro_plugin_active();
+$activation = \SlimStat\Utils\ProLinks::activation();
+$buyer = current_user_can('manage_options') && !$is_pro && !wp_slimstat::pro_plugin_active() && '' === $activation;
 $commerce = \SlimStat\Ecommerce\Integration::available();
 $pricing = \SlimStat\Utils\ProLinks::fromRequest();
 
@@ -82,21 +83,23 @@ $groups = [
                         <?php if ($commerce && \SlimStat\Ecommerce\Report::canView()) : ?><a class="ss-pro-link" href="<?php echo esc_url(admin_url('admin.php?page=slimview7')); ?>"><?php esc_html_e('Open Ecommerce', 'wp-slimstat'); ?></a><?php endif; ?>
                     <?php elseif (!$buyer) : ?>
                         <?php // The license banner's own first step; users who cannot manage the license get none and the banner says why. ?>
-                        <?php if ($license_step = \SlimStat\Services\ProLicense::action()) : ?><a class="button button-primary ss-pro-cta" href="<?php echo esc_url($license_step[1]); ?>"><?php echo esc_html($license_step[0]); ?></a><?php endif; ?>
+                        <?php if ($license_step = (\SlimStat\Services\ProLicense::action() ?: ($activation ? [__('Activate Pro', 'wp-slimstat'), $activation] : []))) : ?><a class="button button-primary ss-pro-cta" href="<?php echo esc_url($license_step[1]); ?>"><?php echo esc_html($license_step[0]); ?></a><?php endif; ?>
                     <?php else : ?>
                         <a class="button ss-pro-cta" href="<?php echo esc_url(\SlimStat\Utils\ProLinks::fromRequest(true, 'hero')); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Upgrade to Pro', 'wp-slimstat'); ?></a>
                         <a class="ss-pro-link" href="<?php echo esc_url($pricing); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Compare all plans', 'wp-slimstat'); ?></a>
                     <?php endif; ?>
                 </div>
-                <?php if ($buyer) : ?><p class="ss-pro-proof"><span aria-hidden="true">&#9733;</span> <?php esc_html_e('4.8/5 on WordPress.org · Trusted by 70,000+ sites · 14-day money-back guarantee', 'wp-slimstat'); ?></p><?php endif; ?>
+                <?php if ($buyer) : ?><p class="ss-pro-proof"><span aria-hidden="true">&#9733;</span> <?php esc_html_e('4.8/5 on WordPress.org · 14-day money-back guarantee', 'wp-slimstat'); ?></p><?php endif; ?>
             </div>
             <nav class="ss-pro-toc" aria-labelledby="ss-pro-toc-title">
                 <p id="ss-pro-toc-title"><?php echo esc_html($is_pro ? __('In your plan', 'wp-slimstat') : __('In Pro', 'wp-slimstat')); ?></p>
                 <ol>
+                    <li><a href="#ss-pro-new-insights"><?php esc_html_e('New: insights where you work', 'wp-slimstat'); ?></a></li>
                     <?php foreach ($groups as $group) : ?><li><a href="#ss-pro-<?php echo esc_attr($group[0]); ?>"><?php echo esc_html($group[1]); ?></a><span><?php echo esc_html(sprintf(/* translators: %s: number of features in this group. */ _n('%s feature', '%s features', count($group[3]), 'wp-slimstat'), number_format_i18n(count($group[3])))); ?></span></li><?php endforeach; ?>
                 </ol>
             </nav>
         </header>
+        <?php wp_slimstat_admin::get_template('pro-insights', ['is_pro' => $is_pro, 'buyer' => $buyer, 'activation' => $activation]); ?>
         <?php foreach ($groups as $i => [$id, $title, $line, $features]) : ?>
         <section class="ss-pro-group ss-pro-reveal" id="ss-pro-<?php echo esc_attr($id); ?>" aria-labelledby="ss-pro-<?php echo esc_attr($id); ?>-title" style="--i: <?php echo (int) $i + 1; ?>">
             <div>
@@ -143,7 +146,7 @@ $groups = [
             <div>
                 <details><summary><span dir="auto"><?php esc_html_e('Will I lose my existing reports or settings?', 'wp-slimstat'); ?></span></summary><p><?php esc_html_e('No. Pro runs alongside the free plugin and reads the same data, so your reports, settings and history stay as they are.', 'wp-slimstat'); ?></p></details>
                 <details><summary><span dir="auto"><?php esc_html_e('Does Pro send my analytics to a third party?', 'wp-slimstat'); ?></span></summary><p><?php esc_html_e('Only to services you choose. Pro reads the analytics already in your database. Advanced Whois uses the geolocation provider you chose in Settings, AI Analysis sends a report to your connected AI provider only when you ask for an analysis, and only license checks and updates contact wp-slimstat.com.', 'wp-slimstat'); ?></p></details>
-                <details><summary><span dir="auto"><?php esc_html_e('What happens if my license expires?', 'wp-slimstat'); ?></span></summary><p><?php esc_html_e('The free plugin keeps working and your data stays in your database. Renew to keep receiving Pro updates.', 'wp-slimstat'); ?></p></details>
+                <details><summary><span dir="auto"><?php esc_html_e('What happens if my license expires?', 'wp-slimstat'); ?></span></summary><p><?php esc_html_e('Pro features lock when your license expires. Free analytics keeps working, and your settings and data are kept. Renew and activate a valid license for this site to use Pro features and receive updates and support.', 'wp-slimstat'); ?></p></details>
                 <details><summary><span dir="auto"><?php esc_html_e('Which license do I need for several sites?', 'wp-slimstat'); ?></span></summary><p><?php esc_html_e('Each plan covers a set number of sites.', 'wp-slimstat'); ?> <a href="<?php echo esc_url($pricing); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('See plans for several sites', 'wp-slimstat'); ?></a></p></details>
             </div>
         </section>
