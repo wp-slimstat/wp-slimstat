@@ -18,41 +18,63 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
   test.afterEach(async () => { await restoreSlimstatOptions(); await restoreAllOptions(); });
   test.afterAll(async () => { await uninstallOptionMutator(); await closeDb(); });
 
-  for (const mode of ['on', 'off']) {
-    test(`strict consent blocks cookieless counts before choice, decline and withdrawal (client=${mode})`, async ({ browser }) => {
-      await setSlimstatOptions({ consent_strict: 'on', javascript_mode: mode, anonymous_tracking: 'on',
-        set_tracker_cookie: 'off', anonymize_ip: 'on' });
-      const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-      const marker = `strict-${mode}-${Date.now()}`;
-      const count = async () => {
-        const [rows]: any = await getPool().query('SELECT COUNT(*) n FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
-        return Number(rows[0].n);
-      };
-      try {
-        const page = await context.newPage();
-        await page.goto(`${BASE_URL}/?privacy_audit=${marker}`);
-        await expect(page.locator('#slimstat-gdpr-banner')).toBeVisible();
-        await page.waitForTimeout(1000);
-        expect(await count()).toBe(0);
-        await page.locator('[data-consent="denied"]').click();
-        await page.reload();
-        await page.waitForTimeout(1000);
-        expect(await count()).toBe(0);
-        await page.locator('.slimstat-privacy-settings').click();
-        await page.locator('[data-consent="accepted"]').click();
-        await expect.poll(count).toBe(1);
-        await page.locator('.slimstat-privacy-settings').click();
-        await page.locator('[data-consent="denied"]').click();
-        await page.reload();
-        await page.waitForTimeout(1000);
-        expect(await count()).toBe(1);
-        expect((await context.cookies()).some(c => c.name === 'slimstat_tracking_code')).toBe(false);
-        await setSlimstatOptions({ consent_integration: '', use_slimstat_banner: 'off' });
-        await page.reload();
-        await page.waitForTimeout(1000);
-        expect(await count()).toBe(1);
-      } finally { await context.close(); }
-    });
+  const privacyModes = [
+    { name: 'visitor-cookie', anonymous_tracking: 'off', set_tracker_cookie: 'on', anonymize_ip: 'off', hash_ip: 'off' },
+    { name: 'daily-hash', anonymous_tracking: 'off', set_tracker_cookie: 'off', anonymize_ip: 'off', hash_ip: 'on' },
+    { name: 'limited-counts', anonymous_tracking: 'on', set_tracker_cookie: 'off', anonymize_ip: 'on', hash_ip: 'off' },
+  ];
+  const trackingModes = [
+    { name: 'client-rest', javascript_mode: 'on', tracking_request_method: 'rest' },
+    { name: 'client-ajax', javascript_mode: 'on', tracking_request_method: 'ajax' },
+    { name: 'client-bypass', javascript_mode: 'on', tracking_request_method: 'adblock_bypass' },
+    { name: 'server', javascript_mode: 'off', tracking_request_method: 'rest' },
+  ];
+  for (const { name: mode, ...tracking } of trackingModes) {
+    for (const { name: privacyMode, ...privacy } of privacyModes) {
+      test(`strict consent: ${mode}, ${privacyMode}, before choice, decline and withdrawal`, async ({ browser }) => {
+        await setSlimstatOptions({ consent_strict: 'on', ...tracking, ...privacy });
+        if (tracking.tracking_request_method === 'adblock_bypass') {
+          runWordPressFixture("<?php update_option('permalink_structure', '/%postname%/'); flush_rewrite_rules(false);");
+        }
+        const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+        const marker = `strict-${mode}-${privacyMode}-${Date.now()}`;
+        const count = async () => {
+          const [rows]: any = await getPool().query('SELECT COUNT(*) n FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
+          return Number(rows[0].n);
+        };
+        try {
+          const page = await context.newPage();
+          await page.goto(`${BASE_URL}/?privacy_audit=${marker}`);
+          await expect(page.locator('#slimstat-gdpr-banner')).toBeVisible();
+          await page.waitForTimeout(1000);
+          expect(await count()).toBe(0);
+          expect((await context.cookies()).some(c => c.name === 'slimstat_tracking_code')).toBe(false);
+          await page.locator('[data-consent="denied"]').click();
+          await page.reload();
+          await page.waitForTimeout(1000);
+          expect(await count()).toBe(0);
+          await page.locator('.slimstat-privacy-settings').click();
+          await page.locator('[data-consent="accepted"]').click();
+          await expect.poll(count).toBe(1);
+          await expect.poll(async () => (await context.cookies()).some(c => c.name === 'slimstat_tracking_code')).toBe(privacy.set_tracker_cookie === 'on');
+          const [accepted]: any = await getPool().query('SELECT ip,email,username,fingerprint FROM wp_slim_stats WHERE resource LIKE ?', [`%${marker}%`]);
+          if (privacy.hash_ip === 'on') expect(accepted[0].ip).toMatch(/^[0-9a-f]{39}$/);
+          if (privacyMode === 'limited-counts') {
+            for (const key of ['email', 'username', 'fingerprint']) expect(accepted[0][key] || '').toBe('');
+          }
+          await page.locator('.slimstat-privacy-settings').click();
+          await page.locator('[data-consent="denied"]').click();
+          await page.reload();
+          await page.waitForTimeout(1000);
+          expect(await count()).toBe(1);
+          expect((await context.cookies()).some(c => c.name === 'slimstat_tracking_code')).toBe(false);
+          await setSlimstatOptions({ consent_integration: '', use_slimstat_banner: 'off' });
+          await page.reload();
+          await page.waitForTimeout(1000);
+          expect(await count()).toBe(1);
+        } finally { await context.close(); }
+      });
+    }
   }
 
   test('cached-page withdrawal clears cookies on every legacy consent endpoint without permitting grants', async ({ browser }) => {
@@ -81,12 +103,19 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
   });
 
   test('privacy setup guidance is keyboard accessible and does not change saved options', async ({ page }) => {
-    await setSlimstatOptions({ consent_strict: 'on', consent_integration: '', use_slimstat_banner: 'off' });
+    await setSlimstatOptions({ privacy_review_notice: 'yes', consent_strict: 'on', consent_integration: '', use_slimstat_banner: 'off' });
     const [before]: any = await getPool().query("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview1`);
     await expect(page.getByText('No visits are counted until a working consent source is configured.', { exact: false })).toBeVisible();
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimconfig&tab=9`);
-    const summary = page.locator('summary').filter({ hasText: 'Finish your privacy setup' });
+    await expect(page.locator('.slimstat-settings-setup')).toHaveAttribute('open', '');
+    await expect(page.getByRole('link', { name: 'Review consent settings', exact: true })).toBeVisible();
+    for (const link of await page.locator('.slimstat-settings-setup a[href^="#"]').all()) {
+      const target = await link.getAttribute('href');
+      expect(await page.locator(target!).count(), `setup target ${target} must exist`).toBe(1);
+    }
+    await expect(page.locator('#slimstat-erase-ip')).toBeHidden();
+    const summary = page.locator('summary').filter({ hasText: 'Test your setup as a visitor' });
     await summary.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByText('A connected plugin alone does not prove that consent works.', { exact: false })).toBeVisible();

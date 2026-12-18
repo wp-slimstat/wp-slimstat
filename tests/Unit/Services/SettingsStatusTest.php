@@ -26,7 +26,7 @@ class SettingsStatusTest extends WpSlimstatTestCase
     {
         // An upgraded site may lack every key added later: read it the way Consent and Processor do.
         $rows = $this->values(SettingsStatus::privacyRows([], false));
-        $this->assertSame('Not required: visitors are tracked without a consent check', $rows['Visitor consent']);
+        $this->assertSame('Off: tracking does not check consent', $rows['Visitor consent']);
         $this->assertSame('Stored in full', $rows['IP addresses']);
         $this->assertSame('Recognized with a cookie', $rows['Returning visitors']);
         $this->assertSame('Kept indefinitely; archives kept indefinitely', $rows['Retention']);

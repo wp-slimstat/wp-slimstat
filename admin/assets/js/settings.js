@@ -88,6 +88,18 @@
         }
     }
 
+    // Setup links use the same focus and dependency guidance as search results.
+    document.querySelectorAll('.slimstat-settings-guidance a[href^="#"]').forEach(function (anchor) {
+        anchor.addEventListener('click', function (event) {
+            var target = find(anchor.hash.slice(1));
+            if (target) {
+                event.preventDefault();
+                window.location.hash = anchor.hash;
+                reveal(target);
+            }
+        });
+    });
+
     // Search.
     var box = document.querySelector('.slimstat-settings-search');
     var input = find('slimstat-settings-search-input');

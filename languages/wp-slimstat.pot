@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-17T16:28:47+00:00\n"
+"POT-Creation-Date: 2026-12-18T11:43:03+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1086,7 +1086,7 @@ msgid "Pro options"
 msgstr ""
 
 #: admin/config/index.php:749
-#: admin/config/index.php:1258
+#: admin/config/index.php:1289
 msgid "License"
 msgstr ""
 
@@ -1107,11 +1107,11 @@ msgid "Invalid settings data."
 msgstr ""
 
 #: admin/config/index.php:805
-msgid "Privacy-safe settings applied. Each one can be changed below."
+msgid "Data collection reduced. Review consent, retention and your privacy notice next."
 msgstr ""
 
 #: admin/config/index.php:805
-msgid "Privacy review marked as complete. No settings were changed."
+msgid "Privacy reminder dismissed. Your tracking settings have not changed."
 msgstr ""
 
 #: admin/config/index.php:812
@@ -1297,148 +1297,216 @@ msgid "Setup status"
 msgstr ""
 
 #: admin/config/index.php:1179
-msgid "What your privacy settings do"
+msgid "Privacy setup"
 msgstr ""
 
 #: admin/config/index.php:1181
-msgid "A plain summary of how SlimStat treats visitor data with the settings saved below. It is not legal advice: what you must do depends on your site, your visitors and the laws that apply to you."
+msgid "Choose when SlimStat counts visits, connect your consent banner and review the data you keep. These controls support your privacy setup; they do not certify legal compliance."
+msgstr ""
+
+#: admin/config/index.php:1185
+msgid "Set up privacy in three steps"
+msgstr ""
+
+#: admin/config/index.php:1186
+msgid "Updates keep your saved choices and existing records. New installs use reduced collection, but limited counts can start before consent. Choose the behavior your site needs below."
+msgstr ""
+
+#: admin/config/index.php:1189
+msgid "Choose when counting starts."
+msgstr ""
+
+#: admin/config/index.php:1190
+msgid "To wait for consent, turn on both Require visitor consent and Wait for consent before any analytics. With the second setting off, limited counts may continue before consent or after decline. Cookieless counts and daily hashes do not by themselves establish a consent exemption."
 msgstr ""
 
 #: admin/config/index.php:1191
-msgid "Needs attention:"
+msgid "Review consent settings"
+msgstr ""
+
+#: admin/config/index.php:1194
+msgid "Connect one consent banner."
+msgstr ""
+
+#: admin/config/index.php:1195
+msgid "Use the built-in SlimStat banner, or select WP Consent API with a banner that sends statistics decisions. WP Consent API alone does not display a banner. Save your changes, then test accepting, declining and withdrawing consent."
+msgstr ""
+
+#: admin/config/index.php:1196
+msgid "Choose a consent source"
 msgstr ""
 
 #: admin/config/index.php:1199
-msgid "Finish your privacy setup: new installs and updates"
+msgid "Choose what to keep and explain it to visitors."
 msgstr ""
 
 #: admin/config/index.php:1200
-msgid "Updates preserve your saved choices and historical records. New installs use reduced collection. This summary describes settings; it does not inspect stored personal data or certify legal compliance."
+msgid "Review identifiers and live and archive retention. Archiving keeps data; shorter retention can permanently delete old records at the next cleanup. Back up what you must keep. Masking reports does not erase stored identifiers."
 msgstr ""
 
-#: admin/config/index.php:1202
-msgid "Decide whether all analytics must wait for consent. If so, enable Require visitor consent and Wait for consent before any analytics, then select your banner. WP Consent API is a bridge: it also needs a banner that sends statistics decisions."
-msgstr ""
-
-#: admin/config/index.php:1203
-msgid "Test as a logged-out visitor in a private window: before choosing, after Decline, after Accept, and after withdrawing through Privacy settings. Check the reports and cookies each time. Repeat with your page cache enabled and on mobile. A connected plugin alone does not prove that consent works."
+#: admin/config/index.php:1201
+msgid "Review retention"
 msgstr ""
 
 #: admin/config/index.php:1204
-msgid "Review live and archive retention separately. Archiving keeps data. Shorter retention can permanently remove old records at the next cleanup; back up anything you must keep first. Masking reports does not erase stored identifiers."
+msgid "Your privacy notice should explain your purposes, data collected, legal basis, retention and contact details. If you use Pro, also review email recipients, saved AI analyses and external providers. Exports, delivered emails, backups and server logs need separate handling."
 msgstr ""
 
-#: admin/config/index.php:1205
-msgid "Update your privacy notice with your purposes, data collected, legal basis, retention and contact details. Review Pro email recipients, saved AI analyses and external providers separately. Exported files, delivered emails, backups and server logs are outside this cleanup."
-msgstr ""
-
-#: admin/config/index.php:1207
+#: admin/config/index.php:1204
 msgid "Open the WordPress privacy policy guide"
 msgstr ""
 
 #: admin/config/index.php:1207
-msgid "Export Personal Data"
-msgstr ""
-
-#: admin/config/index.php:1207
-msgid "Erase Personal Data"
+msgid "Test your setup as a visitor"
 msgstr ""
 
 #: admin/config/index.php:1208
-msgid "If you are unsure which rules apply, review these choices with your privacy adviser. Cookieless analytics, truncated IPs and daily hashes do not by themselves establish a consent exemption."
+msgid "A connected plugin alone does not prove that consent works. Use a private window, stay logged out and check SlimStat reports and browser cookies after each step."
 msgstr ""
 
-#: admin/config/index.php:1214
-msgid "Checked the summary and the settings below? Mark the review complete to stop the reminder. Your settings stay as they are."
+#: admin/config/index.php:1210
+msgid "Before choosing, then after Decline: consent-only counting must record no visits and set no SlimStat tracking cookie. Limited-count mode may record counts without that cookie. A cookie that remembers the consent choice is separate from the tracking cookie."
+msgstr ""
+
+#: admin/config/index.php:1211
+msgid "After Accept: visit another page and check that it is counted. A SlimStat tracking cookie is expected only if returning-visitor cookies are enabled."
+msgstr ""
+
+#: admin/config/index.php:1212
+msgid "Withdraw through the banner’s privacy settings, then visit another page. Consent-only counting must stop and the SlimStat tracking cookie must be removed. Earlier records remain subject to retention and erasure."
+msgstr ""
+
+#: admin/config/index.php:1213
+msgid "Repeat on mobile and with your page cache enabled. Test Do Not Track and Global Privacy Control when enabled. If a check fails, turn tracking off in General while you correct the setup."
 msgstr ""
 
 #: admin/config/index.php:1215
-msgid "Mark privacy review as complete"
+msgid "Client-side tracking can count cached pages. Server-side tracking needs a page request to reach WordPress, so fully cached pages may not be counted. PHP can read privacy signal headers, but cannot see a browser-only signal before the page is served. If you need that browser check before counting, use client-side tracking. REST, AJAX and ad-blocker bypass change delivery, not consent requirements."
 msgstr ""
 
-#: admin/config/index.php:1218
-msgid "Privacy reminder dismissed. Consent behavior has not been automatically verified."
+#: admin/config/index.php:1216
+msgid "Open tracking controls"
 msgstr ""
 
-#: admin/config/index.php:1223
-msgid "Erasure request for an IP address: clears the IP, username, email and fingerprint on every record stored with that full address and keeps the pageviews. Records stored with an anonymized or hashed IP cannot be matched to an address. For a person with an account or email, use Tools, Erase Personal Data."
+#: admin/config/index.php:1220
+msgid "Current saved settings"
 msgstr ""
 
-#: admin/config/index.php:1225
-msgid "Anonymize records for this IP"
+#: admin/config/index.php:1230
+msgid "Needs attention:"
 msgstr ""
 
-#: admin/config/index.php:1237
-msgid "New installs start with stricter privacy settings than this site has saved. Updates never change your settings. To use the stricter ones, apply them here. This changes only:"
+#: admin/config/index.php:1239
+msgid "After reviewing and testing your setup, you can dismiss this reminder. Dismissing it does not change settings or verify consent."
 msgstr ""
 
 #: admin/config/index.php:1240
-#: admin/config/index.php:1348
+msgid "Dismiss privacy review reminder"
+msgstr ""
+
+#: admin/config/index.php:1243
+msgid "Privacy reminder dismissed. Consent behavior has not been automatically verified."
+msgstr ""
+
+#: admin/config/index.php:1254
+msgid "Optional: use the reduced-collection defaults for new installs. Your update has kept your saved choices. This button changes only:"
+msgstr ""
+
+#: admin/config/index.php:1257
+#: admin/config/index.php:1379
 #: src/Services/SettingsStatus.php:129
 msgid "On"
 msgstr ""
 
-#: admin/config/index.php:1240
-#: admin/config/index.php:1348
+#: admin/config/index.php:1257
+#: admin/config/index.php:1379
 #: src/Services/SettingsStatus.php:76
 #: src/Services/SettingsStatus.php:113
 msgid "Off"
 msgstr ""
 
-#: admin/config/index.php:1243
+#: admin/config/index.php:1260
 msgid "After that, returning visitors are estimated without a cookie, and visitors who send Do Not Track or Global Privacy Control are no longer counted. Records already stored stay as they are."
 msgstr ""
 
-#: admin/config/index.php:1243
+#: admin/config/index.php:1260
 msgid "The SlimStat consent banner selected below will be shown to visitors."
 msgstr ""
 
-#: admin/config/index.php:1245
+#: admin/config/index.php:1262
 msgid "This preset does not enable consent-only counting, choose a consent source, change retention or erase old data. Review those separately."
 msgstr ""
 
-#: admin/config/index.php:1246
-msgid "Apply privacy-safe settings"
+#: admin/config/index.php:1263
+msgid "Reduce data collection"
 msgstr ""
 
-#: admin/config/index.php:1253
+#: admin/config/index.php:1268
+msgid "Handle a personal data request"
+msgstr ""
+
+#: admin/config/index.php:1269
+msgid "Export Personal Data"
+msgstr ""
+
+#: admin/config/index.php:1269
+msgid "Erase Personal Data"
+msgstr ""
+
+#: admin/config/index.php:1272
+msgid "Erasure request for an IP address: clears the IP, username, email and fingerprint on every record stored with that full address and keeps the pageviews. Records stored with an anonymized or hashed IP cannot be matched to an address. For a person with an account or email, use Tools, Erase Personal Data."
+msgstr ""
+
+#: admin/config/index.php:1273
+msgid "This clears matching identifiers permanently and cannot be undone. Use this only for a verified request; a shared IP address can belong to more than one visitor."
+msgstr ""
+
+#: admin/config/index.php:1274
+msgid "Full IP address"
+msgstr ""
+
+#: admin/config/index.php:1276
+msgid "Anonymize records for this IP"
+msgstr ""
+
+#: admin/config/index.php:1284
 #: admin/view/index.php:22
 msgid "<strong>AdBlock browser extension detected.</strong> If you see this notice, it means that your browser is not loading our stylesheet and/or JavaScript files correctly. This could be caused by an overzealous ad blocker feature enabled in your browser (AdBlock Plus and friends). <a href=\"https://wp-slimstat.com/resources/the-reports-are-not-being-rendered-correctly-or-buttons-do-not-work\" target=\"_blank\">Please make sure to add an exception</a> to your configuration and allow the browser to load these assets."
 msgstr ""
 
-#: admin/config/index.php:1258
+#: admin/config/index.php:1289
 msgid "Pro settings"
 msgstr ""
 
-#: admin/config/index.php:1260
+#: admin/config/index.php:1291
 msgid "Install and activate the Pro plugin, then enter your license key here. Activating the plugin and activating a license are separate steps. Your current Free settings stay unchanged."
 msgstr ""
 
-#: admin/config/index.php:1261
+#: admin/config/index.php:1292
 msgid "Install and activate the Pro plugin to configure these settings. Your current Free settings stay unchanged."
 msgstr ""
 
-#: admin/config/index.php:1264
+#: admin/config/index.php:1295
 msgid "A Pro license gives you plugin updates and support."
 msgstr ""
 
-#: admin/config/index.php:1265
+#: admin/config/index.php:1296
 msgid "With Pro, choose which pages heatmaps track and how often, use an internal IP location lookup and keep stats in an external database."
 msgstr ""
 
-#: admin/config/index.php:1306
+#: admin/config/index.php:1337
 msgid "Network-wide"
 msgstr ""
 
-#: admin/config/index.php:1309
+#: admin/config/index.php:1340
 msgid "Network"
 msgstr ""
 
-#: admin/config/index.php:1309
+#: admin/config/index.php:1340
 msgid "Site"
 msgstr ""
 
-#: admin/config/index.php:1474
+#: admin/config/index.php:1505
 msgid "Save Changes"
 msgstr ""
 
@@ -11230,7 +11298,7 @@ msgid "SlimStat Pro features are locked: the license could not be verified. Slim
 msgstr ""
 
 #: src/Services/SettingsStatus.php:54
-msgid "Not required: visitors are tracked without a consent check"
+msgid "Off: tracking does not check consent"
 msgstr ""
 
 #: src/Services/SettingsStatus.php:56
@@ -12834,19 +12902,19 @@ msgstr ""
 msgid "“%1$s” is hidden until you change “%2$s”."
 msgstr ""
 
-#: admin/assets/js/settings.js:190
+#: admin/assets/js/settings.js:202
 msgid "No settings match. Try another word."
 msgstr ""
 
 #. translators: %d: number of matching settings.
-#: admin/assets/js/settings.js:197
+#: admin/assets/js/settings.js:209
 #, js-format
 msgid "%d setting found"
 msgid_plural "%d settings found"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/assets/js/settings.js:253
+#: admin/assets/js/settings.js:265
 msgid "You have unsaved changes."
 msgstr ""
 

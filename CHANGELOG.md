@@ -1,9 +1,10 @@
 = 6.1.6 - Unreleased =
 
+* Privacy setup: guide new and updating sites through consent, a banner and retention. Reducing collection no longer dismisses the review reminder. Add a visitor test checklist, keyboard-friendly setup links and a separate personal-data request section.
 * Privacy: add optional consent-only counting for Free and Pro, preserve upgrade choices, and clarify consent verification, historical archives and privacy-policy guidance.
 * Consent setup: warn administrators when WP Consent API is available but SlimStat consent checks are off. Strict consent also waits for an explicit grant when the provider uses opt-out. No saved choice is changed automatically.
 
-* Settings are grouped by goal. A new Privacy & GDPR tab holds consent, visitor identifiers and data retention, with a plain summary of what the saved settings do and a privacy review you can mark complete; expert options move to a new Advanced tab. Search finds any setting, a save bar shows unsaved changes, and old links to a moved setting still open it. Every saved setting keeps its value.
+* Settings are grouped by goal. A new Privacy & GDPR tab holds consent, visitor identifiers and data retention, with a plain summary of what the saved settings do and a review reminder you can dismiss; expert options move to a new Advanced tab. Search finds any setting, a save bar shows unsaved changes, and old links to a moved setting still open it. Every saved setting keeps its value.
 * Notices are quieter. The SlimStat 6 release card no longer shows on the Dashboard and Plugins screens (it stays in the SlimStat header), the locked-license banner is one line outside License settings, and the privacy review is information, not a warning. A missing consent source still shows its own warning until it is fixed.
 * Translations: 99 reworded settings strings (tab names, labels and help text) show in English until translators update them.
 * Privacy and security: consent gates identifiers, fingerprints and queued events on every request; withdrawal stays available and no longer enriches earlier anonymous history. Sensitive URL parameters and guest comment identities are excluded.

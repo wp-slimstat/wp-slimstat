@@ -93,6 +93,17 @@ test.describe('Settings redesign keeps every saved setting', () => {
     expect(await rawOptions()).toBe(before);
   });
 
+  test('privacy setup links explain a hidden consent source without enabling tracking', async ({ page }) => {
+    await setSlimstatOptions({ gdpr_enabled: 'off', privacy_review_notice: 'yes' });
+    const before = await rawOptions();
+    await page.goto(tabUrl(9));
+    await page.getByRole('link', { name: 'Choose a consent source', exact: true }).click();
+    await expect(page.locator('#gdpr_enabled')).toBeFocused();
+    await expect(page.locator('.slimstat-settings-search__hint')).toContainText('hidden until');
+    await expect(page.locator('#gdpr_enabled')).not.toBeChecked();
+    expect(await rawOptions()).toBe(before);
+  });
+
   test('save bar shows unsaved changes and clears when they are undone', async ({ page }) => {
     await page.goto(tabUrl(1));
     const status = page.locator('.slimstat-save-bar__status');
@@ -144,9 +155,9 @@ test.describe('Settings redesign keeps every saved setting', () => {
       await page.goto(tabUrl(9));
       await expect(page.getByText('Required, but no working consent source: only limited counts are collected'), 'WP Consent API must be inactive for this test to mean anything').toBeVisible();
       await expect(page.locator('#consent_integration')).toHaveValue('wp_consent_api');
-      await page.getByRole('button', { name: 'Mark privacy review as complete' }).click();
+      await page.getByRole('button', { name: 'Dismiss privacy review reminder' }).click();
       await page.waitForLoadState('load');
-      await expect(page.getByText('Privacy review marked as complete. No settings were changed.')).toBeVisible();
+      await expect(page.getByText('Privacy reminder dismissed. Your tracking settings have not changed.')).toBeVisible();
       const reviewed = { ...before, privacy_review_notice: 'no' };
       expect(phpUnserialize(await rawOptions())).toEqual(reviewed);
       for (const tab of [2, 9]) {
@@ -171,10 +182,10 @@ test.describe('Settings redesign keeps every saved setting', () => {
       await expect(page.getByText('Review SlimStat privacy settings for your visitors.')).toBeVisible();
 
       await page.goto(tabUrl(9));
-      await expect(page.getByRole('heading', { name: 'What your privacy settings do' })).toBeVisible();
-      await page.getByRole('button', { name: 'Mark privacy review as complete' }).click();
+      await expect(page.getByRole('heading', { name: 'Privacy setup' })).toBeVisible();
+      await page.getByRole('button', { name: 'Dismiss privacy review reminder' }).click();
       await page.waitForLoadState('load');
-      await expect(page.getByText('Privacy review marked as complete. No settings were changed.')).toBeVisible();
+      await expect(page.getByText('Privacy reminder dismissed. Your tracking settings have not changed.')).toBeVisible();
       await expect(page.getByText('Privacy reminder dismissed. Consent behavior has not been automatically verified.')).toBeVisible();
       expect(phpUnserialize(await rawOptions())).toEqual({ ...before, privacy_review_notice: 'no' });
 
@@ -202,13 +213,13 @@ test.describe('Settings redesign keeps every saved setting', () => {
       expect(await rawOptions(), `opening tab ${tab} must not write a setting`).toBe(raw);
     }
 
-    await offer.getByRole('button', { name: 'Apply privacy-safe settings' }).click();
+    await offer.getByRole('button', { name: 'Reduce data collection' }).click();
     await page.waitForLoadState('load');
-    await expect(page.getByText('Privacy-safe settings applied. Each one can be changed below.')).toBeVisible();
+    await expect(page.getByText('Data collection reduced. Review consent, retention and your privacy notice next.')).toBeVisible();
     expect(phpUnserialize(await rawOptions())).toEqual({ ...before, gdpr_enabled: 'on', anonymize_ip: 'on',
-      set_tracker_cookie: 'off', do_not_track: 'on', mask_personal_data: 'on', privacy_review_notice: 'no' });
+      set_tracker_cookie: 'off', do_not_track: 'on', mask_personal_data: 'on', privacy_review_notice: 'yes' });
     await expect(page.locator('.slimstat-settings-status__safe'), 'nothing left to offer once the settings match').toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'What your privacy settings do' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Privacy setup' })).toBeVisible();
   });
 
   test('an erasure request by IP address clears identity on that address only and refuses an incomplete address', async ({ page }) => {
@@ -222,6 +233,7 @@ test.describe('Settings redesign keeps every saved setting', () => {
       return rows.map((row: any) => ({ ...row }));
     };
     const request = async (ip: string) => {
+      await page.locator('.slimstat-settings-erasure > summary').click();
       await page.locator('#slimstat-erase-ip').fill(ip);
       await page.getByRole('button', { name: 'Anonymize records for this IP' }).click();
       await page.waitForLoadState('load');

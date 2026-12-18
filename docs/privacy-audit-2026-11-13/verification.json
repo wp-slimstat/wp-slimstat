@@ -696,6 +696,7 @@
           "cause": "New installs start with stricter privacy values; upgraded sites keep what they saved, and nothing offered them the stricter values.",
           "fix": "SettingsStatus::SAFE_PRIVACY holds the five new-install values (also used by get_fresh_defaults). The Privacy tab lists the ones that differ on this site and offers one button, \"Apply privacy-safe settings\", that stores exactly those five and marks the review complete. Archive retention is not part of it.",
           "tests": "tests/settings-request-render-test.php; tests/e2e/settings-ux.spec.ts \"privacy-safe settings change nothing until the button is clicked, then exactly the listed settings\".",
+          "followup_2026_12_18": "Impeccable audit: renamed the action Reduce data collection. It now stores only the five listed privacy values and preserves privacy_review_notice; only explicit dismissal changes the reminder. Regression reproduced in settings-request-render-test.php before the fix; browser settings journeys cover unchanged settings and the pending reminder.",
           "hand_mutations": "8 of 8 killed."
         },
         "erasure_by_ip": {

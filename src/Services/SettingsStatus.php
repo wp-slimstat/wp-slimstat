@@ -51,7 +51,7 @@ final class SettingsStatus
 		];
 		$source = (string) ($s['consent_integration'] ?? '');
 		if ('on' !== ($s['gdpr_enabled'] ?? 'off')) {
-			$consent = [__('Not required: visitors are tracked without a consent check', 'wp-slimstat'), 'neutral'];
+			$consent = [__('Off: tracking does not check consent', 'wp-slimstat'), 'neutral'];
 		} elseif ('on' === ($s['consent_strict'] ?? 'off') && !$has_source) {
 			$consent = [__('Required for all analytics; no working consent source: no visits are counted', 'wp-slimstat'), 'attention'];
 		} elseif (self::consentSourceMissing($s, $has_source)) {

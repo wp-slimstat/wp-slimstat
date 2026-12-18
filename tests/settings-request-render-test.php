@@ -124,8 +124,8 @@ foreach ([[false, 'valid'], [true, 'bad'], [true, '']] as [$allowed, $nonce]) {
 [$_REQUEST, $GLOBALS['allowed']] = [['slimstat_update_settings' => 'valid'], true];
 eval($boundary);
 check(1 === $GLOBALS['writes'] && 'slimstat_options' === $GLOBALS['written'][0], 'the privacy-safe request must store the option once');
-check(array_merge($upgraded, $safe, ['privacy_review_notice' => 'no']) === $GLOBALS['written'][1], 'the stored option must change the five privacy values and the review flag, nothing else');
-check(array_merge($runtime, $safe, ['privacy_review_notice' => 'no']) === wp_slimstat::$settings, 'this request must already run on the new values');
+check(array_merge($upgraded, $safe) === $GLOBALS['written'][1], 'reducing collection must not mark an unverified privacy setup reviewed');
+check(array_merge($runtime, $safe) === wp_slimstat::$settings, 'this request must run on the new values without dismissing the review');
 // No request, no change: an ordinary page load and an unrelated action leave the same site alone.
 foreach ([[], ['action' => 'reset-tracker-error']] as $_GET) {
     [wp_slimstat::$settings, $GLOBALS['writes']] = [$runtime, 0];

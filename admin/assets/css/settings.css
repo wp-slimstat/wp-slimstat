@@ -121,6 +121,18 @@ html:has(.slimstat-save-bar) {
     font-size: var(--ss-text-base);
 }
 
+.wrap-slimstat .slimstat-settings-status h3 {
+    margin-block: var(--ss-space-5) var(--ss-space-2);
+    color: var(--ss-text-primary);
+    font-size: var(--ss-text-md);
+    font-weight: 600;
+}
+
+.wrap-slimstat .slimstat-settings-status .button,
+.wrap-slimstat .slimstat-settings-erasure .regular-text {
+    min-block-size: 44px;
+}
+
 .slimstat-settings-status__list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -196,11 +208,37 @@ html:has(.slimstat-save-bar) {
 
 .slimstat-settings-guidance {
     display: block;
+    margin-block: var(--ss-space-4);
+    max-inline-size: 75ch;
 }
 
 .slimstat-settings-guidance summary {
     cursor: pointer;
     font-weight: 600;
+    color: var(--ss-text-primary);
+    min-block-size: 44px;
+    box-sizing: border-box;
+    padding-block: var(--ss-space-3);
+}
+
+.slimstat-settings-guidance summary:focus-visible {
+    outline: 2px solid var(--ss-info-fg);
+    outline-offset: 2px;
+}
+
+.slimstat-settings-guidance ol {
+    padding-inline-start: var(--ss-space-5);
+    margin-inline: 0;
+}
+
+.slimstat-settings-setup,
+.slimstat-settings-checklist {
+    border-block-end: 1px solid var(--ss-border-soft);
+    padding-block-end: var(--ss-space-3);
+}
+
+.slimstat-settings-erasure .regular-text {
+    max-inline-size: 100%;
 }
 
 .slimstat-settings-guidance p,
