@@ -1,5 +1,6 @@
 = 6.1.6 - Unreleased =
 
+* Defer the toolbar refresh script on supported WordPress versions. Clarify Free privacy controls and Pro benefits in settings, and shorten the plugin description so privacy disclosures are not truncated.
 * Privacy setup: guide new and updating sites through consent, a banner and retention. Reducing collection no longer dismisses the review reminder. Add a visitor test checklist, keyboard-friendly setup links and a separate personal-data request section.
 * Privacy: add optional consent-only counting for Free and Pro, preserve upgrade choices, and clarify consent verification, historical archives and privacy-policy guidance.
 * Consent setup: warn administrators when WP Consent API is available but SlimStat consent checks are off. Strict consent also waits for an explicit grant when the provider uses opt-out. No saved choice is changed automatically.

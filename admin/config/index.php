@@ -1178,7 +1178,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
             <section class="slimstat-settings-status" aria-labelledby="slimstat-settings-status-title">
                 <h2 id="slimstat-settings-status-title"><?php echo esc_html(1 === $current_tab ? __('Setup status', 'wp-slimstat') : __('Privacy setup', 'wp-slimstat')); ?></h2>
                 <?php if (9 === $current_tab) : ?>
-                    <p class="slimstat-settings-status__intro"><?php esc_html_e('Choose when SlimStat counts visits, connect your consent banner and review the data you keep. These controls support your privacy setup; they do not certify legal compliance.', 'wp-slimstat'); ?></p>
+                    <p class="slimstat-settings-status__intro"><?php esc_html_e('Choose when SlimStat counts visits, connect your consent banner and review the data you keep. Consent, IP protection, retention and personal-data requests are included in Free. These controls support your privacy setup; they do not certify legal compliance.', 'wp-slimstat'); ?></p>
                 <?php endif; ?>
                 <?php if (9 === $current_tab) : ?>
                     <details class="slimstat-settings-guidance slimstat-settings-setup" <?php echo $review_pending ? 'open' : ''; ?>>
@@ -1292,8 +1292,8 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                     : __('Install and activate the Pro plugin to configure these settings. Your current Free settings stay unchanged.', 'wp-slimstat')); ?></p>
                 <?php wp_slimstat_admin::get_template('pro-adds', [
                     'text' => 8 === $current_tab
-                        ? __('A Pro license gives you plugin updates and support.', 'wp-slimstat')
-                        : __('With Pro, choose which pages heatmaps track and how often, use an internal IP location lookup and keep stats in an external database.', 'wp-slimstat'),
+                        ? __('Pro adds visual heatmaps, scheduled email reports and more goals and funnels, with plugin updates and support. Consent and privacy controls are included in Free.', 'wp-slimstat')
+                        : __('Use Pro to find page friction with visual heatmaps, follow drop-off across funnels and schedule reports for your team. Pro follows your existing consent and privacy settings; review recipients and external services before enabling them.', 'wp-slimstat'),
                     'campaign' => 'settings', 'content' => 8 === $current_tab ? 'license-tab' : 'pro-tab',
                 ]); ?>
             </section>

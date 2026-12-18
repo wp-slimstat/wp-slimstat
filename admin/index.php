@@ -2214,6 +2214,9 @@ class wp_slimstat_admin
                 true
             );
 
+            // Older WordPress keeps the footer fallback; 6.3+ defers execution until parsing completes.
+            wp_script_add_data('slimstat-adminbar-realtime', 'strategy', 'defer');
+
             wp_localize_script('slimstat-adminbar-realtime', 'SlimStatAdminBar', [
                 'ajax_url'  => admin_url('admin-ajax.php'),
                 'security'  => wp_create_nonce('meta-box-order'),

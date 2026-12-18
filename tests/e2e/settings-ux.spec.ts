@@ -30,6 +30,26 @@ test.describe('Settings redesign keeps every saved setting', () => {
   test.afterEach(async () => { await restoreSlimstatOptions(); });
   test.afterAll(async () => { await closeDb(); });
 
+  test('privacy stays useful in Free and Pro, with upgrade value on the Pro settings tab', async ({ page }) => {
+    await snapshotOption('active_plugins');
+    const before = await rawOptions();
+    try {
+      await page.goto(tabUrl(9));
+      await expect(page.getByText('Consent, IP protection, retention and personal-data requests are included in Free.', { exact: false })).toBeVisible();
+      await expect(page.locator('.slimstat-settings-status .slimstat-upgrade-action')).toHaveCount(0);
+      runWordPressFixture("<?php require_once ABSPATH . 'wp-admin/includes/plugin.php'; deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php', true);");
+      await page.goto(tabUrl(9));
+      await expect(page.getByText('Consent, IP protection, retention and personal-data requests are included in Free.', { exact: false })).toBeVisible();
+      await page.goto(tabUrl(7));
+      await expect(page.locator('.slimstat-settings-preview')).toContainText('find page friction with visual heatmaps');
+      await expect(page.locator('.slimstat-settings-preview')).toContainText('Pro follows your existing consent and privacy settings');
+      await expect(page.locator('.slimstat-settings-preview .slimstat-upgrade-action')).toHaveCount(1);
+      await page.goto(tabUrl(8));
+      await expect(page.locator('.slimstat-settings-preview')).toContainText('Consent and privacy controls are included in Free.');
+      expect(await rawOptions()).toBe(before);
+    } finally { await restoreOption('active_plugins'); }
+  });
+
   test('saving any tab without changes leaves slimstat_options byte-identical', async ({ page }) => {
     // First save of each tab: every stored value survives. Normalisation may only add keys, store an
     // integer default (auto_purge 420) as the posted string (readers intval() it), and store an unset
