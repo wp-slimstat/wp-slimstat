@@ -25,7 +25,9 @@
 					if (!response.success || !response.data || typeof response.data.html !== 'string') throw new Error('response');
 					// The authenticated endpoint returns escaped, server-rendered markup.
 					// Avoid replacing the chart while someone is reading its expanded data table.
-					if (force || !loaded || (!content.contains(document.activeElement) && !content.querySelector('details[open]'))) content.innerHTML = response.data.html;
+					// Replacing children preserves focus on the region itself after dismissal.
+					var reading = document.activeElement !== content && content.contains(document.activeElement);
+					if (force || !loaded || (!reading && !content.querySelector('details[open]'))) content.innerHTML = response.data.html;
 					if (dismissed) content.querySelectorAll('.slimstat-insight__pro').forEach(function (preview) { preview.remove(); });
 					if (force && panel.dataset.action === 'slimstat_order_insights') { content.setAttribute('tabindex', '-1'); content.focus(); }
 					loaded = true; failed = false; last = Date.now(); error.hidden = true;
