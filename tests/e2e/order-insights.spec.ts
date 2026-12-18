@@ -62,7 +62,7 @@ for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders'
   async function open(page: Page, id = orderId) {
     await page.goto(hpos ? `/wp-admin/admin.php?page=wc-orders&action=edit&id=${id}` : `/wp-admin/post.php?post=${id}&action=edit`);
     await page.locator(box).scrollIntoViewIfNeeded();
-    nonce = (await page.locator(box + ' [data-nonce]').getAttribute('data-nonce'))!;
+    nonce = (await page.locator(box + ' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   }
   test.beforeAll(() => {
     setStorageMode(hpos);

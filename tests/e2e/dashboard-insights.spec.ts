@@ -152,7 +152,7 @@ test('cached totals do not inherit an unrelated earlier database error @compat',
   fixture();
   await openWidget(page);
   await expect(page.locator(widget)).toContainText('Top pages today');
-  const nonce = (await page.locator(widget + ' [data-nonce]').getAttribute('data-nonce'))!;
+  const nonce = (await page.locator(widget + ' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 $code = <<<'PHP'
@@ -223,7 +223,7 @@ test('Screen Options persists hiding and a hidden widget makes no data request @
 
 test('placement opt-out and invalid nonce prevent access @compat', async ({ page }) => {
   await openWidget(page);
-  const nonce = (await page.locator(widget + ' [data-nonce]').getAttribute('data-nonce'))!;
+  const nonce = (await page.locator(widget + ' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   expect((await page.request.post('/wp-admin/admin-ajax.php', { form: { action: 'slimstat_dashboard_insights', security: 'invalid' } })).status()).toBe(403);
   await setSlimstatOptions({ dashboard_summary: 'no' });
   expect((await page.request.post('/wp-admin/admin-ajax.php', { form: { action: 'slimstat_dashboard_insights', security: nonce } })).status()).toBe(403);
@@ -331,7 +331,7 @@ test('the summary does not depend on an unused Pro referrals query @compat', asy
   await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'e2e_license',state:'valid'} });
   fixture();
   await openWidget(page);
-  const nonce = (await page.locator(widget+' [data-nonce]').getAttribute('data-nonce'))!;
+  const nonce = (await page.locator(widget+' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 $code = <<<'PHP'
