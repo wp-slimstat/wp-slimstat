@@ -154,16 +154,24 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       await page.evaluate(() => localStorage.clear());
       await context.addCookies([{ name: 'wp_consent_statistics', value: 'deny', url: BASE_URL }]);
       let trackerRequests = 0;
-      page.on('request', r => { if (/\/consent-change|\/slimstat\/v1\/hit/.test(r.url())) trackerRequests++; });
+      const cleanupPayloads: unknown[] = [];
+      page.on('request', r => {
+        if (/\/slimstat\/v1\/hit|action=slimtrack/.test(r.url() + (r.postData() || ''))) trackerRequests++;
+        if (r.url().includes('/consent-change')) cleanupPayloads.push(r.postDataJSON());
+      });
       await page.goto(`${BASE_URL}/?consent_wire=${marker}-3`, { waitUntil: 'networkidle' });
       expect(await hasTrackerCookie()).toBe(false);
       expect(trackerRequests).toBe(0);
+      // The departing document may delete its cookie during pagehide, without sending analytics.
+      expect(cleanupPayloads).toEqual([{ source: 'wp_consent_api', parsed: { statistics: 'deny' }, ts: expect.any(Number), nonce: expect.any(String) }]);
       expect(await visits()).toHaveLength(2);
       // A cached response bypasses template_redirect. Replay HTML with a stale REST nonce.
       await context.addCookies([{ name: 'wp_consent_statistics', value: 'allow', url: BASE_URL }]);
       const cached = await page.goto(`${BASE_URL}/?consent_wire=${marker}-4`, { waitUntil: 'networkidle' });
       await expect.poll(hasTrackerCookie).toBe(true);
       const html = (await cached!.text()).replace(/"wp_rest_nonce":"[^"]*"/, '"wp_rest_nonce":"expired"');
+      // Model a returning cached visit, with no consented document unloading into the outage.
+      await page.goto('about:blank');
       await context.addCookies([{ name: 'wp_consent_statistics', value: 'deny', url: BASE_URL }]);
       await page.route('**/*consent_wire=*-*', route => route.fulfill({ contentType: 'text/html', body: html }));
       const cachedVisit = (n: number) => page.goto(`${BASE_URL}/?consent_wire=${marker}-${n}`, { waitUntil: 'networkidle' });
@@ -171,16 +179,27 @@ test.describe('consent wire and unchanged settings (#366/#367)', () => {
       page.on('response', r => {
         if (r.url().includes('/consent-change') && r.request().method() === 'POST') withdrawals.push(r.status());
       });
-      // An unavailable endpoint cannot clear the HttpOnly cookie. The next cached page must retry.
+      // Block both deletion paths: a blocked REST endpoint alone now falls back to AJAX.
+      const fallbackBodies: string[] = [];
+      await page.route('**/wp-admin/admin-ajax.php', route => {
+        const body = route.request().postData() || '';
+        if (body.includes('action=slimstat_consent_revoked')) {
+          fallbackBodies.push(body);
+          return route.fulfill({ status: 503 });
+        }
+        return route.continue();
+      });
       await page.route('**/consent-change', route => route.fulfill({ status: 503 }), { times: 1 });
       await cachedVisit(5);
       expect(withdrawals).toEqual([503]);
+      expect(fallbackBodies).toEqual(['action=slimstat_consent_revoked']);
       expect(await hasTrackerCookie()).toBe(true);
       await cachedVisit(6);
       expect(withdrawals).toEqual([503, 200]);
       await expect.poll(hasTrackerCookie).toBe(false);
       await cachedVisit(7);
       expect(withdrawals).toEqual([503, 200]);
+      expect(fallbackBodies).toEqual(['action=slimstat_consent_revoked']);
       expect(await visits()).toHaveLength(3);
     } finally {
       try { await context.close(); } finally {

@@ -63,7 +63,8 @@ test('Free settings previews are non-editable and report previews fit narrow and
       await page.setViewportSize({ width, height:900 });
       for (const id of ['slimview1','slimview5','slimheatmap']) {
         await page.goto(`/wp-admin/admin.php?page=${id}`);
-        await expect(page.locator('.slimstat-release-bar')).toHaveCount(1);
+        // Release discovery belongs on Dashboard/Plugins, without duplicate report banners.
+        await expect(page.locator('.slimstat-release-bar, #slimstat-notice-latest-news')).toHaveCount(0);
         if (id === 'slimview1') {
           const preview = page.locator('.slimstat-preview');
           const bounds = (await preview.boundingBox())!;
