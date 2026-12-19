@@ -40,7 +40,7 @@ use SlimStat\Components\DateRangeHelper;
             }
         }
 
-if (PHP_VERSION_ID >= 70100 && !file_exists(wp_slimstat::$upload_dir . '/browscap-cache-master/version.txt') && 'on' == wp_slimstat::$settings['notice_browscap']) {
+if (current_user_can(wp_slimstat::$settings['capability_can_admin']) && PHP_VERSION_ID >= 70100 && !file_exists(wp_slimstat::$upload_dir . '/browscap-cache-master/version.txt') && 'on' == wp_slimstat::$settings['notice_browscap']) {
     if ('on' === wp_slimstat::$settings['enable_browscap']) {
         /* translators: %s: URL of the Browscap settings section. */
         wp_slimstat_admin::show_message(sprintf(__("Browscap data is missing. SlimStat is using built-in browser detection. To retry the download now, save Browscap as On in <a href='%s' class='noslimstat'>Settings</a>.", 'wp-slimstat'), wp_slimstat_admin::$config_url . '2#wp-slimstat-third-party-libraries'), 'warning', 'browscap');
@@ -54,7 +54,7 @@ if (PHP_VERSION_ID >= 70100 && !file_exists(wp_slimstat::$upload_dir . '/browsca
 // FinfoMimeTypeDetector unconditionally. Without ext-fileinfo the tracker
 // REST endpoint returns HTTP 500 on every hit (#303). Warn the admin when
 // Browscap is enabled but the extension is missing.
-if ('on' == wp_slimstat::$settings['enable_browscap'] && !\SlimStat\Services\Browscap::has_fileinfo() && 'on' == wp_slimstat::$settings['notice_browscap_fileinfo']) {
+if (current_user_can(wp_slimstat::$settings['capability_can_admin']) && 'on' == wp_slimstat::$settings['enable_browscap'] && !\SlimStat\Services\Browscap::has_fileinfo() && 'on' == wp_slimstat::$settings['notice_browscap_fileinfo']) {
     wp_slimstat_admin::show_message(
         sprintf(
             /* translators: 1: opening code tag, 2: closing code tag, 3: opening settings link, 4: closing link tag. */

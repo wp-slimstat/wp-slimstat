@@ -13,8 +13,7 @@
  *         update_option('slimstat_daily_salt_date', $today);
  *     }
  *
- * Two failures, and this runs on EVERY page load (wp-slimstat.php:1016), so the
- * window is hit by whatever traffic arrives at UTC midnight:
+ * The first tracking requests that need a hash after UTC midnight can race:
  *
  *   - Two concurrent requests both read yesterday's date, both mint, both write. The
  *     day's hashes split into two populations that cannot be correlated with each
@@ -23,10 +22,8 @@
  *     the two writes left a salt stamped with yesterday, and the next request minted
  *     again. A torn write is not representable once they are one value.
  *
- * NOT a performance fix. The cost model originally offered for this — that the two
- * daily writes force a full alloptions re-read — is false: wp_cache_get()'s $force
- * parameter is documented "Unused." in core and the body never reads it. The salt
- * stays autoloaded deliberately, because it is read on every request.
+ * The winner can update the request-local cache. Shared caches must invalidate
+ * the stale copy without overwriting concurrent changes to unrelated options.
  */
 
 declare(strict_types=1);
@@ -67,6 +64,7 @@ class DailySaltTest extends WpSlimstatTestCase
         // get_option() is declared as a real function in tests/Unit/Tracker/stubs.php,
         // so it cannot be Brain-Monkeyed; it reads this store instead.
         $GLOBALS['slimstat_test_options'] = &$this->options;
+        Functions\when('wp_using_ext_object_cache')->justReturn(true);
         Functions\when('wp_cache_delete')->alias(function ($key, $group = '') {
             $this->cacheDeletes[] = $group . ':' . $key;
             return true;
@@ -190,7 +188,7 @@ class DailySaltTest extends WpSlimstatTestCase
         $this->assertMatchesRegularExpression(
             "/VALUES\s*\(%s,\s*%s,\s*'yes'\)/i",
             $written,
-            'wp-slimstat.php calls this on every page load; a non-autoloaded row costs a SELECT per request'
+            'a non-autoloaded salt costs a SELECT on every request that needs a hash'
         );
     }
 
@@ -235,9 +233,9 @@ class DailySaltTest extends WpSlimstatTestCase
         $this->assertNotSame('', $salt, 'the request still needs a salt to hash with');
     }
 
-    /** A successful mint DOES invalidate, including the autoloaded blob it lives in. */
-    public function test_a_successful_mint_invalidates_the_autoloaded_blob(): void
+    public function test_a_successful_mint_invalidates_shared_autoloaded_options(): void
     {
+        Functions\expect('wp_cache_set')->never();
         IPHashProvider::generateDailySalt();
 
         $this->assertContains('options:alloptions', $this->cacheDeletes,
