@@ -204,9 +204,9 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
-* Full data deletion removes this site's notice dismissals. Migration-notice resets remain effective after rolling back and updating again.
-* Order insights show only the verified checkout visit. Other visits are no longer associated with an order through a matching browser fingerprint, keeping their pages and sources separate.
-* Posts and Pages counts and report links keep the static front page and parent pages separate from other pages, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
+* Full data deletion removes this site's notice dismissals and their cached copies. Migration-notice resets remain effective after rolling back and updating again.
+* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and speculative pageviews cannot displace checkout evidence.
+* Posts and Pages counts include all matching URL variants, count each IP once per post, and keep the static front page and parent pages separate, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
 * Editor stats keep query-string case variants separate and exclude visits after the current site time. Order journeys recheck erased checkout links and omit ambiguous local times during the repeated daylight-saving hour.

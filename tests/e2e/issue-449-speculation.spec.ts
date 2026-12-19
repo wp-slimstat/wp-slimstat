@@ -2,6 +2,48 @@ import { test, expect, chromium } from '@playwright/test';
 import { snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions, getPool, closeDb, installHeaderInjector, uninstallHeaderInjector, setHeaderOverrides } from './helpers/setup';
 import { runWordPressFixture } from './helpers/chart';
 
+test('stored speculative rows cannot displace verified checkout evidence @compat', async () => {
+  const result = JSON.parse(runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
+$marker = 'prefetch-checkout-' . uniqid();
+$db = wp_slimstat::$wpdb; $table = $GLOBALS['wpdb']->prefix.'slim_stats';
+$visit = 1 + (int) $db->get_var("SELECT MAX(visit_id) FROM {$table}");
+wp_slimstat::$is_programmatic_tracking = false;
+wp_slimstat::$settings = array_merge(wp_slimstat::$settings, [
+  'tracking'=>'on', 'set_tracker_cookie'=>'on', 'gdpr_enabled'=>'off', 'use_slimstat_banner'=>'off',
+  'consent_integration'=>'', 'anonymous_tracking'=>'off', 'do_not_track'=>'off', 'ignore_wp_users'=>'off',
+  'ignore_ip'=>'', 'ignore_users'=>'', 'ignore_resources'=>'', 'ignore_referers'=>'', 'ignore_content_types'=>'',
+  'ignore_browsers'=>'', 'ignore_platforms'=>'', 'ignore_countries'=>'',
+]);
+foreach (['HTTP_SEC_PURPOSE','HTTP_PURPOSE','HTTP_X_MOZ','HTTP_X_PURPOSE'] as $header) unset($_SERVER[$header]);
+$_SERVER = array_merge($_SERVER, ['HTTP_REFERER'=>home_url('/checkout/'), 'HTTP_USER_AGENT'=>'Mozilla/5.0', 'REMOTE_ADDR'=>'192.0.2.1', 'REQUEST_URI'=>'/checkout/']);
+$_COOKIE = ['slimstat_tracking_code'=>\\SlimStat\\Tracker\\Utils::getValueWithChecksum($visit, \\SlimStat\\Tracker\\Utils::DOMAIN_VISIT)];
+$method = new ReflectionMethod(\\SlimStat\\Ecommerce\\Integration::class, 'trackedPage'); $method->setAccessible(true);
+$results = [];
+try {
+  foreach (['on','off'] as $ignore) foreach (['/other/','/checkout/'] as $prefetchPath) {
+    $db->delete($table, ['user_agent'=>$marker]);
+    wp_slimstat::$settings['ignore_prefetch'] = $ignore;
+    $row = ['visit_id'=>$visit, 'dt'=>wp_slimstat::now()-10, 'resource'=>'/checkout/', 'browser_type'=>0, 'notes'=>'[ec:eligible][ec:checkout]', 'user_agent'=>$marker];
+    if (false === $db->insert($table, $row)) throw new RuntimeException($db->last_error);
+    $checkout = (int) $db->insert_id;
+    // Older versions could mark the speculative row eligible before it was consumed.
+    $row['dt']++; $row['resource']=$prefetchPath; $row['notes']='[pre:yes][ec:eligible]';
+    if (false === $db->insert($table, $row)) throw new RuntimeException($db->last_error);
+    $page = $method->invoke(null);
+    $results[] = ['checkout'=>$page !== null && (int) $page['id'] === $checkout,
+      'pageviews'=>(int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE user_agent=%s", $marker))];
+    // A real newer page still owns the boundary; do not fall back past it to an older checkout.
+    $row['dt']++; $row['resource']='/other/'; $row['notes']='[ec:eligible]';
+    if (false === $db->insert($table, $row)) throw new RuntimeException($db->last_error);
+    $results[] = ['newer_page_refused'=>$method->invoke(null) === null];
+  }
+} finally { $db->delete($table, ['user_agent'=>$marker]); }
+echo wp_json_encode($results);
+`));
+  expect(result).toEqual(Array.from({ length: 4 }, () => [{ checkout: true, pageviews: 2 }, { newer_page_refused: true }]).flat());
+});
+
 // A real navigation must consume the prefetch. Header-only HTTP tests cannot prove this.
 for (const erasedMetadata of [false, true]) {
 test(`Server mode retains A → B → C when Chromium consumes speculative documents (Fetch Metadata ${erasedMetadata ? 'erased' : 'intact'}) @compat`, async ({}, testInfo) => {

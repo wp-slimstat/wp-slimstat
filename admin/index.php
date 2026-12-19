@@ -2519,7 +2519,7 @@ class wp_slimstat_admin
     /**
      * Retrieves all the information to be used in the custom column on posts, pages and CPTs
      */
-    // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Core table prefix and allowlisted column; resource placeholders are supplied as an array and the limit is normalized.
+    // phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Core table prefix, integer post aliases and allowlisted column; all resource values are bound.
     public static function init_data_for_column()
     {
         if (!is_array($GLOBALS['wp_query']->posts)) {
@@ -2534,8 +2534,8 @@ class wp_slimstat_admin
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
             $url = self::$data_for_column['url'][$a_post->ID];
             $separator = false === strpos($url, '?') ? '?' : '&';
-            // Bound paths and query IDs before grouping, so unrelated rows cannot consume the limit.
-            $clause = '(resource = %s OR resource LIKE %s ESCAPE 0x5c OR resource LIKE %s ESCAPE 0x5c)';
+            // Preserve exact URL boundaries and case when counting variants in SQL.
+            $clause = '(BINARY resource = %s OR BINARY resource LIKE %s ESCAPE 0x5c OR BINARY resource LIKE %s ESCAPE 0x5c)';
             $resource_values[] = $url;
             $resource_values[] = wp_slimstat::$wpdb->esc_like($url . $separator) . '%';
             $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
@@ -2544,7 +2544,7 @@ class wp_slimstat_admin
                 $clause = '(' . $clause . ' AND content_id = %d)';
                 $resource_values[] = $front_page;
             }
-            $resource_clauses[] = $clause;
+            $resource_clauses[(int) $a_post->ID] = $clause;
         }
 
         /**
@@ -2558,33 +2558,22 @@ class wp_slimstat_admin
 
         $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
         $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
-        $front_page_select = '';
-        if (isset(self::$data_for_column['url'][$front_page])) {
-            $front_page_select = ", COUNT( DISTINCT CASE WHEN content_id = %d THEN {$column} END ) AS front_page_hits";
-            array_unshift($resource_values, $front_page);
+        $counts = [];
+        foreach ($resource_clauses as $post_id => $clause) {
+            // One distinct set per post prevents IPs recurring across URL variants from being summed.
+            $counts[] = "COUNT(DISTINCT CASE WHEN {$clause} THEN {$column} END) AS post_{$post_id}";
         }
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
-        $sql = wp_slimstat::$wpdb->prepare("
-			SELECT resource, COUNT( DISTINCT {$column} ) as counthits {$front_page_select}
+        $sql = wp_slimstat::$wpdb->prepare('SELECT ' . implode(', ', $counts) . "
 			FROM {$GLOBALS['wpdb']->prefix}slim_stats
-			WHERE " . $where . '
-			GROUP BY resource
-			LIMIT 0, ' . wp_slimstat_db::$filters_normalized['misc']['limit_results'], $resource_values);
+			WHERE " . $where, array_merge($resource_values, $resource_values));
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         $results = wp_slimstat_db::get_results($sql);
 
-        foreach (self::$data_for_column['url'] as $post_id => $a_url) {
-            self::$data_for_column['count'][$post_id] = 0;
-
-            $separator = false === strpos($a_url, '?') ? '?' : '&';
-            foreach ($results as $a_row) {
-                $matches = $a_row['resource'] === $a_url || 0 === strpos($a_row['resource'], $a_url . $separator) || 0 === strpos($a_row['resource'], $a_url . '#');
-                if ($matches) {
-                    self::$data_for_column['count'][$post_id] += $front_page === (int) $post_id ? $a_row['front_page_hits'] : $a_row['counthits'];
-                }
-            }
+        foreach ($resource_clauses as $post_id => $clause) {
+            self::$data_for_column['count'][$post_id] = (int) ($results[0]['post_' . $post_id] ?? 0);
         }
 
         return null;
