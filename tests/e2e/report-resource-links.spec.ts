@@ -95,6 +95,8 @@ echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques]);
     const filters = Buffer.from(JSON.stringify(Object.fromEntries([...target.searchParams].filter(([key]) => key.startsWith('fs[')).map(([key, value]) => [key.slice(3, -1), value])))).toString('base64');
     const count = runWordPressFixture(`<?php
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
+// The CLI replay must use the same identity as the authenticated browser.
+wp_set_current_user(get_user_by('login', '${ADMIN_USER}')->ID);
 $_REQUEST['fs'] = wp_slash(json_decode(base64_decode('${filters}'), true));
 wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
 `);
@@ -148,6 +150,7 @@ echo wp_json_encode($results);
       const filters = Buffer.from(JSON.stringify(Object.fromEntries([...target.searchParams].filter(([key]) => key.startsWith('fs[')).map(([key, value]) => [key.slice(3, -1), value])))).toString('base64');
       const count = runWordPressFixture(`<?php
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
+wp_set_current_user(get_user_by('login', '${ADMIN_USER}')->ID);
 $_REQUEST['fs'] = wp_slash(json_decode(base64_decode('${filters}'), true));
 wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
 `);
