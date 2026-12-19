@@ -19,6 +19,14 @@ final class SettingsStatus
 		return !$has_source && 'on' === ($s['gdpr_enabled'] ?? 'off') && ('on' === ($s['consent_strict'] ?? 'off') || \SlimStat\Utils\Consent::collectsIdentifiers($s));
 	}
 
+	/** Browser-only bridges can work without a server-side type, so ask for a test, not a tracking change. */
+	private static function consentBannerUnverified(array $s, bool $has_source): bool
+	{
+		return $has_source && 'on' === ($s['gdpr_enabled'] ?? 'off')
+			&& in_array($s['consent_integration'] ?? '', ['wp_consent_api', 'real_cookie_banner'], true)
+			&& (!function_exists('wp_get_consent_type') || !\wp_get_consent_type());
+	}
+
 	/** Upgraded sites lack the key until an administrator marks the review complete. */
 	public static function privacyReviewPending(array $s): bool
 	{
@@ -50,12 +58,15 @@ final class SettingsStatus
 			'real_cookie_banner' => __('WP Consent API', 'wp-slimstat'),
 		];
 		$source = (string) ($s['consent_integration'] ?? '');
+		$unverified = self::consentBannerUnverified($s, $has_source);
 		if ('on' !== ($s['gdpr_enabled'] ?? 'off')) {
 			$consent = [__('Off: tracking does not check consent', 'wp-slimstat'), 'neutral'];
 		} elseif ('on' === ($s['consent_strict'] ?? 'off') && !$has_source) {
 			$consent = [__('Required for all analytics; no working consent source: no visits are counted', 'wp-slimstat'), 'attention'];
 		} elseif (self::consentSourceMissing($s, $has_source)) {
 			$consent = [__('Required, but no working consent source: only limited counts are collected', 'wp-slimstat'), 'attention'];
+		} elseif ($unverified) {
+			$consent = [__('WP Consent API is active; connect and test your consent banner', 'wp-slimstat'), 'attention'];
 		} elseif ($has_source) {
 			/* translators: %s: consent source name, such as SlimStat consent banner. */
 			$consent = [sprintf(__('Required, through %s', 'wp-slimstat'), $sources[$source] ?? $source), 'neutral'];
@@ -79,7 +90,7 @@ final class SettingsStatus
 		}
 
 		return [
-			self::row(__('Visitor consent', 'wp-slimstat'), $consent[0], $consent[1], 9, 'gdpr_enabled'),
+			self::row(__('Visitor consent', 'wp-slimstat'), $consent[0], $consent[1], 9, $unverified ? 'consent_integration' : 'gdpr_enabled'),
 			self::row(__('Before consent or after decline', 'wp-slimstat'), 'on' !== ($s['gdpr_enabled'] ?? 'off')
 				? __('Tracking does not wait for consent', 'wp-slimstat')
 				: ('on' === ($s['consent_strict'] ?? 'off') ? __('No analytics recorded', 'wp-slimstat') : __('Limited counts may continue; review your consent requirements', 'wp-slimstat')), 'neutral', 9, 'consent_strict'),
@@ -117,8 +128,11 @@ final class SettingsStatus
 			$location = ['on' === ($s['geolocation_country'] ?? 'on') ? __('Country only', 'wp-slimstat') : __('City', 'wp-slimstat'), 'ok'];
 		}
 
+		$unverified = self::consentBannerUnverified($s, $has_source);
 		if (self::consentSourceMissing($s, $has_source)) {
 			$privacy = [__('No working consent source', 'wp-slimstat'), 'attention'];
+		} elseif ($unverified) {
+			$privacy = [__('Check your consent banner connection', 'wp-slimstat'), 'attention'];
 		} elseif (self::privacyReviewPending($s)) {
 			$privacy = [__('Not reviewed yet', 'wp-slimstat'), 'attention'];
 		} else {
@@ -129,7 +143,7 @@ final class SettingsStatus
 			self::row(__('Tracking', 'wp-slimstat'), $tracking ? __('On', 'wp-slimstat') : __('Off: no new visits are recorded', 'wp-slimstat'), $tracking ? 'ok' : 'attention', 1, 'is_tracking'),
 			self::row(__('Tracker', 'wp-slimstat'), $tracker[0], $tracker[1], 6, 'last_tracker_error'),
 			self::row(__('Visitor location', 'wp-slimstat'), $location[0], $location[1], 2, 'third-party-libraries'),
-			self::row(__('Privacy review', 'wp-slimstat'), $privacy[0], $privacy[1], 9, ''),
+			self::row(__('Privacy review', 'wp-slimstat'), $privacy[0], $privacy[1], 9, $unverified ? 'consent_integration' : ''),
 		];
 	}
 

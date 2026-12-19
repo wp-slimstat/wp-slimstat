@@ -87,7 +87,7 @@ html:has(.slimstat-save-bar) {
 
 .slimstat-settings-search__where,
 .slimstat-settings-search__results .slimstat-settings-search__empty {
-    color: var(--ss-text-secondary);
+    color: var(--ss-text-muted);
     font-size: var(--ss-text-sm);
     cursor: default;
 }

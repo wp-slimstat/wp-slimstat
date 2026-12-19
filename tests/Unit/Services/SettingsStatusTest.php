@@ -49,10 +49,41 @@ class SettingsStatusTest extends WpSlimstatTestCase
 
     public function test_strict_consent_needs_a_source_even_for_cookieless_settings(): void
     {
+        Functions\when('wp_get_consent_type')->justReturn('optin');
         $settings = ['gdpr_enabled' => 'on', 'consent_strict' => 'on', 'set_tracker_cookie' => 'off', 'anonymize_ip' => 'on'];
         self::assertTrue(SettingsStatus::consentSourceMissing($settings, false));
         self::assertSame('Required for all analytics; no working consent source: no visits are counted', SettingsStatus::privacyRows($settings, false)[0]['value']);
         self::assertSame('neutral', SettingsStatus::privacyRows($settings + ['consent_integration' => 'wp_consent_api'], true)[0]['state']);
+    }
+
+    public function test_api_without_a_registered_banner_needs_a_setup_check_even_after_review_is_dismissed(): void
+    {
+        Functions\when('wp_get_consent_type')->justReturn('');
+        $settings = ['gdpr_enabled' => 'on', 'consent_strict' => 'on', 'privacy_review_notice' => 'no'];
+        foreach (['wp_consent_api', 'real_cookie_banner'] as $source) {
+            $saved = $settings + ['consent_integration' => $source];
+            $privacy = SettingsStatus::privacyRows($saved, true)[0];
+            self::assertSame('attention', $privacy['state']);
+            self::assertSame('WP Consent API is active; connect and test your consent banner', $privacy['value']);
+            self::assertSame('consent_integration', $privacy['anchor']);
+            $setup = SettingsStatus::setupRows($saved, [], false, true)[3];
+            self::assertSame('attention', $setup['state']);
+            self::assertSame('Check your consent banner connection', $setup['value']);
+            self::assertSame('consent_integration', $setup['anchor']);
+        }
+        self::assertSame('neutral', SettingsStatus::privacyRows($settings + ['consent_integration' => 'slimstat_banner'], true)[0]['state']);
+        self::assertSame('neutral', SettingsStatus::privacyRows(['gdpr_enabled' => 'off', 'consent_integration' => 'wp_consent_api'], true)[0]['state']);
+        self::assertSame('Required for all analytics; no working consent source: no visits are counted', SettingsStatus::privacyRows($settings + ['consent_integration' => 'wp_consent_api'], false)[0]['value']);
+    }
+
+    public function test_registered_consent_types_do_not_claim_that_a_banner_is_missing(): void
+    {
+        foreach (['optin', 'optout'] as $type) {
+            Functions\when('wp_get_consent_type')->justReturn($type);
+            $settings = ['gdpr_enabled' => 'on', 'consent_strict' => 'on', 'consent_integration' => 'wp_consent_api', 'privacy_review_notice' => 'no'];
+            self::assertSame('Required, through WP Consent API', SettingsStatus::privacyRows($settings, true)[0]['value']);
+            self::assertSame('neutral', SettingsStatus::setupRows($settings, [], false, true)[3]['state']);
+        }
     }
 
     public function test_retention_matches_the_purge_job(): void
