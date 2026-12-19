@@ -4215,7 +4215,7 @@ class wp_slimstat_admin
 
         $dimension = isset($_POST['dimension']) && is_string($_POST['dimension']) ? sanitize_text_field(wp_unslash($_POST['dimension'])) : '';
 
-        if (\SlimStat\Reports\ReportPrivacy::enabled() && in_array($dimension, \SlimStat\Reports\ReportPrivacy::PERSONAL, true)) {
+        if (!\SlimStat\Reports\ReportPrivacy::canFilter($dimension)) {
             wp_send_json_success([]);
         }
 

@@ -200,6 +200,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $highlight_row = (false !== strpos($results[$i]['notes'], 'user:')) ? ' is-known-user' : ' is-known-visitor';
         }
 
+        if ($mask_personal) { $ip_address = wp_strip_all_tags($ip_address); }
         $whois_pin = '';
         if (!$mask_personal && is_admin() && !empty(wp_slimstat::$settings['ip_lookup_service']) && !wp_slimstat::is_local_ip_address($results[$i]['ip'])) {
             $whois_pin = "<a class='slimstat-font-location-1 whois' href='" . esc_url(wp_slimstat::$settings['ip_lookup_service'] . $results[$i]['ip']) . "' target='_blank' title='WHOIS: " . esc_attr($results[$i]['ip']) . "'></a>";
@@ -244,7 +245,9 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $resource_title = wp_slimstat_reports::get_resource_title($results[$i]['resource']);
         }
 
-        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($resource_url) . "'></a> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $resource_filter) . "'><span dir='auto'>" . esc_html($resource_title) . '</span></a>';
+        $resource_label = '<span dir="auto">' . esc_html($resource_title) . '</span>';
+        if (!$mask_personal) { $resource_label = "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $resource_filter) . "'>" . $resource_label . '</a>'; }
+        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($resource_url) . "'></a> " . $resource_label;
     } else {
         if (!empty($results[$i]['notes'])) {
             $exploded_notes = explode('][', substr($results[$i]['notes'], 1, -1));

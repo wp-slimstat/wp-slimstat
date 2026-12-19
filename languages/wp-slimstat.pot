@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T14:37:59+00:00\n"
+"POT-Creation-Date: 2026-12-19T19:28:25+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -289,7 +289,7 @@ msgid "Mask personal data in reports"
 msgstr ""
 
 #: admin/config/index.php:207
-msgid "Hide visitor IPs, names, emails, fingerprints and notes from report viewers who cannot manage WordPress options, including their exports. Counts and report calculations stay unchanged. Scheduled reports also omit these identifiers."
+msgid "Hide visitor IPs, names, emails, fingerprints and notes from report viewers who cannot manage WordPress options, including their exports. Identity and raw URL filters are unavailable to these viewers. Overall counts and saved goal calculations stay unchanged. Scheduled reports also omit these identifiers."
 msgstr ""
 
 #: admin/config/index.php:211
@@ -2089,7 +2089,7 @@ msgid "Page URL"
 msgstr ""
 
 #: admin/index.php:3035
-#: admin/view/right-now.php:318
+#: admin/view/right-now.php:321
 msgid "Content Type"
 msgstr ""
 
@@ -2098,7 +2098,7 @@ msgid "Content ID"
 msgstr ""
 
 #: admin/index.php:3037
-#: admin/view/right-now.php:278
+#: admin/view/right-now.php:281
 #: admin/view/wp-slimstat-db.php:63
 #: admin/view/wp-slimstat-reports.php:78
 #: admin/view/wp-slimstat-reports.php:283
@@ -2329,7 +2329,7 @@ msgid "How many different internet addresses visited. People in one office or on
 msgstr ""
 
 #: admin/index.php:4772
-#: admin/view/right-now.php:211
+#: admin/view/right-now.php:212
 #: admin/view/wp-slimstat-db.php:93
 msgid "Originating IP"
 msgstr ""
@@ -3092,7 +3092,7 @@ msgid "Index on <code>dt</code>, <code>visit_id</code>"
 msgstr ""
 
 #: admin/index.php:5380
-#: admin/view/partials/report-filters.php:32
+#: admin/view/partials/report-filters.php:33
 #: src/Components/DateRangeHelper.php:228
 msgid "Apply"
 msgstr ""
@@ -3294,7 +3294,7 @@ msgid "Pro sends a daily, weekly or monthly summary of your top pages, sources a
 msgstr ""
 
 #: admin/view/heatmaps.php:32
-#: admin/view/wp-slimstat-reports.php:1945
+#: admin/view/wp-slimstat-reports.php:1949
 #: src/Heatmap/Store.php:457
 msgid "Page"
 msgstr ""
@@ -3549,7 +3549,7 @@ msgstr ""
 #. translators: %s: URL of the geolocation settings section.
 #: admin/view/index.php:35
 #: admin/view/index.php:39
-#: admin/view/wp-slimstat-reports.php:2875
+#: admin/view/wp-slimstat-reports.php:2881
 #, php-format
 msgid "Geolocation is unavailable for new visits. Previously collected locations remain in reports. <a href='%s' class='noslimstat'>Check Settings</a>."
 msgstr ""
@@ -4641,7 +4641,7 @@ msgstr ""
 
 #. translators: 1: step count, 2: conversion rate
 #: admin/view/partials/goals-funnels/funnel-summary.php:52
-#: admin/view/wp-slimstat-reports.php:2521
+#: admin/view/wp-slimstat-reports.php:2525
 #: admin/assets/js/goals-funnels.js:710
 #, php-format,js-format
 msgid "%1$d-step funnel · %2$s%% conversion rate"
@@ -4706,7 +4706,7 @@ msgid "Landing → Form → Thank-you (only if you redirect after submit)"
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:70
-#: admin/view/wp-slimstat-reports.php:2188
+#: admin/view/wp-slimstat-reports.php:2192
 msgid "+ Add funnel"
 msgstr ""
 
@@ -4735,7 +4735,7 @@ msgid "Templates pre-fill the dimension and operator. You fill in the URLs or ev
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:135
-#: admin/view/wp-slimstat-reports.php:2459
+#: admin/view/wp-slimstat-reports.php:2463
 msgid "Configured funnels"
 msgstr ""
 
@@ -4827,7 +4827,7 @@ msgid "Unique visitors who matched this goal at least once."
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:112
-#: admin/view/wp-slimstat-reports.php:2298
+#: admin/view/wp-slimstat-reports.php:2302
 msgid "Uniques"
 msgstr ""
 
@@ -4836,7 +4836,7 @@ msgid "Matching pageviews. A single visitor can match several times, so Total is
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:116
-#: admin/view/wp-slimstat-reports.php:2299
+#: admin/view/wp-slimstat-reports.php:2303
 #: admin/assets/js/admin.js:159
 msgid "Total"
 msgstr ""
@@ -5041,18 +5041,22 @@ msgstr ""
 msgid "Filter dimension"
 msgstr ""
 
-#: admin/view/partials/report-filters.php:14
+#: admin/view/partials/report-filters.php:15
 #: admin/assets/js/shortcodes.js:171
 msgid "Filter operator"
 msgstr ""
 
-#: admin/view/partials/report-filters.php:21
+#: admin/view/partials/report-filters.php:22
 #: admin/assets/js/shortcodes.js:173
 msgid "Filter value"
 msgstr ""
 
-#: admin/view/partials/report-filters.php:36
+#: admin/view/partials/report-filters.php:37
 msgid "Saved Filters"
+msgstr ""
+
+#: admin/view/partials/report-filters.php:44
+msgid "Identity and URL filters are unavailable while report masking is on. Remove these filters to see reports."
 msgstr ""
 
 #: admin/view/partials/utm-builder.php:8
@@ -5215,53 +5219,53 @@ msgstr ""
 msgid "Date and Time"
 msgstr ""
 
-#: admin/view/right-now.php:247
-#: admin/view/wp-slimstat-reports.php:1809
-#: admin/view/wp-slimstat-reports.php:1817
-#: admin/view/wp-slimstat-reports.php:2606
+#: admin/view/right-now.php:250
+#: admin/view/wp-slimstat-reports.php:1813
+#: admin/view/wp-slimstat-reports.php:1821
+#: admin/view/wp-slimstat-reports.php:2612
 msgid "Open this URL in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:260
+#: admin/view/right-now.php:263
 msgid "Local search results page"
 msgstr ""
 
 #. translators: 1: server latency in milliseconds, 2: page load time in milliseconds
-#: admin/view/right-now.php:290
+#: admin/view/right-now.php:293
 msgid "Server Latency and Page Speed in milliseconds"
 msgstr ""
 
 #. translators: 1: server latency in milliseconds, 2: page load time in milliseconds
-#: admin/view/right-now.php:290
+#: admin/view/right-now.php:293
 #, php-format
 msgid "Server %1$s ms · Page %2$s ms"
 msgstr ""
 
-#: admin/view/right-now.php:297
+#: admin/view/right-now.php:300
 msgid "Time spent on this page"
 msgstr ""
 
-#: admin/view/right-now.php:316
+#: admin/view/right-now.php:319
 msgid "Invalid Referrer"
 msgstr ""
 
-#: admin/view/right-now.php:317
+#: admin/view/right-now.php:320
 msgid "Open this referrer in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:323
+#: admin/view/right-now.php:326
 msgid "Open this outbound link in a new window"
 msgstr ""
 
-#: admin/view/right-now.php:332
+#: admin/view/right-now.php:335
 msgid "Delete this entry from the database"
 msgstr ""
 
-#: admin/view/right-now.php:344
+#: admin/view/right-now.php:347
 msgid "User Logged In"
 msgstr ""
 
-#: admin/view/right-now.php:346
+#: admin/view/right-now.php:349
 msgid "User Logged Out"
 msgstr ""
 
@@ -5935,7 +5939,7 @@ msgid "User Agent"
 msgstr ""
 
 #: admin/view/wp-slimstat-db.php:88
-#: admin/view/wp-slimstat-reports.php:1945
+#: admin/view/wp-slimstat-reports.php:1949
 msgid "Coordinates"
 msgstr ""
 
@@ -6522,7 +6526,7 @@ msgid "Only pageviews with a recorded search term appear here. Dashed chart line
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:230
-#: admin/view/wp-slimstat-reports.php:2859
+#: admin/view/wp-slimstat-reports.php:2865
 msgid "Top Countries"
 msgstr ""
 
@@ -6839,7 +6843,7 @@ msgid "Funnels"
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:986
-#: admin/view/wp-slimstat-reports.php:2433
+#: admin/view/wp-slimstat-reports.php:2437
 msgid "Visualize conversion funnels with step-by-step drop-off analysis."
 msgstr ""
 
@@ -6963,139 +6967,139 @@ msgstr ""
 msgid "Referrer"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1717
-#: admin/view/wp-slimstat-reports.php:1745
+#: admin/view/wp-slimstat-reports.php:1721
+#: admin/view/wp-slimstat-reports.php:1749
 msgid "account deleted"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1721
-#: admin/view/wp-slimstat-reports.php:1749
+#: admin/view/wp-slimstat-reports.php:1725
+#: admin/view/wp-slimstat-reports.php:1753
 msgid "Guest"
 msgstr ""
 
 #. translators: %s: human-readable time difference, e.g. 5 mins
-#: admin/view/wp-slimstat-reports.php:1780
+#: admin/view/wp-slimstat-reports.php:1784
 #, php-format
 msgid "%s ago"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1821
-#: admin/view/wp-slimstat-reports.php:1945
+#: admin/view/wp-slimstat-reports.php:1825
+#: admin/view/wp-slimstat-reports.php:1949
 msgid "IP"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:1945
+#: admin/view/wp-slimstat-reports.php:1949
 #: src/Heatmap/Store.php:456
 #: admin/assets/js/admin.js:157
 msgid "Date"
 msgstr ""
 
 #. translators: 1: used count, 2: maximum count
-#: admin/view/wp-slimstat-reports.php:2128
+#: admin/view/wp-slimstat-reports.php:2132
 #, php-format
 msgid "%1$d of %2$d used"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2157
+#: admin/view/wp-slimstat-reports.php:2161
 msgid "+ Add goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2181
+#: admin/view/wp-slimstat-reports.php:2185
 #: admin/assets/js/goals-funnels.js:502
 msgid "See templates"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2227
-#: admin/view/wp-slimstat-reports.php:2332
+#: admin/view/wp-slimstat-reports.php:2231
+#: admin/view/wp-slimstat-reports.php:2336
 msgid "Goal data reflects visitors who provided statistics consent."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2288
+#: admin/view/wp-slimstat-reports.php:2292
 msgid "No goals defined yet."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2297
+#: admin/view/wp-slimstat-reports.php:2301
 msgid "Goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2300
+#: admin/view/wp-slimstat-reports.php:2304
 msgid "CR%"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2316
+#: admin/view/wp-slimstat-reports.php:2320
 msgid "Not shown here. Open the Goals report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2423
+#: admin/view/wp-slimstat-reports.php:2427
 msgid "Step 1"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2423
+#: admin/view/wp-slimstat-reports.php:2427
 msgid "Step 2"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2423
+#: admin/view/wp-slimstat-reports.php:2427
 msgid "Step 3"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2432
+#: admin/view/wp-slimstat-reports.php:2436
 msgid "Visualize every step of the journey"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2434
+#: admin/view/wp-slimstat-reports.php:2438
 msgid "Unlock funnel reports with Pro."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2440
+#: admin/view/wp-slimstat-reports.php:2444
 msgid "No funnels configured."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2504
+#: admin/view/wp-slimstat-reports.php:2508
 msgid "Not shown here. Open the Funnels report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2514
+#: admin/view/wp-slimstat-reports.php:2518
 msgid "No matching visitors in this date range."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2615
-#: admin/view/wp-slimstat-reports.php:2617
+#: admin/view/wp-slimstat-reports.php:2621
+#: admin/view/wp-slimstat-reports.php:2623
 msgid "Filter by element in a group"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2655
+#: admin/view/wp-slimstat-reports.php:2661
 msgid "Moz Domain Authority"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2656
+#: admin/view/wp-slimstat-reports.php:2662
 msgid "A normalized 100-point score representing the likelihood of a domain to rank well in search engine results."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2660
+#: admin/view/wp-slimstat-reports.php:2666
 msgid "Moz Backlinks"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2661
+#: admin/view/wp-slimstat-reports.php:2667
 msgid "Number of external equity links to your website."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2665
+#: admin/view/wp-slimstat-reports.php:2671
 msgid "Moz Links"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2666
+#: admin/view/wp-slimstat-reports.php:2672
 msgid "The number of links (external, equity or nonequity or not) to your homepage."
 msgstr ""
 
 #. translators: 1: pageview count, e.g. "12 pageviews", 2: share of all pageviews, e.g. "4.2".
-#: admin/view/wp-slimstat-reports.php:2726
+#: admin/view/wp-slimstat-reports.php:2732
 #, php-format
 msgid "%1$s · %2$s%%"
 msgstr ""
 
 #. translators: %s: pageview count.
-#: admin/view/wp-slimstat-reports.php:2728
-#: admin/view/wp-slimstat-reports.php:2812
+#: admin/view/wp-slimstat-reports.php:2734
+#: admin/view/wp-slimstat-reports.php:2818
 #: src/Reports/AcquisitionReport.php:280
 #, php-format
 msgid "%s pageview"
@@ -7103,57 +7107,57 @@ msgid_plural "%s pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2822
+#: admin/view/wp-slimstat-reports.php:2828
 msgid "World map of pageviews by country and city"
 msgstr ""
 
 #. translators: %s: number of cities drawn on the map.
-#: admin/view/wp-slimstat-reports.php:2831
+#: admin/view/wp-slimstat-reports.php:2837
 #, php-format
 msgid "Top %s city: bigger dot, more pageviews"
 msgid_plural "Top %s cities: bigger dot, more pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2833
+#: admin/view/wp-slimstat-reports.php:2839
 msgid "Cities: bigger dot, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2840
+#: admin/view/wp-slimstat-reports.php:2846
 msgid "Countries: darker, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2844
+#: admin/view/wp-slimstat-reports.php:2850
 msgid "City dots appear as new visits are recorded."
 msgstr ""
 
 #. translators: %s: URL of the Geolocation precision setting.
-#: admin/view/wp-slimstat-reports.php:2851
+#: admin/view/wp-slimstat-reports.php:2857
 #, php-format
 msgid "To see which cities your visitors come from, set Geolocation precision to City in <a href=\"%s\" class=\"noslimstat\">Settings</a>."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3010
+#: admin/view/wp-slimstat-reports.php:3016
 msgid "Edit user profile"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3025
+#: admin/view/wp-slimstat-reports.php:3031
 msgid "src"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3029
+#: admin/view/wp-slimstat-reports.php:3035
 msgid "serp"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3058
+#: admin/view/wp-slimstat-reports.php:3064
 msgid "Remove filter for"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3063
+#: admin/view/wp-slimstat-reports.php:3069
 msgid "Save"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3067
+#: admin/view/wp-slimstat-reports.php:3073
 msgid "Reset All"
 msgstr ""
 
@@ -10725,11 +10729,11 @@ msgstr ""
 msgid "Ask a SlimStat administrator to set Geolocation precision to City in Settings."
 msgstr ""
 
-#: src/Reports/ReportPrivacy.php:40
+#: src/Reports/ReportPrivacy.php:46
 msgid "Visitor"
 msgstr ""
 
-#: src/Reports/ReportPrivacy.php:41
+#: src/Reports/ReportPrivacy.php:47
 msgid "Hidden"
 msgstr ""
 

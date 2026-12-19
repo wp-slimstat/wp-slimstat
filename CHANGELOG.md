@@ -1,5 +1,7 @@
 = 6.1.6 - Unreleased =
 
+* Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
+
 * Consent withdrawal removes the tracking cookie when a banner immediately reloads a cached page or blocks the analytics REST endpoint. The fallback can only revoke consent; it cannot send pageviews or grant permission.
 
 * Defer the toolbar refresh script on supported WordPress versions. Clarify Free privacy controls and Pro benefits in settings, and shorten the plugin description so privacy disclosures are not truncated.

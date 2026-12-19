@@ -433,7 +433,7 @@ class wp_slimstat_db
     {
         // Selected filters (including charts) cannot probe identity. Saved goal/funnel
         // criteria are server-owned aggregate definitions, not viewer-supplied filters.
-        if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && \SlimStat\Reports\ReportPrivacy::enabled() && in_array($_dimension, \SlimStat\Reports\ReportPrivacy::PERSONAL, true)) { return '1=0'; }
+        if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !\SlimStat\Reports\ReportPrivacy::canFilter($_dimension)) { return '1=0'; }
         // Preserve the selected filter for display/serialization; deny personal probes in SQL.
         // Keep extension columns (including Pro's user_login), but reject SQL syntax.
         if (!is_string($_dimension) || !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_dimension)

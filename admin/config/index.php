@@ -204,7 +204,7 @@ $settings = [
             'mask_personal_data' => [
                 'title'       => __('Mask personal data in reports', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('Hide visitor IPs, names, emails, fingerprints and notes from report viewers who cannot manage WordPress options, including their exports. Counts and report calculations stay unchanged. Scheduled reports also omit these identifiers.', 'wp-slimstat'),
+                'description' => __('Hide visitor IPs, names, emails, fingerprints and notes from report viewers who cannot manage WordPress options, including their exports. Identity and raw URL filters are unavailable to these viewers. Overall counts and saved goal calculations stay unchanged. Scheduled reports also omit these identifiers.', 'wp-slimstat'),
             ],
 
             'maintenance_data_retention_header' => [

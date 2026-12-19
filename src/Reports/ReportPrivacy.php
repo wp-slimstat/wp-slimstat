@@ -13,6 +13,12 @@ final class ReportPrivacy
         return 'on' === (\wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !current_user_can('manage_options');
     }
 
+    /** Raw URL filters can reveal identifiers removed from displayed query strings. */
+    public static function canFilter($column): bool
+    {
+        return !self::enabled() || !in_array($column, array_merge(self::PERSONAL, ['resource', 'referer', 'outbound_resource']), true);
+    }
+
     /** Reports never fetch avatars (Gravatar is an external call) unless a site opts in. */
     public static function avatars(): bool
     {

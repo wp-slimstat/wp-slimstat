@@ -27,8 +27,33 @@ try {
     $event = ['id' => $tag, 'name' => 'Event', 'dimension' => 'event_notes', 'operator' => 'equals', 'value' => $tag];
     $resource = ['id' => $tag . '-resource', 'name' => 'Page', 'dimension' => 'resource', 'operator' => 'equals', 'value' => '/' . $tag];
     $funnel = ['steps' => [$resource, $event]];
+    $probe_url = '/contact/?email=' . rawurlencode($row['email']);
+    $check((bool) $db->insert($prefix . 'slim_stats', ['dt' => wp_slimstat::now(), 'resource' => $probe_url, 'referer' => $probe_url, 'outbound_resource' => $probe_url, 'country' => 'de']), 'seed historical URL filter probe');
+    $probe_id = $ids[] = $db->insert_id;
+    foreach ([0, $admin->ID] as $viewer) {
+        wp_set_current_user($viewer);
+        foreach (['resource', 'referer', 'outbound_resource'] as $dimension) {
+            foreach (['contains', 'does_not_contain', 'equals', 'matches'] as $operator) {
+                foreach ([rawurlencode($row['email']), 'unrelated@example.test'] as $needle) {
+                    $clause = wp_slimstat_db::get_single_where_clause($dimension, $operator, $needle);
+                    $check($viewer ? '1=0' !== $clause : '1=0' === $clause, 'URL filters cannot probe hidden values: ' . $dimension . '/' . $operator);
+                }
+            }
+            $clause = wp_slimstat_db::get_single_where_clause($dimension, 'contains', rawurlencode($row['email']), '', true);
+            $check(1 === (int) $db->get_var("SELECT COUNT(*) FROM {$prefix}slim_stats WHERE id={$probe_id} AND ($clause)"), 'stored aggregate URL criteria remain exact');
+        }
+        $clause = wp_slimstat_db::get_single_where_clause('country', 'equals', 'de');
+        $check(1 === (int) $db->get_var("SELECT COUNT(*) FROM {$prefix}slim_stats WHERE id={$probe_id} AND ($clause)"), 'nonpersonal filters remain useful');
+    }
     wp_set_current_user(0);
-    wp_slimstat_db::init('resource equals /' . $tag, false, false);
+    wp_slimstat::$settings['mask_personal_data'] = 'off';
+    $clause = wp_slimstat_db::get_single_where_clause('resource', 'contains', rawurlencode($row['email']));
+    $check(1 === (int) $db->get_var("SELECT COUNT(*) FROM {$prefix}slim_stats WHERE id={$probe_id} AND ($clause)"), 'masking off preserves ordinary URL filtering');
+    wp_slimstat::$settings['mask_personal_data'] = 'on';
+    $db->delete($prefix . 'slim_stats', ['id' => $probe_id]);
+    array_pop($ids);
+    wp_set_current_user(0);
+    wp_slimstat_db::init('id equals ' . $id, false, false);
     $check(1 === wp_slimstat_db::get_goal_results($event)['total'], 'masked viewer retains the exact stored event-goal count');
     $steps = wp_slimstat_db::get_funnel_results($funnel);
     $check([1, 1] === array_map('intval', array_column($steps, 'visitors')), 'masked viewer retains both funnel step counts');

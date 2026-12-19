@@ -90,7 +90,7 @@ After installing the privacy update, clear full-page and CDN caches so visitors 
 
 Geolocation database downloads can contact DB-IP through jsDelivr or MaxMind. Browscap updates download browser-detection data from GitHub. Enabled news/notification and add-on listings contact SlimStat services, and some requests include the site URL. These maintenance requests do not upload visitor analytics. Default local database geolocation does not make a remote request for each visitor. Review optional Pro email, AI, external database and geolocation features separately.
 
-The Mask personal data setting hides visitor identity from report viewers without administrator settings permission, including CSV exports and scheduled reports. It is enabled on new installations; existing installations keep their saved report access. Aggregate counts are unchanged. Report avatars are off by default. A developer can explicitly enable WordPress avatars using the `slimstat_report_avatars` filter; the selected avatar provider may then receive viewer requests and email hashes. WordPress privacy export/erasure can locate records linked to a verified email address. Anonymous records cannot be located by an email address that was never collected. Archive retention is configured separately from live-data retention; upgrading preserves existing settings and archives until the administrator chooses their lifetime.
+The Mask personal data setting hides visitor identity from report viewers without administrator settings permission, including CSV exports and scheduled reports. It is enabled on new installations; existing installations keep their saved report access. Identity and raw URL filters are unavailable to masked viewers, so counts cannot reveal hidden URL values. Overall aggregate counts and saved goal definitions are unchanged. Report avatars are off by default. A developer can explicitly enable WordPress avatars using the `slimstat_report_avatars` filter; the selected avatar provider may then receive viewer requests and email hashes. WordPress privacy export/erasure can locate records linked to a verified email address. Anonymous records cannot be located by an email address that was never collected. Archive retention is configured separately from live-data retention; upgrading preserves existing settings and archives until the administrator chooses their lifetime.
 
 == Frequently Asked Questions ==
 
@@ -185,6 +185,8 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 == Changelog ==
 
 = 6.1.6 - Unreleased =
+
+* Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
 
 * Consent setup: WP Consent API with SlimStat consent checks off now shows a dismissible warning. Optional strict consent waits for an explicit grant, including with opt-out providers. Saved settings are preserved.
 
