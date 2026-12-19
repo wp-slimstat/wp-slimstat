@@ -2672,8 +2672,13 @@ class wp_slimstat_admin
     /** Dismissals belong to one administrator and site, and only to this occurrence. */
     public static function notice_is_dismissed($key, $stamp): bool
     {
-        $records = get_user_meta(get_current_user_id(), 'slimstat_notice_dismissals_' . get_current_blog_id(), true);
-        $record = is_array($records) ? ($records[$key] ?? []) : [];
+        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+        $record = get_user_meta(get_current_user_id(), $meta_key . '_' . $key, true);
+        if (!is_array($record) || !$record) {
+            // Read old preferences without migrating or writing during a render.
+            $records = get_user_meta(get_current_user_id(), $meta_key, true);
+            $record = is_array($records) ? ($records[$key] ?? []) : [];
+        }
         return ($record['stamp'] ?? '') === $stamp
             && (0 === ($record['until'] ?? -1) || (int) ($record['until'] ?? 0) > time());
     }
@@ -2717,11 +2722,10 @@ class wp_slimstat_admin
             wp_send_json_error(__('Invalid notice.', 'wp-slimstat'), 400);
         }
         check_ajax_referer('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze, 'nonce');
-        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id();
-        $records = get_user_meta(get_current_user_id(), $meta_key, true);
-        $records = is_array($records) ? $records : [];
-        $records[$key] = ['stamp' => $stamp, 'until' => (int) $snooze ? time() + (int) $snooze : 0];
-        update_user_meta(get_current_user_id(), $meta_key, $records);
+        // Independent rows prevent overlapping placements from replacing each other.
+        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_' . $key;
+        $record = ['stamp' => $stamp, 'until' => (int) $snooze ? time() + (int) $snooze : 0];
+        update_user_meta(get_current_user_id(), $meta_key, $record);
         if (!self::notice_is_dismissed($key, $stamp)) {
             wp_send_json_error(__('Could not save dismissal. Try again.', 'wp-slimstat'), 500);
         }

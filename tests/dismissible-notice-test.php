@@ -18,7 +18,11 @@ eval('class NoticeProbe { ' . $code . ' }');
 function get_current_user_id() { return $GLOBALS['user']; }
 function get_current_blog_id() { return $GLOBALS['blog']; }
 function get_user_meta($user, $key, $single) { return $GLOBALS['meta'][$user][$key] ?? []; }
-function update_user_meta($user, $key, $value) { $GLOBALS['meta'][$user][$key] = $value; return true; }
+function update_user_meta($user, $key, $value) {
+    if (!empty($GLOBALS['before_write'])) { $callback = $GLOBALS['before_write']; unset($GLOBALS['before_write']); $callback(); }
+    if (!empty($GLOBALS['fail_write'])) return false;
+    $GLOBALS['meta'][$user][$key] = $value; return true;
+}
 function current_user_can($cap) { return $GLOBALS['allowed']; }
 function wp_create_nonce($action) { return hash('sha256', $action . ':secret'); }
 function check_ajax_referer($action, $key) { if (($_POST[$key] ?? '') !== wp_create_nonce($action)) throw new RuntimeException('nonce'); }
@@ -61,7 +65,7 @@ $GLOBALS['user'] = 1; $GLOBALS['blog'] = 2;
 check(render($stamp) !== '', 'Dismissal leaked to another site');
 $GLOBALS['blog'] = 1;
 check(render(hash('sha256', 'occurrence-two')) !== '', 'New occurrence hidden');
-$GLOBALS['meta'][1]['slimstat_notice_dismissals_1']['tracking']['until'] = time() - 1;
+$GLOBALS['meta'][1]['slimstat_notice_dismissals_1_tracking']['until'] = time() - 1;
 check(render($stamp, 86400) !== '', '24 hour snooze did not expire');
 $GLOBALS['allowed'] = false;
 dismiss($html, 'denied');
@@ -71,4 +75,27 @@ try { $_POST['nonce'] = 'invalid'; NoticeProbe::dismiss_notice(); throw new Runt
 preg_match('/data-notice-nonce="([^"]*)"/', $html, $m);
 $_POST['nonce'] = $m[1]; $_POST['snooze'] = '0';
 try { NoticeProbe::dismiss_notice(); throw new RuntimeException('Changed snooze accepted'); } catch (RuntimeException $e) { check($e->getMessage() === 'nonce', $e->getMessage()); }
+// Interleave another successful dismissal after this request's read, before its write.
+$GLOBALS['before_write'] = static function () use ($stamp) {
+    $post = $_POST;
+    ob_start(); NoticeProbe::show_dismissible_notice('insight-post-editor', $stamp, 'Preview'); $other = ob_get_clean();
+    dismiss($other, 'saved');
+    $_POST = $post;
+};
+dismiss($html, 'saved');
+check(NoticeProbe::notice_is_dismissed('insight-post-editor', $stamp), 'Overlapping dismissal lost the other placement');
+check(NoticeProbe::notice_is_dismissed('tracking', $stamp), 'Overlapping dismissal lost this placement');
+$GLOBALS['fail_write'] = true;
+ob_start(); NoticeProbe::show_dismissible_notice('insight-order-journey', $stamp, 'Preview'); $other = ob_get_clean();
+dismiss($other, 'denied');
+unset($GLOBALS['fail_write']);
+// Previously stored preferences remain readable; a newer occurrence takes precedence.
+$GLOBALS['meta'][1]['slimstat_notice_dismissals_1']['legacy'] = ['stamp' => $stamp, 'until' => 0];
+check(NoticeProbe::notice_is_dismissed('legacy', $stamp), 'Existing preference was discarded');
+$newStamp = hash('sha256', 'new-occurrence');
+ob_start(); NoticeProbe::show_dismissible_notice('legacy', $newStamp, 'Notice'); $new = ob_get_clean();
+dismiss($new, 'saved');
+check(NoticeProbe::notice_is_dismissed('legacy', $newStamp), 'New preference was not saved');
+check(!NoticeProbe::notice_is_dismissed('legacy', $stamp), 'Legacy record overrode the new occurrence');
+echo "PASS: overlapping dismissals and failed writes preserve independent preferences\n";
 echo "PASS: dismissal is per administrator/site/occurrence, expires, and requires capability and bound nonce\n";
