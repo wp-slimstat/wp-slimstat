@@ -74,7 +74,7 @@ class wp_slimstat_admin
     public static function enqueue_notification_assets(): void
     {
         // Enqueue notification assets if notifications are enabled
-        if (wp_slimstat::$settings['display_notifications'] == 'on') {
+        if (wp_slimstat::$settings['display_notifications'] == 'on' && current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')) {
             wp_enqueue_style('slimstat_notifications', plugins_url('/admin/assets/css/notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('slimstat_header_notifications', plugins_url('/admin/assets/css/header-notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_script('slimstat_notifications', plugins_url('/admin/assets/js/notifications.js', __DIR__), ['jquery'], SLIMSTAT_ANALYTICS_VERSION, false);

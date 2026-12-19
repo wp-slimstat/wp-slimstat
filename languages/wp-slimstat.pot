@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-19T19:28:25+00:00\n"
+"POT-Creation-Date: 2026-12-19T19:45:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1119,10 +1119,10 @@ msgid "Enter one complete IPv4 or IPv6 address."
 msgstr ""
 
 #: admin/config/index.php:827
-#: src/Services/Privacy/DataEraser.php:72
-#: src/Services/Privacy/DataEraser.php:162
-#: src/Services/Privacy/DataEraser.php:186
-#: src/Services/Privacy/DataEraser.php:251
+#: src/Services/Privacy/DataEraser.php:73
+#: src/Services/Privacy/DataEraser.php:163
+#: src/Services/Privacy/DataEraser.php:187
+#: src/Services/Privacy/DataEraser.php:252
 msgid "SlimStat could not finish erasing the data. Please try again."
 msgstr ""
 
@@ -1134,7 +1134,7 @@ msgstr ""
 
 #. translators: 1: anonymized record count, 2: IP address.
 #: admin/config/index.php:836
-#: src/Services/Privacy/DataEraser.php:241
+#: src/Services/Privacy/DataEraser.php:242
 #, php-format
 msgid "Anonymized %1$d record(s) with IP %2$s in SlimStat."
 msgstr ""
@@ -9749,6 +9749,10 @@ msgstr ""
 msgid "SlimStat Heatmap clicks"
 msgstr ""
 
+#: src/Heatmap/Store.php:409
+msgid "Removed matching heatmap data from SlimStat."
+msgstr ""
+
 #: src/Heatmap/Store.php:458
 msgid "Click"
 msgstr ""
@@ -11424,24 +11428,24 @@ msgid "Invalid consent value."
 msgstr ""
 
 #. translators: %d: number of pageview records removed.
-#: src/Services/Privacy/DataEraser.php:62
+#: src/Services/Privacy/DataEraser.php:63
 #, php-format
 msgid "Removed %d pageview record(s) from SlimStat."
 msgstr ""
 
 #. translators: %d: number of event records removed.
-#: src/Services/Privacy/DataEraser.php:149
+#: src/Services/Privacy/DataEraser.php:150
 #, php-format
 msgid "Removed %d event record(s) from SlimStat."
 msgstr ""
 
-#: src/Services/Privacy/DataEraser.php:269
+#: src/Services/Privacy/DataEraser.php:270
 #: src/Services/Privacy/DataExporter.php:274
 #: src/Services/Privacy/DataExporter.php:300
 msgid "SlimStat Events"
 msgstr ""
 
-#: src/Services/Privacy/DataEraser.php:274
+#: src/Services/Privacy/DataEraser.php:275
 #: src/Services/Privacy/DataExporter.php:210
 #: src/Services/Privacy/DataExporter.php:295
 msgid "SlimStat Pageviews"

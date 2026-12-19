@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
 use SlimStat\Components\View;
 use SlimStat\Services\Admin\Notification\NotificationFactory;
 
-$displayNotifications = (wp_slimstat::$settings['display_notifications'] == 'on');
+$displayNotifications = wp_slimstat::$settings['display_notifications'] == 'on' && current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options');
 $hasUpdatedNotifications = false;
 $newNotificationCount = 0;
 $notificationBadge = [];

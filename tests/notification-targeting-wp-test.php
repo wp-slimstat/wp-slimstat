@@ -106,6 +106,16 @@ try {
     remove_filter('user_has_cap', $noManageOptions);
     wp_set_current_user(0);
     $expectAudience([], 'Admin audiences never match signed-out users');
+    require_once WP_PLUGIN_DIR . '/wp-slimstat/admin/index.php';
+    wp_slimstat::$settings['display_notifications'] = 'on';
+    wp_slimstat::$settings['capability_can_admin'] = 'manage_options';
+    foreach ([0, get_users(['role' => 'administrator', 'number' => 1])[0]->ID] as $viewer) {
+        wp_set_current_user($viewer);
+        wp_dequeue_script('slimstat_notifications');
+        wp_slimstat_admin::enqueue_notification_assets();
+        $same((bool) $viewer, wp_script_is('slimstat_notifications', 'enqueued'), 'Notification polling follows settings capability');
+    }
+
 } finally {
     remove_filter('home_url', $otherDomain);
     remove_filter('user_has_cap', $noManageOptions);

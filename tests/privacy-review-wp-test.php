@@ -117,7 +117,8 @@ try {
         return $sql;
     };
     add_filter('query', $race);
-    try { \SlimStat\Heatmap\Store::erase($row['email']); } finally { remove_filter('query', $race); }
+    try { $heatmap_erased = \SlimStat\Heatmap\Store::erase($row['email']); } finally { remove_filter('query', $race); }
+    $check(!empty($heatmap_erased['messages']), 'heatmap erasure explains its completed removal');
     $check(!$db->get_var($db->prepare("SELECT label FROM {$prefix}slim_heatmap_elements WHERE sel=%s", $selector)), 'erasure removes a concurrently written shared label with retention disabled');
     $check(1 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$prefix}slim_heatmap WHERE id=%d", $other)), 'erasure preserves the other visitor click count');
     $check(0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$prefix}slim_heatmap WHERE id=%d", $id)), 'erasure removes subject clicks and scrolls without dictionary entries');
@@ -327,6 +328,7 @@ try {
         && 'Personal label' === $db->get_var($db->prepare("SELECT label FROM {$prefix}slim_heatmap_elements WHERE sel=%s", $concurrent_key)), 'failed parent deletion rolls back heatmap erasure so it remains retryable');
     $erased = \SlimStat\Services\Privacy\DataEraser::erasePageviews($row['email']);
     $check(!is_wp_error($erased) && $erased['done'], 'parent erasure completes');
+    $check(strpos(implode(' ', $erased['messages']), 'heatmap') !== false, 'parent erasure includes heatmap cleanup in its completion summary');
     $check(!$db->get_var($db->prepare("SELECT label FROM {$prefix}slim_heatmap_elements WHERE sel=%s", $concurrent_key)), 'parent erasure removes a shared label captured between privacy callbacks');
     remove_filter('slimstat_heatmap_row_url', '__return_true');
     $db->delete($prefix . 'slim_heatmap_elements', ['sel' => $concurrent_key]);

@@ -406,7 +406,7 @@ final class Store
 		// Also clear labels orphaned by earlier retention or erasure passes.
 		$labels = self::purgeOrphanedElements();
 		if ($labels < 0) { throw new \RuntimeException('Heatmap element erasure failed.'); }
-		return ['items_removed' => $deleted > 0 || $labels > 0, 'items_retained' => false, 'messages' => [], 'done' => $labels < 500];
+		return ['items_removed' => $deleted > 0 || $labels > 0, 'items_retained' => false, 'messages' => $deleted > 0 ? [__('Removed matching heatmap data from SlimStat.', 'wp-slimstat')] : [], 'done' => $labels < 500];
 	}
 
 	/** Bounded cleanup, using the selector index even on sites with millions of clicks. */

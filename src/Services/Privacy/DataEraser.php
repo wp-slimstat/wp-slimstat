@@ -48,8 +48,9 @@ class DataEraser
 		// Each call drains the first batch; archives may outlive every live pageview.
 		foreach ($tables as $table) {
 			if ($table === $tables[0] && Store::ready()) {
-				[$deleted, $heatmaps_done] = self::eraseLivePageviewsWithHeatmaps($email_address, $table);
+				[$deleted, $heatmaps_done, $heatmap_messages] = self::eraseLivePageviewsWithHeatmaps($email_address, $table);
 				$done = $done && $heatmaps_done;
+				$messages = array_merge($messages, $heatmap_messages);
 			} else {
 				$deleted = Query::delete($table)->where('email', '=', $email_address)->limit(500)->execute();
 			}
@@ -85,12 +86,12 @@ class DataEraser
 	 * parent batch, erase its heatmap labels again and delete those same parents
 	 * before releasing the locks. Pending inserts then fail their locked parent existence check.
 	 *
-	 * @return array{0: int|false, 1: bool}
+	 * @return array{0: int|false, 1: bool, 2: array}
 	 */
 	private static function eraseLivePageviewsWithHeatmaps(string $email, string $table): array
 	{
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
-		if (false === $db->query('START TRANSACTION')) { return [false, false]; }
+		if (false === $db->query('START TRANSACTION')) { return [false, false, []]; }
 		try {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal live table name, prepared email, fixed batch limit.
 			$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500 FOR UPDATE", $email));
@@ -98,10 +99,10 @@ class DataEraser
 			$heatmaps = Store::erase($email);
 			$deleted = $ids ? Query::delete($table)->where('id', 'IN', $ids)->execute() : 0;
 			if (false === $deleted || false === $db->query('COMMIT')) { throw new \RuntimeException('Pageview erasure failed.'); }
-			return [$deleted, $heatmaps['done']];
+			return [$deleted, $heatmaps['done'], $heatmaps['messages']];
 		} catch (\Throwable $error) {
 			$db->query('ROLLBACK');
-			return [false, false];
+			return [false, false, []];
 		}
 	}
 
