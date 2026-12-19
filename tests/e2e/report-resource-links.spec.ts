@@ -77,7 +77,7 @@ foreach ([$ids, array_reverse($ids)] as $order) {
 echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques]);
 `));
     expect(result.counts).toEqual([[3, 6, 9], [3, 6, 9]]);
-    expect(result.uniques).toEqual([[3, 3, 3], [3, 3, 3]]);
+    expect(result.uniques).toEqual([[1, 1, 1], [1, 1, 1]]);
     for (const order of ['asc', 'desc']) {
       const params = new URLSearchParams({ post_type: 'page', orderby: 'title', order, 'fs[user_agent]': `equals ${marker}` });
       await page.goto('/wp-admin/edit.php?' + params);
@@ -99,6 +99,46 @@ $_REQUEST['fs'] = wp_slash(json_decode(base64_decode('${filters}'), true));
 wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
 `);
     expect(Number(count)).toBe(6);
+  });
+
+  test(`@compat Posts/Pages aggregate all variants and deduplicate IPs with ${pretty ? 'pretty' : 'plain'} permalinks`, async () => {
+    const result = JSON.parse(runWordPressFixture(`<?php
+if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
+require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/index.php';
+require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
+wp_set_current_user(get_user_by('login', '${ADMIN_USER}')->ID);
+$GLOBALS['wp_rewrite']->set_permalink_structure('${pretty ? '/%postname%/' : ''}');
+$ids = [${ids.join(',')}];
+$db = wp_slimstat::$wpdb; $table = $GLOBALS['wpdb']->prefix.'slim_stats';
+$db->delete($table, ['user_agent'=>'${marker}']);
+foreach ($ids as $id) {
+  $parts = wp_parse_url(get_permalink($id));
+  $resource = $parts['path'].(empty($parts['query']) ? '' : '?'.$parts['query']);
+  $separator = strpos($resource, '?') === false ? '?' : '&';
+  for ($variant = 0; $variant < 201; $variant++) {
+    $row = ['resource'=>$resource.$separator.'campaign='.$variant,'content_id'=>$id,'content_type'=>'page','dt'=>wp_slimstat::now()-60,'ip'=>'192.0.2.'.(1+$variant%2),'user_agent'=>'${marker}'];
+    if (false === $db->insert($table, $row)) throw new RuntimeException($db->last_error);
+  }
+  // Matching remains case-sensitive, and the static home page still requires its content ID.
+  $row['resource'] = $resource.$separator.'Campaign=other';
+  if ($id === $ids[0]) { $row['content_id'] = 999999; }
+  else { $row['resource'] = strtoupper($resource).$separator.'campaign=other'; }
+  if (false === $db->insert($table, $row)) throw new RuntimeException($db->last_error);
+}
+wp_slimstat::bump_data_version();
+$data = new ReflectionProperty('wp_slimstat_admin', 'data_for_column'); $data->setAccessible(true);
+$results = [];
+foreach ([2,200] as $limit) foreach ([$ids,array_reverse($ids)] as $order) foreach (['on','no'] as $mode) {
+  $_REQUEST['fs'] = ['user_agent'=>'equals ${marker}','limit_results'=>'equals '.$limit];
+  $GLOBALS['wp_query']->posts = array_map('get_post', $order);
+  $data->setValue(null, []);
+  wp_slimstat::$settings['posts_column_pageviews'] = $mode;
+  wp_slimstat_admin::init_data_for_column();
+  $results[] = array_map(static function ($id) use ($data) { return (int) $data->getValue()['count'][$id]; }, $ids);
+}
+echo wp_json_encode($results);
+`));
+    expect(result).toEqual(Array.from({ length: 4 }, () => [[201, 201, 201], [2, 2, 2]]).flat());
   });
 }
 

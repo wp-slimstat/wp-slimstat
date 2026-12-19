@@ -25,6 +25,9 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             Functions\when('wp_get_current_user')->justReturn(null);
             Functions\when('home_url')->justReturn('https://example.test/');
             Functions\when('wp_parse_url')->alias('parse_url');
+            Functions\when('get_option')->alias(static function ($key, $default = false) { return $default; });
+            Functions\when('wp_parse_str')->justReturn(null); // These fixture URLs have no query string.
+            Functions\when('wc_get_page_id')->justReturn(9);
             \wp_slimstat::$is_programmatic_tracking = false;
             \wp_slimstat::$settings = array_merge($settings, [
                 'tracking' => 'on', 'set_tracker_cookie' => 'on', 'gdpr_enabled' => 'off',
@@ -42,6 +45,12 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $method = new \ReflectionMethod(Integration::class, 'trackedPage');
             $method->setAccessible(true);
             self::assertSame($eligible ? $row : null, $method->invoke(null));
+            $prefetched = ['visit_id' => 123, 'browser_type' => 0, 'resource' => '/product/', 'content_type' => 'cpt:product', 'notes' => ['pre:yes']];
+            self::assertSame($prefetched, Integration::markPageview($prefetched), 'Speculative pageviews remain recorded without commerce stage markers');
+            $visited = $prefetched;
+            $visited['notes'] = [];
+            self::assertContains('ec:eligible', Integration::markPageview($visited)['notes']);
+            self::assertContains('ec:product', Integration::markPageview($visited)['notes']);
         } finally {
             $_SERVER = $server;
             $_COOKIE = $cookies;

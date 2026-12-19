@@ -351,6 +351,8 @@ final class Integration
 			return $stat;
 		}
 		$stat['notes'] = isset($stat['notes']) && is_array($stat['notes']) ? $stat['notes'] : [];
+		// A recorded prefetch is not evidence that the visitor reached a commerce page.
+		if (in_array('pre:yes', $stat['notes'], true)) { return $stat; }
 		$stat['notes'][] = 'ec:eligible';
 		if ('cpt:product' === ($stat['content_type'] ?? '')) {
 			$stat['notes'][] = 'ec:product';
@@ -379,8 +381,8 @@ final class Integration
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$now = \wp_slimstat::now();
 		$row = $db->get_row($db->prepare(
-			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s ORDER BY dt DESC, id DESC LIMIT 1",
-			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%'
+			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND notes NOT LIKE %s ORDER BY dt DESC, id DESC LIMIT 1",
+			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%', '%[pre:yes]%'
 		), ARRAY_A);
 		// A stale cookie from an earlier allowed page must not bypass an excluded checkout.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Type-checked below and compared only against URL/exclusion rules; never output, stored or interpolated into SQL.
