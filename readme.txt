@@ -216,7 +216,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. A filter such as `hello+world` also finds pages stored with a space. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452), [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459))
 * Report filter values can be opened and applied with the keyboard, and Saved Filters has a labeled Close button.
 * Report WHOIS and open-page icons have larger click targets, and Copy Prompt buttons stay centered with long translations.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Pages and Posts counts and their report links preserve URL case and no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
 
 **Security**

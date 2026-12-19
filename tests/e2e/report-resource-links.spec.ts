@@ -85,7 +85,7 @@ echo wp_json_encode(['counts'=>$counts, 'uniques'=>$uniques]);
         const link = page.locator(`#post-${id} .column-wp-slimstat a`).first();
         await expect(link).toHaveText(String((i + 1) * 3));
         const url = new URL((await link.getAttribute('href'))!);
-        expect(url.searchParams.get('fs[resource]')).toMatch(/^matches \^/);
+        expect(url.searchParams.get('fs[resource]')).toMatch(/^matches \(\?-i\)\^/);
         if (i === 0) expect(url.searchParams.get('fs[content_id]')).toBe(`equals ${id}`);
       }
     }
@@ -101,7 +101,7 @@ wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
     expect(Number(count)).toBe(6);
   });
 
-  test(`@compat Posts/Pages aggregate all variants and deduplicate IPs with ${pretty ? 'pretty' : 'plain'} permalinks`, async () => {
+  test(`@compat Posts/Pages aggregate all variants and deduplicate IPs with ${pretty ? 'pretty' : 'plain'} permalinks`, async ({ page }) => {
     const result = JSON.parse(runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
 require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/index.php';
@@ -139,6 +139,20 @@ foreach ([2,200] as $limit) foreach ([$ids,array_reverse($ids)] as $order) forea
 echo wp_json_encode($results);
 `));
     expect(result).toEqual(Array.from({ length: 4 }, () => [[201, 201, 201], [2, 2, 2]]).flat());
+    const params = new URLSearchParams({ post_type: 'page', 'fs[user_agent]': `equals ${marker}` });
+    await page.goto('/wp-admin/edit.php?' + params);
+    for (const id of ids) {
+      const link = page.locator(`#post-${id} .column-wp-slimstat a`).first();
+      await expect(link).toHaveText('201');
+      const target = new URL((await link.getAttribute('href'))!);
+      const filters = Buffer.from(JSON.stringify(Object.fromEntries([...target.searchParams].filter(([key]) => key.startsWith('fs[')).map(([key, value]) => [key.slice(3, -1), value])))).toString('base64');
+      const count = runWordPressFixture(`<?php
+require_once WP_PLUGIN_DIR.'/wp-slimstat/admin/view/wp-slimstat-db.php';
+$_REQUEST['fs'] = wp_slash(json_decode(base64_decode('${filters}'), true));
+wp_slimstat_db::init(); echo wp_slimstat_db::count_records();
+`);
+      expect(Number(count), `rendered link for page ${id} must retain the count's case-sensitive scope`).toBe(201);
+    }
   });
 }
 

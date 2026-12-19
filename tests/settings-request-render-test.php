@@ -174,8 +174,8 @@ foreach (['/about/', '/wordpress/about/', '/literal_%/post'] as $url) {
     SlimstatAdminRenderProbe::$data_for_column['url'][7] = $url;
     ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
     check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'missing bounded resource filter');
-    $pattern = '~' . rawurldecode($match[1]) . '~';
-    foreach ([$url => 1, $url . '?campaign=one' => 1, $url . '#intro' => 1, $url . 'child/' => 0, '/other' . $url => 0] as $resource => $expected) {
+    $pattern = '~' . rawurldecode($match[1]) . '~i';
+    foreach ([$url => 1, $url . '?campaign=one' => 1, $url . '#intro' => 1, $url . 'child/' => 0, '/other' . $url => 0, strtoupper($url) => 0] as $resource => $expected) {
         check(preg_match($pattern, $resource) === $expected, 'pretty permalink link matches the wrong resource: ' . $resource);
     }
 }
@@ -185,8 +185,8 @@ check(strpos(wp_slimstat_reports::$last_filters, '&&&content_id equals 1') !== f
 SlimstatAdminRenderProbe::$data_for_column['url'][7] = '/?page_id=3';
 ob_start(); SlimstatAdminRenderProbe::add_post_column('wp-slimstat', 7); ob_end_clean();
 check(preg_match('/^resource matches (\S+)&&&interval /', wp_slimstat_reports::$last_filters, $match) === 1, 'plain permalink column uses a bounded query match');
-$pattern = '~' . rawurldecode($match[1]) . '~';
-foreach (['/?page_id=3' => 1, '/?page_id=3&campaign=one' => 1, '/?page_id=3#comments' => 1, '/?page_id=3&campaign=one#comments' => 1, '/?page_id=3401' => 0, '/?page_id=3401#comments' => 0, '/other/?page_id=3' => 0] as $resource => $expected) {
+$pattern = '~' . rawurldecode($match[1]) . '~i';
+foreach (['/?page_id=3' => 1, '/?page_id=3&campaign=one' => 1, '/?page_id=3#comments' => 1, '/?page_id=3&campaign=one#comments' => 1, '/?page_id=3401' => 0, '/?page_id=3401#comments' => 0, '/other/?page_id=3' => 0, '/?PAGE_ID=3' => 0] as $resource => $expected) {
     check(preg_match($pattern, $resource) === $expected, 'post-column link matches the wrong resource: ' . $resource);
 }
 ob_start(); SlimstatAdminRenderProbe::show_message('<strong>Keep</strong><script>attack</script>'); $notice = ob_get_clean();
