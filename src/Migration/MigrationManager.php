@@ -296,17 +296,15 @@ class MigrationManager
 
     public function dismissNotice(): void
     {
-        $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
-        $records = get_user_meta(get_current_user_id(), $key, true);
-        $records = is_array($records) ? $records : [];
-        $records['migration'] = ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0];
-        update_user_meta(get_current_user_id(), $key, $records);
+        $key = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_migration';
+        update_user_meta(get_current_user_id(), $key, ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0]);
         $this->forgetProbe();
     }
 
     public function resetDismissal(): void
     {
         $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+        delete_user_meta(get_current_user_id(), $key . '_migration');
         $records = get_user_meta(get_current_user_id(), $key, true);
         if (is_array($records)) {
             unset($records['migration']);

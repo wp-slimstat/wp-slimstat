@@ -1,25 +1,20 @@
-/** One per-user release window, shown as the SlimStat header bar only (never a Dashboard or Plugins card). */
+/** Post-update announcement: site window, per-user/version dismissal, honest Pro discovery. */
 import { test, expect, Page, Request } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runWordPressFixture } from './helpers/chart';
 import { ADMIN_USER, AUTHOR_USER } from './helpers/env';
-import {
-  closeDb, getPool, restoreOption, setOptionValue, snapshotOption,
-  restoreSlimstatOptions, snapshotSlimstatOptions, setSlimstatOption,
-} from './helpers/setup';
-import { getProState, requireProBooted } from './helpers/pro-state';
+import { closeDb, getPool, restoreOption, snapshotOption, setOptionValue, restoreSlimstatOptions, snapshotSlimstatOptions, setSlimstatOption } from './helpers/setup';
+import { getProState, requireProBooted, setProLicense } from './helpers/pro-state';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const ANCHOR = 'slimstat_release_60_since';
-const DISMISS = 'slimstat_release_60_dismissed';
+const ANCHOR = 'slimstat_release_notice_since';
+const DISMISS = 'slimstat_notice_dismissals_1_release-6-1-5';
 const PROBE = '_transient_slimstat_migration_probe';
-const OPTIONS = [PROBE, '_transient_timeout_slimstat_migration_probe', 'slimstat_migration_dismissed'];
+const OPTIONS = [ANCHOR, PROBE, '_transient_timeout_slimstat_migration_probe', 'slimstat_migration_dismissed'];
+const PAGES = ['/wp-admin/index.php', '/wp-admin/plugins.php'];
 const DAY = 86400;
-const PAGES = ['/wp-admin/admin.php?page=slimview2', '/wp-admin/admin.php?page=slimview5'];
-const CORE = ['/wp-admin/index.php', '/wp-admin/plugins.php'];
 const notice = (page: Page) => page.locator('#slimstat-notice-latest-news');
-const now = () => Math.floor(Date.now() / 1000);
 let admin: number, author: number;
 let saved: any[] = [];
 async function meta(user: number, key: string, value?: string | null): Promise<string | null> {
@@ -31,113 +26,167 @@ async function meta(user: number, key: string, value?: string | null): Promise<s
   const [rows] = await db.execute('SELECT meta_value FROM wp_usermeta WHERE user_id=? AND meta_key=?', [user,key]) as any;
   return rows[0]?.meta_value ?? null;
 }
-async function simulateUpdate(page: Page, days?: number, migrationOwed = false) {
+async function simulateUpdate(page: Page, days = 0, migrationOwed = false) {
   await setSlimstatOption(page, 'notice_latest_news', 'on');
-  for (const user of [admin, author]) {
-    await meta(user, ANCHOR, days === undefined ? null : String(now() - days * DAY));
-    await meta(user, DISMISS, null);
-  }
+  await setSlimstatOption(page, 'display_notifications', 'on');
+  for (const user of [admin, author]) await meta(user, DISMISS, null);
+  runWordPressFixture(`<?php update_option('${ANCHOR}', ['version'=>SLIMSTAT_ANALYTICS_VERSION,'since'=>time()-${days}*DAY_IN_SECONDS],false);`);
   await setOptionValue(PROBE, migrationOwed ? 'dirty' : 'clean');
-  await setOptionValue(OPTIONS[1], String(now() + DAY));
-  if (migrationOwed) await setOptionValue(OPTIONS[2], null);
+  await setOptionValue(OPTIONS[2], String(Math.floor(Date.now()/1000) + DAY));
+  if (migrationOwed) await setOptionValue(OPTIONS[3], null);
 }
+const isDismissal = (r: Request) => r.url().includes('admin-ajax.php') && (r.postData() ?? '').includes('action=slimstat_dismiss_notice');
 
-test.describe('6.0 release notice', () => {
+test.describe('release announcement', () => {
   test.describe.configure({ mode: 'serial' });
   test.beforeAll(async () => {
     await snapshotSlimstatOptions();
     for (const option of OPTIONS) await snapshotOption(option);
-    const [users] = await getPool().execute('SELECT ID,user_login FROM wp_users WHERE user_login IN (?,?)', [ADMIN_USER,AUTHOR_USER]) as any;
+    const [users] = await getPool().execute('SELECT ID,user_login FROM wp_users WHERE user_login IN (?,?)', [ADMIN_USER, AUTHOR_USER]) as any;
     admin = users.find((u: any) => u.user_login === ADMIN_USER).ID;
     author = users.find((u: any) => u.user_login === AUTHOR_USER).ID;
-    [saved] = await getPool().execute('SELECT user_id,meta_key,meta_value FROM wp_usermeta WHERE user_id IN (?,?) AND meta_key IN (?,?)', [admin,author,ANCHOR,DISMISS]) as any;
+    [saved] = await getPool().execute('SELECT user_id,meta_key,meta_value FROM wp_usermeta WHERE user_id IN (?,?) AND meta_key=?', [admin, author, DISMISS]) as any;
   });
   test.afterAll(async () => {
-    for (const user of [admin, author]) for (const key of [ANCHOR, DISMISS]) await meta(user,key,null);
-    for (const row of saved) await getPool().execute('INSERT INTO wp_usermeta (user_id,meta_key,meta_value) VALUES (?,?,?)', [row.user_id,row.meta_key,row.meta_value]);
-    await restoreSlimstatOptions();
-    for (const option of OPTIONS) await restoreOption(option);
-    await closeDb();
+    try {
+      for (const user of [admin, author]) await meta(user, DISMISS, null);
+      for (const row of saved) await getPool().execute('INSERT INTO wp_usermeta (user_id,meta_key,meta_value) VALUES (?,?,?)', [row.user_id,row.meta_key,row.meta_value]);
+    } finally {
+      try { await restoreSlimstatOptions(); }
+      finally { try { for (const option of OPTIONS) await restoreOption(option); } finally { await closeDb(); } }
+    }
   });
 
-  test('the report bar is the only placement and keeps its first-display time', async ({ page }, info) => {
+  test('a successful version upgrade anchors one window before either placement renders', async ({ page }) => {
     await simulateUpdate(page);
-    for (const url of CORE) { await page.goto(url); await expect(notice(page)).toHaveCount(0); }
-    expect(await meta(admin,ANCHOR), 'Dashboard and Plugins never start the clock').toBeNull();
-    const before = now();
-    const pro = (await getProState(page)).pro_activated;
+    runWordPressFixture(`<?php delete_option('${ANCHOR}'); wp_slimstat::$settings['version']='6.1.4'; wp_slimstat::update_option('slimstat_options',wp_slimstat::$settings); `);
+    await page.goto('/wp-admin/edit.php');
+    const original = runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim();
+    const state = JSON.parse(original);
+    expect(state.version).toBe('6.1.5');
+    expect(Math.abs(state.since - Math.floor(Date.now()/1000))).toBeLessThan(30);
     for (const url of PAGES) {
       await page.goto(url);
       await expect(notice(page)).toHaveCount(1);
-      await expect(notice(page)).toContainText('New in SlimStat 6');
-      for (const slug of ['slimai','slimview5','slimheatmap','slimshortcodes']) await expect(notice(page).locator(`a[href$="page=${slug}"]`)).toBeVisible();
-      await expect(notice(page).locator('a.slimstat-release-bar__ai[href$="page=slimai"]')).toBeVisible();
-      await expect(notice(page).getByRole('link', { name: 'Explore Pro', exact: true })).toHaveCount(pro ? 0 : 1);
+      await expect(notice(page)).toContainText('Deeper insights, right where you work');
+      await expect(notice(page).locator('.slimstat-release-feature')).toHaveCount(3);
+      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(3);
+      await expect(notice(page)).toContainText('Requires WooCommerce');
+      expect(runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim()).toBe(original);
     }
-    const anchored = Number(await meta(admin,ANCHOR));
-    expect(anchored).toBeGreaterThanOrEqual(before - 5);
-    await page.reload();
-    expect(Number(await meta(admin,ANCHOR))).toBe(anchored);
-    await notice(page).screenshot({ path: info.outputPath('shared-release-bar.png') });
-    await page.goto('/wp-admin/edit.php');
-    await expect(notice(page)).toHaveCount(0);
+    for (const url of ['/wp-admin/edit.php','/wp-admin/admin.php?page=slimview2']) {
+      await page.goto(url); await expect(notice(page)).toHaveCount(0);
+    }
   });
-
   for (const at of PAGES) {
-    test(`keyboard dismissal at ${at} is one request and persists across SlimStat pages`, async ({ page }) => {
-      await simulateUpdate(page);
-      await page.goto(at);
-      const isDismissal = (r: Request) => r.url().includes('admin-ajax.php') && (r.postData() ?? '').includes('action=slimstat_notice_latest_news');
-      let posts = 0;
-      page.on('request', r => { if (isDismissal(r)) posts++; });
+    test(`keyboard dismissal at ${at} persists across both placements`, async ({ page }) => {
+      await simulateUpdate(page); await page.goto(at);
+      let posts = 0; page.on('request', r => { if (isDismissal(r)) posts++; });
       const response = page.waitForResponse(r => isDismissal(r.request()));
-      await notice(page).getByRole('button', { name: 'Dismiss SlimStat 6 announcement' }).focus();
+      await notice(page).getByRole('button', { name: 'Dismiss this SlimStat release announcement' }).focus();
       await page.keyboard.press('Enter');
       expect((await response).ok()).toBe(true);
       await expect(notice(page)).toHaveCount(0);
-      expect(await meta(admin,DISMISS)).toBe('1');
-      expect(await meta(author,DISMISS)).toBeNull();
-      expect(runWordPressFixture("<?php echo get_option('slimstat_options')['notice_latest_news'];").trim()).toBe('on');
+      await expect(page.locator('.wrap h1').first()).toBeFocused();
+      expect(await meta(admin, DISMISS)).toContain('stamp');
+      expect(await meta(author, DISMISS)).toBeNull();
       for (const url of PAGES) { await page.goto(url); await expect(notice(page)).toHaveCount(0); }
       expect(posts).toBe(1);
     });
   }
-
-  test('day 13 is visible and day 14 expires on every SlimStat page', async ({ page }) => {
-    await simulateUpdate(page,13);
-    await page.goto(PAGES[0]); await expect(notice(page)).toBeVisible();
+  test('day 13 shows and day 14 expires, even without any first exposure', async ({ page }) => {
+    await simulateUpdate(page,13); await page.goto(PAGES[0]); await expect(notice(page)).toBeVisible();
     await simulateUpdate(page,14);
     for (const url of PAGES) { await page.goto(url); await expect(notice(page)).toHaveCount(0); }
   });
-  test('migration defers first exposure', async ({ page }) => {
-    await simulateUpdate(page,undefined,true);
-    await page.goto(CORE[0]);
-    await expect(page.locator('.slimstat-migration-notice')).toBeVisible();
-    await page.goto(PAGES[0]);
-    await expect(notice(page)).toHaveCount(0);
-    expect(await meta(admin,ANCHOR)).toBeNull();
-  });
-  test('another user has an independent window and no purchase action', async ({ page, browser }) => {
+  test('an older release cannot dismiss this release and missing or stale windows stay hidden', async ({ page }) => {
     await simulateUpdate(page);
-    await setSlimstatOption(page,'capability_can_view','read');
-    await meta(admin,DISMISS,'1');
-    const context = await browser.newContext({ storageState: path.join(here,'.auth/author.json') });
+    await meta(admin,DISMISS,'a:2:{s:5:"stamp";s:64:"'+ '0'.repeat(64) +'";s:5:"until";i:0;}');
+    await page.goto(PAGES[0]); await expect(notice(page)).toBeVisible();
+    runWordPressFixture(`<?php update_option('${ANCHOR}',['version'=>'6.1.4','since'=>time()],false);`);
+    await page.reload(); await expect(notice(page)).toHaveCount(0);
+    await setOptionValue(ANCHOR,null); await page.reload(); await expect(notice(page)).toHaveCount(0);
+  });
+  test('migration and notification preferences suppress the banner without extending expiry', async ({ page }) => {
+    await simulateUpdate(page,0,true); await page.goto(PAGES[0]); await expect(notice(page)).toHaveCount(0);
+    await simulateUpdate(page); await setSlimstatOption(page,'display_notifications','no');
+    await page.reload(); await expect(notice(page)).toHaveCount(0);
+  });
+  test('dismissal requires both a valid nonce and administrator permission', async ({ page, browser }) => {
+    await simulateUpdate(page); await page.goto(PAGES[0]);
+    const form = await notice(page).evaluate(el => ({action:'slimstat_dismiss_notice',key:(el as HTMLElement).dataset.noticeKey!,stamp:(el as HTMLElement).dataset.noticeStamp!,snooze:'0',nonce:(el as HTMLElement).dataset.noticeNonce!}));
+    const invalid = await page.request.post('/wp-admin/admin-ajax.php',{form:{...form,nonce:'invalid'}});
+    expect(invalid.status()).toBe(403); expect(await meta(admin,DISMISS)).toBeNull();
+    const context = await browser.newContext({storageState:path.join(here,'.auth/author.json')});
     try {
       const p = await context.newPage();
-      await p.goto(CORE[0]); await expect(notice(p)).toHaveCount(0);
-      expect(await meta(author,ANCHOR)).toBeNull();
-      await p.goto(PAGES[0]); await expect(notice(p)).toBeVisible();
-      await expect(notice(p).getByRole('link',{ name:'Explore Pro' })).toHaveCount(0);
-      expect(await meta(author,ANCHOR)).not.toBeNull();
+      await p.goto(PAGES[0]); await expect(notice(p)).toHaveCount(0);
+      const denied = await p.request.post('/wp-admin/admin-ajax.php',{form});
+      expect(denied.status()).toBe(403); expect(await meta(author,DISMISS)).toBeNull();
     } finally { await context.close(); }
   });
-  test('new installs opt out while upgrades retain their existing setting', () => {
-    expect(runWordPressFixture("<?php echo wp_slimstat::get_fresh_defaults()['notice_latest_news'], ',', wp_slimstat::init_options()['notice_latest_news'];").trim()).toBe('no,on');
+  test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
+    await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
+    const primary = notice(page).locator('.slimstat-release-primary');
+    if (pro.pro_booted && pro.pro_license === 'valid') {
+      await expect(primary).toHaveText(/Explore your Pro features/);
+      await expect(primary).toHaveAttribute('href',/page=slimpro.*utm_campaign=release-6-1-5.*#ss-pro-post-editor/);
+    } else {
+      await expect(primary).toHaveText(/See Pro plans/);
+      const link = new URL((await primary.getAttribute('href'))!);
+      expect(link.origin+link.pathname).toBe('https://wp-slimstat.com/pricing/');
+      expect(link.searchParams.get('utm_campaign')).toBe('release-6-1-5');
+      expect(link.searchParams.get('utm_source')).toBe('wp-slimstat');
+    }
+    await expect(notice(page).locator('.slimstat-release-secondary')).toHaveAttribute('href',/^https:\/\/my.wp-slimstat.com\/account\/.*utm_campaign=release-6-1-5/);
   });
-  test('Pro opens available features without a purchase action', async ({ page }) => {
-    await requireProBooted(page); await simulateUpdate(page); await page.goto(PAGES[0]);
-    await expect(notice(page).getByRole('link',{ name:'Open AI Analysis' })).toBeVisible();
-    await expect(notice(page).getByRole('link',{ name:'Open Heatmaps' })).toBeVisible();
-    await expect(notice(page).locator('a[href*="page=slimpro"]')).toHaveCount(0);
+  test('locked Pro recovers its license without a second purchase prompt', async ({ page }) => {
+    await requireProBooted(page); await simulateUpdate(page);
+    try {
+      await setProLicense(page,'invalid'); await page.goto(PAGES[0]);
+      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Open License settings/);
+      await expect(notice(page)).toContainText('Complete Pro setup');
+      await expect(notice(page).getByRole('link',{name:'See Pro plans'})).toHaveCount(0);
+    } finally { await setProLicense(page,'valid'); }
+  });
+  test('local measurements record banner impressions, clicks and successful dismissals', async ({ page }) => {
+    await simulateUpdate(page);
+    await page.addInitScript(() => { sessionStorage.clear(); (window as any).releaseEvents=[]; document.addEventListener('slimstat:promotion',e => (window as any).releaseEvents.push((e as CustomEvent).detail)); });
+    await page.goto(PAGES[1]);
+    await notice(page).scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect.poll(() => page.evaluate(() => (window as any).releaseEvents.some((e: any) => e.event==='impression' && e.content==='release-banner'))).toBe(true);
+    await notice(page).locator('.slimstat-release-primary').evaluate(el => { el.addEventListener('click',e=>e.preventDefault(),{once:true}); (el as HTMLElement).click(); });
+    await notice(page).getByRole('button').click(); await expect(notice(page)).toHaveCount(0);
+    const events = await page.evaluate(() => (window as any).releaseEvents);
+    expect(events.some((e: any)=>e.event==='click')).toBe(true);
+    expect(events.some((e: any)=>e.event==='dismiss' && e.content==='release-banner' && e.release==='6.1.5')).toBe(true);
+  });
+  test('responsive, RTL and reduced-motion layouts retain all content and accessible controls', async ({ page }, info) => {
+    await simulateUpdate(page);
+    for (const width of [1440,820,728,640,390,320]) for (const rtl of [false,true]) {
+      await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
+      await page.goto(PAGES[0]);
+      if (rtl) await page.evaluate(()=>{ document.documentElement.dir='rtl'; document.body.classList.add('rtl'); });
+      const box = (await notice(page).boundingBox())!;
+      expect(box.width).toBeLessThanOrEqual(width);
+      expect(await notice(page).evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+      const rows = await notice(page).locator('.slimstat-release-feature').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().y));
+      if (width > 640) expect(new Set(rows).size).toBe(1);
+      else expect(new Set(rows).size).toBe(3);
+      const title = (await page.locator('.wrap h1').first().boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(title.y+title.height);
+      await expect(notice(page).getByText('Requires WooCommerce')).toBeVisible();
+      const button = notice(page).getByRole('button'); const bounds = (await button.boundingBox())!;
+      expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44);
+      await button.focus(); await expect(button).toBeFocused();
+      expect(await button.evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');
+      await notice(page).screenshot({path:info.outputPath(`release-${width}-${rtl?'rtl':'ltr'}.png`)});
+      if (width === 1440 && !rtl) await info.attach('release-banner-markup', {body:await notice(page).evaluate(el => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        for (const attr of Array.from(copy.attributes)) if (attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
+        return copy.outerHTML;
+      }), contentType:'text/html'});
+    }
   });
 });

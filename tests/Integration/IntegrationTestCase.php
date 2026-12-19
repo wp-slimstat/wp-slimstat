@@ -85,6 +85,7 @@ abstract class IntegrationTestCase extends WpSlimstatTestCase
     protected function stubWpFunctions(): void
     {
         Functions\stubs([
+            'is_network_admin' => false,
             'sanitize_key' => static fn($v) => preg_replace('/[^a-z0-9_-]/', '', strtolower($v)),
             'admin_url' => static fn($p = '') => 'https://example.test/wp-admin/' . $p,
             'plugins_url' => static fn($p = '') => 'https://example.test/plugins/' . $p,

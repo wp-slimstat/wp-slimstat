@@ -36,8 +36,8 @@ class InsightPromotionTest extends IntegrationTestCase {
 
     public function test_dismissal_is_for_the_current_user_site_and_placement(): void {
         Functions\when('get_user_meta')->alias(static function ($user, $key) {
-            return $user === 7 && $key === 'slimstat_notice_dismissals_1'
-                ? ['insight-post-editor' => ['stamp' => hash('sha256', 'insight-preview'), 'until' => 0]] : [];
+            return $user === 7 && $key === 'slimstat_notice_dismissals_1_insight-post-editor'
+                ? ['stamp' => hash('sha256', 'insight-preview'), 'until' => 0] : [];
         });
         $this->assertSame('', $this->render());
         $this->assertStringContainsString('See the Pro live chart', $this->render('dashboard-home'));

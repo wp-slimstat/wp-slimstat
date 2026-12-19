@@ -376,8 +376,8 @@ test('locked and unverifiable licenses offer recovery beside the Free stats @com
 test('new insight previews keep context, recover from dismissal failure and retain stats after hiding @compat', async ({ page }) => {
   const saved = runWordPressFixture(`<?php
 $user=get_user_by('login','${ADMIN_USER}'); $key='slimstat_notice_dismissals_'.get_current_blog_id();
-echo wp_json_encode(['plugins'=>get_option('active_plugins'), 'meta'=>get_user_meta($user->ID,$key,true)]);
-deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php'); delete_user_meta($user->ID,$key);
+echo wp_json_encode(['plugins'=>get_option('active_plugins'), 'meta'=>get_user_meta($user->ID,$key,true), 'placement'=>get_user_meta($user->ID,$key.'_insight-dashboard-home',true)]);
+deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php'); delete_user_meta($user->ID,$key); delete_user_meta($user->ID,$key.'_insight-dashboard-home');
 `);
   try {
     await setSlimstatOptions({ display_notifications: 'on' });
@@ -431,9 +431,10 @@ deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php'); delete_user_meta($use
     expect((await refreshed).ok()).toBe(true);
     await expect(panel.locator('.slimstat-insight__metrics strong')).toHaveText(['3', '8']);
     await expect(panel.locator('.slimstat-insight__pro')).toHaveCount(0);
-    const records=JSON.parse(runWordPressFixture(`<?php $u=get_user_by('login','${ADMIN_USER}'); echo wp_json_encode(get_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id(),true));`));
-    expect(Object.keys(records)).toEqual(['insight-dashboard-home']);
+    const records=JSON.parse(runWordPressFixture(`<?php $u=get_user_by('login','${ADMIN_USER}'); echo wp_json_encode(get_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id().'_insight-dashboard-home',true));`));
+    expect(records.until).toBe(0);
+    expect(records.stamp).toMatch(/^[a-f0-9]{64}$/);
   } finally {
-    runWordPressFixture(`<?php $v=json_decode(base64_decode('${Buffer.from(saved).toString('base64')}'),true); $u=get_user_by('login','${ADMIN_USER}');update_option('active_plugins',$v['plugins']);update_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id(),$v['meta']);`);
+    runWordPressFixture(`<?php $v=json_decode(base64_decode('${Buffer.from(saved).toString('base64')}'),true); $u=get_user_by('login','${ADMIN_USER}');update_option('active_plugins',$v['plugins']);update_user_meta($u->ID,'slimstat_notice_dismissals_'.get_current_blog_id(),$v['meta']);$k='slimstat_notice_dismissals_'.get_current_blog_id().'_insight-dashboard-home';if ($v['placement']) update_user_meta($u->ID,$k,$v['placement']);else delete_user_meta($u->ID,$k);`);
   }
 });

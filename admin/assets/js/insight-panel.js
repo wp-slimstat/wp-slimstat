@@ -6,7 +6,7 @@
 		panel.dataset.mounted = '1';
 		var content = panel.querySelector('.slimstat-insight__content');
 		var error = panel.querySelector('.slimstat-insight__error');
-		var loading = false, loaded = false, failed = false, last = 0, controller, timer, dismissed = false;
+		var loading = false, loaded = false, failed = false, last = 0, controller, timer, dismissed = false, dismissController;
 		function visible() {
 			var box = panel.getBoundingClientRect();
 			return !document.hidden && box.height > 0 && box.bottom > 0 && box.top < window.innerHeight;
@@ -47,21 +47,32 @@
 		}
 		function dismiss(event) {
 			var button = event.target.closest('[data-dismiss-preview]');
-			if (!button || !content.contains(button) || button.disabled) return;
+			if (!button || !content.contains(button) || button.disabled || dismissController) return;
 			var preview = button.closest('[data-preview-key]');
 			var status = preview.querySelector('.slimstat-insight__dismiss-error');
+			var restoreFocus = preview.contains(document.activeElement);
+			function movedFocus(event) { if (!preview.contains(event.target)) restoreFocus = false; }
+			document.addEventListener('focusin', movedFocus);
 			button.disabled = true;
 			status.hidden = true;
-			fetch(panel.dataset.url, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({
+			dismissController = new AbortController();
+			var request = dismissController;
+			var timeout = window.setTimeout(function () { request.abort(); }, 20000);
+			fetch(panel.dataset.url, {method: 'POST', credentials: 'same-origin', signal: request.signal, body: new URLSearchParams({
 				action: 'slimstat_dismiss_notice', key: preview.dataset.previewKey,
 				stamp: button.dataset.stamp, snooze: '0', nonce: button.dataset.nonce
 			})}).then(function (response) { if (!response.ok) throw new Error('request'); return response.json(); })
 				.then(function (result) {
-					if (!result.success) throw new Error('response');
+					if (!result.success || request.signal.aborted) throw new Error('response');
 					dismissed = true;
 					content.querySelectorAll('.slimstat-insight__pro').forEach(function (item) { item.remove(); });
-					content.setAttribute('tabindex', '-1'); content.focus();
-				}).catch(function () { button.disabled = false; status.hidden = false; });
+					if (restoreFocus && panel.isConnected) { content.setAttribute('tabindex', '-1'); content.focus(); }
+				}).catch(function () { button.disabled = false; status.hidden = false; })
+				.finally(function () {
+					window.clearTimeout(timeout);
+					document.removeEventListener('focusin', movedFocus);
+					dismissController = null;
+				});
 		}
 		content.addEventListener('click', dismiss);
 		content.addEventListener('click', paginate);
@@ -75,6 +86,7 @@
 		}
 		function cleanup() {
 			if (controller) controller.abort();
+			if (dismissController) dismissController.abort();
 			window.clearTimeout(timer);
 			if (observer) observer.disconnect();
 			document.removeEventListener('visibilitychange', onVisible);
