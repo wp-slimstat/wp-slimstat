@@ -1,0 +1,195 @@
+{
+  "date": "2026-12-19",
+  "source_heads": {
+    "free": "120842cfb04f0a46e8ce07e6e4a0746350adbe81",
+    "pro": "a4c984a9dfaf971938a1dc0d5b1cbbf99b7bb7cf"
+  },
+  "screenshots": [
+    {
+      "name": "free-01-new-install",
+      "title": "Privacy settings",
+      "edition": "free",
+      "preset": "fresh",
+      "width": 1440,
+      "height": 2544,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/free-01-new-install.png"
+    },
+    {
+      "name": "free-04-upgrade-settings",
+      "title": "Privacy settings",
+      "edition": "free",
+      "preset": "upgrade",
+      "width": 1440,
+      "height": 2535,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/free-04-upgrade-settings.png"
+    },
+    {
+      "name": "free-07-strict-consent",
+      "title": "Privacy settings",
+      "edition": "free",
+      "preset": "strict",
+      "width": 1440,
+      "height": 3386,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/free-07-strict-consent.png"
+    },
+    {
+      "name": "free-09-privacy-mobile",
+      "title": "Mobile privacy settings",
+      "edition": "free",
+      "width": 390,
+      "height": 4990,
+      "viewport": 390,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/free-09-privacy-mobile.png"
+    },
+    {
+      "name": "free-10-help-mobile",
+      "title": "Expanded help on mobile",
+      "edition": "free",
+      "width": 390,
+      "height": 5204,
+      "viewport": 390,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/free-10-help-mobile.png"
+    },
+    {
+      "name": "free-13-tracking",
+      "title": "Settings tracking",
+      "edition": "free",
+      "width": 1440,
+      "height": 1985,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=2",
+      "file": "screenshots/free-13-tracking.png"
+    },
+    {
+      "name": "free-13-maintenance",
+      "title": "Settings maintenance",
+      "edition": "free",
+      "width": 1440,
+      "height": 1723,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=6",
+      "file": "screenshots/free-13-maintenance.png"
+    },
+    {
+      "name": "free-13-pro-options",
+      "title": "Settings pro-options",
+      "edition": "free",
+      "width": 1440,
+      "height": 1153,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=7",
+      "file": "screenshots/free-13-pro-options.png"
+    },
+    {
+      "name": "pro-01-new-install",
+      "title": "Privacy settings",
+      "edition": "pro",
+      "preset": "fresh",
+      "width": 1440,
+      "height": 2544,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/pro-01-new-install.png"
+    },
+    {
+      "name": "pro-04-upgrade-settings",
+      "title": "Privacy settings",
+      "edition": "pro",
+      "preset": "upgrade",
+      "width": 1440,
+      "height": 2535,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/pro-04-upgrade-settings.png"
+    },
+    {
+      "name": "pro-07-strict-consent",
+      "title": "Privacy settings",
+      "edition": "pro",
+      "preset": "strict",
+      "width": 1440,
+      "height": 3386,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/pro-07-strict-consent.png"
+    },
+    {
+      "name": "pro-09-privacy-mobile",
+      "title": "Mobile privacy settings",
+      "edition": "pro",
+      "width": 390,
+      "height": 4983,
+      "viewport": 390,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/pro-09-privacy-mobile.png"
+    },
+    {
+      "name": "pro-10-help-mobile",
+      "title": "Expanded help on mobile",
+      "edition": "pro",
+      "width": 390,
+      "height": 5197,
+      "viewport": 390,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=9",
+      "file": "screenshots/pro-10-help-mobile.png"
+    },
+    {
+      "name": "pro-13-tracking",
+      "title": "Settings tracking",
+      "edition": "pro",
+      "width": 1440,
+      "height": 1985,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=2",
+      "file": "screenshots/pro-13-tracking.png"
+    },
+    {
+      "name": "pro-13-maintenance",
+      "title": "Settings maintenance",
+      "edition": "pro",
+      "width": 1440,
+      "height": 1723,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=6",
+      "file": "screenshots/pro-13-maintenance.png"
+    },
+    {
+      "name": "pro-13-pro-options",
+      "title": "Settings pro-options",
+      "edition": "pro",
+      "width": 1440,
+      "height": 2311,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimconfig&tab=7",
+      "file": "screenshots/pro-13-pro-options.png"
+    },
+    {
+      "name": "pro-16-ai-settings",
+      "title": "Pro ai-settings",
+      "edition": "pro",
+      "width": 1440,
+      "height": 1363,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimai&tab=settings",
+      "file": "screenshots/pro-16-ai-settings.png"
+    },
+    {
+      "name": "pro-16-email-reports",
+      "title": "Pro email-reports",
+      "edition": "pro",
+      "width": 1440,
+      "height": 2321,
+      "viewport": 1440,
+      "url": "/wp-admin/admin.php?page=slimemail",
+      "file": "screenshots/pro-16-email-reports.png"
+    }
+  ]
+}
