@@ -827,6 +827,10 @@ class wp_slimstat
             return [];
         }
 
+        // Earlier record/reconcile calls can persist this derived entry. Recompute it
+        // from the last successful purge so recovery does not wait for the notice TTL.
+        unset($stored['purge (no successful run)']);
+
         $cutoff  = time() - self::DEGRADATION_TTL;
         $current = array_filter($stored, static function ($record, $step) use ($cutoff) {
             $pending_schema = ($record['severity'] ?? '') === self::DEGRADATION_TRACKING
