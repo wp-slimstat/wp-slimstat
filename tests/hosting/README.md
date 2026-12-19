@@ -14,8 +14,14 @@ composer test:source-level
 python3 tests/hosting/guard.py
 ```
 
-The runner builds ZIPs from the newest stable `vX.Y.Z` tag and committed HEAD.
-Confirm the tag matches the last published release. Both sites start from the
+The runner builds ZIPs from the published tag and commit pinned in
+`tests/hosting/baseline.json` and committed HEAD. Before each release, verify
+the pin against the last WordPress.org release and update it explicitly when
+that published release changes. A newer tag cannot replace this baseline;
+a moved tag, identical commit or same-version reinstall fails qualification.
+Deployment downloads the hosting artifact from the exact push run and attempt
+and verifies its baseline, candidate and upgrade versions before publishing.
+Both sites start from the
 same pinned WordPress download, on separate databases in a new MySQL 8 container.
 No existing site or database is accepted. Archive `tests/perf/results/hosting.json`
 with the release review. It contains the commits, ZIP hashes and individual

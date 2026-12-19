@@ -29,6 +29,25 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def published_baseline(root):
+    baseline = json.loads((root / 'tests/hosting/baseline.json').read_text())
+    require(isinstance(baseline, dict) and re.fullmatch(r'v\d+\.\d+\.\d+', baseline.get('tag', ''))
+            and re.fullmatch(r'[0-9a-f]{40}', baseline.get('commit', '')), 'Invalid published baseline pin')
+    return baseline
+
+
+def check_baseline(evidence, sha, root):
+    baseline = published_baseline(root)
+    base, head = evidence.get('base', {}), evidence.get('head', {})
+    require(isinstance(base, dict) and isinstance(head, dict), 'Missing hosting package identities')
+    require(evidence.get('baseline') == baseline['tag'] and base.get('commit') == baseline['commit'],
+            'Hosting evidence does not use the published baseline')
+    require(head.get('commit') == sha and sha != baseline['commit'], 'Hosting comparison must use distinct commits')
+    old, new = base.get('version', ''), head.get('version', '')
+    require(old == baseline['tag'][1:] and re.fullmatch(r'\d+\.\d+\.\d+', new), 'Invalid hosting package versions')
+    require(tuple(map(int, new.split('.'))) > tuple(map(int, old.split('.'))), 'Hosting must test a version upgrade')
+
+
 def check_page(headers, metrics):
     for name in headers:
         require(name.lower() not in CACHE_HEADERS, 'Anonymous HTML sent ' + name)
@@ -239,19 +258,24 @@ def main():
     evidence = dict(wordpress=WP, jetpack=JETPACK, passed=False)
     try:
         require(not run('git', 'status', '--porcelain'), 'Commit the candidate first. ZIPs contain committed files only.')
-        tags = run('git', 'tag', '--sort=-version:refname').splitlines()
-        stable = next((t for t in tags if re.fullmatch(r'v\d+\.\d+\.\d+', t)), None)
-        require(stable, 'No stable release tag. Fetch full history and tags.')
+        baseline = published_baseline(ROOT)
+        stable = baseline['tag']
+        base = run('git', 'rev-parse', stable + '^{commit}')
+        head = run('git', 'rev-parse', 'HEAD')
+        require(base == baseline['commit'] and base != head, 'Published baseline moved or equals the candidate')
         evidence.update(baseline=stable, php=run('php', '-r', 'echo PHP_VERSION;'))
         with tempfile.TemporaryDirectory(prefix='slimstat-hosting-') as name:
             directory = Path(name)
-            for arm, ref in [('base', stable), ('head', 'HEAD')]:
+            for arm, ref in [('base', base), ('head', head)]:
                 archive = directory / (arm + '.zip')
                 subprocess.run(['bash', 'tests/docker/build-free.sh', ref], check=True,
                                env=dict(os.environ, FREE_ZIP_OUT=str(archive), WPSS_FREE_BUILD_DIR=str(directory / 'build')))
-                evidence[arm] = dict(commit=Path(str(archive) + '.ref').read_text().strip(),
+                version = re.search(r'^ \* Version:\s*(\S+)', run('git', 'show', ref + ':wp-slimstat.php'), re.M)
+                require(version, 'Missing package version at ' + ref)
+                evidence[arm] = dict(commit=Path(str(archive) + '.ref').read_text().strip(), version=version[1],
                                      sha256=Path(str(archive) + '.sha256').read_text().strip(),
                                      html=[], tracking=[], report=[])
+            check_baseline(evidence, head, ROOT)
             run('wp', 'core', 'download', '--version=' + WP, '--path=' + str(directory / 'core'), cwd=directory)
             jetpack = directory / 'jetpack.zip'
             run('curl', '-fsSL', '--retry', '3', 'https://downloads.wordpress.org/plugin/jetpack.' + JETPACK + '.zip', '-o', jetpack)

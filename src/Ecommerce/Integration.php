@@ -371,7 +371,7 @@ final class Integration
 	}
 
 	/** Match only a verified retained visit; never guess from IP or email. */
-	private static function trackedPage(): ?array
+	private static function trackedPage(bool $recoverPending = true): ?array
 	{
 		if (!self::trackingAllowed() || empty($_COOKIE['slimstat_tracking_code']) || !is_string($_COOKIE['slimstat_tracking_code'])) {
 			return null;
@@ -393,22 +393,22 @@ final class Integration
 		$ref = $_SERVER['HTTP_REFERER'] ?? '';
 		$refPath = is_string($ref) ? wp_parse_url($ref, PHP_URL_PATH) : null;
 		if (!is_string($refPath) || wp_parse_url($ref, PHP_URL_HOST) !== wp_parse_url(home_url(), PHP_URL_HOST)) { return null; }
+		$resource = $refPath . (($query = wp_parse_url($ref, PHP_URL_QUERY)) ? '?' . $query : '');
+		$resource = esc_url_raw(Utils::normalizeResourceParameters(Processor::sanitizeResource($resource)));
 		$activate = false;
-		if ((!$row || wp_parse_url($row['resource'], PHP_URL_PATH) !== $refPath)
+		if ($recoverPending && (!$row || $row['resource'] !== $resource)
 			&& 'off' === (\wp_slimstat::$settings['javascript_mode'] ?? 'on') && !Processor::is_prefetch()) {
 			// Successful WC actions can prove use of a prefetched document without tracker JS.
 			// Never recover an older speculative page past a newer ordinary navigation.
-			$resource = $refPath . (($query = wp_parse_url($ref, PHP_URL_QUERY)) ? '?' . $query : '');
-			$resource = esc_url_raw(Utils::normalizeResourceParameters(Processor::sanitizeResource($resource)));
 			$row = $db->get_row($db->prepare(
-				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
+				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
 				(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now,
-				'%[ec:pending]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
+				'%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
 			), ARRAY_A);
 			$activate = null !== $row;
 		}
 		if (!$row
-			|| wp_parse_url($row['resource'], PHP_URL_PATH) !== $refPath
+			|| $row['resource'] !== $resource
 			|| Utils::isBlacklisted($row['resource'], \wp_slimstat::$settings['ignore_resources'] ?? '')) {
 			return null;
 		}
@@ -435,11 +435,12 @@ final class Integration
 			$notes = '[' . implode('][', $activated['notes']) . ']';
 			// One conditional write per consumed page; no options or per-request timer writes.
 			$written = $db->query($db->prepare(
-				"UPDATE {$table} SET notes = CONCAT(notes, %s) WHERE id = %d AND visit_id = %d AND notes LIKE %s AND notes NOT LIKE %s",
-				$notes, $row['id'], (int) $cookie, '%[ec:pending]%', '%[ec:activated]%'
+				"UPDATE {$table} SET notes = CONCAT(notes, %s) WHERE id = %d AND visit_id = %d AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND notes NOT LIKE %s",
+				$notes, $row['id'], (int) $cookie, '%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', '%[ec:activated]%'
 			));
 			if (false === $written) { throw new \RuntimeException('Ecommerce page activation write failed.'); }
-			if (0 === $written) { return null; }
+			// Another callback may have promoted it; recheck all guards without another write.
+			if (0 === $written) { return self::trackedPage(false); }
 			$row['notes'] .= $notes;
 		}
 		return $row;

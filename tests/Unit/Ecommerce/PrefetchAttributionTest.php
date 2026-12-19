@@ -25,6 +25,7 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             Functions\when('wp_get_current_user')->justReturn(null);
             Functions\when('home_url')->justReturn('https://example.test/');
             Functions\when('wp_parse_url')->alias('parse_url');
+            Functions\when('esc_url_raw')->returnArg();
             Functions\when('get_option')->alias(static function ($key, $default = false) { return $default; });
             Functions\when('wp_parse_str')->justReturn(null); // These fixture URLs have no query string.
             Functions\when('wc_get_page_id')->justReturn(9);

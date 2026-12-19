@@ -102,9 +102,13 @@ jobs:
         done < "${RUNNER_TEMP:?}/expected.txt"
         [ "$fail" -eq 0 ] || exit 1
         gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}" > "${RUNNER_TEMP:?}/run.json"
+        attempt=$(jq -er '.run_attempt | select(type == "number")' "${RUNNER_TEMP:?}/run.json")
+        [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" \
+          --name "hosting-${GITHUB_SHA}-${attempt}" --dir "${RUNNER_TEMP:?}/hosting"
         python3 .github/qualify-deploy.py --sha "$GITHUB_SHA" \
           --run "${RUNNER_TEMP:?}/run.json" --jobs "${RUNNER_TEMP:?}/jobs.json" \
-          --expected "${RUNNER_TEMP:?}/expected.txt"
+          --expected "${RUNNER_TEMP:?}/expected.txt" --hosting "${RUNNER_TEMP:?}/hosting/hosting.json"
         echo "All expected lanes concluded success."
 
     - name: Install required dependencies

@@ -19,7 +19,7 @@
 **Fixed**
 
 * Full data deletion removes this site's notice dismissals and their cached copies. Migration-notice resets remain effective after rolling back and updating again.
-* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and unused speculative pageviews cannot displace checkout evidence. Successful cart or checkout actions can verify a consumed Server-mode prefetch while preserving consent, URL and visit checks.
+* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and unused speculative pageviews cannot displace checkout evidence. Successful cart or checkout actions can verify a consumed Server-mode prefetch, including localized URLs and visits spanning an upgrade, while preserving consent, document identity and visit checks.
 * Posts and Pages counts include all matching URL variants, count each IP once per post, and keep the static front page and parent pages separate, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
