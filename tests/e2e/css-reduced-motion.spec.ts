@@ -14,7 +14,7 @@ import {
   uninstallOptionMutator,
 } from './helpers/setup';
 import { BASE_URL, PLUGIN_DIR } from './helpers/env';
-import * as fs from 'fs';
+import { execFileSync } from 'node:child_process';
 import * as path from 'path';
 
 test.describe('AC-CSS-002: prefers-reduced-motion Scoping', () => {
@@ -83,42 +83,10 @@ test.describe('AC-CSS-002: prefers-reduced-motion Scoping', () => {
     ).toBe(true);
   });
 
-  test('SlimStat reduced-motion CSS rule is scoped to .wrap-slimstat', async () => {
-    // Inspect the CSS source files for correct scoping
-    const cssDir = path.join(PLUGIN_DIR, 'admin', 'assets', 'css');
-    if (!fs.existsSync(cssDir)) {
-      test.skip();
-      return;
-    }
-
-    const cssFiles = fs.readdirSync(cssDir).filter(f => f.endsWith('.css'));
-    let foundReducedMotion = false;
-    let hasGlobalSelector = false;
-
-    for (const cssFile of cssFiles) {
-      const content = fs.readFileSync(path.join(cssDir, cssFile), 'utf8');
-
-      // Look for prefers-reduced-motion media queries
-      const reducedMotionBlocks = content.match(/@media[^{]*prefers-reduced-motion[^{]*\{[^}]*\}/gs);
-      if (!reducedMotionBlocks) continue;
-
-      foundReducedMotion = true;
-
-      for (const block of reducedMotionBlocks) {
-        // Check for global selectors (*, body, .wrap without slimstat scoping)
-        if (/[{\s,]\*\s*\{/.test(block) || /[{\s,]body\s*\{/.test(block)) {
-          // Only flag if it's NOT scoped under .wrap-slimstat
-          if (!block.includes('.wrap-slimstat')) {
-            hasGlobalSelector = true;
-          }
-        }
-      }
-    }
-
-    // If reduced-motion rules exist, they should not use global selectors
-    if (foundReducedMotion) {
-      expect(hasGlobalSelector).toBe(false);
-    }
+  test('SlimStat styles, including reduced motion, retain their component scope', async () => {
+    // Reuse the selector scanner: notices on Dashboard/Plugins have their own scope.
+    const output = execFileSync('php', [path.join(PLUGIN_DIR, 'tests/css-selector-scope-test.php')], { encoding: 'utf8' });
+    expect(output).toContain('ALL PASS');
   });
 
   test('non-SlimStat WP admin elements are unaffected by reduced-motion', async ({ page }) => {
