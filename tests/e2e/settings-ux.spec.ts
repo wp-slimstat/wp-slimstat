@@ -30,6 +30,54 @@ test.describe('Settings redesign keeps every saved setting', () => {
   test.afterEach(async () => { await restoreSlimstatOptions(); });
   test.afterAll(async () => { await closeDb(); });
 
+  test('setting hints expand by keyboard without changing a value or submitting', async ({ page }) => {
+    await setSlimstatOptions({ gdpr_enabled: 'on', consent_strict: 'on' });
+    const before = await rawOptions();
+    await page.goto(tabUrl(9));
+    const row = page.locator('#slimstat-setting-consent_strict');
+    const help = row.locator('.slimstat-setting-help');
+    await expect(help).not.toHaveAttribute('open', '');
+    await expect(row.locator('.slimstat-setting-hint')).toContainText('Off: limited counts may continue');
+    await help.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(help).toHaveAttribute('open', '');
+    await expect(help).toContainText('Declining or withdrawing consent');
+    await page.keyboard.press('Space');
+    await expect(help).not.toHaveAttribute('open', '');
+    await expect(page.locator('#consent_strict')).toBeChecked();
+    expect(await rawOptions()).toBe(before);
+  });
+
+  test('compact privacy setup keeps actions and deletion warnings visible on mobile', async ({ page }) => {
+    await setSlimstatOptions({ privacy_review_notice: 'yes', gdpr_enabled: 'on' });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(tabUrl(9));
+    await expect(page.locator('.slimstat-settings-steps')).toBeVisible();
+    await expect(page.locator('.slimstat-settings-setup')).not.toHaveAttribute('open', '');
+    await expect(page.locator('.slimstat-settings-saved')).not.toHaveAttribute('open', '');
+    await page.locator('.slimstat-settings-saved summary').click();
+    await expect(page.locator('.slimstat-settings-saved')).toContainText('Personal data in reports');
+    await expect(page.locator('#slimstat-setting-archive_retention_days .slimstat-setting-hint')).toContainText('Permanently deletes');
+    await page.locator('#slimstat-setting-hash_ip summary').click();
+    await expect(page.locator('#slimstat-setting-hash_ip .slimstat-setting-help')).toHaveAttribute('open', '');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('privacy help works without JavaScript and keeps the stored choices', async ({ browser, page }) => {
+    await setSlimstatOptions({ gdpr_enabled: 'on', consent_strict: 'on' });
+    const before = await rawOptions();
+    const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
+    try {
+      const nojs = await context.newPage();
+      await nojs.goto(tabUrl(9));
+      const help = nojs.locator('#slimstat-setting-consent_strict .slimstat-setting-help');
+      await help.locator('summary').click();
+      await expect(help).toHaveAttribute('open', '');
+      await expect(nojs.locator('#consent_strict')).toHaveAttribute('aria-describedby', 'slimstat-hint-consent_strict');
+      expect(await rawOptions()).toBe(before);
+    } finally { await context.close(); }
+  });
+
   test('privacy stays useful in Free and Pro, with upgrade value on the Pro settings tab', async ({ page }) => {
     await snapshotOption('active_plugins');
     const before = await rawOptions();

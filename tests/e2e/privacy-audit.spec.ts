@@ -12,7 +12,7 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
     await snapshotOption('permalink_structure');
     await setSlimstatOptions({ is_tracking: 'on', javascript_mode: 'on', ignore_bots: 'off', ignore_wp_users: 'no',
       ignore_users: '', ignore_ip: '', ignore_capabilities: '', do_not_track: 'off', geolocation_provider: 'disabled',
-      gdpr_enabled: 'on', consent_integration: 'slimstat_banner', use_slimstat_banner: 'on',
+      gdpr_enabled: 'on', consent_strict: 'off', tracking_request_method: 'rest', consent_integration: 'slimstat_banner', use_slimstat_banner: 'on',
       anonymous_tracking: 'off', set_tracker_cookie: 'on', anonymize_ip: 'off', hash_ip: 'off' });
   });
   test.afterEach(async () => { await restoreSlimstatOptions(); await restoreAllOptions(); });
@@ -108,7 +108,12 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview1`);
     await expect(page.getByText('No visits are counted until a working consent source is configured.', { exact: false })).toBeVisible();
     await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimconfig&tab=9`);
-    await expect(page.locator('.slimstat-settings-setup')).toHaveAttribute('open', '');
+    const setup = page.locator('.slimstat-settings-setup');
+    await expect(setup).not.toHaveAttribute('open', '');
+    await expect(page.locator('.slimstat-settings-steps')).toBeVisible();
+    await setup.locator('summary').focus();
+    await page.keyboard.press('Enter');
+    await expect(setup).toHaveAttribute('open', '');
     await expect(page.getByRole('link', { name: 'Review consent settings', exact: true })).toBeVisible();
     for (const link of await page.locator('.slimstat-settings-setup a[href^="#"]').all()) {
       const target = await link.getAttribute('href');

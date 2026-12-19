@@ -135,7 +135,7 @@ html:has(.slimstat-save-bar) {
 
 .slimstat-settings-status__list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
     gap: 0 var(--ss-space-6);
     margin: 0;
 }
@@ -244,6 +244,119 @@ html:has(.slimstat-save-bar) {
 .slimstat-settings-guidance p,
 .slimstat-settings-guidance li {
     margin-block-start: var(--ss-space-3);
+}
+
+/* A short route through setup, with optional reading below. */
+.slimstat-settings-steps.slimstat-settings-guidance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ss-space-3) var(--ss-space-6);
+    max-inline-size: none;
+    padding-inline-start: var(--ss-space-5);
+    margin-block: var(--ss-space-3);
+}
+
+.slimstat-settings-steps li {
+    margin: 0;
+    padding-inline-end: var(--ss-space-4);
+}
+
+.slimstat-settings-steps a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    font-weight: 600;
+}
+
+.slimstat-settings-setup,
+.slimstat-settings-checklist {
+    margin-block: 0;
+    padding-block-end: 0;
+    max-inline-size: none;
+}
+
+.slimstat-settings-guidance > p,
+.slimstat-settings-guidance > ol {
+    max-inline-size: 75ch;
+}
+
+/* Native disclosures also work without scripts, on touch and with a keyboard. */
+.slimstat-config .slimstat-setting-help {
+    max-inline-size: 70ch;
+    margin-block-start: 4px;
+}
+
+.slimstat-setting-help summary {
+    width: fit-content;
+    min-block-size: 32px;
+    padding-block: 6px;
+    box-sizing: border-box;
+    color: var(--ss-info-fg);
+    cursor: pointer;
+    font-size: var(--ss-text-sm);
+}
+
+.slimstat-setting-help summary:hover {
+    text-decoration: underline;
+}
+
+.slimstat-setting-help summary:focus-visible {
+    outline: 2px solid var(--ss-focus);
+    outline-offset: 2px;
+    border-radius: var(--ss-radius-xs);
+}
+
+.slimstat-config .slimstat-setting-help[open] {
+    padding: var(--ss-space-2) var(--ss-space-3);
+    background: var(--ss-surface-tint);
+    border: 1px solid var(--ss-border);
+    border-radius: var(--ss-radius-sm);
+}
+
+.slimstat-config .form-table .description {
+    max-inline-size: 70ch;
+    line-height: 1.5;
+}
+
+.slimstat-config .form-table tr:not(:target):not(:has(:target)) {
+    background: var(--ss-surface);
+}
+
+.wrap-slimstat.slimstat-config .form-table tr th,
+.wrap-slimstat.slimstat-config .form-table tr td {
+    padding-block: var(--ss-space-3);
+    border-block-end: 1px solid var(--ss-border-soft);
+}
+
+.wrap-slimstat.slimstat-config .form-table td.slimstat-options-section-header {
+    padding-block: var(--ss-space-5) var(--ss-space-3);
+    font-size: var(--ss-text-lg);
+    border-block-end: 1px solid var(--ss-border);
+}
+
+@media (max-width: 782px) {
+    .slimstat-settings-steps.slimstat-settings-guidance {
+        display: block;
+    }
+    .slimstat-setting-help summary {
+        min-block-size: 44px;
+        padding-block: 12px;
+    }
+    .wrap-slimstat.slimstat-config .form-table tr th {
+        border-block-end: 0;
+        padding-block-end: 0;
+    }
+    .wrap-slimstat.slimstat-config .form-table tr th label,
+    .wrap-slimstat.slimstat-config .form-table tr th > span {
+        font-size: var(--ss-text-md);
+        font-weight: 600;
+        line-height: 1.5;
+    }
+}
+
+.slimstat-settings-saved.slimstat-settings-guidance {
+    max-inline-size: none;
+    margin-block: 0;
 }
 
 .slimstat-settings-status__safe > div {

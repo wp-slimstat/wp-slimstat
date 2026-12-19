@@ -1178,11 +1178,17 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
             <section class="slimstat-settings-status" aria-labelledby="slimstat-settings-status-title">
                 <h2 id="slimstat-settings-status-title"><?php echo esc_html(1 === $current_tab ? __('Setup status', 'wp-slimstat') : __('Privacy setup', 'wp-slimstat')); ?></h2>
                 <?php if (9 === $current_tab) : ?>
-                    <p class="slimstat-settings-status__intro"><?php esc_html_e('Choose when SlimStat counts visits, connect your consent banner and review the data you keep. Consent, IP protection, retention and personal-data requests are included in Free. These controls support your privacy setup; they do not certify legal compliance.', 'wp-slimstat'); ?></p>
+                    <p class="slimstat-settings-status__intro"><?php esc_html_e('Consent, IP protection, retention and personal-data requests are included in Free.', 'wp-slimstat'); ?></p>
+                    <ol class="slimstat-settings-steps slimstat-settings-guidance">
+                        <li><a href="#slimstat-setting-gdpr_enabled"><?php esc_html_e('Choose when to count', 'wp-slimstat'); ?></a></li>
+                        <li><a href="#slimstat-setting-consent_integration"><?php esc_html_e('Choose a consent source', 'wp-slimstat'); ?></a></li>
+                        <li><a href="#slimstat-setting-auto_purge"><?php esc_html_e('Choose what to keep', 'wp-slimstat'); ?></a></li>
+                    </ol>
                 <?php endif; ?>
                 <?php if (9 === $current_tab) : ?>
-                    <details class="slimstat-settings-guidance slimstat-settings-setup" <?php echo $review_pending ? 'open' : ''; ?>>
-                        <summary><?php esc_html_e('Set up privacy in three steps', 'wp-slimstat'); ?></summary>
+                    <details class="slimstat-settings-guidance slimstat-settings-setup">
+                        <summary><?php esc_html_e('Setup guide and privacy notice', 'wp-slimstat'); ?></summary>
+                        <p><?php esc_html_e('These controls support your privacy setup; they do not certify legal compliance.', 'wp-slimstat'); ?></p>
                         <p><?php esc_html_e('Updates keep your saved choices and existing records. New installs use reduced collection, but limited counts can start before consent. Choose the behavior your site needs below.', 'wp-slimstat'); ?></p>
                         <ol>
                             <li>
@@ -1219,8 +1225,17 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                 <?php if (9 === $current_tab) : ?>
                     <h3><?php esc_html_e('Current saved settings', 'wp-slimstat'); ?></h3>
                 <?php endif; ?>
+                <?php
+                $is_primary_status = static function ($row) {
+                    return 'attention' === $row['state'] || in_array($row['anchor'], ['gdpr_enabled', 'consent_strict', 'auto_purge'], true);
+                };
+                $status_groups = 9 === $current_tab
+                    ? [array_filter($status_rows, $is_primary_status), array_filter($status_rows, static function ($row) use ($is_primary_status) { return !$is_primary_status($row); })]
+                    : [$status_rows];
+                foreach ($status_groups as $group_index => $group_rows) : ?>
+                <?php if (1 === $group_index) : ?><details class="slimstat-settings-guidance slimstat-settings-saved"><summary><?php esc_html_e('More saved privacy settings', 'wp-slimstat'); ?></summary><?php endif; ?>
                 <dl class="slimstat-settings-status__list">
-                    <?php foreach ($status_rows as $status_row) :
+                    <?php foreach ($group_rows as $status_row) :
                         $status_setting = $settings[$status_row['tab']]['rows'][$status_row['anchor']] ?? null;
                         $status_target  = '' === $status_row['anchor'] ? '' : '#' . (null === $status_setting ? 'wp-slimstat-' . $status_row['anchor'] : $setting_anchor($status_row['anchor'], $status_setting));
                         ?>
@@ -1233,10 +1248,12 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         </div>
                     <?php endforeach; ?>
                 </dl>
+                <?php if (1 === $group_index) : ?></details><?php endif; ?>
+                <?php endforeach; ?>
                 <?php if (9 === $current_tab && $review_pending) : ?>
                     <form method="post" action="<?php echo esc_url(wp_slimstat_admin::$config_url . '9&action=privacy-reviewed'); ?>" class="slimstat-settings-status__task">
                         <?php wp_nonce_field('slimstat_update_settings', 'slimstat_update_settings', false); ?>
-                        <p><?php esc_html_e('After reviewing and testing your setup, you can dismiss this reminder. Dismissing it does not change settings or verify consent.', 'wp-slimstat'); ?></p>
+                        <p><?php esc_html_e('Reviewed and tested? Dismiss the reminder without changing settings. Consent is not automatically verified.', 'wp-slimstat'); ?></p>
                         <button type="submit" class="button"><?php esc_html_e('Dismiss privacy review reminder', 'wp-slimstat'); ?></button>
                     </form>
                 <?php elseif (9 === $current_tab) : ?>
@@ -1251,13 +1268,13 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                     <form method="post" action="<?php echo esc_url(wp_slimstat_admin::$config_url . '9&action=privacy-safe-settings'); ?>" class="slimstat-settings-status__task slimstat-settings-status__safe">
                         <?php wp_nonce_field('slimstat_update_settings', 'slimstat_update_settings', false); ?>
                         <div>
-                            <p><?php esc_html_e('Optional: use the reduced-collection defaults for new installs. Your update has kept your saved choices. This button changes only:', 'wp-slimstat'); ?></p>
+                            <p><?php esc_html_e('Your saved choices are unchanged. Optionally reduce collection with these changes:', 'wp-slimstat'); ?></p>
                             <ul>
                                 <?php foreach ($privacy_differences as $privacy_key) : ?>
                                     <li><?php echo esc_html(wp_strip_all_tags($settings[9]['rows'][$privacy_key]['title'] ?? $privacy_key) . ': ' . ('on' === \SlimStat\Services\SettingsStatus::SAFE_PRIVACY[$privacy_key] ? __('On', 'wp-slimstat') : __('Off', 'wp-slimstat'))); ?></li>
                                 <?php endforeach; ?>
                             </ul>
-                            <p><?php esc_html_e('After that, returning visitors are estimated without a cookie, and visitors who send Do Not Track or Global Privacy Control are no longer counted. Records already stored stay as they are.', 'wp-slimstat'); ?><?php if ($banner_returns) : ?> <?php esc_html_e('The SlimStat consent banner selected below will be shown to visitors.', 'wp-slimstat'); ?><?php endif; ?></p>
+                            <p><?php esc_html_e('Returning visitors become estimates. DNT/GPC visitors are excluded. Existing records stay.', 'wp-slimstat'); ?><?php if ($banner_returns) : ?> <?php esc_html_e('The SlimStat consent banner selected below will be shown to visitors.', 'wp-slimstat'); ?><?php endif; ?></p>
                         </div>
                         <p><?php esc_html_e('This preset does not enable consent-only counting, choose a consent source, change retention or erase old data. Review those separately.', 'wp-slimstat'); ?></p>
                         <button type="submit" class="button"><?php esc_html_e('Reduce data collection', 'wp-slimstat'); ?></button>
@@ -1305,6 +1322,29 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                 <table class="form-table widefat <?php echo esc_attr($GLOBALS['wp_locale']->text_direction) ?>">
                     <tbody><?php
                     $i = 0;
+                    // Keep the consequence beside the control; examples and background stay in native help.
+                    $setting_hints = [
+                        'gdpr_enabled' => __('On: identifying analytics needs consent. Off: no consent check. Limited counts may still run unless you enable the next setting.', 'wp-slimstat'),
+                        'consent_strict' => __('On: all analytics waits for consent. Off: limited counts may continue before consent or after decline.', 'wp-slimstat'),
+                        'consent_integration' => __('Use the built-in banner, or WP Consent API with a compatible banner plugin.', 'wp-slimstat'),
+                        'do_not_track' => __('Stops all tracking for visitors who send DNT or GPC.', 'wp-slimstat'),
+                        'anonymize_ip' => __('Removes part of each IP before storage. Off: full IP addresses are stored.', 'wp-slimstat'),
+                        'hash_ip' => __('Uses a daily pseudonymous identifier instead of the IP. This is not a consent exemption.', 'wp-slimstat'),
+                        'set_tracker_cookie' => __('On: recognize returning visitors with a cookie. Off: estimate without a cookie. Consent rules still apply.', 'wp-slimstat'),
+                        'mask_personal_data' => __('Hides identifiers from viewers who cannot manage WordPress options and from scheduled reports. Stored data stays.', 'wp-slimstat'),
+                        'auto_purge' => __('Delete or archive visits after this many days. 0 keeps live data indefinitely.', 'wp-slimstat'),
+                        'auto_purge_delete' => __('On: move expired visits to the archive. Off: permanently delete them.', 'wp-slimstat'),
+                        'archive_retention_days' => __('Permanently deletes archives by age from the original visit. 0 keeps them indefinitely. Back up first.', 'wp-slimstat'),
+                        'javascript_mode' => __('Client works with cached pages. Server only counts requests that reach WordPress.', 'wp-slimstat'),
+                        'tracking_request_method' => __('Changes how tracking is delivered, not when consent is required.', 'wp-slimstat'),
+                        'geolocation_provider' => __('Choose a local database or a trusted Cloudflare country header.', 'wp-slimstat'),
+                        'geolocation_country' => __('Country collects less location detail. City needs a city database or configured Cloudflare headers.', 'wp-slimstat'),
+                        'ignore_prefetch' => __('Exclude recognized prefetch requests. Server mode can still count unused speculative pages.', 'wp-slimstat'),
+                        'ignore_spammers' => __('Exclude known spammers. Previously recorded spammer visits are also removed daily.', 'wp-slimstat'),
+                        'auto_purge_optimize' => __('Enable only with your host’s agreement. Table rebuilds may delay tracking.', 'wp-slimstat'),
+                        'delete_data_on_uninstall' => __('On: deleting the plugin permanently erases all SlimStat data and settings. Off: analytics stays; external database credentials are cleared.', 'wp-slimstat'),
+                        'rest_api_tokens' => __('Treat tokens as passwords. They grant report access. Use HTTPS and the Authorization header. Empty disables token access.', 'wp-slimstat'),
+                    ];
 
             foreach ($settings[$current_tab]['rows'] as $a_setting_slug => $a_setting_info) {
                 $i++;
@@ -1321,6 +1361,23 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                     'use_code_editor'    => '',
                     'select_values'      => [],
                 ], $a_setting_info);
+
+                $setting_description = '';
+                $description_attr = '';
+                if ('' !== $a_setting_info['description']) {
+                    $hint = $a_setting_info['hint'] ?? ($setting_hints[$a_setting_slug] ?? '');
+                    $description_attr = '' === $hint ? '' : ' aria-describedby="slimstat-hint-' . esc_attr($a_setting_slug) . '"';
+                    // Permission and deletion warnings remain inline unless explicitly summarized.
+                    $keep_inline = in_array($a_setting_slug, ['can_admin', 'delete_all_records', 'reset_all_settings', 'mozcom_secret_key'], true);
+                    if ('' !== $hint || (!$keep_inline && strlen(wp_strip_all_tags($a_setting_info['description'])) > 180)) {
+                        $setting_description = ('' === $hint ? '' : '<p id="slimstat-hint-' . esc_attr($a_setting_slug) . '" class="description slimstat-setting-hint">' . esc_html($hint) . '</p>')
+                            . '<details class="slimstat-setting-help"><summary>' . esc_html__('Details', 'wp-slimstat')
+                            . '<span class="screen-reader-text">: ' . esc_html(wp_strip_all_tags($a_setting_info['title'])) . '</span></summary>'
+                            . '<div class="description">' . wp_kses_post($a_setting_info['description']) . '</div></details>';
+                    } else {
+                        $setting_description = '<p class="description">' . wp_kses_post($a_setting_info['description']) . '</p>';
+                    }
+                }
 
                 // Note: $a_setting_info[ 'readonly' ] is set to true by the Network Analytics add-on
                 $is_readonly     = (empty($a_setting_info['readonly'])) ? '' : ' readonly';
@@ -1369,21 +1426,21 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                             // The "on" radio keeps the setting's id, so #slug:checked still means "on".
                             $th      = '<th scope="row"><span id="' . esc_attr($a_setting_slug) . '-label">' . wp_kses_post($a_setting_info['title']) . '</span></th>';
                             $control = '<span class="slimstat-segmented" role="radiogroup" aria-labelledby="' . esc_attr($a_setting_slug) . '-label">
-								<label><input type="radio" class="slimstat-checkbox-toggle" name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '" value="on"' . ($is_on ? ' checked="checked"' : '') . $readonly_switch . '><span>' . esc_html($a_setting_info['custom_label_on']) . '</span></label>
-								<label><input type="radio" name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '-off" value="no"' . ($is_on ? '' : ' checked="checked"') . $readonly_switch . '><span>' . esc_html($a_setting_info['custom_label_off']) . '</span></label>
+								<label><input type="radio" class="slimstat-checkbox-toggle" name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '" value="on"' . ($is_on ? ' checked="checked"' : '') . $readonly_switch . $description_attr . '><span>' . esc_html($a_setting_info['custom_label_on']) . '</span></label>
+								<label><input type="radio" name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '-off" value="no"' . ($is_on ? '' : ' checked="checked"') . $readonly_switch . $description_attr . '><span>' . esc_html($a_setting_info['custom_label_off']) . '</span></label>
 							</span>';
                         } else {
                             $th      = '<th scope="row"><label for="' . esc_attr($a_setting_slug) . '">' . wp_kses_post($a_setting_info['title']) . '</label></th>';
                             $control = '<input class="slimstat-checkbox-toggle slimstat-switch" type="checkbox" role="switch"
 								name="options[' . esc_attr($a_setting_slug) . ']"
-								id="' . esc_attr($a_setting_slug) . '"' . ($is_on ? ' checked="checked"' : '') . $readonly_switch . '><span class="slimstat-switch__state" aria-hidden="true" data-on="' . esc_attr__('On', 'wp-slimstat') . '" data-off="' . esc_attr__('Off', 'wp-slimstat') . '"></span>';
+								id="' . esc_attr($a_setting_slug) . '"' . ($is_on ? ' checked="checked"' : '') . $readonly_switch . $description_attr . '><span class="slimstat-switch__state" aria-hidden="true" data-on="' . esc_attr__('On', 'wp-slimstat') . '" data-off="' . esc_attr__('Off', 'wp-slimstat') . '"></span>';
                         }
                         // phpcs:disable WordPress.Security.EscapeOutput.OutputNotEscaped -- Literal attributes and extension-provided form markup; dynamic attribute values are escaped when assembled above. KSES post rules would remove required form controls.
                         echo $th . '
 					<td>
 						<input type="hidden" value="no" name="options[' . esc_attr($a_setting_slug) . ']">
 						<span class="block-element">' . $control . $network_override_checkbox . '</span>
-						<span class="description">' . wp_kses_post($a_setting_info['description']) . '</span>
+						' . $setting_description . '
 					</td>';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         break;
@@ -1393,7 +1450,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         echo '<th scope="row"><label for="' . esc_attr($a_setting_slug) . '">' . wp_kses_post($a_setting_info['title']) . '</label></th>
 					<td>
 						<span class="block-element">
-							<select' . $is_readonly . ' name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '">';
+							<select' . $is_readonly . $description_attr . ' name="options[' . esc_attr($a_setting_slug) . ']" id="' . esc_attr($a_setting_slug) . '">';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         foreach ($a_setting_info['select_values'] as $a_key => $a_value) {
                             $is_selected = (!empty(wp_slimstat::$settings[$a_setting_slug]) && wp_slimstat::$settings[$a_setting_slug] == $a_key) ? ' selected' : '';
@@ -1405,7 +1462,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         echo '</select> ' . $a_setting_info['after_input_field'] .
                             $network_override_checkbox . '
 						</span>
-						<span class="description">' . wp_kses_post($a_setting_info['description']) . '</span>
+						' . $setting_description . '
 					</td>';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         break;
@@ -1418,14 +1475,14 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
 					<td>
 						<span class="block-element"> ' .
                             $a_setting_info['before_input_field'] . '
-							<input class="' . (('integer' == $a_setting_info['type']) ? 'small-text' : 'regular-text') . '"' . $is_readonly . (('integer' == $a_setting_info['type'] && (int) (wp_slimstat::$settings[$a_setting_slug] ?? 0) >= 0) ? ' min="0"' : '') . '
+							<input class="' . (('integer' == $a_setting_info['type']) ? 'small-text' : 'regular-text') . '"' . $is_readonly . $description_attr . (('integer' == $a_setting_info['type'] && (int) (wp_slimstat::$settings[$a_setting_slug] ?? 0) >= 0) ? ' min="0"' : '') . '
 								type="' . (('integer' == $a_setting_info['type']) ? 'number' : 'text') . '"
 								name="options[' . esc_attr($a_setting_slug) . ']"
 								id="' . esc_attr($a_setting_slug) . '"
 								value="' . (empty(wp_slimstat::$settings[$a_setting_slug]) ? $empty_value : esc_attr(wp_slimstat::$settings[$a_setting_slug])) . '"> ' . $a_setting_info['after_input_field'] .
                             $network_override_checkbox . '
 						</span>
-						<span class="description">' . wp_kses_post($a_setting_info['description']) . '</span>
+						' . $setting_description . '
 					</td>';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         break;
@@ -1449,7 +1506,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         echo '
 					<td colspan="2">
 						<label for="' . esc_attr($a_setting_slug) . '">' . wp_kses_post($a_setting_info['title']) . $network_override_checkbox . '</label>
-						<p class="description">' . wp_kses_post($a_setting_info['description']) . '</p>
+						' . $setting_description . '
 						<p>';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         wp_editor($editor_content, $a_setting_slug, $editor_settings);
@@ -1466,9 +1523,9 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         echo '
 					<td colspan="2">
 						<label for="' . esc_attr($a_setting_slug) . '">' . wp_kses_post($a_setting_info['title']) . $network_override_checkbox . '</label>
-						<p class="description">' . wp_kses_post($a_setting_info['description']) . '</p>
+						' . $setting_description . '
 						<p>
-							<textarea class="large-text code' . $use_tag_list . '"' . $is_readonly . $use_code_editor . '
+							<textarea class="large-text code' . $use_tag_list . '"' . $is_readonly . $description_attr . $use_code_editor . '
 								id="' . esc_attr($a_setting_slug) . '"
 								rows="' . esc_attr($a_setting_info['rows'] ?? 4) . '"
 								name="options[' . esc_attr($a_setting_slug) . ']">' . (empty(wp_slimstat::$settings[$a_setting_slug]) ? '' : esc_textarea(wp_slimstat::$settings[$a_setting_slug])) . '</textarea>
@@ -1483,7 +1540,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                         echo '<th scope="row"><label for="' . esc_attr($a_setting_slug) . '">' . wp_kses_post($a_setting_info['title']) . '</label></th>
 					<td>
 						<span class="block-element">' . $a_setting_info['after_input_field'] . '</span>
-						<span class="description">' . wp_kses_post($a_setting_info['description']) . '</span>
+						' . $setting_description . '
 					</td>';
                         // phpcs:enable WordPress.Security.EscapeOutput.OutputNotEscaped
                         break;
