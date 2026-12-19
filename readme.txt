@@ -195,6 +195,8 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Improved**
 
+* The post-update banner highlights new Pro insights, keeps Free and Pro benefits distinct, and offers existing customers feature discovery or license recovery. Dismissal is shared across Dashboard and Plugins for each user, site and version; the banner expires 14 days after the saved update.
+
 * New insight panels explain their Pro additions with contextual examples. Hide a Pro preview without hiding your stats; existing customers get activation or license guidance.
 
 * With default client tracking, SlimStat keeps setup writes off the first public page after activation. Pageviews still save in a separate request.
