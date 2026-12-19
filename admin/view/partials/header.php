@@ -141,9 +141,11 @@ $logo_url      = plugin_dir_url(__FILE__) . '../../assets/images/white-slimstat-
                 <span class="dashicons dashicons-editor-help" aria-hidden="true"></span>
                 <span class="screen-reader-text"><?php esc_html_e('Open help panel', 'wp-slimstat'); ?></span>
             </button>
+            <?php if (current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')): ?>
             <a href="<?php echo esc_url($settings_url); ?>" class="slimstat-header__icon" title="<?php esc_attr_e('Settings', 'wp-slimstat'); ?>" aria-label="<?php esc_attr_e('Settings', 'wp-slimstat'); ?>">
                 <span class="dashicons dashicons-admin-generic" aria-hidden="true"></span>
             </a>
+            <?php endif; ?>
         </div>
 
     </div>

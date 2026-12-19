@@ -116,6 +116,18 @@ try {
         $same((bool) $viewer, wp_script_is('slimstat_notifications', 'enqueued'), 'Notification polling follows settings capability');
     }
 
+    wp_slimstat::$settings['display_notifications'] = 'off';
+    foreach ([['manage_options', false, true], ['manage_options', true, false], ['read', true, true]] as [$capability, $restricted, $allowed]) {
+        wp_slimstat::$settings['capability_can_admin'] = $capability;
+        if ($restricted) add_filter('user_has_cap', $noManageOptions);
+        ob_start();
+        require WP_PLUGIN_DIR . '/wp-slimstat/admin/view/partials/header.php';
+        $header = ob_get_clean();
+        $same($allowed, false !== strpos($header, 'dashicons-admin-generic'), 'Header settings link follows the configured capability');
+        $same(true, false !== strpos($header, 'data-slimstat-help-trigger'), 'Report viewers retain Help');
+        remove_filter('user_has_cap', $noManageOptions);
+    }
+
 } finally {
     remove_filter('home_url', $otherDomain);
     remove_filter('user_has_cap', $noManageOptions);
