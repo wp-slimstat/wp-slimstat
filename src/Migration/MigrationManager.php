@@ -296,6 +296,7 @@ class MigrationManager
 
     public function dismissNotice(): void
     {
+        // Preserve the record that older releases clear when resetting after rollback.
         $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
         $records = get_user_meta(get_current_user_id(), $key, true);
         $records = is_array($records) ? $records : [];
@@ -307,6 +308,7 @@ class MigrationManager
     public function resetDismissal(): void
     {
         $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+        delete_user_meta(get_current_user_id(), $key . '_migration');
         $records = get_user_meta(get_current_user_id(), $key, true);
         if (is_array($records)) {
             unset($records['migration']);

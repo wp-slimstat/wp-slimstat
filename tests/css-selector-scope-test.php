@@ -162,6 +162,16 @@ function css_unscoped_selectors(string $css): array
     return array_values(array_unique($bad));
 }
 
+// Dashboard/Plugins notices use a component root instead of the report wrapper.
+$motion = '@media (prefers-reduced-motion: reduce) {';
+css_assert([] === css_unscoped_selectors($motion . '.slimstat-release-notice * {animation:none} }'), 'reduced-motion descendant stays inside the release notice', $failures);
+foreach (['*', 'body', '.wrap'] as $global) {
+    $rules = $motion . '.wrap-slimstat * {animation:none} ' . $global . ' {transition:none} }';
+    css_assert([$global] === css_unscoped_selectors($rules), "reduced-motion scanner rejects a second unscoped rule: {$global}", $failures);
+    $rules = $motion . '.slimstat-release-notice *, ' . $global . ' {animation:none} }';
+    css_assert([$global] === css_unscoped_selectors($rules), "reduced-motion scanner rejects a mixed selector list: {$global}", $failures);
+}
+
 // ponytail: count cap for the two files with pre-existing legacy selectors;
 // a swap (one removed, one added) slips past — tighten to 0 once they are cleaned.
 $legacyCap = ['admin.css' => 67, 'live-analytics.css' => 95];

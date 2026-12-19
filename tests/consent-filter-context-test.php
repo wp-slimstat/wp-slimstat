@@ -98,6 +98,7 @@ if (!class_exists('wp_slimstat')) {
     class wp_slimstat {
         public static $settings = [];
         public static $is_programmatic_tracking = false;
+        public static function get_stat() { throw new TrackingPipelineReached(); }
     }
 }
 
@@ -295,5 +296,45 @@ add_filter('slimstat_can_track', function($default, $context = []) {
 wp_slimstat::$is_programmatic_tracking = true;
 $canTrack = Consent::canTrack();
 assert_true($canTrack, 'Programmatic tracking should be allowed when DNT header is absent');
+
+// Exercise the real public wrapper, automatic entry point and consent gate before storage.
+class TrackingPipelineReached extends RuntimeException {}
+require_once __DIR__ . '/lib/source-scan.php';
+$wrapper = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/wp-slimstat.php'), 'slimtrack');
+eval('class ExplicitTrackingProbe extends wp_slimstat { public static function slimtrack() {' . $wrapper . '} }');
+// Diagnostics are outside this boundary test; a consent denial must retain its error code.
+eval('namespace SlimStat\\Tracker; class Utils { public static function logError($code) { return -$code; } }');
+require_once dirname(__DIR__) . '/src/Tracker/Processor.php';
+require_once dirname(__DIR__) . '/src/Tracker/Tracker.php';
+function doing_action($hook) { return false; }
+$previous_server = $_SERVER;
+try {
+    foreach (['HEAD', 'GET'] as $method) {
+        foreach ([false, true] as $allowed) {
+            reset_state();
+            $_SERVER['REQUEST_METHOD'] = $method;
+            $contexts = [];
+            add_filter('slimstat_can_track', static function ($default, $context) use ($allowed, &$contexts) {
+                $contexts[] = $context;
+                return $allowed;
+            }, 10, 2);
+            $reached = false;
+            $result = null;
+            try { $result = ExplicitTrackingProbe::slimtrack(); }
+            catch (TrackingPipelineReached $e) { $reached = true; }
+            assert_same($allowed, $reached, "Explicit $method honors consent before processing");
+            if (!$allowed) { assert_same(-301, $result, "Explicit $method reports consent denial"); }
+            assert_same([['programmatic' => false, 'source' => 'browser']], $contexts, "Explicit $method keeps browser consent context");
+            assert_false(wp_slimstat::$is_programmatic_tracking, 'Explicit calls never enable the CMP bypass');
+        }
+    }
+    reset_state();
+    $_SERVER['REQUEST_METHOD'] = 'HEAD';
+    add_filter('slimstat_can_track', static function () { throw new RuntimeException('Automatic HEAD reached consent'); });
+    assert_false(\SlimStat\Tracker\Tracker::slimtrack(), 'Automatic HEAD still skips processing');
+} finally {
+    $_SERVER = $previous_server;
+    reset_state();
+}
 
 echo "All {$assertions} assertions passed in consent-filter-context-test.php\n";

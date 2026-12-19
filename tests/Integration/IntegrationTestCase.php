@@ -62,6 +62,7 @@ abstract class IntegrationTestCase extends WpSlimstatTestCase
                     'can_view'             => '',
                 ];
                 public static $wpdb = null;
+                public static function now(): int { return time(); }
                 public static function pro_is_installed() { return false; }
                 public static function pro_plugin_active() { return false; }
             }
@@ -84,6 +85,7 @@ abstract class IntegrationTestCase extends WpSlimstatTestCase
     protected function stubWpFunctions(): void
     {
         Functions\stubs([
+            'is_network_admin' => false,
             'sanitize_key' => static fn($v) => preg_replace('/[^a-z0-9_-]/', '', strtolower($v)),
             'admin_url' => static fn($p = '') => 'https://example.test/wp-admin/' . $p,
             'plugins_url' => static fn($p = '') => 'https://example.test/plugins/' . $p,
@@ -104,6 +106,8 @@ abstract class IntegrationTestCase extends WpSlimstatTestCase
             // 'U' returns the current epoch (used by resolve_requested_date_range()'s
             // end clamp); other formats fall through to PHP date().
             'date_i18n'           => static fn($format, $timestamp = null) => 'U' === $format ? (string) time() : date($format, $timestamp ?? time()),
+            // These handler fixtures use UTC; the native DB suite covers real site timezones.
+            'wp_date'             => static fn($format, $timestamp = null) => gmdate($format, $timestamp ?? time()),
         ]);
 
         // Nonce check: default to valid; tests that assert rejection flip $this->nonceValid.

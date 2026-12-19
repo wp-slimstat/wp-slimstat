@@ -22,25 +22,50 @@ import { runWordPressFixture } from './helpers/chart';
 import { getCorrelatedRows, shopperJourney } from './helpers/journeys';
 import { clearStatsTable, closeDb, installMuPluginByName, uninstallMuPluginByName, snapshotSlimstatOptions, restoreSlimstatOptions, setSlimstatOptions } from './helpers/setup';
 
+test.use({ channel: 'chromium' });
+
 const fixtureSource = readFileSync(new URL('./helpers/woocommerce-store.php', import.meta.url), 'utf8').replace(/^<\?php\s*/, '');
 function fixture(mode: 'seed' | 'cleanup', runId: string, blocks = false): any {
   return JSON.parse(runWordPressFixture(`<?php\n$fixture_mode = '${mode}'; $fixture_run = '${runId}'; $fixture_blocks = ${blocks ? 'true' : 'false'};\n${fixtureSource}`));
 }
 
-for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'classic'} purchase preserves session, attribution and excludes checkout PII from analytics @woocommerce`, async ({ page, browser }, testInfo) => {
+for (const server of [false, true]) for (const prefetch of [false, true]) for (const blocks of [false, true]) test(`WooCommerce ${server ? 'Server' : 'Client'} ${blocks ? 'Blocks' : 'classic'} ${prefetch ? 'prefetched' : 'direct'} purchase preserves session, attribution and excludes checkout PII from analytics @woocommerce`, async ({ page, browser }, testInfo) => {
   const runId = `woo-journey-${Date.now()}`;
   await snapshotSlimstatOptions();
   installMuPluginByName('mail-sink-mu-plugin.php');
-  const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const context = await browser.newContext({ storageState: { cookies: [], origins: [] },
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Safari/537.36' });
   try {
     // Missing WooCommerce is an explicit prerequisite failure, never excluded shipping coverage.
     const store = fixture('seed', runId, blocks);
     runWordPressFixture('<?php SlimStat\\Ecommerce\\Integration::setup(); SlimStat\\Ecommerce\\Integration::import();');
     await testInfo.attach('woocommerce-version', { body: store.version, contentType: 'text/plain' });
     await clearStatsTable();
-    await setSlimstatOptions({ gdpr_enabled: 'off', javascript_mode: 'on', set_tracker_cookie: 'on', tracking_request_method: 'ajax', track_same_domain_referers: 'on', ignore_wp_users: 'no', ignore_bots: 'off' });
+    await setSlimstatOptions({ gdpr_enabled: 'off', ignore_resource_parameters: 'e2e_run', javascript_mode: server ? 'off' : 'on', set_tracker_cookie: 'on', tracking_request_method: 'ajax', track_same_domain_referers: 'on', ignore_wp_users: 'no', ignore_bots: 'off' });
     const shopper = await context.newPage();
-    const result = await shopperJourney(shopper, runId, store, blocks);
+    if (server) {
+      const cdp = await context.newCDPSession(shopper);
+      await cdp.send('Network.enable');
+      await cdp.send('Network.setBlockedURLs', { urls: ['*wp-slimstat*.js*'] });
+    }
+    const result = await shopperJourney(shopper, runId, store, blocks, !server, prefetch ? async url => {
+      const cdp = await context.newCDPSession(shopper);
+      const events: any[] = [];
+      await cdp.send('Preload.enable');
+      cdp.on('Preload.prefetchStatusUpdated', event => events.push(event));
+      await shopper.goto(new URL('/', url).href);
+      await shopper.evaluate(next => {
+        const link = document.createElement('a'); link.href = next; link.textContent = 'Audited product';
+        document.body.prepend(link);
+        const rules = document.createElement('script'); rules.type = 'speculationrules';
+        rules.textContent = JSON.stringify({ prefetch: [{ source: 'list', urls: [next] }] });
+        document.head.append(rules);
+      }, url);
+      await expect.poll(() => events.some(e => e.prefetchUrl === url && e.status === 'Ready')).toBe(true);
+      await shopper.getByRole('link', { name: 'Audited product', exact: true }).click();
+      await expect.poll(() => shopper.evaluate(() => (performance.getEntriesByType('navigation')[0] as any).deliveryType)).toBe('navigational-prefetch');
+      await testInfo.attach('successful-product-prefetch', { body: JSON.stringify(events), contentType: 'application/json' });
+    } : undefined);
     const rows = await getCorrelatedRows(runId);
     await testInfo.attach('purchase-evidence', { body: JSON.stringify({ result, rows }, null, 2), contentType: 'application/json' });
     expect(rows.length).toBeGreaterThanOrEqual(4);
@@ -48,7 +73,8 @@ for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'cla
     expect(visits.size).toBe(1);
     expect([...visits][0]).toBeGreaterThan(0);
     const cart = rows.find(row => row.resource.includes(`${runId}-cart`));
-    const checkout = rows.find(row => row.resource.includes(`${runId}-checkout`) && !row.resource.includes('order-received'));
+    const checkouts = rows.filter(row => row.resource.includes(`${runId}-checkout`) && !row.resource.includes('order-received'));
+    const checkout = checkouts[0];
     const order = rows.find(row => row.resource.includes('order-received'));
     expect(cart?.referer).toContain(new URL(store.product).pathname);
     expect(checkout?.referer).toContain(`${runId}-cart`);
@@ -79,6 +105,7 @@ for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'cla
       $events = $db->get_var("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE notes = '[ec:cart]'");
       echo wp_json_encode(compact('before', 'after', 'events'));
     `));
+    await testInfo.attach('commerce-order-association', { body: JSON.stringify(commerce), contentType: 'application/json' });
     expect(Number(commerce.before.stat_id)).toBeGreaterThan(0);
     expect(commerce.before.status).toBe('on-hold');
     expect(commerce.after.stat_id).toBe(commerce.before.stat_id);
@@ -86,9 +113,9 @@ for (const blocks of [false, true]) test(`WooCommerce ${blocks ? 'Blocks' : 'cla
     expect(Number(commerce.after.net)).toBe(1);
     expect(Number(commerce.events)).toBeGreaterThan(0);
     expect(rows.some(row => row.notes.includes('[ec:product]'))).toBe(true);
-    expect(checkout?.notes).toContain('[ec:checkout]');
+    // Server mode may also retain an unused duplicate prefetch; only the consumed row gains a stage.
+    expect(checkouts.some(row => row.notes.includes('[ec:checkout]'))).toBe(true);
     expect(order?.notes).not.toContain('[ec:checkout]');
-    await testInfo.attach('commerce-order-association', { body: JSON.stringify(commerce), contentType: 'application/json' });
   } finally {
     // Cleanup first, browser teardown last. Once a test has timed out, every Playwright
     // call rejects immediately with "Test ended" -- so a context.close() standing in front

@@ -112,6 +112,30 @@ saves the round-trip.
 
 For the full release workflow, run `/release-wp-slimstat`.
 
+### Release banner acceptance
+
+Before every release, review the Dashboard/Plugins announcement against the new
+changelog. Keep the approved red/pink three-card composition and select up to
+three verified user-facing benefits, favoring new or substantially improved
+features. Existing high-value Pro features may fill unused slots; never label
+an existing feature as new. Preserve accurate Free/Pro labels and prerequisites.
+Update `wp_slimstat_admin::RELEASE_NOTICE_VERSION` only after reviewing the copy;
+the source gate fails if it differs from the plugin version.
+
+Verify the plans and customer destinations and their campaign parameters.
+Licensed customers get discovery; inactive/locked customers get activation or
+recovery. Re-run `ReleaseNoticeTest` and `release-notice.spec.ts`: successful
+saved update, 14-day expiry, no timer writes on render, user/site/version dismissal,
+next-version renewal, nonce/capabilities and notification preferences. Inspect
+mobile, tablet, desktop and RTL views, keyboard focus and reduced motion. Archive
+screenshots and exact build evidence. A release is not marketing-ready until
+these checks and the advertised feature paths pass with Free and licensed Pro.
+
+Promotion impressions, clicks and dismissals are local session aggregates and
+`slimstat:promotion` events, not remote telemetry. Campaign links retain the
+existing website/checkout attribution. Verify purchase attribution in the
+checkout system where available; license activation alone is not a purchase.
+
 ### Writing the readme.txt changelog
 
 The wp.org Changelog tab renders `readme.txt § == Changelog ==`. It is

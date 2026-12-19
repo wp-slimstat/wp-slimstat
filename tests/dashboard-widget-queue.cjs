@@ -46,6 +46,8 @@ function run(observerSupported, enabled = true, manuallyRefreshed = false) {
     vm.runInNewContext(loader, context);
     if (!enabled) { assert.equal(started.length, 0); return; }
     if (observerSupported) {
+        // Browsers also deliver an initial entry for every offscreen widget.
+        visibility([...observed].map(target => ({ target, isIntersecting: false })));
         assert.equal(started.length, 0, 'offscreen widgets wait for visibility');
         assert(!observed.has(widgets[9]), 'layout placeholders must not load reports');
         assert.equal(observed.size, 8, 'charts retain their own loader');

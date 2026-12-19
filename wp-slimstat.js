@@ -1906,6 +1906,12 @@ if (!window.requestIdleCallback) {
 
 // Main initialization (refactored)
 (function initSlimStatRuntime() {
+    // Prerender subrequests carry prefetch headers and may never become a visit.
+    // Start the existing consent-aware runtime only when this document activates.
+    if (document.prerendering) {
+        document.addEventListener("prerenderingchange", initSlimStatRuntime, { once: true });
+        return;
+    }
     // These functions and variables are now defined in this scope
     // and will be shared with the SlimStat object.
     var pendingInteractions = [];

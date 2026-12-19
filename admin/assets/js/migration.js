@@ -156,9 +156,11 @@
         var $status = $step.find(".status").attr("data-state", state).text(SlimstatMigration.labels[state]);
         if (state === "inProgress") $status.append($("<span/>", { class: "spinner is-active" }));
         var $message = $step.find(".slimstat-step-message").empty().text(message || "");
-        if (state === "failed" && id === "repair-legacy-column-widths" && $("#slimstat-manual-column-repair").length) {
+        var repairTarget = id === "repair-legacy-column-widths" ? "#slimstat-manual-column-repair" :
+            (id === "add-user-agent-dimension" ? "#slimstat-manual-browser-repair" : null);
+        if (state === "failed" && repairTarget && $(repairTarget).length) {
             $message.append(" ", $("<a/>", {
-                href: "#slimstat-manual-column-repair", text: SlimstatMigration.labels.repairHelp
+                href: repairTarget, text: SlimstatMigration.labels.repairHelp
             }));
         }
     }

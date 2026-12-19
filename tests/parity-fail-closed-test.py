@@ -194,10 +194,22 @@ print('PASS: snapshot renders raw-only reports through the production table help
 
 # The optional fixture is bounded, refuses existing definitions and is unavailable on real DB names.
 fixture_probe = r'''
-define('WP_CLI', true); define('DB_NAME', $argv[2]);
+define('WP_CLI', true); define('DB_NAME', $argv[2]); define('ARRAY_A', 'ARRAY_A');
 putenv('SLIMSTAT_REPORT_FIXTURE=1');
 class wp_slimstat { static $wpdb; }
-class FixtureDb { public $last_error = ''; public $prefix = 'wp_'; function get_col($sql) { return ['user-1','user-2']; } }
+class FixtureDb {
+    public $last_error = ''; public $prefix = 'wp_'; public $dt = 1;
+    function get_col($sql) { return ['user-1','user-2']; }
+    function get_row($sql, $format) { return ($GLOBALS['argv'][3] ?? '') === 'empty' ? null : ['id'=>7, 'dt'=>$this->dt]; }
+    function update($table, $values, $where) {
+        if (($GLOBALS['argv'][3] ?? '') === 'write') return false;
+        if ($where !== ['id'=>7] || $values['dt'] !== $values['dt_out']
+            || ($values['content_type'] ?? '') !== 'search' || empty($values['searchterms'])) throw new RuntimeException('Invalid bounded report fixture');
+        $this->dt = $values['dt']; return 1;
+    }
+    function prepare($sql, ...$values) { return sprintf($sql, ...$values); }
+    function get_var($sql) { return ($GLOBALS['argv'][3] ?? '') === 'verify' ? 0 : 1; }
+}
 $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new FixtureDb();
 $options = [];
 function username_exists($name) { return $name === 'user-1'; }
@@ -212,8 +224,8 @@ if (count($options['slimstat_goals']) !== 1 || count($options['slimstat_funnels'
 try { require $argv[1]; } catch (RuntimeException $e) { exit(0); }
 exit(2);
 '''
-for db, expected in [('wordpress', True), ('customer', False)]:
-    r = subprocess.run(['php', '-r', fixture_probe, str(comparator.with_name('prepare-report-fixture.php')), db], capture_output=True, text=True)
+for db, mode, expected in [('wordpress', '', True), ('customer', '', False), ('wordpress', 'empty', False), ('wordpress', 'write', False), ('wordpress', 'verify', False)]:
+    r = subprocess.run(['php', '-r', fixture_probe, str(comparator.with_name('prepare-report-fixture.php')), db, mode], capture_output=True, text=True)
     assert (r.returncode == 0) == expected, r.stdout + r.stderr
 print('PASS: bounded disposable report fixture persists definitions and refuses overwrite or a customer database')
 

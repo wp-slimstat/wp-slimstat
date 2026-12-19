@@ -61,3 +61,26 @@ for fail_call in range(1, 9):
     result = subprocess.run(['bash', '-c', harness + loop], capture_output=True, text=True)
     assert result.returncode != 0 and result.stdout.splitlines() == [str(n) for n in range(1, fail_call + 1)], result
 print('PASS: all eight interleaved capture positions stop on failure')
+
+# A core cache can omit the plugins directory. Keep both artifact slugs on first install
+# and replacement; cp otherwise treats a missing destination as the new directory name.
+install = loop_source.split('use_arm() {', 1)[1].split('  # INSTRUMENTS ALWAYS', 1)[0]
+with tempfile.TemporaryDirectory(prefix='paired artifacts ') as temp:
+    root = pathlib.Path(temp)
+    for arm in ['before', 'after']:
+        for plugin, slug in [('free', 'wp-slimstat'), ('pro', 'wp-slimstat-pro')]:
+            target = root / 'artifacts' / arm / plugin / slug
+            target.mkdir(parents=True)
+            (target / (slug + '.php')).write_text(arm)
+    wp = root / 'wp'
+    (wp / 'wp-content').mkdir(parents=True)
+    harness = 'set -eu\nWORKTREES=unused\nARTIFACT_INPUT=fixture\nAFTER=after\n'
+    harness += 'WP_DIR="$1"\nARTIFACT_ARMS="$2"\nuse_arm() {' + install + '\n}\nuse_arm "$3"\n'
+    for arm in ['before', 'after']:
+        result = subprocess.run(['bash', '-c', harness, 'fixture', str(wp), str(root / 'artifacts'), arm], capture_output=True)
+        assert result.returncode == 0, result.stderr
+        plugins = wp / 'wp-content/plugins'
+        assert sorted(p.name for p in plugins.iterdir()) == ['wp-slimstat', 'wp-slimstat-pro'], 'artifact slug directories lost'
+        for slug in ['wp-slimstat', 'wp-slimstat-pro']:
+            assert (plugins / slug / (slug + '.php')).read_text() == arm
+print('PASS: artifact slugs survive first install without a plugins directory and arm replacement')

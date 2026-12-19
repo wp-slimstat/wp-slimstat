@@ -205,6 +205,25 @@ vm.runInNewContext(idle[0], {window: {requestIdleCallback(fn, options) { deadlin
 assert(deadline > 0 && deadline <= 1000, 'initial pageview idle delay has a bounded deadline');
 console.log('PASS: parser-time and late bootstraps dispatch once; idle delay is bounded');
 
+// Prerender initialization must wait for activation, before listeners, offline
+// replay or the initial hit can run. Unsupported browsers initialize normally.
+const runtimeStart = source.indexOf('(function initSlimStatRuntime() {');
+const runtimeBody = source.indexOf('    var pendingInteractions = [];', runtimeStart);
+assert(runtimeStart >= 0 && runtimeBody > runtimeStart);
+const initializationGate = source.slice(runtimeStart, runtimeBody) + ' initialized++; })();';
+for (const prerendering of [true, false, undefined]) {
+    const document = new EventTarget();
+    document.prerendering = prerendering;
+    const environment = vm.createContext({document, initialized: 0});
+    vm.runInContext(initializationGate, environment);
+    assert.equal(environment.initialized, prerendering ? 0 : 1, 'unused prerenders must not initialize tracking');
+    document.prerendering = false;
+    document.dispatchEvent(new Event('prerenderingchange'));
+    document.dispatchEvent(new Event('prerenderingchange'));
+    assert.equal(environment.initialized, 1, 'activation initializes once, including ordinary-browser controls');
+}
+console.log('PASS: prerender activation starts tracking once; unused prerenders stay idle');
+
 // Real storage loader: expiry removes stale data, and failed replay cannot renew its age.
 const queueStart = source.lastIndexOf('    function loadOfflineQueue()');
 const queueEnd = source.indexOf('    function currentSlimStatParams()', queueStart);

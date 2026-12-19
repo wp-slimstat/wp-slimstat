@@ -1,6 +1,12 @@
 ### Describe your changes
 ...
 
+### [Hosting checks](https://github.com/wp-slimstat/wp-slimstat/blob/development/tests/hosting/README.md#before-every-release)
+
+- Which requests, option writes, queries or scheduled jobs change? Include the regression test that failed before the fix, or explain why this is unrelated.
+- Link the hosting CI run. For tracking inserts, migrations and report SQL, include the paired answer and counter comparison.
+- For releases, record the previous tag, candidate SHA, evidence artifact and connected Jetpack activation and update checks. Flag outstanding checks explicitly.
+
 ### Submission Review Guidelines:
 
 - I have performed a self-review of my code

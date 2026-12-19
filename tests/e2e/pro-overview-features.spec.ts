@@ -60,6 +60,11 @@ test.describe.serial('Pro overview: AI Analysis and City-Level Insights', () => 
     try {
       await expectEntries(page, false);
       for (const name of ['AI Analysis', 'City-Level Insights']) await expect(feature(page, name).getByRole('link')).toHaveCount(0);
+      if (proInstalled) {
+        await expect(page.locator('.ss-pro-hero').getByRole('link', { name: 'Activate Pro', exact: true })).toHaveAttribute('href', /plugins.php$/);
+        await expect(page.locator('.ss-pro').getByRole('link', { name: 'Upgrade to Pro', exact: true })).toHaveCount(0);
+        return;
+      }
       const ctas = page.locator('.ss-pro-cta');
       await expect(ctas).toHaveCount(2);
       for (const link of await ctas.all()) {

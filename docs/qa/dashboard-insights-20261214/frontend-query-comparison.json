@@ -1,0 +1,62 @@
+[
+  {
+    "dashboard_class": false,
+    "query_count": 86,
+    "memory_peak": 23068672,
+    "arm": "before",
+    "iteration": 0,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "09f6ecc564880a89711d00dc8ba1d249aa04b7b1ddbc6b9d8e3ff252490cfc5b"
+  },
+  {
+    "dashboard_class": false,
+    "query_count": 69,
+    "memory_peak": 14680064,
+    "arm": "before",
+    "iteration": 1,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "0e34c90252a7ed3c78fd5384e86efff08a0040342a37e181a12466c4ddb20f46"
+  },
+  {
+    "dashboard_class": false,
+    "query_count": 69,
+    "memory_peak": 14680064,
+    "arm": "before",
+    "iteration": 2,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "0e34c90252a7ed3c78fd5384e86efff08a0040342a37e181a12466c4ddb20f46"
+  },
+  {
+    "dashboard_class": true,
+    "query_count": 69,
+    "memory_peak": 14680064,
+    "arm": "after",
+    "iteration": 0,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "0e34c90252a7ed3c78fd5384e86efff08a0040342a37e181a12466c4ddb20f46"
+  },
+  {
+    "dashboard_class": true,
+    "query_count": 69,
+    "memory_peak": 14680064,
+    "arm": "after",
+    "iteration": 1,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "0e34c90252a7ed3c78fd5384e86efff08a0040342a37e181a12466c4ddb20f46"
+  },
+  {
+    "dashboard_class": true,
+    "query_count": 69,
+    "memory_peak": 14680064,
+    "arm": "after",
+    "iteration": 2,
+    "status": 200,
+    "insight_assets_present": false,
+    "query_sequence_sha256": "0e34c90252a7ed3c78fd5384e86efff08a0040342a37e181a12466c4ddb20f46"
+  }
+]

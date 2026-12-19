@@ -27,6 +27,7 @@ namespace {
     foreach (['init_environment', 'run_schema_upgrade', 'update_tables_and_options'] as $method) {
         $methods .= 'public static function ' . $method . '() {' . slimstat_function_body($source, $method) . '}';
     }
+    $methods .= 'public static function record_release_notice(string $previous): void {' . slimstat_function_body($source, 'record_release_notice') . '}';
     eval('class AdminCounterProbe {
         const SCHEMA_UPGRADE_TIME_BUDGET = 10, SCHEMA_LOCK_OPTION = "schema-lock";
         public static function may_run_schema_ddl() { return true; }

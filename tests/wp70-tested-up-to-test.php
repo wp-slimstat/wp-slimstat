@@ -18,7 +18,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/lib/source-scan.php';
 
 $plugin_root = dirname(__DIR__);
-$expected    = '7.1'; // WordPress.org requires major.minor; CI pins the tested patch release.
+$expected    = '7.2'; // WordPress.org requires major.minor; CI pins the tested release.
 
 $readme = file_get_contents($plugin_root . '/readme.txt');
 if (false === $readme) { fwrite(STDERR, "FAIL: cannot read readme.txt\n"); exit(1); }

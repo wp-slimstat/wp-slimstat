@@ -177,7 +177,9 @@ body.index-php {
   text-decoration: none;
 }
 
-[id^="slim_"] a.slimstat-delete-entry {
+[id^="slim_"] a.slimstat-delete-entry,
+[id^="slim_"] a.whois,
+[id^="slim_"] a.slimstat-font-logout {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -782,7 +784,7 @@ body.slimstat-admin-page .ui-widget-overlay {
 }
 
 .ui-dialog.slimstat .ui-dialog-titlebar {
-  background: #4b8df8;
+  background: $brand;
   border: 0;
   border-radius: 0;
   color: #fff;
@@ -3439,6 +3441,12 @@ body.slimstat-admin-page {
 
   .slimstat-select-display {
     display: flex;
+    width: 100%;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    line-height: inherit;
+    cursor: pointer;
     align-items: center;
     justify-content: space-between;
     padding: 6px 12px;

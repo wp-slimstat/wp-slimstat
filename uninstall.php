@@ -522,7 +522,7 @@ function slimstat_uninstall($_wpdb = '')
     delete_option('slimstat_migration_status');
     delete_option('slimstat_migration_completed');
     delete_option('slimstat_permalink_structure_updated');
-    // Sidebar "New" badge anchors ('new_badge' in $screens_info) and the 6.0 release notice's.
+    // Sidebar "New" badge anchors ('new_badge' in $screens_info) and the release notice's.
     delete_option('slimstat_channels_since');
     delete_option('slimstat_goals_funnels_since');
     delete_option('slimstat_ecommerce_since');
@@ -591,6 +591,16 @@ delete_option('slimstat_heatmap_setup');
     // filter-options ones below. Both are now covered by slimstat_uninstall_transients(),
     // which runs on BOTH uninstall paths rather than only this one — two sweepers for one job
     // is how the list came to name four prefixes out of sixteen.
+
+    // The delimiter and escaped prefix keep other sites' dismissal preferences intact.
+    $slimstat_notice_keys = $GLOBALS['wpdb']->get_col($GLOBALS['wpdb']->prepare(
+        "SELECT DISTINCT meta_key FROM {$GLOBALS['wpdb']->usermeta} WHERE meta_key LIKE %s",
+        $GLOBALS['wpdb']->esc_like('slimstat_notice_dismissals_' . get_current_blog_id() . '_') . '%'
+    ));
+    foreach ((array) $slimstat_notice_keys as $slimstat_notice_key) {
+        // The metadata API also clears users cached without a legacy shared dismissal row.
+        delete_metadata('user', 0, $slimstat_notice_key, '', true);
+    }
 
     // The core usermeta table is shared on multisite. Match only this blog's
     // optional prefix and the exact SlimStat screen families, including network layouts.

@@ -3,7 +3,7 @@
  * Plugin Name: SlimStat Analytics
  * Plugin URI: https://wp-slimstat.com/
  * Description: The leading web analytics plugin for WordPress
- * Version: 6.1.4
+ * Version: 6.1.5
  * Author: Jason Crouse, VeronaLabs
  * Text Domain: wp-slimstat
  * Domain Path: /languages
@@ -57,7 +57,7 @@ if (!file_exists(__DIR__ . '/vendor/autoload.php') || !file_exists(__DIR__ . '/v
 }
 
 // Set the plugin version and directory
-define('SLIMSTAT_ANALYTICS_VERSION', '6.1.4');
+define('SLIMSTAT_ANALYTICS_VERSION', '6.1.5');
 define('SLIMSTAT_FILE', __FILE__);
 define('SLIMSTAT_DIR', __DIR__);
 define('SLIMSTAT_URL', plugins_url('', __FILE__));
@@ -220,15 +220,14 @@ class wp_slimstat
     /**
      * Backward-compatible wrapper for the tracking API.
      *
-     * This method delegates to the new namespaced Tracker class while maintaining
-     * the original method signature for third-party integrations.
+     * Explicit calls retain consent checks without automatic non-page exclusions.
      *
      * @since 5.4.3
      * @return int|false The record ID on success, or a negative error code on failure.
      */
     public static function slimtrack()
     {
-        return \SlimStat\Tracker\Tracker::slimtrack();
+        return \SlimStat\Tracker\Processor::process();
     }
 
     /**
@@ -261,6 +260,12 @@ class wp_slimstat
         }
 
         return $result;
+    }
+
+    /** Keep one-time setup and scheduled maintenance off public HTML requests. */
+    private static function is_maintenance_request(): bool
+    {
+        return (is_admin() && !wp_doing_ajax()) || wp_doing_cron() || (defined('WP_CLI') && WP_CLI);
     }
 
     /**
@@ -317,7 +322,8 @@ class wp_slimstat
             if ($_legacy['ip_notice']) {
                 set_transient('slimstat_migration_5460_ip_notice', '1', 7 * DAY_IN_SECONDS);
             }
-            if (!$_needs_version_recovery) {
+            // Apply the mapped choices immediately. Persist the migration stamp on maintenance.
+            if (!$_needs_version_recovery && self::is_maintenance_request()) {
                 self::update_option('slimstat_options', self::$settings);
             }
         }
@@ -524,7 +530,9 @@ class wp_slimstat
         \SlimStat\Heatmap\Store::boot();
 
         // WP-Cron has no logged-in user, so its handlers must boot outside the admin library.
-        new \SlimStat\Services\CronEventManager();
+        if (self::is_maintenance_request()) {
+            new \SlimStat\Services\CronEventManager();
+        }
 
         // REST API Support
         add_action('rest_api_init', [self::class, 'register_rest_route']);
@@ -965,12 +973,13 @@ class wp_slimstat
             self::record_degradation('upload_directory', $e);
         }
 
-        // Ensure the daily salt exists for IP hashing (GDPR compliance). Runs on
-        // every page load but only generates if missing.
-        try {
-            \SlimStat\Providers\IPHashProvider::generateDailySalt();
-        } catch (\Throwable $e) {
-            self::record_degradation('ip_hash_salt', $e);
+        // Session and IP hashing also mint on demand, including the first hit after midnight.
+        if (self::is_maintenance_request()) {
+            try {
+                \SlimStat\Providers\IPHashProvider::generateDailySalt();
+            } catch (\Throwable $e) {
+                self::record_degradation('ip_hash_salt', $e);
+            }
         }
 
         // Initialize adblock bypass functionality.
@@ -1294,6 +1303,9 @@ class wp_slimstat
 
             // General - WordPress Integration
             'add_dashboard_widgets'  => 'on',
+            'dashboard_summary'      => 'on',
+            'editor_insights'        => 'on',
+            'order_insights'         => 'on',
             'use_separate_menu'      => 'on',
             'add_posts_column'       => 'no',
             'posts_column_pageviews' => 'on',
