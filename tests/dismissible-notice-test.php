@@ -97,5 +97,14 @@ ob_start(); NoticeProbe::show_dismissible_notice('legacy', $newStamp, 'Notice');
 dismiss($new, 'saved');
 check(NoticeProbe::notice_is_dismissed('legacy', $newStamp), 'New preference was not saved');
 check(!NoticeProbe::notice_is_dismissed('legacy', $stamp), 'Legacy record overrode the new occurrence');
+// Migration resets performed by the previous release must remain effective after upgrade.
+ob_start(); NoticeProbe::show_dismissible_notice('migration', $stamp, 'Migration'); $migration = ob_get_clean();
+dismiss($migration, 'saved');
+check(($GLOBALS['meta'][1]['slimstat_notice_dismissals_1']['migration']['stamp'] ?? '') === $stamp, 'Migration dismissal is unreadable after rollback');
+// Older code clears only the migration entry of the shared record.
+unset($GLOBALS['meta'][1]['slimstat_notice_dismissals_1']['migration']);
+$GLOBALS['meta'][1]['slimstat_notice_dismissals_1_migration'] = ['stamp' => $stamp, 'until' => 0];
+check(!NoticeProbe::notice_is_dismissed('migration', $stamp), 'Rollback reset was shadowed by a dedicated migration record');
+check(NoticeProbe::notice_is_dismissed('insight-post-editor', $stamp), 'Migration reset lost another preview preference');
 echo "PASS: overlapping dismissals and failed writes preserve independent preferences\n";
 echo "PASS: dismissal is per administrator/site/occurrence, expires, and requires capability and bound nonce\n";

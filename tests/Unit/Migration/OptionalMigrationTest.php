@@ -245,8 +245,9 @@ class OptionalMigrationTest extends WpSlimstatTestCase
         \Brain\Monkey\Functions\when('delete_user_meta')->alias(static function ($user, $key) use (&$records) { unset($records[$key]); return true; });
         $manager = $this->manager([$this->offered()]);
         $manager->dismissNotice();
-        $this->assertSame(0, $records['slimstat_notice_dismissals_1_migration']['until']);
-        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $records['slimstat_notice_dismissals_1_migration']['stamp']);
+        $this->assertSame(0, $records['slimstat_notice_dismissals_1']['migration']['until']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $records['slimstat_notice_dismissals_1']['migration']['stamp']);
+        $records['slimstat_notice_dismissals_1_migration'] = ['stamp' => 'stale', 'until' => 0];
         $manager->resetDismissal();
         $this->assertSame(['slimstat_notice_dismissals_1' => ['tracking' => ['stamp' => 'keep', 'until' => 0]]], $records);
     }

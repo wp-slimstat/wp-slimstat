@@ -2674,7 +2674,8 @@ class wp_slimstat_admin
     public static function notice_is_dismissed($key, $stamp): bool
     {
         $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id();
-        $record = get_user_meta(get_current_user_id(), $meta_key . '_' . $key, true);
+        // Migration keeps the format older releases can reset after a rollback.
+        $record = 'migration' === $key ? [] : get_user_meta(get_current_user_id(), $meta_key . '_' . $key, true);
         if (!is_array($record) || !$record) {
             // Read old preferences without migrating or writing during a render.
             $records = get_user_meta(get_current_user_id(), $meta_key, true);
@@ -2723,10 +2724,18 @@ class wp_slimstat_admin
             wp_send_json_error(__('Invalid notice.', 'wp-slimstat'), 400);
         }
         check_ajax_referer('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze, 'nonce');
-        // Independent rows prevent overlapping placements from replacing each other.
-        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_' . $key;
+        $meta_key = 'slimstat_notice_dismissals_' . get_current_blog_id();
         $record = ['stamp' => $stamp, 'until' => (int) $snooze ? time() + (int) $snooze : 0];
-        update_user_meta(get_current_user_id(), $meta_key, $record);
+        if ('migration' === $key) {
+            // Only migration still writes the shared format, preserving rollback resets.
+            $records = get_user_meta(get_current_user_id(), $meta_key, true);
+            $records = is_array($records) ? $records : [];
+            $records[$key] = $record;
+            update_user_meta(get_current_user_id(), $meta_key, $records);
+        } else {
+            // Independent rows prevent overlapping placements from replacing each other.
+            update_user_meta(get_current_user_id(), $meta_key . '_' . $key, $record);
+        }
         if (!self::notice_is_dismissed($key, $stamp)) {
             wp_send_json_error(__('Could not save dismissal. Try again.', 'wp-slimstat'), 500);
         }

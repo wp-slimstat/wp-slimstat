@@ -468,6 +468,9 @@ foreach ([
     assert_same($owned, 1 === preg_match('~' . $layout_pattern . '~D', $key), 'layout ownership: ' . $key);
 }
 
+// Per-notice preferences are removed only by this site's full deletion path.
+assert_true(in_array("DELETE FROM wp_usermeta WHERE meta_key LIKE 'slimstat\\_notice\\_dismissals\\_1\\_%'", $layout_result['sql'], true), 'full uninstall removes only the escaped current-site dismissal prefix');
+
 // Cases 1 & 2 — no opt-in. `absent` is the #327 population (never saved the
 // Maintenance tab); `no` is what the toggle actually writes when switched off.
 // Neither may touch collected analytics, but both must still clean up artifacts.

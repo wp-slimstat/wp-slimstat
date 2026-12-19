@@ -296,8 +296,12 @@ class MigrationManager
 
     public function dismissNotice(): void
     {
-        $key = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_migration';
-        update_user_meta(get_current_user_id(), $key, ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0]);
+        // Preserve the record that older releases clear when resetting after rollback.
+        $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+        $records = get_user_meta(get_current_user_id(), $key, true);
+        $records = is_array($records) ? $records : [];
+        $records['migration'] = ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0];
+        update_user_meta(get_current_user_id(), $key, $records);
         $this->forgetProbe();
     }
 

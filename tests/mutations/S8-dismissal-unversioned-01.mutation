@@ -6,10 +6,10 @@ rationale: Restores the unversioned dismissal flag. needsMigration() short-circu
 ---
 --- a/src/Migration/MigrationManager.php
 +++ b/src/Migration/MigrationManager.php
-@@ -298,5 +298,5 @@ class MigrationManager
-     {
-         $key = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_migration';
--        update_user_meta(get_current_user_id(), $key, ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0]);
-+        update_user_meta(get_current_user_id(), $key, ['stamp' => 'yes', 'until' => 0]);
+@@ -301,5 +301,5 @@ class MigrationManager
+         $records = get_user_meta(get_current_user_id(), $key, true);
+         $records = is_array($records) ? $records : [];
+-        $records['migration'] = ['stamp' => hash('sha256', $this->migrationSetFingerprint()), 'until' => 0];
++        $records['migration'] = ['stamp' => 'yes', 'until' => 0];
+         update_user_meta(get_current_user_id(), $key, $records);
          $this->forgetProbe();
-     }
