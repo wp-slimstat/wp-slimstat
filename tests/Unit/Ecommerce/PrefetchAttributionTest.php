@@ -39,6 +39,7 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $row = ['resource' => '/checkout/'];
             $mock = \Mockery::mock('wpdb');
             $mock->prefix = 'wp_';
+            $mock->last_error = '';
             $mock->shouldReceive('prepare')->once()->andReturn('eligible visit query');
             $mock->shouldReceive('get_row')->once()->with('eligible visit query', ARRAY_A)->andReturn($row);
             $GLOBALS['wpdb'] = \wp_slimstat::$wpdb = $mock;
@@ -46,7 +47,9 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $method->setAccessible(true);
             self::assertSame($eligible ? $row : null, $method->invoke(null));
             $prefetched = ['visit_id' => 123, 'browser_type' => 0, 'resource' => '/product/', 'content_type' => 'cpt:product', 'notes' => ['pre:yes']];
-            self::assertSame($prefetched, Integration::markPageview($prefetched), 'Speculative pageviews remain recorded without commerce stage markers');
+            $pending = $prefetched;
+            $pending['notes'][] = 'ec:pending';
+            self::assertSame($pending, Integration::markPageview($prefetched), 'Speculative pageviews remain pending without commerce stage markers');
             $visited = $prefetched;
             $visited['notes'] = [];
             self::assertContains('ec:eligible', Integration::markPageview($visited)['notes']);

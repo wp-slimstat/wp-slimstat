@@ -352,7 +352,10 @@ final class Integration
 		}
 		$stat['notes'] = isset($stat['notes']) && is_array($stat['notes']) ? $stat['notes'] : [];
 		// A recorded prefetch is not evidence that the visitor reached a commerce page.
-		if (in_array('pre:yes', $stat['notes'], true)) { return $stat; }
+		if (in_array('pre:yes', $stat['notes'], true)) {
+			$stat['notes'][] = 'ec:pending';
+			return $stat;
+		}
 		$stat['notes'][] = 'ec:eligible';
 		if ('cpt:product' === ($stat['content_type'] ?? '')) {
 			$stat['notes'][] = 'ec:product';
@@ -381,14 +384,30 @@ final class Integration
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$now = \wp_slimstat::now();
 		$row = $db->get_row($db->prepare(
-			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND notes NOT LIKE %s ORDER BY dt DESC, id DESC LIMIT 1",
-			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%', '%[pre:yes]%'
+			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND (notes NOT LIKE %s OR notes LIKE %s) ORDER BY dt DESC, id DESC LIMIT 1",
+			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%', '%[pre:yes]%', '%[ec:activated]%'
 		), ARRAY_A);
+		if ($db->last_error) { return null; }
 		// A stale cookie from an earlier allowed page must not bypass an excluded checkout.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Type-checked below and compared only against URL/exclusion rules; never output, stored or interpolated into SQL.
 		$ref = $_SERVER['HTTP_REFERER'] ?? '';
 		$refPath = is_string($ref) ? wp_parse_url($ref, PHP_URL_PATH) : null;
-		if (!$row || !is_string($refPath) || wp_parse_url($ref, PHP_URL_HOST) !== wp_parse_url(home_url(), PHP_URL_HOST)
+		if (!is_string($refPath) || wp_parse_url($ref, PHP_URL_HOST) !== wp_parse_url(home_url(), PHP_URL_HOST)) { return null; }
+		$activate = false;
+		if ((!$row || wp_parse_url($row['resource'], PHP_URL_PATH) !== $refPath)
+			&& 'off' === (\wp_slimstat::$settings['javascript_mode'] ?? 'on') && !Processor::is_prefetch()) {
+			// Successful WC actions can prove use of a prefetched document without tracker JS.
+			// Never recover an older speculative page past a newer ordinary navigation.
+			$resource = $refPath . (($query = wp_parse_url($ref, PHP_URL_QUERY)) ? '?' . $query : '');
+			$resource = esc_url_raw(Utils::normalizeResourceParameters(Processor::sanitizeResource($resource)));
+			$row = $db->get_row($db->prepare(
+				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
+				(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now,
+				'%[ec:pending]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
+			), ARRAY_A);
+			$activate = null !== $row;
+		}
+		if (!$row
 			|| wp_parse_url($row['resource'], PHP_URL_PATH) !== $refPath
 			|| Utils::isBlacklisted($row['resource'], \wp_slimstat::$settings['ignore_resources'] ?? '')) {
 			return null;
@@ -411,6 +430,18 @@ final class Integration
 		}
 		[$ip, $otherIp] = Utils::getRemoteIp();
 		if (Processor::isIpExcluded($ip, $otherIp)) { return null; }
+		if ($activate) {
+			$activated = self::markPageview(array_merge($row, ['browser_type' => 0, 'notes' => ['ec:activated']]));
+			$notes = '[' . implode('][', $activated['notes']) . ']';
+			// One conditional write per consumed page; no options or per-request timer writes.
+			$written = $db->query($db->prepare(
+				"UPDATE {$table} SET notes = CONCAT(notes, %s) WHERE id = %d AND visit_id = %d AND notes LIKE %s AND notes NOT LIKE %s",
+				$notes, $row['id'], (int) $cookie, '%[ec:pending]%', '%[ec:activated]%'
+			));
+			if (false === $written) { throw new \RuntimeException('Ecommerce page activation write failed.'); }
+			if (0 === $written) { return null; }
+			$row['notes'] .= $notes;
+		}
 		return $row;
 	}
 
