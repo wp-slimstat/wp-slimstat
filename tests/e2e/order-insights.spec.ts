@@ -62,7 +62,7 @@ for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders'
   async function open(page: Page, id = orderId) {
     await page.goto(hpos ? `/wp-admin/admin.php?page=wc-orders&action=edit&id=${id}` : `/wp-admin/post.php?post=${id}&action=edit`);
     await page.locator(box).scrollIntoViewIfNeeded();
-    nonce = (await page.locator(box + ' [data-nonce]').getAttribute('data-nonce'))!;
+    nonce = (await page.locator(box + ' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   }
   test.beforeAll(() => {
     setStorageMode(hpos);
@@ -111,7 +111,15 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
     await expect(page.locator(box)).toContainText('1 recorded visit. Across 1 calendar day.');
     await expect(page.locator(box)).toContainText('First recorded source: Newsletter. Last recorded source: Newsletter.');
     for (const visit of [1, 2, 3]) await expect(page.locator(box)).not.toContainText('/journey-visit-' + visit + '/');
-    if (state === 'no-pro') { await expect(page.locator(box)).toContainText('Pro feature preview, not your data'); return; }
+    if (state === 'no-pro') {
+      await expect(page.getByRole('link', { name: 'Explore Pro order insights', exact: true })).toHaveAttribute('href', /page=slimpro.*utm_content=order-journey#ss-pro-order-journey$/);
+      await expect(page.locator(box)).toContainText('Pro feature preview, not your data');
+      await page.getByRole('link', { name: 'Explore Pro order insights', exact: true }).click();
+      const section = page.locator('#ss-pro-order-journey');
+      await expect(section.getByRole('heading', { name: 'Insights beside each WooCommerce order' })).toBeVisible();
+      await expect(section.getByRole('link', { name: /Get Pro for these insights/ })).toHaveAttribute('href', /utm_campaign=admin-insights&utm_content=order-journey$/);
+      return;
+    }
     expect(state).toBe('valid');
     await expect(page.locator(box)).toContainText('/journey-visit-4/page-2');
     await expect(page.locator(box)).toContainText('Recorded time to order:');

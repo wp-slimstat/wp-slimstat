@@ -1707,6 +1707,7 @@ class wp_slimstat_admin
             self::set_slimstat_script_translations('slimstat-shortcodes');
         }
         if ('slimpro' === self::$current_screen) {
+            wp_enqueue_style('slimstat-insight-panel', plugins_url('admin/assets/css/insight-panel.css', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('wp-slimstat-pro-overview', plugins_url('/admin/assets/css/pro.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
         }
         if ('slimconfig' === self::$current_screen) {

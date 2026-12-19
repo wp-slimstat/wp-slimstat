@@ -131,7 +131,7 @@ final class DashboardWidget {
 				echo '<p>' . esc_html__( 'No activity recorded in the last 30 minutes.', 'wp-slimstat' ) . '</p>';
 			}
 		} elseif ( $stats['views'] > 0 ) {
-			InsightPanel::preview( 'dashboard-home', __( 'See activity minute by minute with Pro', 'wp-slimstat' ) );
+			InsightPanel::preview( 'dashboard-home', __( 'See activity over the last 30 minutes as a live chart, right here on your Dashboard.', 'wp-slimstat' ) );
 		}
 		?>
 		<p class="slimstat-insight__footer"><a href="<?php echo esc_url( self::reportUrl() ); ?>"><?php esc_html_e( 'Open Overview', 'wp-slimstat' ); ?></a><span><?php esc_html_e( 'Updates every minute', 'wp-slimstat' ); ?></span></p>

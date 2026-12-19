@@ -118,7 +118,12 @@ test('licensed chart has 28 days and measured time; Free-only retains its previe
   const state = (await license.json()).data.state;
   await openPost(page);
   if (state === 'no-pro') {
+    await expect(page.getByRole('link', { name: 'Explore Pro page insights', exact: true })).toHaveAttribute('href', /page=slimpro.*utm_content=post-editor#ss-pro-post-editor$/);
     await expect(page.locator(panel)).toContainText('Pro feature preview, not your data');
+    await page.getByRole('link', { name: 'Explore Pro page insights', exact: true }).click();
+    const section = page.locator('#ss-pro-post-editor');
+    await expect(section.getByRole('heading', { name: 'Page insights while you edit' })).toBeVisible();
+    await expect(section.getByRole('link', { name: /Get Pro for these insights/ })).toHaveAttribute('href', /utm_campaign=admin-insights&utm_content=post-editor$/);
     return;
   }
   expect(state).toBe('valid');

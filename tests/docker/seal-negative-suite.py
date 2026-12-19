@@ -326,6 +326,7 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
 
     # Exact ZIP qualification must carry every rendered cell in all 5 x 4 captures.
     for case,code,needle in [("complete",0,"blind packet built"),
+                             ("settings-link",0,"blind packet built"),
                              ("missing",1,"missing or unexpected rendered captures"),
                              ("partial",1,"rendered report population incomplete"),
                              ("error",1,"rendered report did not answer"),
@@ -339,6 +340,8 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
             for block in range(4):
                 for rep in range(5):
                     report={"raw_html":"<p>12</p>","normalized_html":"<p>12</p>","error":None}
+                    if case=="settings-link":
+                        report["raw_html"]=report["normalized_html"]='<p>12 <a href="/admin.php?page=slimconfig#geolocation_country">Settings</a></p>'
                     if case=="error": report["error"]="render failed"
                     if case=="leak": report["normalized_html"]="fingerprint-a"
                     cells={cell:{"report":report} for cell in (
@@ -356,6 +359,13 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
             assert 'raw_html' not in public and len(json.loads(public))==20
             assert 'requested_live_window_end' not in public
             assert all(row['requested_end_epoch']==1793730600 for row in json.loads(public).values())
+        if case=="settings-link":
+            public=json.loads((run/"packet/arm-1/rendered-reports.json").read_text())
+            report=public['block-0-rep-0.json']['cells']['historical-unfiltered']['report']
+            expected='<p>12 <a href="/admin.php?page=slimconfig#setting-location">Settings</a></p>'
+            assert report['normalized_html']==expected
+            assert report['hash']==hashlib.md5(expected.encode()).hexdigest() and report['bytes']==len(expected.encode())
+            assert '#geolocation_country' in (art/'rendered/before/block-0-rep-0.json').read_text()
     print("PASS: complete rendered sealed captures, missing/partial/error refusals and literal-leak control")
 
 expected=["T1","T2-ii","T2b","T2c","T3","T3b","T3c","T4","T4b","T4c","T5a","T5b","T6","T6b","T6c","T7a","T7b","T7c","T8","T9","T10","T10b","T11","T12","T14","T15","T17","T18","T19","T19b"]

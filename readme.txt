@@ -205,6 +205,8 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Improved**
 
+* New insight panels explain their Pro additions with contextual examples. Hide a Pro preview without hiding your stats; existing customers get activation or license guidance.
+
 * With default client tracking, SlimStat keeps setup writes off the first public page after activation. Pageviews still save in a separate request.
 * When live analytics cannot be read, the Dashboard summary offers a retry instead of showing zero traffic or a database error.
 

@@ -215,7 +215,7 @@ test.describe('Settings redesign keeps every saved setting', () => {
 
   test('a consent source whose plugin is inactive survives saves and the privacy review', async ({ page }) => {
     // With WP Consent API inactive the stored choice stays selected and identifying tracking fails closed.
-    await setSlimstatOptions({ privacy_review_notice: 'yes', gdpr_enabled: 'on', consent_integration: 'wp_consent_api', use_slimstat_banner: 'off', set_tracker_cookie: 'on' });
+    await setSlimstatOptions({ privacy_review_notice: 'yes', gdpr_enabled: 'on', consent_strict: 'off', consent_integration: 'wp_consent_api', use_slimstat_banner: 'off', set_tracker_cookie: 'on' });
     const before = phpUnserialize(await rawOptions()) as Record<string, unknown>;
     await snapshotOption('active_plugins');
     try {
