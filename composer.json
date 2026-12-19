@@ -517,7 +517,7 @@
     "test:live-analytics-refresh": "node tests/live-analytics-refresh.cjs",
     "test:woocommerce-consent": "node tests/woocommerce-consent.cjs",
     "test:heatmap-sampling": "node tests/heatmap-sampling.cjs",
-    "test:consent-decision": "node tests/consent-decision.cjs",
+    "test:consent-decision": ["node tests/consent-decision.cjs", "php tests/compat/consent/zest-adapter-test.php", "node tests/compat/consent/zest-adapter-test.cjs"],
     "test:report-sql-debug": "php tests/report-sql-debug-test.php",
     "test:browscap-recovery": "php tests/browscap-recovery-test.php",
     "test:dashboard-deferred-reports": ["php tests/dashboard-deferred-reports-test.php", "php tests/batch-reports-test.php"],

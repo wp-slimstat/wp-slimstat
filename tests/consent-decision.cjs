@@ -313,10 +313,8 @@ const grant = () => cached.maybeEmitConsentChange({allowed: true, mode: 'full', 
 deny();
 assert.equal(withdrawals.length, 0, 'a first-visit denial must stay silent');
 grant();
-deny(); // The departing document rechecks consent during pagehide, without a CMP event.
-assert.equal(withdrawals.length, 0);
-denyOnLoad();
-assert.equal(withdrawals.length, 1);
+deny(); // The CMP may reload immediately and block SlimStat on the next cached document.
+assert.equal(withdrawals.length, 1, 'pagehide withdrawal starts cleanup before the CMP reloads');
 assert.equal(withdrawals[0].payload.source, 'wp_consent_api');
 assert.equal(withdrawals[0].payload.parsed.statistics, 'deny');
 assert.equal(withdrawals[0].payload.pageview_id, undefined);
@@ -339,7 +337,6 @@ denyOnLoad();
 assert.equal(withdrawals.length, 4, 'stop after confirmed cleanup');
 grant();
 deny();
-cached.sendConsentChangeToServer('wp_consent_api', {statistics: 'deny'}, '123');
 withdrawals[4].respond(200, '{"ok":false}');
 denyOnLoad();
 assert.equal(withdrawals.length, 6, 'retry an unconfirmed same-page withdrawal');
@@ -460,3 +457,61 @@ for (const comment of ["// define('DISABLE_WP_CRON', true);", "# define('DISABLE
 assert.equal(cronPattern.test(configScope.activePhpConfig("define( 'DISABLE_WP_CRON', true );")), true);
 assert.equal(configScope.activePhpConfig("define('URL', 'https://example.test/#path');"), "define('URL', 'https://example.test/#path');");
 console.log('PASS: wp-config cron detection ignores comments and preserves quoted URL values');
+
+// A CMP can suppress the analytics REST URL after withdrawal (FAZ returns an empty 200).
+async function blockedWithdrawalFallback() {
+    const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+    for (const transport of ['fetch', 'xhr']) {
+        for (const failure of ['empty', 'http', 'network']) {
+            const requests = [], values = new Map([['slimstat_consent_cleanup:/', '1']]);
+            let mode = 'blocked';
+            const env = vm.createContext({
+                currentSlimStatParams: () => ({resturl:'/wp-json/', ajaxurl_ajax:'/blog/wp-admin/admin-ajax.php'}),
+                slimstatConsentAllowed: () => ({mode}),
+                localStorage: {getItem:k=>values.get(k), setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k)},
+                Date, window: {},
+                XMLHttpRequest: class {
+                    open(method, url) { this.url=url; }
+                    setRequestHeader() {}
+                    send(body) { this.body=body; requests.push(this); }
+                    respond(status, text) { this.status=status;this.responseText=text;this.onload(); }
+                },
+            });
+            if (transport === 'fetch') {
+                env.fetch = env.window.fetch = (url, options) => {
+                    if (url.endsWith('admin-ajax.php')) return new Promise(resolve => requests.push({url, body:options.body, keepalive:options.keepalive, respond:(status,text)=>resolve({ok:status===200,json:()=>Promise.resolve(JSON.parse(text))})}));
+                    return failure === 'network' ? Promise.reject(new Error('blocked')) : Promise.resolve({ok:failure!=='http', json:()=>Promise.reject(new Error('empty response'))});
+                };
+            }
+            vm.runInContext(source.slice(sendStart, source.indexOf('    function emitConsentEvent(',sendStart)), env);
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'deny'}, '123.private');
+            if (transport === 'xhr') {
+                if (failure === 'network') requests[0].onerror(); else requests[0].respond(failure==='http'?503:200,'');
+            }
+            await settle();
+            const fallback = requests.at(-1);
+            assert.equal(fallback?.url, '/blog/wp-admin/admin-ajax.php', `${transport}/${failure} must reach deletion-only AJAX`);
+            assert.equal(fallback.body, 'action=slimstat_consent_revoked', 'cleanup never carries analytics or a grant');
+            if (transport === 'fetch') assert.equal(fallback.keepalive, true, 'cleanup survives a CMP reload');
+            fallback.respond(200, '{"success":true}');
+            await settle();
+            assert.equal(values.size, 0, 'acknowledged deletion clears the retry marker');
+            mode = 'full';
+            const previous = requests.length;
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'allow'}, '123.private');
+            if (transport === 'xhr') requests.at(-1).respond(503,'');
+            await settle();
+            assert.equal(requests.length, previous+(transport==='xhr'?1:0), 'failed grants cannot call revocation fallback');
+            mode = 'blocked';
+            const beforeRegrant = requests.length;
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'deny'}, null);
+            mode = 'full';
+            if (transport === 'xhr') requests.at(-1).respond(503,'');
+            await settle();
+            assert.equal(requests.length, beforeRegrant+(transport==='xhr'?1:0), 'a later grant cancels an unstarted cleanup fallback');
+
+        }
+    }
+    console.log('PASS: blocked/empty/error REST withdrawals fall back only to deletion-only AJAX');
+}
+blockedWithdrawalFallback().catch(error => { console.error(error); process.exitCode = 1; });

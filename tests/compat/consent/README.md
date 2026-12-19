@@ -1,5 +1,7 @@
 # Free consent-plugin compatibility — 18 December 2026
 
+See the [19 December follow-up](ADDED-PLUGINS.md) for the supplied Premium/Pro packages, FAZ, Zest and the Borlabs activation limit.
+
 Nine native WP Consent API banners pass the complete cached consent flow. Real Cookie Banner Free also passes with the manual single-statistics-service mapping below. **This is not a claim that all 46 targets are compatible.** Ten local banners do not send a usable statistics grant, one notice-only setup is unqualified, fourteen packages need external setup, two packages are legal-text tools, and nine targets are outside this free local run.
 
 ## Build and test scope
