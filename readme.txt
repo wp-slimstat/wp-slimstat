@@ -215,7 +215,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 **Fixed**
 
 * Full data deletion removes this site's notice dismissals and their cached copies. Migration-notice resets remain effective after rolling back and updating again.
-* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and speculative pageviews cannot displace checkout evidence.
+* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and unused speculative pageviews cannot displace checkout evidence. Successful cart or checkout actions can verify a consumed Server-mode prefetch, including localized URLs and visits spanning an upgrade, while preserving consent, document identity and visit checks.
 * Posts and Pages counts include all matching URL variants, count each IP once per post, and keep the static front page and parent pages separate, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Fixed missing report refresh controls and incorrect online visitor lists on sites with calendar or date-filtering plugins.
@@ -226,7 +226,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Permalink filters and report links preserve plain-permalink query strings, Unicode paths, plus signs and percent escapes. A filter such as `hello+world` also finds pages stored with a space. ([#452](https://github.com/wp-slimstat/wp-slimstat/issues/452), [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459))
 * Report filter values can be opened and applied with the keyboard, and Saved Filters has a labeled Close button.
 * Report WHOIS and open-page icons have larger click targets, and Copy Prompt buttons stay centered with long translations.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Pages and Posts counts and their report links preserve URL case and no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Migration now provides host-reviewed repair SQL for missing browser columns on MyISAM tables and clears the warning after verified completion. Updating alone does not repair the tables. ([#445](https://github.com/wp-slimstat/wp-slimstat/issues/445))
 
 **Security**

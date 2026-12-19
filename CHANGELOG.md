@@ -36,7 +36,7 @@
 **Fixed**
 
 * Full data deletion removes this site's notice dismissals and their cached copies. Migration-notice resets remain effective after rolling back and updating again.
-* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and speculative pageviews cannot displace checkout evidence.
+* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and unused speculative pageviews cannot displace checkout evidence. Successful cart or checkout actions can verify a consumed Server-mode prefetch, including localized URLs and visits spanning an upgrade, while preserving consent, document identity and visit checks.
 * Posts and Pages counts include all matching URL variants, count each IP once per post, and keep the static front page and parent pages separate, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
 * Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
 * Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
@@ -49,7 +49,7 @@
 * Permalink filters now match plain-permalink URLs, query strings and encoded Unicode paths. Report links preserve equals signs, plus signs and percent escapes. [#452](https://github.com/wp-slimstat/wp-slimstat/issues/452)
 * Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
 * Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Pages and Posts counts and their report links preserve URL case and no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 

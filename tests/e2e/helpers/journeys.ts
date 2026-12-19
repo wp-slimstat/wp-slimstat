@@ -31,7 +31,9 @@ export async function shopperJourney(page: Page, runId: string, store: { product
   await expect(page.locator(blocks ? '.wp-block-woocommerce-cart' : '.woocommerce-cart-form')).toBeVisible();
   if (tracked) await waitForTracking(page, runId, 2);
   // WooCommerce hides its sticky checkout control in short viewports until scrolled into view.
-  if (blocks) await page.locator('.wp-block-woocommerce-cart-totals-block').scrollIntoViewIfNeeded();
+  if (blocks) await expect(async () => {
+    await page.locator('.wp-block-woocommerce-cart-totals-block').scrollIntoViewIfNeeded();
+  }).toPass({ timeout: 5000 });
   await page.locator(blocks ? '.wc-block-cart__submit-button' : 'a.checkout-button').click();
   await expect(page.locator(blocks ? '.wc-block-checkout__form' : 'form.checkout')).toBeVisible();
   if (tracked) await waitForTracking(page, runId, 3);

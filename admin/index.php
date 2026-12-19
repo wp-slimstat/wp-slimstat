@@ -2625,7 +2625,7 @@ class wp_slimstat_admin
 
         $url = self::$data_for_column['url'][$_post_id];
         $boundary = false === strpos($url, '?') ? '([?#]|$)' : '([&#]|$)';
-        $filter = 'resource matches ' . rawurlencode('^' . preg_quote($url) . $boundary);
+        $filter = 'resource matches ' . rawurlencode('(?-i)^' . preg_quote($url) . $boundary);
         if ('page' === get_option('show_on_front') && (int) get_option('page_on_front') === (int) $_post_id) {
             $filter .= '&&&content_id equals ' . (int) $_post_id;
         }

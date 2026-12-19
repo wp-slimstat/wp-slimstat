@@ -1,6 +1,12 @@
 """Required failures for the hosting gate, independent of Docker and WordPress."""
 from copy import deepcopy
 import unittest
+import json
+import os
+from pathlib import Path
+import tempfile
+from unittest.mock import patch
+import guard
 
 from guard import check_page, compare, check_hits
 
@@ -12,6 +18,52 @@ class HostingTest(unittest.TestCase):
         hit = dict(page, inserts=1, writes=2, option_writes=1)
         self.samples = dict(html=[page, page], tracking=[hit] * 8, report=[page],
                             consented=[dict(hit, geoip_writes=1, option_writes=2, writes=3)] + [hit] * 7)
+
+    def test_release_tag_cannot_replace_the_published_baseline(self):
+        candidate = 'a' * 40
+        pinned = json.loads((Path(__file__).parent / 'baseline.json').read_text())
+        resolved = pinned['commit']
+        calls = []
+        class StopBeforeBuild(Exception):
+            pass
+        def command(*args):
+            if args == ('git', 'status', '--porcelain'):
+                return ''
+            if args == ('git', 'tag', '--sort=-version:refname'):
+                return 'v6.1.5\nv6.1.4'
+            if args[:2] == ('git', 'rev-parse'):
+                return resolved if args[-1] == pinned['tag'] + '^{commit}' else candidate
+            if args[:2] == ('git', 'show'):
+                return ' * Version: 6.1.4' if args[-1].startswith(pinned['commit']) else ' * Version: 6.1.5'
+            if args[:2] == ('php', '-r'):
+                return '8.2.29'
+            raise AssertionError(args)
+        def stop_build(args, **kwargs):
+            calls.append(args)
+            raise StopBeforeBuild()
+        original = Path.cwd()
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            (root / 'tests/hosting').mkdir(parents=True)
+            (root / 'tests/hosting/baseline.json').write_text(json.dumps(pinned))
+            try:
+                with patch.object(guard, 'ROOT', root), patch.object(guard, 'run', side_effect=command), patch.object(guard.subprocess, 'run', side_effect=stop_build):
+                    with self.assertRaises(StopBeforeBuild):
+                        guard.main()
+                self.assertEqual(calls[0][:3], ['bash', 'tests/docker/build-free.sh', pinned['commit']])
+                for resolved in ('b' * 40, candidate):
+                    calls.clear()
+                    with patch.object(guard, 'ROOT', root), patch.object(guard, 'run', side_effect=command), patch.object(guard.subprocess, 'run', side_effect=stop_build):
+                        with self.assertRaisesRegex(ValueError, 'baseline moved or equals'):
+                            guard.main()
+                    self.assertEqual(calls, [], 'An invalid baseline must fail before building either package')
+                (root / 'tests/hosting/baseline.json').write_text(json.dumps(dict(pinned, commit=candidate)))
+                with patch.object(guard, 'ROOT', root), patch.object(guard, 'run', side_effect=command), patch.object(guard.subprocess, 'run', side_effect=stop_build):
+                    with self.assertRaisesRegex(ValueError, 'baseline moved or equals'):
+                        guard.main()
+                self.assertEqual(calls, [], 'A baseline pinned to the candidate cannot qualify itself')
+            finally:
+                os.chdir(original)
 
     def test_anonymous(self):
         page = self.samples['html'][0]

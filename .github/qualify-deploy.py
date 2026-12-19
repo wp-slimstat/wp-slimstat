@@ -5,9 +5,14 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tests/hosting'))
+from guard import check_baseline
 
 
-def qualify(run, pages, expected, sha, now=None):
+def qualify(run, pages, expected, sha, now=None, hosting=None):
     now = now or datetime.now(timezone.utc)
     if not re.fullmatch(r'[0-9a-f]{40}', sha):
         raise ValueError('invalid candidate SHA')
@@ -22,6 +27,9 @@ def qualify(run, pages, expected, sha, now=None):
         raise ValueError('invalid evidence timestamp') from error
     if age < 0 or age > 86400:
         raise ValueError('stale or future evidence')
+    if not isinstance(hosting, dict) or hosting.get('passed') is not True:
+        raise ValueError('missing or failed hosting artifact')
+    check_baseline(hosting, sha, ROOT)
     if not expected or len(expected) != len(set(expected)) or any(not isinstance(x, str) or not x.strip() for x in expected):
         raise ValueError('missing or ambiguous expected lanes')
     if 'Hosting compatibility' not in expected:
@@ -73,10 +81,12 @@ if __name__ == '__main__':
     parser.add_argument('--jobs', required=True)
     parser.add_argument('--expected', required=True)
     parser.add_argument('--sha', required=True)
+    parser.add_argument('--hosting', required=True)
     args = parser.parse_args()
     try:
         qualify(json.loads(Path(args.run).read_text()), json.loads(Path(args.jobs).read_text()),
-                Path(args.expected).read_text().splitlines(), args.sha)
+                Path(args.expected).read_text().splitlines(), args.sha,
+                hosting=json.loads(Path(args.hosting).read_text()))
     except (OSError, ValueError, TypeError) as error:
         raise SystemExit('deploy refused: ' + str(error))
     print('PASS: current exact-SHA push run and complete required jobs')

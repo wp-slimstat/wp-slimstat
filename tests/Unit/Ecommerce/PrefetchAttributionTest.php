@@ -25,6 +25,7 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             Functions\when('wp_get_current_user')->justReturn(null);
             Functions\when('home_url')->justReturn('https://example.test/');
             Functions\when('wp_parse_url')->alias('parse_url');
+            Functions\when('esc_url_raw')->returnArg();
             Functions\when('get_option')->alias(static function ($key, $default = false) { return $default; });
             Functions\when('wp_parse_str')->justReturn(null); // These fixture URLs have no query string.
             Functions\when('wc_get_page_id')->justReturn(9);
@@ -39,6 +40,7 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $row = ['resource' => '/checkout/'];
             $mock = \Mockery::mock('wpdb');
             $mock->prefix = 'wp_';
+            $mock->last_error = '';
             $mock->shouldReceive('prepare')->once()->andReturn('eligible visit query');
             $mock->shouldReceive('get_row')->once()->with('eligible visit query', ARRAY_A)->andReturn($row);
             $GLOBALS['wpdb'] = \wp_slimstat::$wpdb = $mock;
@@ -46,7 +48,9 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $method->setAccessible(true);
             self::assertSame($eligible ? $row : null, $method->invoke(null));
             $prefetched = ['visit_id' => 123, 'browser_type' => 0, 'resource' => '/product/', 'content_type' => 'cpt:product', 'notes' => ['pre:yes']];
-            self::assertSame($prefetched, Integration::markPageview($prefetched), 'Speculative pageviews remain recorded without commerce stage markers');
+            $pending = $prefetched;
+            $pending['notes'][] = 'ec:pending';
+            self::assertSame($pending, Integration::markPageview($prefetched), 'Speculative pageviews remain pending without commerce stage markers');
             $visited = $prefetched;
             $visited['notes'] = [];
             self::assertContains('ec:eligible', Integration::markPageview($visited)['notes']);

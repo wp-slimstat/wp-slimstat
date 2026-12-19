@@ -24,13 +24,17 @@ hosting = expected.index('Hosting compatibility')
 jobs[hosting]['steps'] = [{'name': name, 'status': 'completed', 'conclusion': 'success'}
                           for name in ('Run hosting checks', 'Upload hosting evidence')]
 pages = [{'total_count': len(jobs), 'jobs': jobs}]
+baseline = json.loads((root / 'tests/hosting/baseline.json').read_text())
+hosting_evidence = {'passed': True, 'baseline': baseline['tag'],
+                    'base': {'commit': baseline['commit'], 'version': baseline['tag'][1:]},
+                    'head': {'commit': sha, 'version': '6.1.5'}}
 checks = 0
 
-def rehearsal(label, run_value, pages_value, expected_value=expected, valid=False):
+def rehearsal(label, run_value, pages_value, expected_value=expected, valid=False, artifact=hosting_evidence):
     global checks
     uploads = []
     try:
-        qualifier.qualify(run_value, pages_value, expected_value, sha, now)
+        qualifier.qualify(run_value, pages_value, expected_value, sha, now, hosting=artifact)
         uploads.append('fake-only upload')
     except (ValueError, TypeError):
         pass
@@ -38,6 +42,15 @@ def rehearsal(label, run_value, pages_value, expected_value=expected, valid=Fals
     checks += 1
 
 rehearsal('baseline', run, pages, valid=True)
+for invalid in [None, {}, dict(hosting_evidence, passed=False), dict(hosting_evidence, baseline='v6.1.5'),
+                dict(hosting_evidence, base={'commit': sha, 'version': '6.1.5'}),
+                dict(hosting_evidence, base={'commit': 'b' * 40, 'version': '6.1.4'}),
+                dict(hosting_evidence, head={'commit': 'b' * 40, 'version': '6.1.5'}),
+                dict(hosting_evidence, head={'commit': sha, 'version': '6.1.4'}),
+                dict(hosting_evidence, base={'commit': baseline['commit'], 'version': '6.1.3'}),
+                dict(hosting_evidence, base=None), dict(hosting_evidence, head=None)]:
+    rehearsal('missing/mismatched/same-version hosting artifact', run, pages, artifact=invalid)
+
 rehearsal('hosting removed from expected lanes', run, pages, [n for n in expected if n != 'Hosting compatibility'])
 bad = deepcopy(pages)
 del bad[0]['jobs'][hosting]['steps']
@@ -93,7 +106,8 @@ with tempfile.TemporaryDirectory(prefix='free-deploy-json-red-') as temporary:
     (directory / 'run.json').write_text('{"id":')
     (directory / 'jobs.json').write_text(json.dumps(pages))
     (directory / 'expected.txt').write_text('\n'.join(expected) + '\n')
-    result = subprocess.run([sys.executable, str(root / '.github/qualify-deploy.py'), '--sha', sha, '--run', str(directory / 'run.json'), '--jobs', str(directory / 'jobs.json'), '--expected', str(directory / 'expected.txt')], capture_output=True, text=True)
+    (directory / 'hosting.json').write_text(json.dumps(hosting_evidence))
+    result = subprocess.run([sys.executable, str(root / '.github/qualify-deploy.py'), '--sha', sha, '--run', str(directory / 'run.json'), '--jobs', str(directory / 'jobs.json'), '--expected', str(directory / 'expected.txt'), '--hosting', str(directory / 'hosting.json')], capture_output=True, text=True)
     assert result.returncode != 0 and 'deploy refused' in result.stderr, 'truncated JSON accepted'
     checks += 1
 print(f'PASS: {checks} fake-transport cases; missing/stale/mismatched/failed/incomplete evidence refuses upload')
