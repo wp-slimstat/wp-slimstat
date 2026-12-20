@@ -93,13 +93,7 @@ class DataBuckets
                 $this->initSeq(3600);
                 break;
             case 'DAY':
-                // The label sequence and addRow()'s offsets must count from the same calendar base,
-                // or a range that starts mid-day is one bucket short and today falls off the end.
-                $this->initSeq(
-                    86400,
-                    strtotime(gmdate('Y-m-d', $this->start)),
-                    strtotime(gmdate('Y-m-d', $this->end)) + 86400
-                );
+                $this->initSeq(86400);
                 break;
             case 'WEEK':
                 $this->initSeqWeek();
@@ -113,25 +107,21 @@ class DataBuckets
         }
     }
 
-    private function initSeq(int $interval, ?int $start = null, ?int $end = null): void
+    // SQL groups the site's timestamps at the start of each hour or day. Both endpoints
+    // are inclusive, so even a partial first or last interval needs a label.
+    private function initSeq(int $interval): void
     {
-        $start = $start ?? $this->start;
-        $end   = $end ?? $this->end;
-        $range = $end - $start;
-        $count = (int)ceil($range / $interval);
-        $time  = $start;
-        for ($i = 0; $i < $count; $i++) {
+        $first = (int) floor($this->start / $interval) * $interval;
+        for ($time = $first; $time <= $this->end; $time += $interval) {
             $label          = gmdate($this->labelFormat, $time);
             $this->labels[] = sprintf("'%s'", $label);
             foreach (['v1', 'v2'] as $k) {
                 $this->datasets[$k][]     = 0;
                 $this->datasetsPrev[$k][] = 0;
             }
-
-            $time += $interval;
         }
 
-        $this->points = $count;
+        $this->points = count($this->labels);
     }
 
     private function initSeqWeek(): void
@@ -205,14 +195,10 @@ class DataBuckets
     public function addRow(int $dt, int $v1, int $v2, string $period): void
     {
         $base = 'current' === $period ? $this->start : $this->prevStart;
-        $base = strtotime(gmdate('Y-m-d H:i:s', $base));
 
-        if ('HOUR' === $this->gran) {
-            $dt     = strtotime(gmdate('Y-m-d H:00:00', $dt));
-            $offset = floor(($dt - $base) / 3600);
-        } elseif ('DAY' === $this->gran) {
-            $base   = strtotime(gmdate('Y-m-d', $base));
-            $offset = floor(($dt - $base) / 86400);
+        if ('HOUR' === $this->gran || 'DAY' === $this->gran) {
+            $interval = 'HOUR' === $this->gran ? 3600 : 86400;
+            $offset = (int) floor($dt / $interval) - (int) floor($base / $interval);
         } elseif ('MONTH' === $this->gran) {
             $start  = new \DateTime('@' . $base);
             $start  = $start->modify('first day of this month')->modify('midnight');
