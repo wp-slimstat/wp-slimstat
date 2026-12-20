@@ -67,14 +67,23 @@ test('AI Analysis, Ecommerce and filter suggestions keep the reports date range 
   const range = [await window.getAttribute('data-start'), await window.getAttribute('data-end')];
   // Only the rendered window may decide; a remembered picker choice must not mask a lost one.
   await page.evaluate(() => sessionStorage.removeItem('slimstat_date_range'));
+  // Keep the navigation/readiness race reproducible even on a fast local server.
+  await page.route('**/admin/assets/js/admin.js?*', async route => {
+    const response = await route.fetch();
+    await new Promise(resolve => setTimeout(resolve, 750));
+    await route.fulfill({ response });
+  });
   await menu.locator('a[href*="page=slimai"]').click();
   await expect(page).toHaveURL(/page=slimai/);
+  await expect(browser).toHaveValue('equals Firefox');
   // Ecommerce is listed only with WooCommerce; any report proves the hand-off.
   const target = (await menu.locator('a[href*="page=slimview7"]').count()) ? 'slimview7' : 'slimview3';
   await menu.locator(`a[href*="page=${target}"]`).click();
   await expect(page).toHaveURL(new RegExp('page=' + target));
   await expect(browser).toHaveValue('equals Firefox');
   expect([await window.getAttribute('data-start'), await window.getAttribute('data-end')], 'leaving a page without the filter bar keeps the window').toEqual(range);
+  // The form is server-rendered; its change handler is attached by admin.js later.
+  await page.waitForFunction(() => typeof (window as any).SlimStatGetFiltersForAjax === 'function');
   const options = page.waitForRequest(r => (r.postData() || '').includes('slimstat_get_filter_options'));
   await page.locator('#slimstat-filter-name').selectOption('browser');
   const sent = new URLSearchParams((await options).postData()!);

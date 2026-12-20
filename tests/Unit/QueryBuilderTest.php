@@ -497,6 +497,17 @@ class QueryBuilderTest extends WpSlimstatTestCase
         }
     }
 
+    public function test_leading_case_sensitive_regex_flag_uses_legacy_compatible_sql(): void
+    {
+        $pattern = '^' . preg_quote('/review-case/?edition=US+') . '$';
+        foreach (['matches' => 'REGEXP', 'does_not_match' => 'NOT REGEXP'] as $operator => $sqlOperator) {
+            $sql = \wp_slimstat_db::get_single_where_clause('resource', $operator, '(?-i)' . $pattern, 's');
+            $this->assertSame("CONVERT(s.resource USING utf8mb4) COLLATE utf8mb4_bin $sqlOperator '" . addslashes($pattern) . "'", $sql);
+        }
+        $this->assertSame("resource = '(?-i)/literal/'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'equals', '(?-i)/literal/'));
+    }
+
     /**
      * @test
      */

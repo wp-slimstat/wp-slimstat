@@ -8,7 +8,7 @@ if (!defined('ABSPATH')) {
 use SlimStat\Components\View;
 use SlimStat\Services\Admin\Notification\NotificationFactory;
 
-$displayNotifications = (wp_slimstat::$settings['display_notifications'] == 'on');
+$displayNotifications = wp_slimstat::$settings['display_notifications'] == 'on' && current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options');
 $hasUpdatedNotifications = false;
 $newNotificationCount = 0;
 $notificationBadge = [];
@@ -141,15 +141,15 @@ $logo_url      = plugin_dir_url(__FILE__) . '../../assets/images/white-slimstat-
                 <span class="dashicons dashicons-editor-help" aria-hidden="true"></span>
                 <span class="screen-reader-text"><?php esc_html_e('Open help panel', 'wp-slimstat'); ?></span>
             </button>
+            <?php if (current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')): ?>
             <a href="<?php echo esc_url($settings_url); ?>" class="slimstat-header__icon" title="<?php esc_attr_e('Settings', 'wp-slimstat'); ?>" aria-label="<?php esc_attr_e('Settings', 'wp-slimstat'); ?>">
                 <span class="dashicons dashicons-admin-generic" aria-hidden="true"></span>
             </a>
+            <?php endif; ?>
         </div>
 
     </div>
 </div>
-
-<?php wp_slimstat_admin::show_latest_news(null, null, null, 'bar'); ?>
 
 <?php if (!empty($title)) : // One page heading on every screen, directly under the brand bar (audit A6). ?>
 <div class="slimstat-pageintro">
@@ -158,7 +158,7 @@ $logo_url      = plugin_dir_url(__FILE__) . '../../assets/images/white-slimstat-
 </div>
 <?php endif; ?>
 
-<?php \SlimStat\Services\ProLicense::render(); // Says why Pro is locked; nothing while it is licensed. ?>
+<?php \SlimStat\Services\ProLicense::render(empty($license_detail)); // Why Pro is locked: in full on the License and Pro tabs, one line elsewhere; nothing while it is licensed. ?>
 
 <?php
 if ($displayNotifications && class_exists(NotificationFactory::class)) {

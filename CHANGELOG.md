@@ -4,21 +4,49 @@
 * See which forms are seen, started and confirmed by their builder, with device and traffic-source comparisons, trends and careful suggestions. All form integrations are included in Free.
 * Form Analytics uses SlimStat privacy settings and native dates, filters, saved segments and Copy AI Prompt. Answers are never collected; pages without eligible forms load no form module and make no Form Analytics requests.
 
-= 6.1.5 - 2026-12-15 =
+* Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
+
+* Consent withdrawal removes the tracking cookie when a banner immediately reloads a cached page or blocks the analytics REST endpoint. The fallback can only revoke consent; it cannot send pageviews or grant permission.
+
+* Defer the toolbar refresh script on supported WordPress versions. Clarify Free privacy controls and Pro benefits in settings, and shorten the plugin description so privacy disclosures are not truncated.
+* Privacy setup: guide new and updating sites through consent, a banner and retention. Reducing collection no longer dismisses the review reminder. Add a visitor test checklist, keyboard-friendly setup links and a separate personal-data request section.
+* Privacy: add optional consent-only counting for Free and Pro, preserve upgrade choices, and clarify consent verification, historical archives and privacy-policy guidance.
+* Consent setup: warn administrators when WP Consent API is available but SlimStat consent checks are off. Strict consent also waits for an explicit grant when the provider uses opt-out. No saved choice is changed automatically.
+
+* Settings are grouped by goal. A new Privacy & GDPR tab holds consent, visitor identifiers and data retention, with a plain summary of what the saved settings do and a review reminder you can dismiss; expert options move to a new Advanced tab. Search finds any setting, a save bar shows unsaved changes, and old links to a moved setting still open it. Every saved setting keeps its value.
+* Notices are quieter. The SlimStat 6 release card no longer shows on the Dashboard and Plugins screens (it stays in the SlimStat header), the locked-license banner is one line outside License settings, and the privacy review is information, not a warning. A missing consent source still shows its own warning until it is fixed.
+* Translations: 99 reworded settings strings (tab names, labels and help text) show in English until translators update them.
+* Privacy and security: consent gates identifiers, fingerprints and queued events on every request; withdrawal stays available and no longer enriches earlier anonymous history. Sensitive URL parameters and guest comment identities are excluded.
+* Fix: Historical chart buckets retain all views across database timezone and daylight-saving changes.
+* New installations use privacy-focused defaults. Existing settings are preserved; administrators can set archive retention and mask personal data for report viewers. Global Privacy Control is honored alongside Do Not Track, and report avatars are off by default.
+* Privacy exports include additional stored fields; erasure clears heatmap labels and related caches. Tracker diagnostics store error categories without visitor values.
+
+= 6.1.5 - 2026-12-17 =
 
 **New**
 
 * Dashboard summary on the WordPress Dashboard home: today's traffic compared with yesterday, top pages, and a live activity chart with SlimStat Pro. It opens at the top of the first column, keeps any saved widget order, and can be hidden from Screen Options.
 * Post and page insights in the block and Classic editors: pageviews for the current URL over the last 28 days, the main traffic source, and a link to the full report once the post is published. SlimStat Pro adds a daily trend.
-* WooCommerce order journeys show the recorded visits that led to an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
+* WooCommerce order journeys show the recorded checkout visit for an order, for legacy and HPOS order storage. SlimStat Pro pages through longer journeys. No new tracking or database changes.
 * Each new panel can be switched off in SlimStat settings.
 
 **Improved**
 
+* The post-update banner highlights new Pro insights, keeps Free and Pro benefits distinct, and offers existing customers feature discovery or license recovery. Dismissal is shared across Dashboard and Plugins for each user, site and version; the banner expires 14 days after the saved update.
+
+* New insight panels explain their Pro additions with contextual examples. Hide a Pro preview without hiding your stats; existing customers get activation or license guidance.
+
+* With default client tracking, SlimStat keeps setup writes off the first public page after activation. Pageviews still save in a separate request.
 * A failed live analytics read is no longer remembered as zero traffic. The Dashboard summary offers a retry and does not show database errors.
 
 **Fixed**
 
+* Full data deletion removes this site's notice dismissals and their cached copies. Migration-notice resets remain effective after rolling back and updating again.
+* Order insights show only the verified checkout visit. Other visits are no longer associated through a matching browser fingerprint, and unused speculative pageviews cannot displace checkout evidence. Successful cart or checkout actions can verify a consumed Server-mode prefetch, including localized URLs and visits spanning an upgrade, while preserving consent, document identity and visit checks.
+* Posts and Pages counts include all matching URL variants, count each IP once per post, and keep the static front page and parent pages separate, including plain permalinks. [#457](https://github.com/wp-slimstat/wp-slimstat/issues/457)
+* Top Bounce Pages links preserve trailing slashes so they open reports for the recorded page. [#458](https://github.com/wp-slimstat/wp-slimstat/issues/458)
+* Report refresh buttons, the Access Log countdown, online visitor reports, and AJAX date-range limits now use the same clock as recorded visits when another plugin filters WordPress dates. Both report header implementations preserve historical ranges. [#450](https://github.com/wp-slimstat/wp-slimstat/issues/450)
+* Editor stats keep query-string case variants separate and exclude visits after the current site time. Order journeys recheck erased checkout links and omit ambiguous local times during the repeated daylight-saving hour.
 * Permalink filters such as `hello+world` also find pages stored with a space, while literal plus signs still match. Negative filters exclude both spellings. [#459](https://github.com/wp-slimstat/wp-slimstat/issues/459)
 * Copy Prompt buttons stay centered and long translations wrap, even when WordPress loads its button styles after SlimStat's.
 * Automatic Server tracking skips HEAD requests and WordPress-served robots.txt and favicon responses. Explicit tracking API calls retain their consent behavior. Chrome's prefetch proxy and Gort are recognized as automated traffic. Modern browser document prefetches remain eligible in Server mode so cached navigations are not lost; unused speculative documents can also be counted because the server cannot observe activation. [#448](https://github.com/wp-slimstat/wp-slimstat/issues/448)
@@ -27,7 +55,7 @@
 * Permalink filters now match plain-permalink URLs, query strings and encoded Unicode paths. Report links preserve equals signs, plus signs and percent escapes. [#452](https://github.com/wp-slimstat/wp-slimstat/issues/452)
 * Report filter values can be opened and applied with the keyboard. Closing the value menu returns focus to its button.
 * Permalink suggestions retain encoded characters, URL labels retain literal plus signs, and report WHOIS and open-page icons have larger click targets.
-* Pages and Posts counts and their report links no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
+* Pages and Posts counts and their report links preserve URL case and no longer mix plain-permalink IDs that share a numeric prefix, while retaining visits with query parameters and fragments.
 * Saved Filters has a labeled Close button and a clearer dialog heading. Save confirmation text stays legible until it disappears.
 * The optional browser dimension now gives MyISAM sites recovery SQL on the Migration page and clears its warning after a verified successful retry. Automatic migrations still refuse blocking table rebuilds. [#445](https://github.com/wp-slimstat/wp-slimstat/issues/445)
 

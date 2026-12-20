@@ -50,4 +50,5 @@ budget_check(false !== $save_position && false !== $invalidate_position && $save
 $bootstrap = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/wp-slimstat.php'));
 budget_check(false === strpos($bootstrap, 'Integration::ready()'), 'plugin entry point defers Ecommerce readiness to callbacks');
 budget_check(false !== strpos($bootstrap, "wp_doing_ajax() || !function_exists('wp_add_privacy_policy_content')"), 'tracking AJAX skips policy text and the Form Analytics setting lookup');
+budget_check(false === strpos($bootstrap, 'IPHashProvider::generateDailySalt('), 'only tracking that needs a hash may initialize or rotate the daily salt');
 exit($failures ? 1 : 0);

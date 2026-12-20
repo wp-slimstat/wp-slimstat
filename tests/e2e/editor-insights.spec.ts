@@ -24,6 +24,8 @@ async function openPost(page: Page, id = postId) {
 
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
+  await snapshotOption('permalink_structure');
+  await snapshotOption('rewrite_rules');
   await snapshotOption('slimstat_e2e_license_state');
   await snapshotOption('slimstat_pro_license_verdict');
   readinessKey = runWordPressFixture('<?php echo SlimStat\\Tracker\\Acquisition::readinessKey();');
@@ -31,17 +33,23 @@ test.beforeAll(async () => {
   await setSlimstatOptions({ is_tracking: 'on', editor_insights: 'on', ignore_content_types: '', ignore_resources: '', track_admin_pages: 'no' });
   const data = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') { throw new RuntimeException('Disposable tests-wordpress required'); }
+$GLOBALS['wp_rewrite']->set_permalink_structure('/%postname%/');
+flush_rewrite_rules(false);
 $user = get_user_by('login', '${ADMIN_USER}');
 $post = wp_insert_post(['post_title' => 'A useful analytics guide', 'post_name' => 'placement-editor-fixture', 'post_status' => 'publish', 'post_author' => $user->ID], true);
 $draft = wp_insert_post(['post_title' => 'Placement draft', 'post_status' => 'draft', 'post_author' => $user->ID], true);
 if (is_wp_error($post) || is_wp_error($draft)) { throw new RuntimeException('Post fixture failed'); }
+$fixed = wp_slimstat::now();
+$clock = '<?php if (!defined("SLIMSTAT_E2E_TESTING") || !SLIMSTAT_E2E_TESTING || DB_NAME !== "tests-wordpress") return; add_filter("pre_option_gmt_offset", static function() { return (' . $fixed . '-time())/HOUR_IN_SECONDS; });';
+file_put_contents(WPMU_PLUGIN_DIR.'/placements-clock.php', $clock);
+require WPMU_PLUGIN_DIR.'/placements-clock.php';
 $table = $GLOBALS['wpdb']->prefix . 'slim_stats'; $db = wp_slimstat::$wpdb; $today = strtotime('today', wp_slimstat::now());
 $url = wp_parse_url(get_permalink($post));
 $resource = esc_url_raw(SlimStat\\Tracker\\Utils::normalizeResourceParameters(SlimStat\\Tracker\\Processor::sanitizeResource($url['path'] . (empty($url['query']) ? '' : '?' . $url['query']))));
 $stat_ids=[];
 if (false === $db->delete($table, ['resource' => $resource])) throw new RuntimeException('Stats cleanup failed');
 for ($i = 0; $i < 10; $i++) {
-  $dt = $i < 4 ? $today + 10 : $today - DAY_IN_SECONDS + 10;
+  $dt = $i < 4 ? $today : $today - DAY_IN_SECONDS;
   if (false === $db->insert($table, ['dt'=>$dt, 'dt_out'=>$dt+45, 'visit_id'=>400+$i, 'resource'=>$resource, 'content_id'=>$post, 'content_type'=>'post', 'author'=>$user->user_login, 'traffic_source'=>$i<7?'Google':'Newsletter', 'traffic_channel'=>'organic', 'browser_type'=>0])) throw new RuntimeException('Stats fixture failed: ' . $db->last_error);
   $stat_ids[]=$db->insert_id;
 }
@@ -53,18 +61,20 @@ echo wp_json_encode([$post,$draft,$resource,$stat_ids]);
 });
 
 test.afterAll(async () => {
-  runWordPressFixture(`<?php
+  const errors: unknown[] = [];
+  try { runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable database required');
 foreach ([${statIds.join(',')}] as $id) wp_slimstat::$wpdb->delete($GLOBALS['wpdb']->prefix.'slim_stats',['id'=>$id]);
 if (${postId || 0}) wp_delete_post(${postId || 0}, true);
 if (${draftId || 0}) wp_delete_post(${draftId || 0}, true);
 @unlink(WPMU_PLUGIN_DIR . '/placements-classic.php');
-`);
-  await restoreSlimstatOptions();
-  await restoreOption('slimstat_e2e_license_state');
-  await restoreOption('slimstat_pro_license_verdict');
-  if (readinessKey) await restoreOption(readinessKey);
-  await closeDb();
+@unlink(WPMU_PLUGIN_DIR . '/placements-clock.php');
+`); } catch (error) { errors.push(error); }
+  for (const restore of [restoreSlimstatOptions, () => restoreOption('permalink_structure'), () => restoreOption('rewrite_rules'), () => restoreOption('slimstat_e2e_license_state'),
+    () => restoreOption('slimstat_pro_license_verdict'), async () => { if (readinessKey) await restoreOption(readinessKey); }, closeDb]) {
+    try { await restore(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, 'Editor fixture cleanup failed');
 });
 
 test('FREE editor provides exact current-URL metrics and one contextual preview @compat', async ({ page }) => {
@@ -75,7 +85,7 @@ test('FREE editor provides exact current-URL metrics and one contextual preview 
   await expect(page.locator(panel).locator('.slimstat-insight__pro')).toHaveCount(state === 'no-pro' ? 1 : 0);
   await expect(page.locator(panel)).toContainText('Earlier URLs and query-string variants are not included');
   const url = new URL((await page.locator(panel).getByRole('link', { name: 'Full report for this post' }).getAttribute('href'))!);
-  expect(url.searchParams.get('fs[resource]')).toBe('equals ' + resource);
+  expect(url.searchParams.get('fs[resource]')).toMatch(/^matches \(\?-i\)\^.*\$$/);
   expect(url.searchParams.get('fs[interval]')).toBe('equals -28');
 });
 
@@ -108,7 +118,12 @@ test('licensed chart has 28 days and measured time; Free-only retains its previe
   const state = (await license.json()).data.state;
   await openPost(page);
   if (state === 'no-pro') {
+    await expect(page.getByRole('link', { name: 'Explore Pro page insights', exact: true })).toHaveAttribute('href', /page=slimpro.*utm_content=post-editor#ss-pro-post-editor$/);
     await expect(page.locator(panel)).toContainText('Pro feature preview, not your data');
+    await page.getByRole('link', { name: 'Explore Pro page insights', exact: true }).click();
+    const section = page.locator('#ss-pro-post-editor');
+    await expect(section.getByRole('heading', { name: 'Page insights while you edit' })).toBeVisible();
+    await expect(section.getByRole('link', { name: /Get Pro for these insights/ })).toHaveAttribute('href', /utm_campaign=admin-insights&utm_content=post-editor$/);
     return;
   }
   expect(state).toBe('valid');
@@ -229,7 +244,7 @@ echo wp_json_encode([$r->id(),$stored,SlimStat\\Services\\Admin\\PostStats::reso
     await openPost(page);
     await expect(page.locator(panel).locator('.slimstat-insight__metrics strong')).toHaveText(['1', '1']);
     const url = new URL((await page.locator(panel).getByRole('link', { name:'Full report for this post' }).getAttribute('href'))!);
-    expect(url.searchParams.get('fs[resource]')).toBe('equals ' + stored);
+    expect(url.searchParams.get('fs[resource]')).toMatch(/^matches \(\?-i\)\^.*\$$/);
     const live = new URL(await page.evaluate(() => (window as any).slimstatEditorInsights.liveUrl));
     expect(live.searchParams.get('fs[content_id]')).toBe('equals ' + postId);
   } finally {

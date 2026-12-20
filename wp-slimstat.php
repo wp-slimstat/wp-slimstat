@@ -262,11 +262,18 @@ class wp_slimstat
         return $result;
     }
 
+    /** Keep one-time setup and scheduled maintenance off public HTML requests. */
+    private static function is_maintenance_request(): bool
+    {
+        return (is_admin() && !wp_doing_ajax()) || wp_doing_cron() || (defined('WP_CLI') && WP_CLI);
+    }
+
     /**
      * Initializes variables and actions
      */
     public static function init()
     {
+        add_action('admin_init', [\SlimStat\Tracker\Utils::class, 'sanitizeStoredErrorDetail']);
         // Fail-soft: a class-load failure here must not white-screen every request (issue #325).
         try {
             \SlimStat\Providers\RestApiManager::run();
@@ -316,7 +323,8 @@ class wp_slimstat
             if ($_legacy['ip_notice']) {
                 set_transient('slimstat_migration_5460_ip_notice', '1', 7 * DAY_IN_SECONDS);
             }
-            if (!$_needs_version_recovery) {
+            // Apply the mapped choices immediately. Persist the migration stamp on maintenance.
+            if (!$_needs_version_recovery && self::is_maintenance_request()) {
                 self::update_option('slimstat_options', self::$settings);
             }
         }
@@ -328,16 +336,11 @@ class wp_slimstat
 		// Consent-sync: derive use_slimstat_banner from consent_integration.
 		// Only run when GDPR is on — when off, banner stays off and canTrack() returns true early.
 		if ('on' === (self::$settings['gdpr_enabled'] ?? 'off')) {
-			$consent_integration = self::$settings['consent_integration'] ?? '';
+			$consent_integration = \SlimStat\Utils\Consent::getIntegrationKey();
+			self::$settings['consent_integration'] = $consent_integration;
 
-			// If WP Consent API is selected but the plugin isn't installed, fall back to
-			// SlimStat's own banner so consent enforcement stays active. Resetting to ''
-			// would leave GDPR on but with no consent mechanism — getIntegrationKey()
-			// silently picks 'slimstat_banner' but without the banner UI enabled.
-			if ('wp_consent_api' === $consent_integration && !function_exists('wp_has_consent')) {
-				$consent_integration = 'slimstat_banner';
-				self::$settings['consent_integration'] = 'slimstat_banner';
-			}
+			// An unavailable selected CMP remains selected. Switching to another source
+			// could trust its old consent cookie; Consent::piiAllowed() fails closed.
 
 			if ('' === $consent_integration && ('on' === (self::$settings['use_slimstat_banner'] ?? 'off'))) {
 				$consent_integration = 'slimstat_banner';
@@ -411,6 +414,9 @@ class wp_slimstat
         $is_tracking_filter    = apply_filters('slimstat_filter_pre_tracking', !$_is_internal_endpoint);
         $is_tracking_filter_js = apply_filters('slimstat_filter_pre_tracking_js', true);
         unset($_request_uri, $_is_internal_endpoint);
+
+        // Front-end page requests remove a tracking cookie the visitor no longer consents to, whether or not this page is tracked.
+        add_action('template_redirect', [\SlimStat\Tracker\Session::class, 'deleteTrackingCookieWithoutConsent'], 1);
 
         // Enable the tracker (both server- and client-side)
         if ((!is_admin() || 'on' == self::$settings['track_admin_pages']) && 'on' == self::$settings['is_tracking'] && $is_tracking_filter) {
@@ -488,6 +494,7 @@ class wp_slimstat
 
         // One-time notice when the v5.4.6 migration reset IP anonymization settings
         add_action('admin_notices', [self::class, 'show_migration_5460_ip_notice']);
+        add_action('admin_notices', [self::class, 'show_privacy_review_notice']);
 
         // Register AJAX handlers for consent upgrade/revocation (anonymous tracking mode)
         try {
@@ -514,6 +521,7 @@ class wp_slimstat
 
         // Shortcodes
         add_shortcode('slimstat', [\SlimStat\Shortcodes\Shortcode::class, 'render']);
+        add_shortcode('slimstat_privacy_settings', [\SlimStat\Services\GDPRService::class, 'privacySettingsButton']);
 
         // Init the plugin functionality
         add_action('init', [self::class, 'init_plugin']);
@@ -525,7 +533,9 @@ class wp_slimstat
         \SlimStat\Forms\Integration::boot();
 
         // WP-Cron has no logged-in user, so its handlers must boot outside the admin library.
-        new \SlimStat\Services\CronEventManager();
+        if (self::is_maintenance_request()) {
+            new \SlimStat\Services\CronEventManager();
+        }
 
         // REST API Support
         add_action('rest_api_init', [self::class, 'register_rest_route']);
@@ -563,10 +573,41 @@ class wp_slimstat
     }
 
     /**
-     * Show a one-time admin notice when the v5.4.6 migration reset anonymize_ip
-     * or hash_ip from 'on' to 'off'. EU-facing sites may need to re-enable these.
-     * The transient is deleted after display so the notice appears exactly once.
+     * Ask upgraded sites to review privacy and flag identifier settings without a consent source.
+     * Shown on the Dashboard, Plugins and SlimStat screens only; Settings > General and Privacy carry
+     * the same status in their panels. A snooze is temporary: an unresolved problem returns.
      */
+    public static function show_privacy_review_notice(): void
+    {
+        if (!current_user_can('manage_options') || !class_exists('wp_slimstat_admin')) { return; }
+        global $pagenow;
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen routing.
+        $page = isset($_GET['page']) && is_string($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only screen routing.
+        $tab = isset($_GET['tab']) ? absint($_GET['tab']) : 1;
+        if (!in_array($pagenow, ['index.php', 'plugins.php'], true) && (0 !== strpos($page, 'slim') || ('slimconfig' === $page && in_array($tab, [1, 9], true)))) { return; }
+        $missing = \SlimStat\Services\SettingsStatus::consentSourceMissing(self::$settings, \SlimStat\Utils\Consent::hasConsentSource());
+        // Some providers register their consent type only in the browser. API
+        // availability is reliable here; it does not prove a banner is configured.
+        $unchecked = 'on' !== (self::$settings['gdpr_enabled'] ?? 'off') && 'on' === (self::$settings['is_tracking'] ?? 'on')
+            && function_exists('wp_has_consent');
+        if (!$missing && !$unchecked && !\SlimStat\Services\SettingsStatus::privacyReviewPending(self::$settings)) { return; }
+        $message = $missing
+            ? __('SlimStat privacy mode is on but no working consent source is configured. Only anonymous pageview counts are enabled. Configure a consent integration before collecting identifiers.', 'wp-slimstat')
+            : __('Review SlimStat privacy settings for your visitors. Existing settings are preserved. Check consent, IP protection, cookies, and archive retention; existing archives are kept until you choose an expiration period.', 'wp-slimstat');
+        $strict = 'on' === (self::$settings['consent_strict'] ?? 'off');
+        if ($missing && $strict) {
+            $message = __('SlimStat is set to wait for consent before any analytics. No visits are counted until a working consent source is configured.', 'wp-slimstat');
+        }
+        if ($unchecked) {
+            $message = __('WP Consent API is available, but SlimStat records visits without checking consent. In Privacy & GDPR, enable Require visitor consent, select WP Consent API and configure your consent banner. Enable Wait for consent before any analytics if no counts should be recorded before a choice.', 'wp-slimstat');
+        }
+        $stamp = $unchecked ? 'privacy-consent-disabled' : ($missing ? 'privacy-source-missing-' . ($strict ? 'strict' : 'limited') : 'privacy-review-20261113');
+        $warning = $missing || $unchecked;
+        \wp_slimstat_admin::show_dismissible_notice('privacy-review', hash('sha256', $stamp), $message,
+            [[__('Review privacy settings', 'wp-slimstat'), admin_url('admin.php?page=slimconfig&tab=9'), false]], $warning ? 'warning' : 'info', $warning ? DAY_IN_SECONDS : 7 * DAY_IN_SECONDS);
+    }
+
     public static function show_migration_5460_ip_notice(): void
     {
         if (!current_user_can('manage_options')) {
@@ -579,13 +620,13 @@ class wp_slimstat
 
         delete_transient('slimstat_migration_5460_ip_notice');
 
-        $settings_url = admin_url('admin.php?page=slimconfig&tab=2');
+        $settings_url = admin_url('admin.php?page=slimconfig&tab=9');
         ?>
         <div class="notice notice-warning">
             <p>
                 <strong><?php esc_html_e('SlimStat: IP privacy settings reset', 'wp-slimstat'); ?></strong><br>
-                <?php esc_html_e('This update restored full-IP storage (the 5.3.x default) by turning off IP anonymization and daily visitor hashing. If your site serves EU visitors, please review your Data Protection settings.', 'wp-slimstat'); ?>
-                &nbsp;<a href="<?php echo esc_url($settings_url); ?>"><?php esc_html_e('Review Settings → Data Protection', 'wp-slimstat'); ?></a>
+                <?php esc_html_e('This update restored full-IP storage (the 5.3.x default) by turning off IP anonymization and daily visitor hashing. If your site serves EU visitors, please review your privacy settings.', 'wp-slimstat'); ?>
+                &nbsp;<a href="<?php echo esc_url($settings_url); ?>"><?php esc_html_e('Review privacy settings', 'wp-slimstat'); ?></a>
             </p>
         </div>
         <?php
@@ -788,6 +829,10 @@ class wp_slimstat
             return [];
         }
 
+        // Earlier record/reconcile calls can persist this derived entry. Recompute it
+        // from the last successful purge so recovery does not wait for the notice TTL.
+        unset($stored['purge (no successful run)']);
+
         $cutoff  = time() - self::DEGRADATION_TTL;
         $current = array_filter($stored, static function ($record, $step) use ($cutoff) {
             $pending_schema = ($record['severity'] ?? '') === self::DEGRADATION_TRACKING
@@ -966,14 +1011,6 @@ class wp_slimstat
             self::record_degradation('upload_directory', $e);
         }
 
-        // Ensure the daily salt exists for IP hashing (GDPR compliance). Runs on
-        // every page load but only generates if missing.
-        try {
-            \SlimStat\Providers\IPHashProvider::generateDailySalt();
-        } catch (\Throwable $e) {
-            self::record_degradation('ip_hash_salt', $e);
-        }
-
         // Initialize adblock bypass functionality.
         try {
             \SlimStat\Tracker\Tracker::rewrite_rule_tracker();
@@ -1040,7 +1077,7 @@ class wp_slimstat
                 $function = 'get_' . str_replace('-all', '', $_request['function']);
 
                 // Retrieve the data
-                $response['data'] = array_values(wp_slimstat_db::$function($_request['dimension'], '', '', false === strpos($_request['function'], '-all')));
+                $response['data'] = \SlimStat\Reports\ReportPrivacy::rows(array_values(wp_slimstat_db::$function($_request['dimension'], '', '', false === strpos($_request['function'], '-all'))));
                 break;
 
             default:
@@ -1058,12 +1095,19 @@ class wp_slimstat
      */
     public static function rest_api_authorization($_request = [])
     {
-        if (empty($_request['token'])) {
+        $token = $_request['token'] ?? '';
+        if ($_request instanceof WP_REST_Request) {
+            $authorization = (string) $_request->get_header('authorization');
+            if (preg_match('/^Bearer\s+(\S+)$/i', $authorization, $matches)) {
+                $token = $matches[1];
+            }
+        }
+        if (!is_string($token) || '' === $token) {
             return new WP_Error('rest_invalid', esc_html__('[REST API] Please use a valid token in order to access the REST API endpoint at this URL.', 'wp-slimstat'), ['status' => 400]);
         }
         $valid_tokens = self::string_to_array(self::$settings['rest_api_tokens']);
         foreach ($valid_tokens as $valid_token) {
-            if (is_string($valid_token) && is_string($_request['token']) && hash_equals($valid_token, $_request['token'])) {
+            if (is_string($valid_token) && '' !== $valid_token && hash_equals($valid_token, $token)) {
                 return true;
             }
         }
@@ -1258,6 +1302,13 @@ class wp_slimstat
     public static function get_fresh_defaults()
     {
         $defaults = self::init_options();
+        // Existing installations keep their saved choices; these apply only on activation/reset.
+        $defaults = array_merge($defaults, \SlimStat\Services\SettingsStatus::SAFE_PRIVACY, [
+            'auto_purge_delete' => 'no', 'privacy_review_notice' => 'no',
+            'rest_api_tokens' => '', 'archive_retention_days' => 420,
+            // Fresh settings already use the current consent model. Avoid a migration write on the first page.
+            \SlimStat\Migration\LegacySettings5460::FLAG => SLIMSTAT_ANALYTICS_VERSION,
+        ]);
         $defaults['geolocation_provider'] = 'dbip';
         // Heatmaps start on for new installs only; init_options() keeps upgrades opted out.
         $defaults['heatmap_capture'] = self::pro_plugin_active() ? 'full' : 'off';
@@ -1306,6 +1357,7 @@ class wp_slimstat
             // General - Database
             'auto_purge'        => 420,
             'auto_purge_delete' => 'on',
+            'archive_retention_days' => 0, // Upgrades must explicitly choose when existing archives expire.
             'auto_purge_optimize' => 'no',
 
             // Heatmaps (6.1.2): off | main | full; rate in 1/10,000 of pageviews; pages is a
@@ -1320,6 +1372,7 @@ class wp_slimstat
             // Tracker - Data Protection
             // anonymize_ip: mask IP before storing; hash_ip: generate daily visitor_id based on masked IP + UA
             'gdpr_enabled'             => 'off',  // v5.3.x had no GDPR — off by default; admin enables when ready
+            'mask_personal_data' => 'off', // Existing sites retain their report access choices.
             'anonymize_ip'             => 'off',  // Restored: full IPs stored by default (5.3.x behavior)
             'hash_ip'                  => 'off',  // Restored: no daily visitor hash by default (5.3.x behavior)
 			'set_tracker_cookie'       => 'on',   // v5.3.x default: session cookie identifies returning visitors
@@ -1330,7 +1383,8 @@ class wp_slimstat
 			'gdpr_accept_button_text'  => 'Accept',
 			'gdpr_decline_button_text' => 'Decline',
             'gdpr_theme_mode'          => 'auto', // 'light', 'dark', 'auto'
-            'anonymous_tracking'       => 'off',   // Changed: Enable anonymous tracking by default
+            'consent_strict'           => 'off', // Opt-in: upgrades keep their existing limited-count behavior.
+            'anonymous_tracking'       => 'off',
             'do_not_track'             => 'off',
             'display_opt_out'          => 'no',
             'opt_out_cookie_names'     => '',
@@ -1592,6 +1646,7 @@ class wp_slimstat
         $params['respect_dnt'] = self::$settings['do_not_track'] ?? 'off';
         $gdpr_enabled_setting = strtolower((string) (self::$settings['gdpr_enabled'] ?? 'off'));
         $params['gdpr_enabled'] = in_array($gdpr_enabled_setting, ['off', 'no', 'false', '0'], true) ? 'off' : 'on';
+        $params['consent_strict'] = self::$settings['consent_strict'] ?? 'off';
         $params['anonymous_tracking'] = self::$settings['anonymous_tracking'] ?? 'off';
         $params['anonymize_ip'] = self::$settings['anonymize_ip'] ?? 'no';
         $params['hash_ip'] = self::$settings['hash_ip'] ?? 'no';
@@ -1801,13 +1856,56 @@ class wp_slimstat
         update_option('slimstat_data_ver', $version, true);
         // Goal and unique-visitor caches also contain answers derived from erased rows.
         update_option('slimstat_goals_cache_ver', $version, false);
+        do_action('slimstat_data_changed');
+    }
+
+    /** Apply the separately configured archive lifetime, even when the live tables are empty. */
+    private static function purge_expired_archives(): bool
+    {
+        $days = (int) (self::$settings['archive_retention_days'] ?? 0);
+        if ($days <= 0) { return true; }
+        $db = self::$wpdb;
+        $prefix = $GLOBALS['wpdb']->prefix;
+        $tables = [];
+        foreach (['slim_stats_archive', 'slim_events_archive'] as $suffix) {
+            $exists = $db->get_var($db->prepare('SHOW TABLES LIKE %s', $db->esc_like($prefix . $suffix)));
+            if ($db->last_error) {
+                self::record_degradation('archive retention', (string) $db->last_error, self::DEGRADATION_OPERATIONAL);
+                return false;
+            }
+            if ($exists) { $tables[] = $prefix . $suffix; }
+        }
+        if (!$tables) { return true; }
+        $cutoff = self::now() - $days * DAY_IN_SECONDS;
+        $deadline = microtime(true) + 5;
+        do {
+            if (count($tables) === 2) {
+                $batch = \SlimStat\Utils\PurgeArchive::purgeBatch($db, $prefix, 0, $cutoff, false, [], [], true);
+            } else {
+                // An interrupted archive setup must not retain the surviving table forever.
+                // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Core-prefix table selected above; cutoff bound as an integer.
+                $deleted = $db->query($db->prepare("DELETE FROM {$tables[0]} WHERE dt < %d LIMIT 500", $cutoff));
+                $batch = ['stats' => (int) $deleted, 'events' => 0, 'error' => (string) $db->last_error];
+            }
+            if ($batch['stats'] || $batch['events']) { self::bump_data_version(); }
+            if ('' !== $batch['error']) {
+                self::record_degradation('archive retention', $batch['error'], self::DEGRADATION_OPERATIONAL);
+                return false;
+            }
+            if (!$batch['stats'] && !$batch['events']) { self::clear_degradation('archive retention'); return true; }
+        } while (microtime(true) < $deadline);
+        $next = wp_next_scheduled('wp_slimstat_purge');
+        if (!$next || $next > time() + 120) { wp_schedule_single_event(time() + 60, 'wp_slimstat_purge'); }
+        return false;
     }
 
     public static function wp_slimstat_purge()
     {
+        $archives_complete = self::purge_expired_archives();
         $autopurge_interval = intval(self::$settings['auto_purge']);
 
         if ($autopurge_interval <= 0) {
+            if ($archives_complete && (int) (self::$settings['archive_retention_days'] ?? 0) > 0) { self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false); }
             return;
         }
 
@@ -1836,7 +1934,7 @@ class wp_slimstat
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         if (!$has_work) {
-            self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false);
+            if ($archives_complete) { self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false); }
             return;
         }
 
@@ -2008,7 +2106,7 @@ class wp_slimstat
         // Absence of success is durable; presence of a recent failure is not. Stamping the
         // success and alarming on its staleness inverts the reporting so that the SILENT
         // case is the one that raises, which is the direction a health signal has to fail.
-        self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false);
+        if ($archives_complete) { self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false); }
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 
@@ -2024,8 +2122,8 @@ class wp_slimstat
      */
     public static function purge_is_stale(): bool
     {
-        if (intval(self::$settings['auto_purge'] ?? 0) <= 0) {
-            return false;   // purging is off; silence is correct
+        if (intval(self::$settings['auto_purge'] ?? 0) <= 0 && intval(self::$settings['archive_retention_days'] ?? 0) <= 0) {
+            return false;   // all retention is off; silence is correct
         }
 
         $last_ok = (int) get_option(self::LAST_PURGE_OK_OPTION, 0);
@@ -2107,16 +2205,34 @@ class wp_slimstat
             $content .= '<li>' . __('Form activity: Whether a form is seen, started, or successfully submitted, and whether validation errors or spam are reported. Form activity is linked to the existing tracked visit. Answers, passwords, messages, and payment details are never collected by Form Analytics.', 'wp-slimstat') . '</li>';
         }
 
+        $content .= '<li>' . __('Interactions: Clicks, downloads and outbound links may be recorded after consent when GDPR mode is enabled. Sensitive URL parameters are removed before storage.', 'wp-slimstat') . '</li>';
+        $content .= '<li>' . __('Browser fingerprint: Used for identifying visits only when identifying analytics is allowed. The bundled fingerprint library sends no monitoring requests.', 'wp-slimstat') . '</li>';
+        if ('on' === (self::$settings['use_slimstat_banner'] ?? 'off')) {
+            $content .= '<li>' . __('Consent preference: The SlimStat consent cookie remembers your choice for one year. Use Privacy settings on the site to change or withdraw consent.', 'wp-slimstat') . '</li>';
+        }
+        if (false !== self::resolve_geolocation_provider()) {
+            $content .= '<li>' . __('Location: The IP address may be used for local geolocation when identifying analytics is allowed.', 'wp-slimstat') . '</li>';
+        }
         $content .= '</ul>';
 
         $content .= '<p><strong>' . __('How long we retain your data', 'wp-slimstat') . '</strong></p>';
         $retention_days = intval(self::$settings['auto_purge'] ?? 420);
+        $archive_days = intval(self::$settings['archive_retention_days'] ?? 0);
         if ($retention_days > 0) {
-            /* translators: %d: configured number of days before analytics data is deleted. */
-            $content .= '<p>' . sprintf(__('Analytics data is automatically deleted after %d days, in compliance with GDPR data retention requirements.', 'wp-slimstat'), $retention_days) . '</p>';
+            $archive = 'no' !== (self::$settings['auto_purge_delete'] ?? 'on');
+            $message = $archive
+                /* translators: %d: age in days when live analytics records move to archive tables. */
+                ? __('Analytics records older than %d days are moved to archive tables. Archiving does not delete personal data.', 'wp-slimstat')
+                /* translators: %d: age in days when live analytics records are deleted. */
+                : __('Analytics records older than %d days are permanently deleted during scheduled cleanup.', 'wp-slimstat');
+            $content .= '<p>' . sprintf($message, $retention_days) . '</p>';
         } else {
-            $content .= '<p>' . __('Analytics data retention is currently disabled. Please contact the site administrator for information about data retention policies.', 'wp-slimstat') . '</p>';
+            $content .= '<p>' . __('Automatic deletion of live analytics records is disabled.', 'wp-slimstat') . '</p>';
         }
+        $content .= '<p>' . ($archive_days > 0
+            /* translators: %d: maximum age in days of archived analytics records, from the original visit. */
+            ? sprintf(__('Archived records older than %d days from the original visit are permanently deleted during scheduled cleanup.', 'wp-slimstat'), $archive_days)
+            : __('Existing archived records are retained indefinitely until the administrator deletes them or sets an archive retention period.', 'wp-slimstat')) . '</p>';
 
         $content .= '<p><strong>' . __('Your rights', 'wp-slimstat') . '</strong></p>';
         $content .= '<p>' . __('Under GDPR, you have the right to:', 'wp-slimstat') . '</p>';
@@ -2131,11 +2247,14 @@ class wp_slimstat
         }
 
         $content .= '<p><strong>' . __('Consent Management', 'wp-slimstat') . '</strong></p>';
-        if ('on' === (self::$settings['anonymous_tracking'] ?? 'off')) {
-            $content .= '<p>' . __('This website uses Anonymous Tracking Mode. Initial tracking occurs without collecting personally identifiable information (PII). Full tracking with PII collection only occurs after you grant explicit consent.', 'wp-slimstat') . '</p>';
+        if ('on' !== (self::$settings['gdpr_enabled'] ?? 'off')) {
+            $content .= '<p>' . __('Analytics does not wait for visitor consent on this site. The site owner must explain the applicable legal basis and how visitors can exercise their rights.', 'wp-slimstat') . '</p>';
+        } elseif ('on' === (self::$settings['consent_strict'] ?? 'off')) {
+            $content .= '<p>' . __('All SlimStat analytics waits for consent from the selected consent source. Declining or withdrawing consent stops new tracking; it does not erase previously stored records.', 'wp-slimstat') . '</p>';
         } else {
-            $content .= '<p>' . __('Tracking requires your consent when GDPR mode is enabled. You can grant or revoke consent at any time through the consent management interface.', 'wp-slimstat') . '</p>';
+            $content .= '<p>' . __('Limited analytics may be recorded before consent or after it is declined. Identifying analytics requires permission from the selected consent source. Cookieless counting and daily hashes do not by themselves establish a legal exemption from consent.', 'wp-slimstat') . '</p>';
         }
+        $content .= '<p>' . __('This suggested text describes SlimStat settings, not a completed privacy policy. Review your purposes, legal basis, recipients, retention, contact details and request process. Server logs, backups, downloaded reports and other plugins require separate review.', 'wp-slimstat') . '</p>';
 
         wp_add_privacy_policy_content('SlimStat Analytics', $content);
     }

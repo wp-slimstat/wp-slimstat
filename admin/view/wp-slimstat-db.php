@@ -429,8 +429,12 @@ class wp_slimstat_db
     /**
      * Translates user-friendly operators into SQL conditions
      */
-    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '')
+    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false)
     {
+        // Selected filters (including charts) cannot probe identity. Saved goal/funnel
+        // criteria are server-owned aggregate definitions, not viewer-supplied filters.
+        if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !\SlimStat\Reports\ReportPrivacy::canFilter($_dimension)) { return '1=0'; }
+        // Preserve the selected filter for display/serialization; deny personal probes in SQL.
         // Keep extension columns (including Pro's user_login), but reject SQL syntax.
         if (!is_string($_dimension) || !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_dimension)
             || !is_string($_slim_stats_table_alias) || ('' !== $_slim_stats_table_alias && !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_slim_stats_table_alias))) {
@@ -461,7 +465,13 @@ class wp_slimstat_db
         if (!empty($_slim_stats_table_alias)) {
             $column_with_alias = $_slim_stats_table_alias . '.' . $_dimension;
         }
-        if ((0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) && in_array($_operator, ['matches', 'does_not_match'], true)) {
+        $regex = in_array($_operator, ['matches', 'does_not_match'], true);
+        // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
+        $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
+        if ($case_sensitive) {
+            $_value = substr($_value, 5);
+        }
+        if ($regex && ($case_sensitive || 0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension)) {
             // MySQL 8's ICU regex rejects binary strings; retain case-sensitive UTF-8 matching.
             $column_with_alias = 'CONVERT(' . $column_with_alias . ' USING utf8mb4) COLLATE utf8mb4_bin';
         }
@@ -1528,7 +1538,7 @@ class wp_slimstat_db
         $results[5]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::now() - 1800), false));
 
         $results[6]['metric'] = __('Today', 'wp-slimstat');
-        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
+        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt >= ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
 
         $results[7]['metric'] = __('Yesterday', 'wp-slimstat');
         $results[7]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt BETWEEN ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))) . ' AND ' . (wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))), false));
@@ -2312,7 +2322,7 @@ class wp_slimstat_db
             }
         }
 
-        return self::get_single_where_clause($dimension, $operator, $value, $alias);
+        return self::get_single_where_clause($dimension, $operator, $value, $alias, true);
     }
 
     /**
@@ -2730,7 +2740,7 @@ class wp_slimstat_db
         $range = $start . ':' . (int) floor($end / self::CACHE_RANGE_BUCKET_SECONDS);
 
         return 'slimstat_' . $prefix . '_' . ('' === $scope ? '' : $scope . '_')
-            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver);
+            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver . '|masked=' . (int) ('on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && \SlimStat\Reports\ReportPrivacy::enabled()));
     }
 
     /**

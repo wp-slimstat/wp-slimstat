@@ -34,7 +34,10 @@
     "watch": "^0.13.0"
   },
   "overrides": {
-    "@wp-playground/cli": "$@wp-playground/cli"
+    "@wp-playground/cli": "$@wp-playground/cli",
+    "@fingerprintjs/fingerprintjs": {
+      "tslib": "2.8.1"
+    }
   },
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "^4.6.2"

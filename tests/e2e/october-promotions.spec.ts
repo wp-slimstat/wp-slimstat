@@ -63,7 +63,8 @@ test('Free settings previews are non-editable and report previews fit narrow and
       await page.setViewportSize({ width, height:900 });
       for (const id of ['slimview1','slimview5','slimheatmap']) {
         await page.goto(`/wp-admin/admin.php?page=${id}`);
-        await expect(page.locator('.slimstat-release-bar')).toHaveCount(1);
+        // Release discovery belongs on Dashboard/Plugins, without duplicate report banners.
+        await expect(page.locator('.slimstat-release-bar, #slimstat-notice-latest-news')).toHaveCount(0);
         if (id === 'slimview1') {
           const preview = page.locator('.slimstat-preview');
           const bounds = (await preview.boundingBox())!;
@@ -120,12 +121,12 @@ test('the Free Dashboard Access Log has no upsell after dismissing the release n
   await snapshotSlimstatOptions(); await snapshotOption('active_plugins');
   const [users]=await pool.execute('SELECT ID FROM wp_users WHERE user_login=?',[ADMIN_USER]) as any;
   const user=Number(users[0].ID), pattern='%meta-box-order_%slimlayout%';
-  const metaCondition="(meta_key LIKE ? OR meta_key IN ('slimstat_release_60_dismissed','metaboxhidden_dashboard','closedpostboxes_dashboard'))";
+  const metaCondition="(meta_key LIKE ? OR meta_key IN ('slimstat_notice_dismissals_1_release-6-1-5','metaboxhidden_dashboard','closedpostboxes_dashboard'))";
   const [saved]=await pool.execute(`SELECT meta_key,meta_value FROM wp_usermeta WHERE user_id=? AND ${metaCondition}`,[user,pattern]) as any;
   const resource='/october-dashboard-access-log';
   try {
     await pool.execute(`DELETE FROM wp_usermeta WHERE user_id=? AND ${metaCondition}`,[user,pattern]);
-    runWordPressFixture(`<?php deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php',true); update_user_option(${user},'meta-box-order_slimstat_page_slimlayout',['dashboard'=>'slim_p7_02'],true); update_user_meta(${user},'slimstat_release_60_dismissed',1);`);
+    runWordPressFixture(`<?php deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php',true); update_user_option(${user},'meta-box-order_slimstat_page_slimlayout',['dashboard'=>'slim_p7_02'],true); update_user_meta(${user},'slimstat_notice_dismissals_1_release-' . sanitize_key(str_replace('.', '-', SLIMSTAT_ANALYTICS_VERSION)),['stamp'=>hash('sha256',SLIMSTAT_ANALYTICS_VERSION),'until'=>0]);`);
     await setSlimstatOptions({add_dashboard_widgets:'on',notice_latest_news:'on',use_separate_menu:'no'});
     await pool.execute('INSERT INTO wp_slim_stats (dt,resource,ip,browser,platform) VALUES (?,?,?, ?,?)',[Math.floor(Date.now()/1000)-60,resource,'127.0.0.1','Firefox','linux']);
     await page.goto('/wp-admin/index.php');

@@ -492,9 +492,14 @@
     top: 0;
 }
 
-/* Under core's hover and focus rules, so the icon turns with the label. */
+/* Keep the brand colour at rest and follow the active admin colour scheme. */
 #wpadminbar li:where(#wp-admin-bar-slimstat-heatmap) .ab-icon:before {
     color: #ec6b7e;
+}
+
+#wpadminbar #wp-admin-bar-slimstat-heatmap:hover .ab-icon:before,
+#wpadminbar #wp-admin-bar-slimstat-heatmap:focus-within .ab-icon:before {
+    color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -116,3 +116,8 @@
     .wrap-slimstat .ss-pro { margin-block: 20px; padding-inline: 12px; }
     .ss-pro .ss-pro-lead { font-size: 16px; }
 }
+
+.ss-pro-new-insights { padding-block-start: 40px; scroll-margin-top: 48px; }
+.ss-pro-new-insights nav { display: flex; flex-wrap: wrap; gap: 12px 24px; margin-block: 20px; }
+.ss-pro-example { padding: 16px; margin-block: 16px; background: var(--ss-pro-tint); border: 1px solid var(--ss-pro-line); border-radius: var(--ss-radius-md); }
+.ss-pro-new-insights .button { white-space: normal; }

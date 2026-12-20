@@ -13,13 +13,15 @@ test.beforeAll(() => {
     $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
     $user = get_user_by('login', base64_decode('${Buffer.from(ADMIN_USER).toString('base64')}'));
     $records = get_user_meta($user->ID, $key, true);
-    echo base64_encode(serialize([$user->ID, is_array($records) ? ($records['qa-custom-db'] ?? null) : null]));
+    echo base64_encode(serialize([$user->ID, is_array($records) ? ($records['qa-custom-db'] ?? null) : null, get_user_meta($user->ID, $key . '_qa-custom-db', true), get_option('slimstat_e2e_notice_occurrence', null)]));
+    update_option('slimstat_e2e_notice_occurrence', 'occurrence-one', false);
+    delete_user_meta($user->ID, $key . '_qa-custom-db');
     if (is_array($records)) { unset($records['qa-custom-db']); update_user_meta($user->ID, $key, $records); }
   `).trim();
   fs.writeFileSync(fixture, `<?php
     add_action('admin_notices', static function () {
       if (current_user_can('manage_options')) wp_slimstat_admin::show_dismissible_notice(
-        'qa-custom-db', hash('sha256', 'occurrence-one'), 'Custom database notice test.', [], 'error', DAY_IN_SECONDS
+        'qa-custom-db', hash('sha256', get_option('slimstat_e2e_notice_occurrence')), 'Custom database notice test.', [], 'error', DAY_IN_SECONDS
       );
     });
   `);
@@ -28,8 +30,10 @@ test.beforeAll(() => {
 test.afterAll(() => {
   fs.rmSync(fixture, { force: true });
   if (previous) runWordPressFixture(`<?php
-    [$user, $previous] = unserialize(base64_decode('${previous}'));
+    [$user, $previous, $individual, $occurrence] = unserialize(base64_decode('${previous}'));
+    if ($occurrence === null) delete_option('slimstat_e2e_notice_occurrence'); else update_option('slimstat_e2e_notice_occurrence', $occurrence, false);
     $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+    if ($individual) update_user_meta($user, $key . '_qa-custom-db', $individual); else delete_user_meta($user, $key . '_qa-custom-db');
     $records = get_user_meta($user, $key, true);
     $records = is_array($records) ? $records : [];
     if ($previous === null) unset($records['qa-custom-db']); else $records['qa-custom-db'] = $previous;
@@ -53,7 +57,7 @@ test('database notice dismisses by keyboard without reload and persists for this
   expect(await page.evaluate(() => (window as any).__noticePageMarker)).toBe(marker);
   await page.reload();
   await expect(banner).toHaveCount(0);
-  fs.writeFileSync(fixture, fs.readFileSync(fixture, 'utf8').replace('occurrence-one', 'occurrence-two'));
+  runWordPressFixture("<?php update_option('slimstat_e2e_notice_occurrence', 'occurrence-two', false);");
   await page.reload();
   await expect(banner).toBeVisible();
   const bad = await page.request.post('/wp-admin/admin-ajax.php', { form: {

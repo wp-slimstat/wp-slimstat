@@ -46,6 +46,32 @@ jobs:
           tools: composer:v2, wp-cli:2.12.0
       - run: composer i18n:check
       - run: composer test:pot-freshness
+  hosting:
+    name: Hosting compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, mbstring, zip
+          ini-values: memory_limit=512M
+          tools: composer:v2, wp-cli:2.12.0
+          coverage: none
+      - name: Run hosting checks
+        run: python3 tests/hosting/guard.py
+      - name: Upload hosting evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: hosting-${{ github.sha }}-${{ github.run_attempt }}
+          path: tests/perf/results/hosting.json
+          if-no-files-found: error
+
   fast:
     name: "Tier 1 · fast · PHP ${{ matrix.php }}"
     runs-on: ubuntu-latest
@@ -175,7 +201,7 @@ jobs:
         # A gate wired into nothing is the same vacuity as a gate that asserts nothing, so
         # this runs here rather than living in composer.json unreferenced.
         #
-        # The full registry holds 319 entries. The step took 210-270s per lane across all six
+        # The full registry holds 320 entries. The step took 210-270s per lane across all six
         # Tier 1 lanes on run 33874090767 (2026-09-04). THAT RUN IS THE AUTHORITY for the
         # duration: the seconds in this block are not gate-checked, and no sentence written here
         # can tell you whether they are still current.
@@ -591,6 +617,9 @@ jobs:
         run: |
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/heatmap-author-scope-wp-test.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/live-country-scope-wp-test.php
+
+      - name: Report refresh clock with third-party date filters
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/report-refresh-clock-wp-test.php
 
       - name: First daily-salt race
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/daily-salt-mysql.php

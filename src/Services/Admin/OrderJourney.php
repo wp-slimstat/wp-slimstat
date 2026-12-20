@@ -89,18 +89,22 @@ final class OrderJourney {
 		return empty( $row['source'] ) ? __( 'Unassigned', 'wp-slimstat' ) : (string) $row['source'];
 	}
 
+	private static function noHistory(): void {
+		echo '<p>' . esc_html__( 'No visit history for this order.', 'wp-slimstat' ) . '</p><p class="slimstat-insight__note">' . esc_html__( 'A verified checkout link is required. Consent choices, blockers, older orders, or deleted records can leave gaps. No history is inferred from an email address or IP.', 'wp-slimstat' ) . '</p>';
+	}
+
 	private static function content( $order, ?array $cursor ): void {
 		if ( ! Integration::ready() ) {
 			echo '<p>' . esc_html__( 'No verified visit history is available. Ecommerce reporting has not been set up on this site.', 'wp-slimstat' ) . '</p><p><a href="' . esc_url( admin_url( 'admin.php?page=slimview7' ) ) . '">' . esc_html__( 'Open Ecommerce reporting', 'wp-slimstat' ) . '</a></p>';
 			return;
 		}
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$anchor = self::rows( Query::select( 's.id, s.visit_id, s.fingerprint, s.dt, e.dt AS order_dt' )->from( Integration::table() . ' e' )
+		$anchor = self::rows( Query::select( 's.id, s.visit_id, s.dt, e.dt AS order_dt' )->from( Integration::table() . ' e' )
 			->join( $table . ' s', 's.id = e.stat_id' )->where( 'e.order_id', '=', $order->get_id() )
 			->where( 'e.item_id', '=', 0 )->where( 'e.erased', '=', 0 )->where( 's.visit_id', '>', 0 )
 			->whereRaw( \wp_slimstat::report_scope()['where'] )->limit( 1 ) );
 		if ( ! $anchor ) {
-			echo '<p>' . esc_html__( 'No visit history for this order.', 'wp-slimstat' ) . '</p><p class="slimstat-insight__note">' . esc_html__( 'A verified checkout link is required. Consent choices, blockers, older orders, or deleted records can leave gaps. No history is inferred from an email address or IP.', 'wp-slimstat' ) . '</p>';
+			self::noHistory();
 			return;
 		}
 		$anchor = $anchor[0];
@@ -122,13 +126,31 @@ final class OrderJourney {
 				$leading[] = $index['Column_name'];
 			}
 		}
-		$identity = ! empty( $anchor['fingerprint'] ) && in_array( 'fingerprint', $leading, true ) ? 'fingerprint' : ( in_array( 'visit_id', $leading, true ) ? 'visit_id' : 'id' );
-		$history = static function ( string $select ) use ( $table, $anchor, $identity, $start, $end ): Query {
-			return Query::select( $select )->from( $table )->where( $identity, '=', $anchor[ $identity ] )
+		// A browser fingerprint proves neither shopper identity nor consent for another visit.
+		$identity = in_array( 'visit_id', $leading, true ) ? 'visit_id' : 'id';
+		$association = Query::select( '1' )->from( Integration::table() )
+			->where( 'order_id', '=', $order->get_id() )->where( 'item_id', '=', 0 )
+			->where( 'erased', '=', 0 )->where( 'stat_id', '=', $anchor['id'] )->where( 'dt', '=', $end );
+		$association_sql = 'EXISTS (' . $association->getSqlQuery() . ')';
+		// Legacy pageviews have only local wall time: omit repeated fall-back intervals.
+		$ambiguous = [];
+		$previous_offset = null;
+		foreach ( wp_timezone()->getTransitions( $start - DAY_IN_SECONDS, $end + DAY_IN_SECONDS ) ?: [] as $transition ) {
+			$offset = (int) $transition['offset'];
+			if ( null !== $previous_offset && $offset < $previous_offset ) {
+				$ambiguous[] = Integration::db()->prepare( '(dt < %d OR dt >= %d)', $transition['ts'] + $offset, $transition['ts'] + $previous_offset );
+			}
+			$previous_offset = $offset;
+		}
+		$history = static function ( string $select ) use ( $table, $anchor, $identity, $start, $end, $association_sql, $ambiguous ): Query {
+			$query = Query::select( $select )->from( $table )->where( $identity, '=', $anchor[ $identity ] )
 				->where( 'visit_id', '>', 0 )->where( 'dt', '>=', $start )->where( 'dt', '<=', $end )
-				->whereRaw( \wp_slimstat::report_scope()['humans'] );
+				->whereRaw( \wp_slimstat::report_scope()['humans'] )->whereRaw( $association_sql );
+			foreach ( $ambiguous as $interval ) { $query->whereRaw( $interval ); }
+			return $query;
 		};
 		$summary = self::rows( $history( 'COUNT(DISTINCT visit_id) AS visits, MIN(dt) AS first_dt, MAX(dt) AS last_dt' ) )[0];
+		if ( ! self::rows( $association ) ) { self::noHistory(); return; }
 		if ( ! $summary['visits'] ) {
 			echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
 			return;
@@ -145,17 +167,12 @@ final class OrderJourney {
 		$pro = \wp_slimstat::pro_is_installed();
 		$query = $history( 'id, visit_id, dt, resource, ' . $source );
 		if ( ! $pro ) {
-			$visits = self::rows( $history( 'visit_id, MIN(dt) AS first_dt' )->groupBy( 'visit_id' )->orderBy( 'first_dt ASC, visit_id ASC' )->limit( 2 ) );
-			if ( ! $visits ) {
-				echo '<p>' . esc_html__( 'No retained pageviews in the 28 days before this order.', 'wp-slimstat' ) . '</p>';
-				return;
-			}
-			$query->where( 'visit_id', 'IN', array_column( $visits, 'visit_id' ) );
 			$cursor = null;
 		} elseif ( $cursor ) {
 			$query->whereRaw( Integration::db()->prepare( '(dt < %d OR (dt = %d AND id < %d))', $cursor[0], $cursor[0], $cursor[1] ) );
 		}
 		$pages = self::rows( $query->orderBy( $pro ? 'dt DESC, id DESC' : 'dt ASC, id ASC' )->limit( 201 ) );
+		if ( ! self::rows( $association ) ) { self::noHistory(); return; }
 		if ( ! $pages ) {
 			if ( $pro && $cursor ) {
 				echo '<p>' . esc_html__( 'No earlier recorded activity is available.', 'wp-slimstat' ) . '</p><p><button type="button" class="button-link" data-cursor="">' . esc_html__( 'Most recent activity', 'wp-slimstat' ) . '</button></p>';
@@ -181,8 +198,8 @@ final class OrderJourney {
 			if ( current_user_can( 'manage_options' ) ) {
 				echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=slimstat_migration' ) ) . '">' . esc_html__( 'Review reporting setup', 'wp-slimstat' ) . '</a></p>';
 			}
-		} elseif ( 'visit_id' === $identity ) {
-			echo '<p class="slimstat-insight__note">' . esc_html__( 'Only the verified checkout visit is available; earlier visits cannot be linked with the available records and indexes.', 'wp-slimstat' ) . '</p>';
+		} else {
+			echo '<p class="slimstat-insight__note">' . esc_html__( 'Only the verified checkout visit is shown. Other visits are not linked by browser fingerprint.', 'wp-slimstat' ) . '</p>';
 		}
 
 		$visits = [];
@@ -190,7 +207,7 @@ final class OrderJourney {
 			$visits[ $page['visit_id'] ][] = $page;
 		}
 		if ( ! $pro ) {
-			echo '<p class="slimstat-insight__note">' . esc_html__( 'Up to the first two recorded visits are shown, limited to 200 pageviews.', 'wp-slimstat' ) . '</p>';
+			echo '<p class="slimstat-insight__note">' . esc_html__( 'Up to the first 200 pageviews of the verified checkout visit are shown.', 'wp-slimstat' ) . '</p>';
 		}
 		echo '<ol class="slimstat-insight__journey">';
 		foreach ( $visits as $visit ) {
@@ -209,7 +226,7 @@ final class OrderJourney {
 			/* translators: %s: approximate time from the first retained pageview to the order. */
 			echo '<p>' . esc_html( sprintf( __( 'Recorded time to order: %s', 'wp-slimstat' ), human_time_diff( (int) $summary['first_dt'], $end ) ) ) . '</p><p><a href="' . esc_url( admin_url( 'admin.php?page=slimview7' ) ) . '">' . esc_html__( 'Explore content and sales in Ecommerce', 'wp-slimstat' ) . '</a></p>';
 		} else {
-			InsightPanel::preview( 'order-journey', (int) $summary['visits'] > 2 ? __( 'Explore the full recorded journey and content that leads to sales with Pro', 'wp-slimstat' ) : __( 'Measure time to order and explore content that leads to sales with Pro', 'wp-slimstat' ) );
+			InsightPanel::preview( 'order-journey', __( 'See recorded time to order, browse longer checkout visits and explore deeper Ecommerce reports with Pro.', 'wp-slimstat' ) );
 		}
 	}
 }

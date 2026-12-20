@@ -18,6 +18,7 @@ update_option('woocommerce_custom_orders_table_enabled', '${enabled ? 'yes' : 'n
 }
 test.beforeAll(async () => {
   await snapshotSlimstatOptions();
+  await snapshotOption('slimstat_ecommerce_state');
   await snapshotOption('slimstat_e2e_license_state');
   await snapshotOption('slimstat_pro_license_verdict');
   readinessKey = runWordPressFixture('<?php echo SlimStat\\Tracker\\Acquisition::readinessKey();');
@@ -26,17 +27,33 @@ test.beforeAll(async () => {
   previousHpos = runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
 if (!SlimStat\\Ecommerce\\Integration::available()) throw new RuntimeException('WooCommerce is required for this scenario');
-SlimStat\\Ecommerce\\Integration::setup();
+if (!SlimStat\\Ecommerce\\Integration::ready()) {
+  add_filter('pre_as_enqueue_async_action', '__return_zero');
+  add_filter('pre_schedule_event', '__return_false');
+  SlimStat\\Ecommerce\\Integration::setup();
+}
 echo get_option('woocommerce_custom_orders_table_enabled', 'no');
 `);
 });
 test.afterAll(async () => {
-  if (previousHpos) setStorageMode(previousHpos === 'yes');
-  await restoreSlimstatOptions();
-  await restoreOption('slimstat_e2e_license_state');
-  await restoreOption('slimstat_pro_license_verdict');
-  if (readinessKey) await restoreOption(readinessKey); await closeDb();
+  const errors: unknown[] = [];
+  try { if (previousHpos) setStorageMode(previousHpos === 'yes'); } catch (error) { errors.push(error); }
+  for (const restore of [restoreSlimstatOptions, () => restoreOption('slimstat_e2e_license_state'),
+    () => restoreOption('slimstat_pro_license_verdict'), () => restoreOption('slimstat_ecommerce_state'),
+    async () => { if (readinessKey) await restoreOption(readinessKey); }, closeDb]) {
+    try { await restore(); } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, 'Order fixture cleanup failed');
 });
+
+for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst', 'shared-browser', 'anonymous-prior-day']) {
+  test(`release review: ${scenario} @woocommerce`, () => {
+    expect(runWordPressFixture(`<?php
+$scenario = '${scenario}';
+require WP_PLUGIN_DIR . '/wp-slimstat/tests/insight-release-review-fixture.php';
+`)).toContain('PASS ' + scenario);
+  });
+}
 
 for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders') + ' @woocommerce', () => {
   let orderId: number, manualId: number, emptyId: number, anchor: number;
@@ -45,7 +62,7 @@ for (const hpos of [false, true]) test.describe((hpos ? 'HPOS' : 'legacy orders'
   async function open(page: Page, id = orderId) {
     await page.goto(hpos ? `/wp-admin/admin.php?page=wc-orders&action=edit&id=${id}` : `/wp-admin/post.php?post=${id}&action=edit`);
     await page.locator(box).scrollIntoViewIfNeeded();
-    nonce = (await page.locator(box + ' [data-nonce]').getAttribute('data-nonce'))!;
+    nonce = (await page.locator(box + ' .slimstat-insight[data-action]').getAttribute('data-nonce'))!;
   }
   test.beforeAll(() => {
     setStorageMode(hpos);
@@ -77,21 +94,32 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
 `);
   });
 
-  test('FREE shows verified totals and the first two visits without exposing later pages', async ({ page }) => {
+  test('FREE limits totals, sources and pages to the verified checkout visit', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'invalid' } })).json()).data.state;
     await open(page);
-    await expect(page.locator(box)).toContainText('4 recorded visits. Across 4 calendar days.');
-    await expect(page.locator(box)).toContainText('First recorded source: Google. Last recorded source: Newsletter.');
-    await expect(page.locator(box)).toContainText('/journey-visit-1/page-1');
-    await expect(page.locator(box)).toContainText('/journey-visit-2/page-2');
-    expect(await page.locator(box).innerHTML()).not.toContain('/journey-visit-3');
+    await expect(page.locator(box)).toContainText('1 recorded visit. Across 1 calendar day.');
+    await expect(page.locator(box)).toContainText('First recorded source: Newsletter. Last recorded source: Newsletter.');
+    await expect(page.locator(box)).toContainText('/journey-visit-4/page-1');
+    await expect(page.locator(box)).toContainText('/journey-visit-4/page-2');
+    for (const visit of [1, 2, 3]) await expect(page.locator(box)).not.toContainText('/journey-visit-' + visit + '/');
     await expect(page.locator(box).locator('.slimstat-insight__pro')).toHaveCount(state === 'no-pro' ? 1 : 0);
   });
 
   test('licensed history shows the checkout visit without an upsell; Free-only retains its preview', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'valid' } })).json()).data.state;
     await open(page);
-    if (state === 'no-pro') { await expect(page.locator(box)).toContainText('Pro feature preview, not your data'); return; }
+    await expect(page.locator(box)).toContainText('1 recorded visit. Across 1 calendar day.');
+    await expect(page.locator(box)).toContainText('First recorded source: Newsletter. Last recorded source: Newsletter.');
+    for (const visit of [1, 2, 3]) await expect(page.locator(box)).not.toContainText('/journey-visit-' + visit + '/');
+    if (state === 'no-pro') {
+      await expect(page.getByRole('link', { name: 'Explore Pro order insights', exact: true })).toHaveAttribute('href', /page=slimpro.*utm_content=order-journey#ss-pro-order-journey$/);
+      await expect(page.locator(box)).toContainText('Pro feature preview, not your data');
+      await page.getByRole('link', { name: 'Explore Pro order insights', exact: true }).click();
+      const section = page.locator('#ss-pro-order-journey');
+      await expect(section.getByRole('heading', { name: 'Insights beside each WooCommerce order' })).toBeVisible();
+      await expect(section.getByRole('link', { name: /Get Pro for these insights/ })).toHaveAttribute('href', /utm_campaign=admin-insights&utm_content=order-journey$/);
+      return;
+    }
     expect(state).toBe('valid');
     await expect(page.locator(box)).toContainText('/journey-visit-4/page-2');
     await expect(page.locator(box)).toContainText('Recorded time to order:');
@@ -111,20 +139,25 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
   test('large licensed journeys paginate without losing or duplicating pageviews', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'valid' } })).json()).data.state;
     runWordPressFixture(`<?php
-$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=wp_slimstat::now();
+$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=(int)$db->get_var($db->prepare('SELECT dt FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d AND item_id=0', ${orderId}));
+if (!$now) throw new RuntimeException('Missing order timestamp');
 for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'visit_id'=>${orderId}*10+4, 'fingerprint'=>'${fingerprint}', 'resource'=>'/pagination-'.$n, 'browser_type'=>0])) throw new RuntimeException($db->last_error);
 `);
     try {
       await open(page);
-      if (state === 'no-pro') { await expect(page.locator(box)).not.toContainText('/pagination-'); return; }
+      if (state === 'no-pro') {
+        await expect(page.locator(box + ' .slimstat-insight__journey ul li')).toHaveCount(200);
+        await expect(page.locator(box).getByRole('button', { name:'Earlier activity', exact:true })).toHaveCount(0);
+        return;
+      }
       expect(state).toBe('valid');
       const entries = page.locator(box + ' .slimstat-insight__journey ul li');
       await expect(entries).toHaveCount(200);
       const recent = await entries.allTextContents();
       await page.locator(box).getByRole('button', { name:'Earlier activity', exact:true }).click();
-      await expect(entries).toHaveCount(13);
+      await expect(entries).toHaveCount(7);
       const earlier = await entries.allTextContents();
-      expect(new Set([...recent,...earlier]).size).toBe(213);
+      expect(new Set([...recent,...earlier]).size).toBe(207);
       await expect(page.locator(box + ' .slimstat-insight__content')).toBeFocused();
       await page.locator(box).getByRole('button', { name:'Most recent activity', exact:true }).click();
       await expect(entries).toHaveCount(200);
@@ -144,7 +177,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
     try {
       await open(page);
       await expect(page.locator(box)).toContainText('1 recorded visit');
-      await expect(page.locator(box)).toContainText('Only the verified checkout visit is available');
+      await expect(page.locator(box)).toContainText('Only the verified checkout visit is shown');
       await expect(page.locator(box)).not.toContainText('/journey-visit-1/');
     } finally {
       runWordPressFixture(`<?php wp_slimstat::$wpdb->update($GLOBALS['wpdb']->prefix.'slim_stats', ['fingerprint'=>'${fingerprint}'], ['id'=>${anchor}]);`);
@@ -165,7 +198,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
 
   test('erasure removes previously viewed history immediately', async ({ page }) => {
     await open(page);
-    await expect(page.locator(box)).toContainText('4 recorded visits');
+    await expect(page.locator(box)).toContainText('1 recorded visit');
     runWordPressFixture(`<?php SlimStat\\Ecommerce\\Integration::db()->update(SlimStat\\Ecommerce\\Integration::table(), ['erased'=>1,'stat_id'=>null], ['order_id'=>${orderId}]);`);
     try {
       await open(page);
@@ -176,7 +209,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
     }
   });
 
-  for (const query of ['SELECT traffic_source AS source', 'SELECT visit_id, MIN(dt) AS first_dt']) test('successful empty lookup stays safe: '+query, async ({ page }) => {
+  for (const query of ['SELECT traffic_source AS source', 'SELECT id, visit_id, dt, resource, traffic_source AS source']) test('successful empty lookup stays safe: '+query, async ({ page }) => {
     await page.request.post('/wp-admin/admin-ajax.php', { form:{action:'e2e_license',state:'invalid'} });
     await open(page);
     const encoded = Buffer.from(query).toString('base64');
@@ -198,7 +231,7 @@ file_put_contents(WPMU_PLUGIN_DIR.'/placements-replay.php',$code);
       const html = (await response.json()).data.html;
       expect(html).toContain('No retained pageviews');
       expect(html).not.toContain('/journey-visit-');
-      expect(html).not.toContain('4 recorded visits');
+      expect(html).not.toContain('1 recorded visit');
     } finally {
       runWordPressFixture(`<?php @unlink(WPMU_PLUGIN_DIR.'/placements-replay.php');`);
     }

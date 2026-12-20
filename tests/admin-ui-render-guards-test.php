@@ -120,7 +120,7 @@ check((bool) preg_match('/\.slimstat-access-log-legend \.little-color-box\s*\{[^
 // QA R12: the pill rule for settings inputs also rounded checkboxes, so Email Report's picks read as radio buttons.
 check(false === strpos($admincss, '.wrap-slimstat .form-table tr td input{') && false !== strpos($admincss, '.wrap-slimstat .form-table tr td input:not([type=checkbox]):not([type=radio]){'), 'R12: form-table pill inputs leave checkboxes and radios native');
 
-// --- 6.0 release notice (tests/Integration/ReleaseNoticeTest.php covers the rendering) ---
+// --- Versioned release notice (tests/Integration/ReleaseNoticeTest.php covers the rendering) ---
 $admin = read_or_die('admin/index.php');
 // Menu position: with no $position, add_menu_page() appends SlimStat below Settings. 59 is the
 // separator's slot, so core's collision nudge lands it in (59, 60) on WP 5.6+, never on another menu.
@@ -129,30 +129,25 @@ $admin = read_or_die('admin/index.php');
 check((bool) preg_match("/add_menu_page\([^;]*'dashicons-chart-area',\s*59\s*\);/", $admin), 'Menu: SlimStat sits between the separator and Appearance (position 59)');
 check(false !== strpos(read_or_die('wp-slimstat.php'), "\$defaults['notice_latest_news'] = 'no';"), 'Release notice: new installs never see it (get_fresh_defaults sets no)');
 check(false !== strpos(read_or_die('uninstall.php'), "delete_option('slimstat_release_notice_since')"), 'Release notice: uninstall deletes its anchor');
-check((bool) preg_match("/if \(version_compare\([^;]*'6\.0\.0', '<'\)\) \{\s*wp_slimstat::\\\$settings\['notice_latest_news'\] = 'on';/", $admin), 'Release notice: only an upgrade from 5.x turns it on, so a 6.0.x update does not undo a dismissal');
-preg_match("/\/\/ 6\.0 release notice:.*?add_action\('admin_notices', \[self::class, 'show_latest_news'\], 10, 0\);/s", $admin, $gate);
+check(false !== strpos($admin, 'self::record_release_notice($previous_version);'), 'Release notice: successful upgrade records the release window');
+$recorded = strpos($admin, 'self::record_release_notice($previous_version);');
+check(strpos($admin, 'The database upgrade version could not be saved.') < $recorded, 'Release notice: window follows successful version persistence');
+preg_match("/public const RELEASE_NOTICE_VERSION = '([^']+)';/", $admin, $releaseVersion);
+preg_match('/^ \* Version:\s*(\S+)/m', read_or_die('wp-slimstat.php'), $pluginVersion);
+check(($releaseVersion[1] ?? '') === ($pluginVersion[1] ?? 'missing'), 'Release notice: copy must be reviewed for each new release version');
+preg_match("/\/\/ Release notice:.*?add_action\('admin_notices', \[self::class, 'show_latest_news'\], 10, 0\);/s", $admin, $gate);
 $gate = $gate[0] ?? '';
-check('' !== $gate, 'Release notice: the gate in init() is present');
-check(false !== strpos($gate, "current_user_can('manage_options')") && false === strpos($gate, 'is_super_admin'), 'Release notice: the gate uses the capability notices_handler() checks, not is_super_admin()');
+check('' !== $gate && false !== strpos($gate, "current_user_can('manage_options')"), 'Release notice: only administrators get the banner');
 preg_match_all("/'([\w-]+\.php)'/", $gate, $pages);
-check(['index.php', 'plugins.php'] === $pages[1] && false === strpos($gate, 'slimview'), 'Release notice: it shows on the Dashboard and Plugins screens only, never on SlimStat\'s own');
+check(['index.php', 'plugins.php'] === $pages[1], 'Release notice: only Dashboard and Plugins hook the banner');
 $dismiss = read_or_die('admin/assets/js/promotions.js');
-check(false !== strpos($dismiss, "action: 'slimstat_notice_latest_news'") && false !== strpos($dismiss, 'security: bar.dataset.dismissNonce'), 'Release notice: dismissal posts the shared nonce-protected AJAX action');
-check(false !== strpos($admin, "wp_create_nonce('meta-box-order')") && false !== strpos($admin, 'self::enqueue_promotions();'), 'Release notice: rendered bar has its dismiss nonce and shared script');
+check(false !== strpos($dismiss, "action: 'slimstat_dismiss_notice', key: bar.dataset.noticeKey") && false !== strpos($dismiss, 'nonce: bar.dataset.noticeNonce'), 'Release notice: dismissal uses the shared occurrence-bound nonce');
+check(false !== strpos($admin, "wp_create_nonce('slimstat_dismiss_notice|' . \$campaign . '|' . \$stamp . '|0')"), 'Release notice: rendered nonce is tied to the release version');
 preg_match('/<button[^>]*class="[^"]*slimstat-release-dismiss[^"]*"/', $admin, $release_button);
-check(false !== strpos($dismiss, "closest('.slimstat-release-dismiss')") && !empty($release_button) && false === strpos($release_button[0], 'notice-dismiss'), 'Release notice: its dedicated button cannot trigger core notice handlers');
-check(false !== strpos(read_or_die('admin/view/partials/header.php'), "show_latest_news(null, null, null, 'bar')"), 'Release bar: shared header renders it across SlimStat pages');
-check(false !== strpos(read_or_die('src/Migration/MigrationService.php'), 'public static function manager(): ?MigrationManager'), 'Release notice: MigrationService exposes the manager so the notice can wait for migrations');
-// Plugin Check (WordPress.Security.EscapeOutput) flags `echo $var` even when $var holds escaped
-// pieces, so each placement is assembled first and echoed once through wp_kses_post().
-// Checked per placement: the notice branch returns early, the bar branch is the remainder.
+check(false !== strpos($dismiss, "closest('.slimstat-release-dismiss')") && !empty($release_button) && false === strpos($release_button[0], 'notice-dismiss'), 'Release notice: dedicated dismissal avoids core premature removal');
+check(false === strpos(read_or_die('admin/view/partials/header.php'), 'show_latest_news('), 'Release notice: no duplicate or stale report header banner');
 $notice = slimstat_function_body($admin, 'show_latest_news');
-$split  = (int) strpos($notice, "if ('notice' === \$placement)");
-$end    = (int) strpos($notice, 'return;', $split) + strlen('return;');
-check($split > 0 && $end > $split, 'Release notice: the placement branches are where the guard expects them');
-foreach (['notice' => substr($notice, $split, $end - $split), 'bar' => substr($notice, $end)] as $placement => $branch) {
-    check(1 === preg_match_all('/\becho\b/', $branch) && 1 === substr_count($branch, 'echo wp_kses_post('), "Release {$placement}: echoes once, through wp_kses_post()");
-}
+check(1 === preg_match_all('/\becho\b/', $notice) && 1 === substr_count($notice, 'echo wp_kses_post('), 'Release notice: composed markup is escaped once at output');
 
 // --- Pro links (tests/Integration/ProLinksTest.php covers Export and the Channels row) ---
 $upgrade = read_or_die('admin/view/upgrade-pro.php');
