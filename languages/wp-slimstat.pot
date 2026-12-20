@@ -13642,3 +13642,11 @@ msgstr ""
 #: admin/assets/js/utm-builder.js:89
 msgid "Link selected. Use your browser’s Copy command."
 msgstr ""
+
+#: src/Migration/Migrations/RemoveRedundantIndexes.php:18
+msgid "Remove redundant pageview indexes"
+msgstr ""
+
+#: src/Migration/Migrations/RemoveRedundantIndexes.php:23
+msgid "Reduce writes on live and archived pageviews by removing short resource and fingerprint indexes where longer indexes cover them. Existing disk space may be reused without shrinking the database files."
+msgstr ""

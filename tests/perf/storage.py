@@ -1,0 +1,93 @@
+"""Compare index layouts in a new offline container. No external database target."""
+import argparse
+import json
+import pathlib
+import subprocess
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("image", choices=["mysql:5.7.44", "mysql:8.0.46", "mysql:8.4.7",
+                                      "mariadb:10.11.14", "mariadb:11.4.8"])
+parser.add_argument("rows", type=int, choices=[100000, 1000000, 1500000, 2000000, 5000000])
+args = parser.parse_args()
+client = "mariadb" if args.image.startswith("mariadb") else "mysql"
+batch = (HERE / "pageview-batch.sql").read_text()
+digits = "(" + " UNION ALL ".join(f"SELECT {i} n" for i in range(10)) + ") "
+nums = "SELECT " + "+".join(f"d{j}.n*{10**j}" for j in range(4)) + " AS n FROM " + ",".join(
+    f"{digits}d{j}" for j in range(4))
+
+
+def output(*command, **options):
+    return subprocess.check_output(command, text=True, **options).strip()
+
+
+def sql(query, **options):
+    return output("docker", "exec", "-i", container, client, "-uroot", "-NB",
+                  input=query, **options)
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def measure(layout):
+    ddl = output("php", "-r", r"""
+        require 'src/Schema/Schema.php';
+        use SlimStat\Schema\Schema;
+        foreach (['slim_stats', 'slim_events'] as $suffix) {
+            echo Schema::createTableSql($suffix, 'wp_', 'utf8mb4_unicode_520_ci'), ";\n";
+        }
+        if ('baseline' === $argv[1]) {
+            foreach (Schema::FALLBACK_INDEXES as $short => $long) {
+                echo Schema::addIndexSql('slim_stats', $short, 'wp_'), ";\n";
+            }
+        }
+    """, layout, cwd=HERE.parents[1])
+    sql("CREATE DATABASE fixture; USE fixture;" + ddl)
+    started = time.monotonic()
+    for i in range(0, args.rows, 10000):
+        sql("USE fixture;" + batch.format(i=i, start=i+1, stop=i+10000, end=args.rows, nums=nums))
+    elapsed = time.monotonic() - started
+    sql("USE fixture; ANALYZE TABLE wp_slim_stats,wp_slim_events")
+    counts = sql("USE fixture; SELECT COUNT(*), COUNT(DISTINCT visit_id),"
+                 " (SELECT COUNT(*) FROM wp_slim_events) FROM wp_slim_stats")
+    check(list(map(int, counts.split())) == [args.rows, args.rows*4//5, args.rows*3//10],
+          "unexpected pageviews, visits or event count")
+    sizes = sql("SELECT table_name,index_name,stat_value*@@innodb_page_size "
+                "FROM mysql.innodb_index_stats WHERE database_name='fixture' "
+                "AND stat_name='size' ORDER BY 1,2").splitlines()
+    check(len(sizes) >= 18, "incomplete index statistics")
+    data = sum(int(line.split()[2]) for line in sizes if line.split()[1] == "PRIMARY")
+    total = sum(int(line.split()[2]) for line in sizes)
+    checksum = sql("USE fixture; CHECKSUM TABLE wp_slim_stats,wp_slim_events")
+    check(len(checksum.splitlines()) == 2 and "NULL" not in checksum, "missing checksums")
+    print(json.dumps(dict(layout=layout, version=sql("SELECT VERSION()"), counts=counts,
+                          data=data, indexes=total-data, seconds=elapsed, sizes=sizes,
+                          checksum=checksum)), flush=True)
+    sql("DROP DATABASE fixture")
+    return total, checksum
+
+
+container = output("docker", "run", "--rm", "-d", "--network=none",
+                   "-e", "MYSQL_ALLOW_EMPTY_PASSWORD=yes", args.image,
+                   "--skip-log-bin", "--innodb-buffer-pool-size=256M")
+try:
+    for _ in range(120):
+        try:
+            # Wait for the final server, not the entrypoint's socket-only bootstrap.
+            if sql("SELECT @@skip_networking", stderr=subprocess.DEVNULL) == "0":
+                break
+        except subprocess.CalledProcessError:
+            pass
+        time.sleep(1)
+    else:
+        raise RuntimeError("database startup failed")
+    old, before = measure("baseline")
+    new, after = measure("candidate")
+    check(before == after, "different fixture contents")
+    check(new < old, "index layout did not save any space")
+    print(json.dumps({"reduction": 1 - new/old, "meets_75_percent": new*4 <= old}))
+finally:
+    subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)

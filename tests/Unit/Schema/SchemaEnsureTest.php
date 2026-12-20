@@ -327,6 +327,38 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['present'], 'and must not be reported as reconciled');
     }
 
+    public function testIndexCleanupRefusesUnreadableMetadata(): void
+    {
+        $db = $this->db([], ['wp_slim_stats' => [['Column_name' => 'id']]]);
+        $db->prefix = 'wp_';
+        $migration = new \SlimStat\Migration\Migrations\RemoveRedundantIndexes($db);
+        $this->assertFalse($migration->run());
+        $this->assertSame([], $this->queries);
+    }
+
+    public function testShortKeysAreFallbacksOnlyWithVerifiedLeadingColumns(): void
+    {
+        $sql = Schema::createTableSql('slim_stats', 'wp_', 'utf8mb4_unicode_ci');
+        $this->assertStringNotContainsString('INDEX wp_stats_resource_idx ', $sql);
+        $this->assertStringNotContainsString('INDEX wp_stats_fingerprint_idx ', $sql);
+        $this->assertStringContainsString('INDEX idx_goal_queries (resource(191), dt, fingerprint(20))', $sql);
+        $this->assertStringContainsString('INDEX idx_funnel_queries (fingerprint(20), dt, resource(191))', $sql);
+        [$tables, $indexes] = $this->healthy();
+        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], [
+            'wp_stats_resource_idx', 'wp_stats_fingerprint_idx',
+        ]));
+        Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => '');
+        $this->assertSame([], $this->queries);
+        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], [
+            'idx_goal_queries', 'idx_funnel_queries',
+        ]));
+        $indexes['wp_slim_stats'][] = ['Key_name' => 'idx_goal_queries', 'Column_name' => 'id'];
+        $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+        $this->assertContains('{prefix}stats_resource_idx', $state['missing']);
+        $this->assertContains('{prefix}stats_fingerprint_idx', $state['missing']);
+        $this->assertContains('idx_goal_queries', $state['malformed']);
+    }
+
     public function testDisabledOptionalGroupIsNotRebuilt(): void
     {
         [$tables, $indexes] = $this->healthy();

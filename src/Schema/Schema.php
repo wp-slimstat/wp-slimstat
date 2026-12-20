@@ -451,6 +451,12 @@ final class Schema
         'slim_stats_archive_3' => 'prefix',
     ];
 
+    /** Keep the short keys on legacy tables until the longer leading prefixes are verified. */
+    public const FALLBACK_INDEXES = [
+        '{prefix}stats_resource_idx' => 'idx_goal_queries',
+        '{prefix}stats_fingerprint_idx' => 'idx_funnel_queries',
+    ];
+
     /**
      * Indexes the user can switch off, and the setting that switches them.
      *
@@ -931,6 +937,9 @@ final class Schema
         $lines[] = sprintf('CONSTRAINT PRIMARY KEY (%s)', $def['primary']);
 
         foreach (self::wantedIndexes($suffix, $disabledGroups) as $name => $columns) {
+            if ('slim_stats' === $suffix && isset(self::FALLBACK_INDEXES[$name])) {
+                continue;
+            }
             $lines[] = sprintf('INDEX %s (%s)', self::resolve($name, $prefix), $columns);
         }
 
@@ -953,6 +962,17 @@ final class Schema
             $collation,
             self::ENGINE
         );
+    }
+
+    /** @param string[] $names Resolved fallback keys verified on this table. */
+    public static function dropFallbackIndexesSql(string $suffix, string $prefix, array $names): string
+    {
+        $allowed = array_map(static fn($key) => self::resolve($key, $prefix), array_keys(self::FALLBACK_INDEXES));
+        if (!in_array($suffix, ['slim_stats', 'slim_stats_archive'], true) || !$names || array_diff($names, $allowed)) {
+            throw new \InvalidArgumentException('Unexpected table or index for pageview maintenance.');
+        }
+
+        return "ALTER TABLE `{$prefix}{$suffix}` DROP INDEX `" . implode('`, DROP INDEX `', $names) . '`';
     }
 
     /** The `CREATE INDEX` for one manifest entry. */
@@ -1554,7 +1574,7 @@ final class Schema
      * explicit repair decision, and treating them as absent would issue duplicate-name DDL.
      *
      * @param  string[] $disabledGroups
-     * @return array{present:string[], missing:string[], malformed:string[]}
+     * @return array{present:string[], missing:string[], malformed:string[], covered?:string[]}
      */
     public static function indexState(wpdb $db, string $suffix, string $prefix, array $disabledGroups = []): array
     {
@@ -1593,6 +1613,15 @@ final class Schema
             } else {
                 $state['malformed'][] = $name;
             }
+        }
+
+        if ('slim_stats' === $suffix || 'slim_stats_archive' === $suffix) {
+            foreach (self::FALLBACK_INDEXES as $short => $composite) {
+                if (in_array($composite, $state['present'], true) && in_array($short, $state['missing'], true)) {
+                    $state['covered'][] = $short;
+                }
+            }
+            $state['missing'] = array_values(array_diff($state['missing'], $state['covered'] ?? []));
         }
 
         return $state;

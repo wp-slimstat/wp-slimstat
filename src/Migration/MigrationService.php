@@ -141,6 +141,8 @@ class MigrationService
             $manager->register(new ConvertTablesToUtf8mb4($analytics, $core));
             $manager->register(new RepairLegacyColumnWidths($analytics, $core));
 
+            $manager->register(new Migrations\RemoveRedundantIndexes($analytics, $core));
+
             $admin = new MigrationAdmin($manager);
             $admin->hooks();
         }, 70); // Run after SlimStat admin init (priority 60)

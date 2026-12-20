@@ -908,6 +908,9 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                     $slimstat_present = in_array($slimstat_resolved, $slimstat_state['present'], true);
                     $slimstat_missing = in_array($slimstat_index, $slimstat_state['missing'], true);
                     $slimstat_malformed = in_array($slimstat_index, $slimstat_state['malformed'], true);
+                    if (in_array($slimstat_index, $slimstat_state['covered'] ?? [], true)) {
+                        continue;
+                    }
                     if (!$slimstat_present && !$slimstat_missing && !$slimstat_malformed) {
                         $slimstat_indexes_changed = false;
                         break;
@@ -1084,20 +1087,14 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
     }
 }
 
-$index_names = [
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_resource_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_browser_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_searchterms_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_fingerprint_idx',
-];
 $missing_indexes = [];
-foreach ($index_names as $idx) {
-    // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
-    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
-    $exists = wp_slimstat::$wpdb->get_results(wp_slimstat::$wpdb->prepare("SHOW INDEX FROM {$GLOBALS['wpdb']->prefix}slim_stats WHERE Key_name = %s", $idx));
-    // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
-    if (empty($exists)) {
-        $missing_indexes[] = $idx;
+if ('no' !== (wp_slimstat::$settings['db_indexes'] ?? 'on')) {
+    $slimstat_prefix = $GLOBALS['wpdb']->prefix;
+    $slimstat_state = \SlimStat\Schema\Schema::indexState(wp_slimstat::$wpdb, 'slim_stats', $slimstat_prefix);
+    foreach (\SlimStat\Schema\Schema::optionalGroup('db_indexes') as [$slimstat_suffix, $slimstat_index]) {
+        if ('slim_stats' === $slimstat_suffix && in_array($slimstat_index, $slimstat_state['missing'], true)) {
+            $missing_indexes[] = \SlimStat\Schema\Schema::resolve($slimstat_index, $slimstat_prefix);
+        }
     }
 }
 if ([] !== $missing_indexes) {

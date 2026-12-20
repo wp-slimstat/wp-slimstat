@@ -1504,15 +1504,18 @@ class wp_slimstat_db
         wp_slimstat::toggle_date_i18n_filters(false);
         try {
 
-        // Ensure pageviews is initialized for Dashboard widgets
-        if (0 === self::$pageviews) {
-            self::$pageviews = wp_slimstat_db::count_records();
-        }
-
-        $counts = self::summary_counts([
+        $metrics = [
             'searches' => ['id', 'searchterms IS NOT NULL'],
             'ips' => ['ip'],
-        ]);
+        ];
+        // Dashboard widgets can run without a precomputed range total.
+        if (0 === self::$pageviews) {
+            $metrics['pageviews'] = ['id'];
+        }
+        $counts = self::summary_counts($metrics);
+        if (isset($counts['pageviews'])) {
+            self::$pageviews = $counts['pageviews'];
+        }
 
         $results[0]['metric']  = __('Pageviews', 'wp-slimstat');
         $results[0]['value']   = number_format_i18n(self::$pageviews, 0);

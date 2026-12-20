@@ -120,11 +120,12 @@ try {
                 3 => wp_slimstat_db::count_records('username'),
                 5 => wp_slimstat_db::count_records('id', 'browser_type = 1'),
             ];
-            $overview = [3 => wp_slimstat_db::count_records('id', 'searchterms IS NOT NULL'), 4 => wp_slimstat_db::count_records('ip')];
-            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 3], 'overview' => [$overview, 5]] as $name => [$expected, $budget]) {
+            $overview = [0 => wp_slimstat_db::$pageviews, 3 => wp_slimstat_db::count_records('id', 'searchterms IS NOT NULL'), 4 => wp_slimstat_db::count_records('ip')];
+            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 3], 'overview' => [$overview, 4]] as $name => [$expected, $budget]) {
                 $clear();
                 $selects = [];
                 $method = 'get_' . $name . '_summary';
+                if ('overview' === $name) { wp_slimstat_db::$pageviews = 0; }
                 $actual = wp_slimstat_db::$method();
                 foreach ($expected as $index => $value) {
                     $check(number_format_i18n($value) === $actual[$index]['value'], "$ready/$label/$name metric $index differs from scalar oracle");
