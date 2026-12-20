@@ -35,6 +35,11 @@ class ServerSessionTest extends WpSlimstatTestCase
                 $_COOKIE['slimstat_tracking_code'] = Utils::getValueWithChecksum($cookieVisit);
             }
             $GLOBALS['slimstat_test_options']['slimstat_daily_salt'] = ['date' => gmdate('Y-m-d'), 'salt' => 'server-session-test'];
+            if ('on' === $gdpr) {
+                // A client flag alone is insufficient. Model the provider's decision separately.
+                class_exists(\SlimStat\Utils\Consent::class);
+                \Patchwork\redefine(\SlimStat\Utils\Consent::class . '::piiAllowed', static fn() => true);
+            }
             \wp_slimstat::set_data_js($data);
             \wp_slimstat::set_stat(['dt' => 1700000000, 'fingerprint' => 'enriched-later']);
 

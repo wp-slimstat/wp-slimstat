@@ -23,13 +23,13 @@ final class Shortcode
     {
         // A registered report may expose a personal column even when its title sounds aggregate.
         $columns = array_map('trim', explode(',', (string) ($args['columns'] ?? '')));
-        return in_array($id, self::PERSONAL_COLUMNS, true) || in_array($id, self::STAFF_REPORTS, true) || 'slim_p10_01' === $id
+        return in_array($id, self::PERSONAL_COLUMNS, true) || in_array($id, self::STAFF_REPORTS, true) || in_array($id, ['slim_p10_01', 'slim_forms_01'], true)
             || (bool) array_intersect(self::PERSONAL_COLUMNS, $columns) || (bool) array_intersect(['*', 'id'], $columns);
     }
 
     public static function allowed(string $w): bool
     {
-        return in_array($w, ['*', 'count', 'display_name', 'hostname', 'post_link', 'post_link_no_qs', 'dt', 'username', 'ip', 'id', 'searchterms', 'resource', 'country', 'browser', 'platform', 'language', 'slim_p1_01', 'slim_p1_03', 'slim_p1_04', 'slim_p1_06', 'slim_p1_08', 'slim_p1_10', 'slim_p1_11', 'slim_p1_12', 'slim_p1_13', 'slim_p1_15', 'slim_p1_17', 'slim_p1_18', 'slim_p1_19_01', 'slim_p2_01', 'slim_p2_02', 'slim_p2_03', 'slim_p2_04', 'slim_p2_05', 'slim_p2_06', 'slim_p2_07', 'slim_p2_08', 'slim_p2_12', 'slim_p2_13', 'slim_p2_14', 'slim_p2_15', 'slim_p2_16', 'slim_p2_17', 'slim_p2_18', 'slim_p2_19', 'slim_p2_20', 'slim_p2_21', 'slim_p2_22_01', 'slim_p2_24', 'slim_p2_25', 'slim_p3_01', 'slim_p3_02', 'slim_p3_03', 'slim_p3_04', 'traffic_channel', 'traffic_source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'slim_p4_01', 'slim_p4_02', 'slim_p4_04', 'slim_p4_05', 'slim_p4_06', 'slim_p4_07', 'slim_p4_09', 'slim_p4_10', 'slim_p4_11', 'slim_p4_12', 'slim_p4_13', 'slim_p4_15', 'slim_p4_16', 'slim_p4_18', 'slim_p4_19', 'slim_p4_20', 'slim_p4_21', 'slim_p4_22', 'slim_p4_23', 'slim_p4_24', 'slim_p4_25', 'slim_p4_26_01', 'slim_p4_27', 'slim_p6_01', 'slim_p9_01', 'slim_p9_02', 'slim_p2_23', 'other_ip', 'email', 'fingerprint', 'user_agent', 'visit_id', 'slim_p7_02', 'slim_p8_01', 'slim_p8_02', 'slim_heatmap_01', 'slim_p10_01', 'users', 'pages', 'countries'], true);
+        return in_array($w, ['*', 'count', 'display_name', 'hostname', 'post_link', 'post_link_no_qs', 'dt', 'username', 'ip', 'id', 'searchterms', 'resource', 'country', 'browser', 'platform', 'language', 'slim_p1_01', 'slim_p1_03', 'slim_p1_04', 'slim_p1_06', 'slim_p1_08', 'slim_p1_10', 'slim_p1_11', 'slim_p1_12', 'slim_p1_13', 'slim_p1_15', 'slim_p1_17', 'slim_p1_18', 'slim_p1_19_01', 'slim_p2_01', 'slim_p2_02', 'slim_p2_03', 'slim_p2_04', 'slim_p2_05', 'slim_p2_06', 'slim_p2_07', 'slim_p2_08', 'slim_p2_12', 'slim_p2_13', 'slim_p2_14', 'slim_p2_15', 'slim_p2_16', 'slim_p2_17', 'slim_p2_18', 'slim_p2_19', 'slim_p2_20', 'slim_p2_21', 'slim_p2_22_01', 'slim_p2_24', 'slim_p2_25', 'slim_p3_01', 'slim_p3_02', 'slim_p3_03', 'slim_p3_04', 'traffic_channel', 'traffic_source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'slim_p4_01', 'slim_p4_02', 'slim_p4_04', 'slim_p4_05', 'slim_p4_06', 'slim_p4_07', 'slim_p4_09', 'slim_p4_10', 'slim_p4_11', 'slim_p4_12', 'slim_p4_13', 'slim_p4_15', 'slim_p4_16', 'slim_p4_18', 'slim_p4_19', 'slim_p4_20', 'slim_p4_21', 'slim_p4_22', 'slim_p4_23', 'slim_p4_24', 'slim_p4_25', 'slim_p4_26_01', 'slim_p4_27', 'slim_p6_01', 'slim_p9_01', 'slim_p9_02', 'slim_p2_23', 'other_ip', 'email', 'fingerprint', 'user_agent', 'visit_id', 'slim_p7_02', 'slim_p8_01', 'slim_p8_02', 'slim_heatmap_01', 'slim_p10_01', 'slim_forms_01', 'users', 'pages', 'countries'], true);
     }
 
     public static function canView(): bool
@@ -145,6 +145,9 @@ final class Shortcode
             $html .= '<tr>';
             foreach ($keys as $key) {
                 $value = $row[$key] ?? '';
+                if ('cr' === $key && isset($row['form'], $row['submitted']) && is_numeric($value)) {
+                    $value = number_format_i18n((float) $value, 1) . '%';
+                }
                 $html .= '<td>' . esc_html(is_int($value) || is_float($value) ? number_format_i18n($value) : (is_scalar($value) ? (string) $value : '')) . '</td>';
             }
             $html .= '</tr>';
@@ -156,6 +159,8 @@ final class Shortcode
     {
         $atts = self::attributes($atts);
         if (is_wp_error($atts)) { return self::comment($atts->get_error_message()); }
+        // Public aggregate columns must not expose a named visitor's history through filters.
+        $content = html_entity_decode((string) $content, ENT_QUOTES, 'UTF-8');
         require_once dirname(__DIR__, 2) . '/admin/view/wp-slimstat-db.php';
         // Catalog initialization and report callbacks both mutate shared report state.
         $filters = wp_slimstat_db::$filters_normalized;
@@ -164,6 +169,10 @@ final class Shortcode
         $agentTooltip = wp_slimstat::$settings['show_complete_user_agent_tooltip'] ?? 'off';
         wp_slimstat::$settings['show_complete_user_agent_tooltip'] = 'off';
         try {
+            wp_slimstat_db::init($content, false, false);
+            if ((!self::canView() || \SlimStat\Reports\ReportPrivacy::enabled()) && array_intersect(array_keys(wp_slimstat_db::$filters_normalized['columns'] ?? []), array_merge(\SlimStat\Reports\ReportPrivacy::PERSONAL, ['id', 'visit_id']))) {
+                return '';
+            }
             $catalog = self::catalog();
             foreach ($atts['columns'] as $column) {
                 if (!isset($catalog[$column])) { return self::comment(__('Invalid shortcode attribute: w.', 'wp-slimstat')); }
@@ -188,7 +197,7 @@ final class Shortcode
                 }
                 return esc_html(number_format_i18n($counts[$w]));
             }
-            wp_slimstat_db::init(html_entity_decode((string) $content, ENT_QUOTES, 'UTF-8'), false);
+            wp_slimstat_db::init($content, false);
             return self::output($atts);
         } catch (\Throwable $e) {
             return self::comment(__('This report could not load. Check reporting setup and retry.', 'wp-slimstat'));
@@ -216,7 +225,7 @@ final class Shortcode
             $report = wp_slimstat_reports::$reports[$w];
             $args = ($report['callback_args'] ?? []);
             $args['is_widget'] = true;
-            if (in_array($w, ['slim_heatmap_01', 'slim_p10_01'], true)) {
+            if (in_array($w, ['slim_heatmap_01', 'slim_p10_01', 'slim_forms_01'], true)) {
                 $raw = $args['raw'] ?? null;
                 return is_callable($raw) ? self::table(call_user_func($raw, $args)) : self::comment(__('Update SlimStat Pro to use this shortcode.', 'wp-slimstat'));
             }
@@ -246,7 +255,7 @@ final class Shortcode
             $query['columns'] = implode(', ', $queryColumns);
             if ('get_top' === $function) { $query['more_select'] = $expression . ' AS resource'; }
         }
-        $results = wp_slimstat_db::$function($query);
+        $results = \SlimStat\Reports\ReportPrivacy::rows(wp_slimstat_db::$function($query) ?: []);
         if (!$results) { return ''; }
         $rows = [];
         foreach ($results as $row) {
@@ -256,7 +265,7 @@ final class Shortcode
                 switch ($column) {
                     case 'count': $value = isset($row['counthits']) ? number_format_i18n($row['counthits']) : ''; break;
                     case 'display_name': $user = get_user_by('login', $row['username'] ?? ''); $value = $user ? $user->display_name : ($row['username'] ?? ''); break;
-                    case 'hostname': $value = self::canView() ? wp_slimstat::gethostbyaddr($row['ip'] ?? '') : ''; break;
+                    case 'hostname': $value = self::canView() && !\SlimStat\Reports\ReportPrivacy::enabled() ? wp_slimstat::gethostbyaddr($row['ip'] ?? '') : ''; break;
                     case 'country': $value = wp_slimstat_i18n::get_string('c-' . $value); break;
                     case 'language': $value = wp_slimstat_i18n::get_string('l-' . $value); break;
                     case 'platform': $value = wp_slimstat_i18n::get_string($value); break;

@@ -31,9 +31,12 @@ counters. Keep failed attempts. A missing sample or failed run blocks release.
    The first and repeat default pages must load the client tracker with no
    SQL writes, Set-Cookie, Cache-Control or Pragma. This covers the page
    response. The separate tracking request deliberately stores a pageview.
-2. **Tracking.** Eight signed AJAX requests must produce eight distinct rows.
-   With cron spawning disabled and DB-IP missing, expect one diagnostic write,
-   with debug off. Later hits allow the atomic visit counter. Check that the
+2. **Tracking.** Eight signed AJAX requests must produce eight distinct rows
+   under fresh defaults, then eight more with explicit banner consent.
+   With cron spawning disabled, debug off and DB-IP missing, the candidate
+   must record no GeoIP diagnostic before consent and exactly one after consent.
+   Older stable tags that allow GeoIP by default must write one diagnostic
+   in each run. Later hits allow the atomic visit counter. Check that the
    first GeoIP download is due promptly and maintenance still initializes.
 3. **Database work.** Compare each request and an authenticated live report
    (including CLI bootstrap) over 10,000 old rows and two active visits. Check

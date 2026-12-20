@@ -39,6 +39,33 @@ try {
     wp_slimstat::$wpdb = $db;
     wp_slimstat_db::init();
     $readyKey = Acquisition::readinessKey();
+    // dt stores site wall-clock seconds, not a UTC instant. Both midnight boundaries count.
+    foreach (['Europe/Berlin', 'America/Toronto', 'Asia/Kolkata', 'Pacific/Auckland'] as $zone) {
+        $timezone = new DateTimeZone($zone);
+        $zoneFilter = static function () use ($zone) { return $zone; };
+        $offsetFilter = static function () use ($timezone) { return $timezone->getOffset(new DateTimeImmutable('now')) / 3600; };
+        add_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+        add_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+        try {
+            $today = new DateTimeImmutable('today', $timezone);
+            $midnight = strtotime($today->format('Y-m-d') . ' 00:00:00 UTC');
+            foreach ([-86401, -86400, -1, 0, 1, 1800] as $offset) {
+                $check(false !== $db->insert($table, ['dt' => $midnight + $offset, 'resource' => '/midnight', 'ip' => '192.0.2.1', 'browser_type' => 0]), 'Insert midnight boundary fixture');
+            }
+            wp_slimstat_db::$filters_normalized['utime'] = ['start' => $midnight - 2 * DAY_IN_SECONDS, 'end' => $midnight + DAY_IN_SECONDS - 1];
+            wp_slimstat_db::$pageviews = 0;
+            $summary = wp_slimstat_db::get_overview_summary();
+            $check(3 === (int) $summary[6]['value'], $zone . ' Today includes exactly midnight and 00:30 in the stored site clock');
+            $check(2 === (int) $summary[7]['value'], $zone . ' Yesterday includes both endpoints without overlapping Today');
+        } finally {
+            remove_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+            remove_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+            $db->query("DELETE FROM `$table`");
+            $clear();
+        }
+    }
+    wp_slimstat_db::init();
+    wp_slimstat_db::$pageviews = 0;
     $now = wp_slimstat::now();
     $start = $now - 10 * DAY_IN_SECONDS;
     $fixture = [

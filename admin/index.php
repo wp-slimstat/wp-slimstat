@@ -74,7 +74,7 @@ class wp_slimstat_admin
     public static function enqueue_notification_assets(): void
     {
         // Enqueue notification assets if notifications are enabled
-        if (wp_slimstat::$settings['display_notifications'] == 'on') {
+        if (wp_slimstat::$settings['display_notifications'] == 'on' && current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')) {
             wp_enqueue_style('slimstat_notifications', plugins_url('/admin/assets/css/notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('slimstat_header_notifications', plugins_url('/admin/assets/css/header-notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_script('slimstat_notifications', plugins_url('/admin/assets/js/notifications.js', __DIR__), ['jquery'], SLIMSTAT_ANALYTICS_VERSION, false);
@@ -176,6 +176,15 @@ class wp_slimstat_admin
                 'capability' => 'can_view',
                 'callback' => [self::class, 'wp_slimstat_include_view'],
                 'new_badge' => 'slimstat_ecommerce_since',
+            ],
+            'slimforms' => [
+                'is_report_group' => true,
+                'show_in_sidebar' => \SlimStat\Forms\Report::canView(),
+                'title' => __('Form Analytics', 'wp-slimstat'),
+                'lead' => __('See where visitors stop and help more of them complete your forms.', 'wp-slimstat'),
+                'capability' => 'can_view',
+                'callback' => [\SlimStat\Forms\Report::class, 'screen'],
+                'new_badge' => 'slimstat_forms_since',
             ],
             'slimheatmap' => [
                 'is_report_group' => false,
@@ -454,11 +463,10 @@ class wp_slimstat_admin
         // 'daily', …) — i.e. to whenever the plugin was activated — so it fired at an
         // arbitrary hour, by which point the day's salt already existed and the run was a
         // no-op. The salt is minted on demand instead, under a compare-and-swap, by the
-        // first hash or maintenance request of each UTC day (IPHashProvider::generateDailySalt()).
+        // first request that needs a hash each UTC day (IPHashProvider::generateDailySalt()).
         //
         // Not re-anchored to midnight: WP-Cron is request-triggered, so "due at 00:00 UTC"
-        // means "runs inside the first request after 00:00 UTC" — the same request that
-        // already mints. The name is the actual hazard: it promises a rotation the code no
+        // need not coincide with the first hash. The name promises a rotation the code no
         // longer performs, so whoever makes it rotate again would re-deliver the
         // split-population bug from a scheduler, mid-day.
         if (wp_next_scheduled('wp_slimstat_generate_daily_salt')) {
@@ -1697,6 +1705,12 @@ class wp_slimstat_admin
         wp_enqueue_style('wp-slimstat-acquisition', plugins_url('/admin/assets/css/acquisition.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
         // Country rows can sit on any report screen, like the dialogs above.
         wp_enqueue_style('wp-slimstat-country-cities', plugins_url('/admin/assets/css/country-cities.css', __DIR__), ['wp-slimstat-acquisition'], SLIMSTAT_ANALYTICS_VERSION);
+        if ('slimforms' === self::$current_screen) {
+            wp_enqueue_style('wp-slimstat-forms', plugins_url('/admin/assets/css/forms.css', __DIR__), ['wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
+            wp_register_script('slimstat_chartjs', plugins_url('/admin/assets/js/chartjs/chart.min.js', __DIR__), [], '4.2.1', true);
+            wp_enqueue_script('slimstat-forms-report', plugins_url('/admin/assets/js/forms.js', __DIR__), ['slimstat_chartjs'], SLIMSTAT_ANALYTICS_VERSION, true);
+        }
+
         // In the head on the screen that holds the map, so it does not reflow when its late-enqueued copy prints in the footer.
         // The Dashboard enqueues it in add_dashboard_widgets(), which runs before this hook.
         if (class_exists('wp_slimstat_reports', false) && in_array('slim_p6_01', (array) (wp_slimstat_reports::$user_reports[self::$current_screen] ?? []), true)) {
@@ -1718,6 +1732,12 @@ class wp_slimstat_admin
         if ('slimpro' === self::$current_screen) {
             wp_enqueue_style('slimstat-insight-panel', plugins_url('admin/assets/css/insight-panel.css', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('wp-slimstat-pro-overview', plugins_url('/admin/assets/css/pro.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
+        }
+        if ('slimconfig' === self::$current_screen) {
+            // Settings search, status panels and the save bar; nothing else loads it.
+            wp_enqueue_style('wp-slimstat-settings', plugins_url('/admin/assets/css/settings.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
+            wp_enqueue_script('slimstat-settings', plugins_url('/admin/assets/js/settings.js', __DIR__), ['slimstat-i18n'], SLIMSTAT_ANALYTICS_VERSION, true);
+            self::set_slimstat_script_translations('slimstat-settings');
         }
         if (VideoTutorials::SCREEN === self::$current_screen) {
             VideoTutorials::enqueue_page();
@@ -2218,6 +2238,9 @@ class wp_slimstat_admin
                 true
             );
 
+            // Older WordPress keeps the footer fallback; 6.3+ defers execution until parsing completes.
+            wp_script_add_data('slimstat-adminbar-realtime', 'strategy', 'defer');
+
             wp_localize_script('slimstat-adminbar-realtime', 'SlimStatAdminBar', [
                 'ajax_url'  => admin_url('admin-ajax.php'),
                 'security'  => wp_create_nonce('meta-box-order'),
@@ -2445,6 +2468,10 @@ class wp_slimstat_admin
      */
     public static function wp_slimstat_include_view()
     {
+        // Other report queries do not apply a form cohort selection.
+        if ('slimforms' !== self::$current_screen) {
+            unset(wp_slimstat_db::$filters_normalized['columns']['addon_form']);
+        }
         include(__DIR__ . '/view/index.php');
     }
 
@@ -2709,7 +2736,7 @@ class wp_slimstat_admin
         $stamp = isset($_POST['stamp']) && is_string($_POST['stamp']) ? wp_unslash($_POST['stamp']) : '';
         // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact whitelist validation below preserves the nonce-bound value without lossy sanitization.
         $snooze = isset($_POST['snooze']) && is_string($_POST['snooze']) ? wp_unslash($_POST['snooze']) : '';
-        if (!preg_match('/^[a-z0-9_-]{1,80}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $stamp) || !in_array($snooze, ['0', '86400'], true)) {
+        if (!preg_match('/^[a-z0-9_-]{1,80}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $stamp) || !in_array($snooze, ['0', '86400', '604800'], true)) {
             wp_send_json_error(__('Invalid notice.', 'wp-slimstat'), 400);
         }
         check_ajax_referer('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze, 'nonce');
@@ -4207,6 +4234,10 @@ class wp_slimstat_admin
 
         $dimension = isset($_POST['dimension']) && is_string($_POST['dimension']) ? sanitize_text_field(wp_unslash($_POST['dimension'])) : '';
 
+        if (!\SlimStat\Reports\ReportPrivacy::canFilter($dimension)) {
+            wp_send_json_success([]);
+        }
+
         // Validate dimension exists in columns_names
         include_once(plugin_dir_path(__FILE__) . 'view/wp-slimstat-db.php');
 
@@ -4488,7 +4519,7 @@ class wp_slimstat_admin
                     $icon_url = self::get_filter_icon_url($dimension, $sanitized_value);
 
                     // For username, get user gravatar
-                    if ($dimension === 'username' && empty($icon_url)) {
+                    if ($dimension === 'username' && empty($icon_url) && \SlimStat\Reports\ReportPrivacy::avatars()) {
                         $user = get_user_by('login', $sanitized_value);
                         if ($user) {
                             $icon_url = get_avatar_url($user->ID, ['size' => 32]);
@@ -5202,7 +5233,13 @@ class wp_slimstat_admin
             'anonymous visit reuse'      => __('Cookieless visit grouping', 'wp-slimstat'),
             'purge (lock limits)'         => __('Retention: database lock limits', 'wp-slimstat'),
             'purge (verified retention)'  => __('Retention: verified archive and deletion', 'wp-slimstat'),
+            'archive retention' => __('Retention: deleting expired archives', 'wp-slimstat'),
+            'purge (heatmap labels)' => __('Retention: deleting unused heatmap labels', 'wp-slimstat'),
             'purge (heatmap rows)'        => __('Retention: deleting heatmap clicks', 'wp-slimstat'),
+            'purge (form analytics)'      => __('Retention: deleting form totals', 'wp-slimstat'),
+            'form adapter initialization' => __('Form Analytics integration setup', 'wp-slimstat'),
+            'form adapter'               => __('Form Analytics integration callback', 'wp-slimstat'),
+            'form analytics'             => __('Tracking: saving form activity', 'wp-slimstat'),
             'heatmap insert'              => __('Tracking: saving heatmap clicks', 'wp-slimstat'),
             'heatmap delete'              => __('Heatmaps: deleting heatmap data', 'wp-slimstat'),
             'purge (checking retention)'  => __('Retention: checking expired data', 'wp-slimstat'),

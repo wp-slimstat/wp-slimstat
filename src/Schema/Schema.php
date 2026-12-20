@@ -98,6 +98,59 @@ final class Schema
      * @var array<string,array<string,mixed>>
      */
     private const TABLES = [
+        // Form-session state: one mutable summary, never a raw interaction log.
+        'slim_form_sessions' => [
+            'on_demand' => true,
+            'columns' => [
+                'form' => 'VARCHAR(48) NOT NULL',
+                'cohort' => 'VARCHAR(32) NOT NULL',
+                'stat_id' => 'INT UNSIGNED NOT NULL',
+                'visit_id' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'dt' => 'INT UNSIGNED NOT NULL',
+                'updated' => 'INT UNSIGNED NOT NULL',
+                'day' => 'INT UNSIGNED NOT NULL',
+                'device' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'channel' => "VARCHAR(32) NOT NULL DEFAULT ''",
+                'flags' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'started_at' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'submitted_at' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'duration' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'fields' => 'TEXT NOT NULL',
+            ],
+            'primary' => 'form, cohort',
+            'foreign_key' => [
+                'name' => 'fk_{prefix}slim_form_session_stat',
+                'column' => 'stat_id', 'references' => 'slim_stats', 'on' => 'id', 'delete' => 'CASCADE',
+            ],
+            'indexes' => [
+                'idx_forms_stat' => 'stat_id',
+                'idx_forms_period' => 'day, form',
+                'idx_forms_visit' => 'visit_id, form',
+            ],
+        ],
+        'slim_form_daily' => [
+            'on_demand' => true,
+            'columns' => [
+                'day' => 'INT UNSIGNED NOT NULL',
+                'form' => 'VARCHAR(48) NOT NULL',
+                'device' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'channel' => "VARCHAR(32) NOT NULL DEFAULT ''",
+                'loaded' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'seen' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'started' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'submitted' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'converted' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'completed_starts' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'invalid' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'spam' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'failed' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'duration' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'timed' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+            ],
+            'primary' => 'day, form, device, channel',
+            'indexes' => ['idx_forms_detail' => 'form, day'],
+        ],
+
         // Rebuildable WooCommerce projection. Created only by Ecommerce setup;
         // declaring it here keeps inventory, recovery and uninstall consistent.
         'slim_ecommerce' => [
@@ -167,10 +220,10 @@ final class Schema
             'indexes' => [
                 'idx_heatmap_page' => 'page, kind, device, dt',
                 'idx_heatmap_list' => 'kind, dt, page, flags',
+                'idx_heatmap_selector' => 'sel',
             ],
         ],
-        // Element dictionary for slim_heatmap.sel. Bounded by site structure, never purged.
-        // ponytail: no orphan cleanup; add one if a site grows this past ~100k rows.
+        // Element dictionary for slim_heatmap.sel; orphaned labels follow retention/erasure.
         'slim_heatmap_elements' => [
             'on_demand' => true,
             'columns' => [
@@ -210,6 +263,7 @@ final class Schema
             'primary'      => 'event_id',
             'indexes'      => [
                 '{prefix}slim_stat_events_archive_idx' => 'dt',
+                '{prefix}slim_stat_events_archive_id_idx' => 'id',
             ],
         ],
 
@@ -378,12 +432,15 @@ final class Schema
                 // index whose columns are missing (reported, not errored) until then.
                 'idx_vid_hash_dt'                   => 'vid_hash, dt',
                 'idx_ecommerce_visit'               => 'visit_id, dt, id',
+                // Scope privacy erasure locks to the matching email range. InnoDB
+                // includes the primary key; 191 characters fits legacy utf8mb4 limits.
+                'idx_privacy_email'                 => 'email(191)',
             ],
             'on_demand_indexes' => ['idx_ecommerce_visit'],
             // Built from the Migration page, never by ensure() on admin_init: each is a prefix
             // index over the whole fact table (release review 2026-10-13, B2). Fresh installs
             // still get them inline from createTableSql().
-            'migration_indexes' => ['idx_goal_queries', 'idx_funnel_queries'],
+            'migration_indexes' => ['idx_goal_queries', 'idx_funnel_queries', 'idx_privacy_email'],
         ],
 
         'slim_stats_archive' => [

@@ -13,6 +13,7 @@ class wp_slimstat_reports
         'slimview5' => [],
         'slimview6' => [],
         'slimview7' => [],
+        'slimforms' => [],
         'dashboard' => [],
         'inactive'  => [],
     ];
@@ -947,6 +948,15 @@ class wp_slimstat_reports
             ],
 
             // Goals & Funnels reports
+            'slim_forms_01' => [
+                'title' => __('Form performance', 'wp-slimstat'),
+                'callback' => [\SlimStat\Forms\Report::class, 'render'],
+                'callback_args' => ['raw' => [\SlimStat\Forms\Report::class, 'raw']],
+                'classes' => ['full-width', 'slimstat-forms-box'],
+                'locations' => ['slimforms'],
+                'pinned' => true,
+                'tooltip' => __('Visits that saw, started or successfully completed a form. Completions require confirmation from the form plugin. These are not counts of qualified leads or purchases. Completion rate excludes confirmations without a recorded view.', 'wp-slimstat'),
+            ],
             'slim_p10_01' => [
                 'title' => __('Ecommerce', 'wp-slimstat'),
                 'callback' => [\SlimStat\Ecommerce\Report::class, 'render'],
@@ -1597,7 +1607,7 @@ class wp_slimstat_reports
 
                     case 'id':
                     case 'ip':
-                        if ('on' == wp_slimstat::$settings['convert_ip_addresses']) {
+                        if (!\SlimStat\Reports\ReportPrivacy::enabled() && 'on' == wp_slimstat::$settings['convert_ip_addresses']) {
                             $element_value = wp_slimstat::gethostbyaddr($results[$i]['ip']);
                         } else {
                             $element_value = $results[$i]['ip'];
@@ -1702,11 +1712,15 @@ class wp_slimstat_reports
                         break;
 
                     case 'username':
+                        if (\SlimStat\Reports\ReportPrivacy::enabled()) {
+                            $element_value = esc_html($results[$i]['username'] ?? '');
+                            break;
+                        }
                         if (isset($results[$i]['username']) && '' !== $results[$i]['username']) {
                             $element_custom_value = get_user_by('login', $results[$i]['username']);
                             if ($element_custom_value) {
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($element_custom_value->ID)) . "' class=\"slimstat-author-link\" title='" . esc_attr($element_custom_value->user_login) . "'>";
-                                $element_value .= get_avatar($element_custom_value->ID, 18);
+                                $element_value .= (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($element_custom_value->ID, 18) : '');
                                 $element_value .= esc_html($results[$i]['username']);
                                 $element_value .= '</a>';
                                 // #273: add a direct link to the admin user profile (the link
@@ -1735,7 +1749,7 @@ class wp_slimstat_reports
                             if ($author) {
                                 $author_id     = $author ? $author->ID : 0;
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($author_id)) . "' class=\"slimstat-author-link\" title='" . esc_attr($author->user_login) . "'>";
-                                $element_value .= get_avatar($author_id, 18);
+                                $element_value .= (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($author_id, 18) : '');
                                 $element_value .= esc_html($author ? (empty($author->display_name) ? $author->user_login : $author->display_name) : $author_username);
                                 $element_value .= '</a>';
                                 // #273: additive admin-profile link, capability-guarded.
@@ -1760,7 +1774,7 @@ class wp_slimstat_reports
                         $element_value = esc_html($element_value);
                 }
 
-                if (is_admin()) {
+                if (is_admin() && \SlimStat\Reports\ReportPrivacy::canFilter($_args['columns']) && '' !== trim(wp_strip_all_tags($element_value))) {
                     $column_value         = is_array($results[$i]) && isset($results[$i][$_args['columns']]) ? (string) $results[$i][$_args['columns']] : '';
                     if ('resource' === $_args['columns'] && 'matches' === $_args['filter_op']) {
                         // A selected stored URL must not expand query '+' into a space variant.
@@ -1817,7 +1831,7 @@ class wp_slimstat_reports
                     $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url($element_url) . '"></a> ' . $element_value;
                 }
 
-                if (is_admin() && !empty($results[$i]['ip']) && 'ip' != $_args['columns'] && 'on' != wp_slimstat::$settings['convert_ip_addresses']) {
+                if (is_admin() && \SlimStat\Reports\ReportPrivacy::canFilter('ip') && !empty($results[$i]['ip']) && 'ip' != $_args['columns'] && 'on' != wp_slimstat::$settings['convert_ip_addresses']) {
                     $row_details .= '<br> ' . esc_html__('IP', 'wp-slimstat') . ': <a class="slimstat-filter-link" href="' . esc_url(self::fs_url('ip equals ' . $results[$i]['ip'])) . '">' . esc_html($results[$i]['ip']) . '</a>' . (empty($results[$i]['other_ip']) ? '' : ' / ' . esc_html($results[$i]['other_ip'])) . '<a title="WHOIS: ' . esc_attr($results[$i]['ip']) . '" class="slimstat-font-location-1 whois" href="' . esc_url(wp_slimstat::$settings['ip_lookup_service'] . $results[$i]['ip']) . '"></a>';
                 }
                 if ('' !== $row_details && '0' !== $row_details) {
@@ -1887,7 +1901,7 @@ class wp_slimstat_reports
 
     public static function show_events($_args = [])
     {
-        $all_results = call_user_func($_args['raw'], $_args);
+        $all_results = \SlimStat\Reports\ReportPrivacy::rows(call_user_func($_args['raw'], $_args) ?: []);
 
         $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
             ? 0
@@ -2557,10 +2571,10 @@ class wp_slimstat_reports
 
     public static function show_group_by($_args = [])
     {
-        $all_results = call_user_func($_args['raw'], $_args);
+        $all_results = \SlimStat\Reports\ReportPrivacy::rows(call_user_func($_args['raw'], $_args) ?: [], $_args['column_group'] ?? null);
 
         $results = [];
-        if (is_array($all_results) && count($all_results)) {
+        if (count($all_results)) {
             $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
                 ? 0
                 : self::get_clamped_start(count($all_results), wp_slimstat::$settings['rows_to_show']);
@@ -2603,7 +2617,9 @@ class wp_slimstat_reports
                 $base_url = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
             }
 
-            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . rawurlencode($a_result['resource'] ?? '')) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
+            $resource_label = '<span dir="auto">' . self::get_resource_title($a_result['resource']) . '</span>';
+            if (\SlimStat\Reports\ReportPrivacy::canFilter('resource')) { $resource_label = "<a class='slimstat-filter-link' href='" . self::fs_url('resource equals ' . rawurlencode($a_result['resource'] ?? '')) . "'>" . $resource_label . '</a>'; }
+            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . $resource_label;
 
             $group_markup = [];
             if (!empty($a_result['column_group'])) {
@@ -2612,7 +2628,7 @@ class wp_slimstat_reports
                 foreach ($exploded_group as $a_item) {
                     $user = get_user_by('login', $a_item);
                     if ($user) {
-                        $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . get_avatar($user->ID, 16) . esc_html( $user->display_name ) . '</a>';
+                        $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($user->ID, 16) : '') . esc_html( $user->display_name ) . '</a>';
                     } else {
                         $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . esc_html( $a_item ) . '</a>';
                     }
@@ -3045,22 +3061,31 @@ class wp_slimstat_reports
     public static function get_filters_html($_filters_array = [])
     {
         $filters_html = '';
+        $filter_names = wp_slimstat_db::$columns_names;
+        if (isset(wp_slimstat_db::$all_columns_names['addon_form'])) {
+            $filter_names['addon_form'] = wp_slimstat_db::$all_columns_names['addon_form'];
+        }
 
         if (!empty($_filters_array)) {
             foreach ($_filters_array as $a_filter_label => $a_filter_details) {
-                if (!array_key_exists($a_filter_label, wp_slimstat_db::$columns_names) || false !== strpos($a_filter_label, 'no_filter')) {
+                if (!array_key_exists($a_filter_label, $filter_names) || false !== strpos($a_filter_label, 'no_filter')) {
                     continue;
                 }
 
                 $filter_value = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true)
                     ? $a_filter_details[1] : str_replace('\\', '', $a_filter_details[1]);
                 $a_filter_value_no_slashes = in_array($a_filter_details[0], wp_slimstat_db::$valueless_operators, true) ? '' : htmlentities($filter_value, ENT_QUOTES, 'UTF-8');
-                $filters_html .= '<li>' . strtolower(wp_slimstat_db::$columns_names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . wp_slimstat_db::$columns_names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
+                $filters_html .= '<li>' . esc_html(strtolower($filter_names[$a_filter_label][0])) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . esc_attr($filter_names[$a_filter_label][0]) . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
             }
         }
 
         if ('' !== $filters_html && '0' !== $filters_html) {
-            $filters_html = sprintf("<ul class='slimstat-filter-list'>%s</ul><a href='#' id='slimstat-save-filter' class='slimstat-filter-action-button button-secondary noslimstat' data-filter-array='", $filters_html) . htmlentities(wp_json_encode($_filters_array), ENT_QUOTES, 'UTF-8') . "'>" . __('Save', 'wp-slimstat') . '</a>';
+            $filters_html = sprintf(
+                "<ul class='slimstat-filter-list'>%s</ul><button type='button' disabled id='slimstat-save-filter' class='slimstat-filter-action-button button-secondary noslimstat' data-filter-array='%s'>%s</button>",
+                $filters_html,
+                htmlentities(wp_json_encode($_filters_array), ENT_QUOTES, 'UTF-8'),
+                esc_html(__('Save', 'wp-slimstat'))
+            );
         }
 
         if ('' !== $filters_html && '0' !== $filters_html) {
@@ -3270,6 +3295,11 @@ class wp_slimstat_reports
             $report_id = sanitize_key(wp_unslash($_POST['report_id']));
         } elseif (!empty($_args['id'])) {
             $report_id = $_args['id'];
+        }
+
+        // A shared layout may place the owner-only form widget on another stats screen.
+        if ('slim_forms_01' === $report_id && !\SlimStat\Forms\Report::canView()) {
+            return [];
         }
 
         if (!empty(self::$reports[$report_id]) && is_array(self::$reports[$report_id])) {
