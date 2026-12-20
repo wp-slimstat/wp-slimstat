@@ -33,6 +33,7 @@ if ($case !== false && $case !== '') {
     define('WP_UNINSTALL_PLUGIN', true);
 
     $GLOBALS['__deleted_options'] = [];
+    $GLOBALS['__deleted_meta']    = [];
     $GLOBALS['__updated_options'] = [];
     $GLOBALS['__switched']        = [];
     $GLOBALS['__multisite']       = false;
@@ -192,6 +193,11 @@ if ($case !== false && $case !== '') {
         // it never stood on can tell the loop's per-blog call from a no-op.
         public function get_col($sql)
         {
+            if (false !== strpos($sql, 'SELECT DISTINCT meta_key FROM wp_usermeta')) {
+                $this->queries[] = $sql;
+                $prefix = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_';
+                return [$prefix . 'migration', $prefix . 'insight-post-editor', $prefix . 'release-6-1-5'];
+            }
             // The acquisition-marker lookup gets option names; anything else is the blog list.
             // Matched on the ESCAPED prefix, so an unescaped LIKE finds no marker and reds the
             // opt-in assertion below.
@@ -297,7 +303,7 @@ if ($case !== false && $case !== '') {
     // str_replace is a no-op and the artifact assertions are unchanged.
     function is_main_network() { return true; }
     function is_main_site() { return true; }
-    function delete_metadata($type, $id, $key, $value = '', $all = false) { $GLOBALS['__deleted'][] = $key; return true; }
+    function delete_metadata($type, $id, $key, $value = '', $all = false) { $GLOBALS['__deleted_meta'][] = [$type, $id, $key, $value, $all]; return true; }
     function get_current_blog_id() { return (int) ($GLOBALS['__current_blog'] ?? 1); }
     function switch_to_blog($blog_id)
     {
@@ -371,6 +377,7 @@ function slimstat_uninstall_emit()
         'sql'          => array_values($GLOBALS['wpdb']->queries),
         'drops'        => $drops,
         'deleted'      => $GLOBALS['__deleted_options'],
+        'deletedMeta'  => $GLOBALS['__deleted_meta'],
         'fsDeletes'    => $GLOBALS['__fs_deletes'],
         'fsDeleted'    => $GLOBALS['__fs_deleted'],
         'clearedHooks' => $GLOBALS['__cleared_hooks'],
@@ -468,11 +475,18 @@ foreach ([
     assert_same($owned, 1 === preg_match('~' . $layout_pattern . '~D', $key), 'layout ownership: ' . $key);
 }
 
+// Per-notice preferences are removed only by this site's full deletion path.
+assert_true(in_array("SELECT DISTINCT meta_key FROM wp_usermeta WHERE meta_key LIKE 'slimstat\\_notice\\_dismissals\\_1\\_%'", $layout_result['sql'], true), 'full uninstall selects only the escaped current-site dismissal prefix');
+foreach (['migration', 'insight-post-editor', 'release-6-1-5'] as $notice) {
+    assert_true(in_array(['user', 0, 'slimstat_notice_dismissals_1_' . $notice, '', true], $layout_result['deletedMeta'], true), 'dedicated dismissal uses cache-aware metadata deletion: ' . $notice);
+}
+
 // Cases 1 & 2 — no opt-in. `absent` is the #327 population (never saved the
 // Maintenance tab); `no` is what the toggle actually writes when switched off.
 // Neither may touch collected analytics, but both must still clean up artifacts.
 foreach (['absent', 'no'] as $case) {
     $result = run_case($case);
+    assert_same([], $result['deletedMeta'], "{$case}: keep-data uninstall preserves user preferences");
 
     // RE-ANCHORED, and the previous form was asserting the defect. It required ZERO queries on
     // the keep-data path — which is the DEFAULT since 5.5.1, so it is what almost every

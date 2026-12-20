@@ -226,7 +226,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || 'traffic_source' === $safe_name) {
+                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -253,7 +253,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (0 === strpos($field, 'utm_') || 'traffic_source' === $field) {
+            if (0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -461,7 +461,13 @@ class wp_slimstat_db
         if (!empty($_slim_stats_table_alias)) {
             $column_with_alias = $_slim_stats_table_alias . '.' . $_dimension;
         }
-        if ((0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) && in_array($_operator, ['matches', 'does_not_match'], true)) {
+        $regex = in_array($_operator, ['matches', 'does_not_match'], true);
+        // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
+        $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
+        if ($case_sensitive) {
+            $_value = substr($_value, 5);
+        }
+        if ($regex && ($case_sensitive || 0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension)) {
             // MySQL 8's ICU regex rejects binary strings; retain case-sensitive UTF-8 matching.
             $column_with_alias = 'CONVERT(' . $column_with_alias . ' USING utf8mb4) COLLATE utf8mb4_bin';
         }
@@ -476,11 +482,14 @@ class wp_slimstat_db
         }
 
         if ('resource' == $_dimension) {
-            $_value = implode('/', array_map('urlencode', explode('/', $_value)));
+            // Storage keeps URL punctuation literal and encodes spaces/non-ASCII bytes.
+            $_value = preg_replace_callback('/[^\x21-\x7E]/', static function ($match) {
+                return '%' . bin2hex($match[0]);
+            }, $_value);
         }
 
         $where = ['', htmlentities($_value, ENT_QUOTES, 'UTF-8')];
-        if (0 === strpos($_dimension, 'utm_') || 'traffic_source' === $_dimension) {
+        if (0 === strpos($_dimension, 'utm_') || in_array($_dimension, ['traffic_source', 'resource'], true)) {
             $where[1] = $_value;
         }
 
@@ -560,7 +569,21 @@ class wp_slimstat_db
             if (is_array($where[1])) {
                 return $GLOBALS['wpdb']->prepare($where[0], ...$where[1]);
             }
-            return $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            $clause = $GLOBALS['wpdb']->prepare($where[0], $where[1]);
+            if ('resource' === $_dimension && false !== strpos($_value, '+')
+                && in_array($_operator, ['equals', 'is_not_equal_to', 'contains', 'does_not_contain', 'starts_with', 'ends_with'], true)) {
+                // Query-string '+' can represent a stored space. Partial filters often omit '?'.
+                // Keep literal '+' matches, never decode path '+' for exact URL comparisons,
+                // and leave regex operators untouched. Both branches retain bound, escaped values.
+                $parts = explode('?', $_value, 2);
+                $alternate = isset($parts[1]) ? $parts[0] . '?' . str_replace('+', '%20', $parts[1])
+                    : (in_array($_operator, ['contains', 'does_not_contain', 'starts_with', 'ends_with'], true) ? str_replace('+', '%20', $_value) : $_value);
+                if ($alternate !== $_value) {
+                    $join = in_array($_operator, ['is_not_equal_to', 'does_not_contain'], true) ? ' AND ' : ' OR ';
+                    return '(' . $clause . $join . self::get_single_where_clause($_dimension, $_operator, $alternate, $_slim_stats_table_alias) . ')';
+                }
+            }
+            return $clause;
         } else {
             return $where[0];
         }
@@ -873,8 +896,8 @@ class wp_slimstat_db
                     default:
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
-                        // Acquisition values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && 'traffic_source' !== $a_filter[1]) {
+                        // These values are stored literally, including entities and backslashes.
+                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {

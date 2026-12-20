@@ -70,6 +70,7 @@ foreach (['cart', 'checkout'] as $page) {
 }
 $product = new WC_Product_Simple();
 $product->set_name('QA purchase item');
+$product->set_slug($fixture_run . '-product');
 $product->set_status('publish');
 $product->set_virtual(true);
 $product->set_regular_price('1.00');

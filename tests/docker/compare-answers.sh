@@ -213,6 +213,7 @@ use_arm() {
   [ "$1" = "-" ] && arm_dir="$WORKTREES/worktree"
   rm -rf "$WP_DIR/wp-content/plugins/wp-slimstat"
   if [ -n "$ARTIFACT_INPUT" ]; then
+    mkdir -p "$WP_DIR/wp-content/plugins" || return 1
     local arm=before
     [ "$1" != "$AFTER" ] || arm=after
     cp -R "$ARTIFACT_ARMS/$arm/free/wp-slimstat" "$WP_DIR/wp-content/plugins/" || return 1

@@ -486,8 +486,8 @@ class IPHashProvider
     /**
      * Mint today's salt, letting exactly one concurrent request win.
      *
-     * generateDailySalt() runs on EVERY page load, so at UTC midnight whatever traffic
-     * the site has enters this together. The old read-check-write let all of them mint
+     * Concurrent tracking and maintenance requests can enter this together at UTC
+     * midnight. The old read-check-write let all of them mint
      * and all of them write, and the last writer won — so requests served in between
      * hashed against a salt that no longer existed a moment later, and the day's
      * hashes stopped being correlatable with each other, which is the one property a

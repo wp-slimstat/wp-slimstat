@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 from __future__ import annotations
-import hashlib,json,os,shutil,subprocess,sys
+import hashlib,json,os,re,shutil,subprocess,sys
+from html import unescape
 from pathlib import Path
+from urllib.parse import parse_qs,urlsplit
 
 if len(sys.argv)!=5:
     print("usage: build-packet.py <run> <artifacts> <ref-a> <ref-b>",file=sys.stderr); raise SystemExit(2)
@@ -17,6 +19,21 @@ def scrub_values(value):
         return {k:scrub_values(v) for k,v in value.items() if not k.startswith("_") and k not in deny}
     if isinstance(value,list): return [scrub_values(v) for v in value]
     return value
+
+def settings_links(html):
+    # Reserve the replacement so a broken original cannot become indistinguishable from a valid link.
+    if '#setting-location' in unescape(html):
+        raise SystemExit('SEAL REFUSED: reserved link substitute in source')
+    destinations=[]
+    def replace(match):
+        destination=unescape(match[3]); url=urlsplit(destination)
+        query=parse_qs(url.query)
+        if url.path.rsplit('/',1)[-1]!='admin.php' or query.get('page')!=['slimconfig'] or query.get('tab')!=['2']:
+            raise SystemExit('SEAL REFUSED: unexpected settings link destination')
+        destinations.append(destination)
+        return match[1]+match[2]+match[3][:-len('#geolocation_country')]+'#setting-location'+match[2]
+    html=re.sub(r'''(<a\b[^<>]*?\s+href\s*=\s*)(["'])([^"'<>]*\#geolocation_country)\2''',replace,html)
+    return html,destinations
 
 # Under a NULL CONTROL both refs are the same, so `source_for_ref` collapses to one key and both
 # arms read `after.json` -- the `before` capture is discarded and the two blind arms are the same
@@ -64,9 +81,15 @@ for index,arm in enumerate(("arm-1","arm-2")):
                         raise SystemExit("SEAL REFUSED: full rendered evidence missing")
                     if report.get("error", "missing") is not None or not report["normalized_html"].strip():
                         raise SystemExit("SEAL REFUSED: rendered report did not answer")
-                    # Keep raw HTML privately; asset versions are era markers. The existing
-                    # literal audit below independently rejects identity leaks in normalized HTML.
+                    # Check original destinations before hiding the capability-bearing fragment.
+                    _,original_links=settings_links(report["raw_html"])
+                    html,normalized_links=settings_links(report["normalized_html"])
+                    if original_links!=normalized_links:
+                        raise SystemExit('SEAL REFUSED: settings links changed during normalization')
+                    # Raw captures remain private; the independent audit still checks all other content.
                     report.pop("raw_html")
+                    if html != report["normalized_html"]:
+                        report.update(normalized_html=html, hash=hashlib.md5(html.encode()).hexdigest(), bytes=len(html.encode()))
             rendered[name]=scrub_values(snapshot)
         (run/f"packet/{arm}/rendered-reports.json").write_text(json.dumps(rendered,sort_keys=True)+"\n")
     timing=artifacts/f"{side}-timing.json"

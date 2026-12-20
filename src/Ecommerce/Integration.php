@@ -351,6 +351,11 @@ final class Integration
 			return $stat;
 		}
 		$stat['notes'] = isset($stat['notes']) && is_array($stat['notes']) ? $stat['notes'] : [];
+		// A recorded prefetch is not evidence that the visitor reached a commerce page.
+		if (in_array('pre:yes', $stat['notes'], true)) {
+			$stat['notes'][] = 'ec:pending';
+			return $stat;
+		}
 		$stat['notes'][] = 'ec:eligible';
 		if ('cpt:product' === ($stat['content_type'] ?? '')) {
 			$stat['notes'][] = 'ec:product';
@@ -366,7 +371,7 @@ final class Integration
 	}
 
 	/** Match only a verified retained visit; never guess from IP or email. */
-	private static function trackedPage(): ?array
+	private static function trackedPage(bool $recoverPending = true): ?array
 	{
 		if (!self::trackingAllowed() || empty($_COOKIE['slimstat_tracking_code']) || !is_string($_COOKIE['slimstat_tracking_code'])) {
 			return null;
@@ -379,15 +384,31 @@ final class Integration
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$now = \wp_slimstat::now();
 		$row = $db->get_row($db->prepare(
-			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s ORDER BY dt DESC, id DESC LIMIT 1",
-			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%'
+			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND (notes NOT LIKE %s OR notes LIKE %s) ORDER BY dt DESC, id DESC LIMIT 1",
+			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%', '%[pre:yes]%', '%[ec:activated]%'
 		), ARRAY_A);
+		if ($db->last_error) { return null; }
 		// A stale cookie from an earlier allowed page must not bypass an excluded checkout.
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Type-checked below and compared only against URL/exclusion rules; never output, stored or interpolated into SQL.
 		$ref = $_SERVER['HTTP_REFERER'] ?? '';
 		$refPath = is_string($ref) ? wp_parse_url($ref, PHP_URL_PATH) : null;
-		if (!$row || !is_string($refPath) || wp_parse_url($ref, PHP_URL_HOST) !== wp_parse_url(home_url(), PHP_URL_HOST)
-			|| wp_parse_url($row['resource'], PHP_URL_PATH) !== $refPath
+		if (!is_string($refPath) || wp_parse_url($ref, PHP_URL_HOST) !== wp_parse_url(home_url(), PHP_URL_HOST)) { return null; }
+		$resource = $refPath . (($query = wp_parse_url($ref, PHP_URL_QUERY)) ? '?' . $query : '');
+		$resource = esc_url_raw(Utils::normalizeResourceParameters(Processor::sanitizeResource($resource)));
+		$activate = false;
+		if ($recoverPending && (!$row || $row['resource'] !== $resource)
+			&& 'off' === (\wp_slimstat::$settings['javascript_mode'] ?? 'on') && !Processor::is_prefetch()) {
+			// Successful WC actions can prove use of a prefetched document without tracker JS.
+			// Never recover an older speculative page past a newer ordinary navigation.
+			$row = $db->get_row($db->prepare(
+				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
+				(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now,
+				'%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
+			), ARRAY_A);
+			$activate = null !== $row;
+		}
+		if (!$row
+			|| $row['resource'] !== $resource
 			|| Utils::isBlacklisted($row['resource'], \wp_slimstat::$settings['ignore_resources'] ?? '')) {
 			return null;
 		}
@@ -399,13 +420,29 @@ final class Integration
 		if (!is_string($agent) || Utils::isBlacklisted($agent, \wp_slimstat::$settings['ignore_browsers'] ?? '')) { return null; }
 		$browser = \SlimStat\Services\Browscap::apply_bot_safety_net(['user_agent' => $agent, 'browser_type' => 0]);
 		if (1 === $browser['browser_type'] || \SlimStat\Tracker\Acquisition::aiAgent($agent)) { return null; }
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.MissingUnslash,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Type-checked below and compared only against URL/exclusion rules; never output, stored or interpolated into SQL.
-		$prefetch = $_SERVER['HTTP_X_MOZ'] ?? ''; $purpose = $_SERVER['HTTP_X_PURPOSE'] ?? '';
-		if (!is_string($prefetch) || !is_string($purpose)
-			|| ('on' === (\wp_slimstat::$settings['ignore_prefetch'] ?? 'on')
-				&& ('prefetch' === strtolower($prefetch) || 'preview' === strtolower($purpose)))) { return null; }
+		// Preserve the commerce boundary's refusal of malformed legacy headers.
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Shape checks only; header values are not stored or rendered.
+		if ( ! is_string( $_SERVER['HTTP_X_MOZ'] ?? '' ) || ! is_string( $_SERVER['HTTP_X_PURPOSE'] ?? '' ) ) {
+			return null;
+		}
+		if ( 'on' === ( \wp_slimstat::$settings['ignore_prefetch'] ?? 'on' ) && Processor::is_prefetch() ) {
+			return null;
+		}
 		[$ip, $otherIp] = Utils::getRemoteIp();
 		if (Processor::isIpExcluded($ip, $otherIp)) { return null; }
+		if ($activate) {
+			$activated = self::markPageview(array_merge($row, ['browser_type' => 0, 'notes' => ['ec:activated']]));
+			$notes = '[' . implode('][', $activated['notes']) . ']';
+			// One conditional write per consumed page; no options or per-request timer writes.
+			$written = $db->query($db->prepare(
+				"UPDATE {$table} SET notes = CONCAT(notes, %s) WHERE id = %d AND visit_id = %d AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND notes NOT LIKE %s",
+				$notes, $row['id'], (int) $cookie, '%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', '%[ec:activated]%'
+			));
+			if (false === $written) { throw new \RuntimeException('Ecommerce page activation write failed.'); }
+			// Another callback may have promoted it; recheck all guards without another write.
+			if (0 === $written) { return self::trackedPage(false); }
+			$row['notes'] .= $notes;
+		}
 		return $row;
 	}
 

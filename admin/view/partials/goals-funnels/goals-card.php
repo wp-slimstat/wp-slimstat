@@ -67,10 +67,11 @@ $show_upsell = $at_max && !$is_pro;
                 $results       = $goal_active ? wp_slimstat_db::get_goal_results($goal) : ['uniques' => 0, 'total' => 0, 'cr' => 0];
                 $uniques       = (int) ($results['uniques'] ?? 0);
                 $total         = (int) ($results['total'] ?? 0);
-                $cr            = $results['cr'] ?? 0;
                 // CR denominator: all unique visitors in range. ?? 0 tolerates a
                 // stale pre-#13 transient that lacks the key (the line just hides). (#13)
                 $total_visitors = (int) ($results['total_visitors'] ?? 0);
+                // Round directly to the displayed precision, not from the cached two-decimal rate.
+                $cr = $total_visitors > 0 ? round((100 * $uniques) / $total_visitors, 1) : ($results['cr'] ?? 0);
                 $goal_id_attr  = esc_attr((string) ($goal['id'] ?? ''));
                 ?>
                 <li class="slimstat-gf-goal"

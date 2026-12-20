@@ -234,6 +234,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
 
     // Permalink: find post title, if available
     if (!empty($results[$i]['resource'])) {
+        $resource_filter = rawurlencode($results[$i]['resource']);
         $resource_url = wp_slimstat_reports::get_resource_url($results[$i]['resource'], $results[$i]['blog_id'] ?? null);
         if (isset($results[$i]['blog_id'])) {
             $results[$i]['resource'] = get_site_url($results[$i]['blog_id']) . $results[$i]['resource'];
@@ -242,8 +243,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $resource_title = wp_slimstat_reports::get_resource_title($results[$i]['resource']);
         }
 
-        $results[$i]['resource'] = rawurldecode($results[$i]['resource']);
-        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($resource_url) . "'></a> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $results[$i]['resource']) . "'><span dir='auto'>" . esc_html($resource_title) . '</span></a>';
+        $results[$i]['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url($resource_url) . "'></a> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $resource_filter) . "'><span dir='auto'>" . esc_html($resource_title) . '</span></a>';
     } else {
         if (!empty($results[$i]['notes'])) {
             $exploded_notes = explode('][', substr($results[$i]['notes'], 1, -1));

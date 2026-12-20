@@ -18,7 +18,7 @@
             menuLabels.forEach(function (label) { menuObserver.observe(label); });
         }
     }
-    var storageKey = 'slimstat-promotions:6.0:' + (config.scope || '');
+    var storageKey = 'slimstat-promotions:' + (config.release || '') + ':' + (config.scope || '');
     document.querySelectorAll('#adminmenu a[href*="page=slimpro"]').forEach(function (link) {
         var url = new URL(link.href, location.href);
         url.searchParams.set('utm_campaign', 'menu'); url.searchParams.set('utm_content', 'sidebar');
@@ -28,16 +28,16 @@
     try { counts = JSON.parse(sessionStorage.getItem(storageKey) || '{}'); } catch (e) { counts = {}; }
     function record(link, event) {
         if (!config.scope || document.visibilityState !== 'visible') return;
-        var url = new URL(link.href, location.href);
-        var campaign = url.searchParams.get('utm_campaign');
-        var content = url.searchParams.get('utm_content');
+        var url = new URL(link.href || location.href, location.href);
+        var campaign = link.dataset.promotionCampaign || url.searchParams.get('utm_campaign');
+        var content = link.dataset.promotionContent || url.searchParams.get('utm_content');
         if (!campaign || !content) return;
         var key = [config.page, campaign, content, config.edition, event].join(':');
         if (event === 'impression' && counts[key]) return;
         counts[key] = (counts[key] || 0) + 1;
         try { sessionStorage.setItem(storageKey, JSON.stringify(counts)); } catch (e) { /* Storage can be disabled. */ }
         document.dispatchEvent(new CustomEvent('slimstat:promotion', {detail: {
-            event: event, page: config.page, campaign: campaign, content: content, edition: config.edition, release: '6.0'
+            event: event, page: config.page, campaign: campaign, content: content, edition: config.edition, release: config.release || ''
         }}));
     }
     var observed = new WeakSet();
@@ -64,13 +64,13 @@
     function scan() {
         attributeLinks();
         if (!observer || !config.scope) return;
-        document.querySelectorAll('a[href*="utm_campaign="][href*="utm_content="]').forEach(function (link) {
+        document.querySelectorAll('a[href*="utm_campaign="][href*="utm_content="], [data-promotion-campaign]').forEach(function (link) {
             if (!observed.has(link)) { observed.add(link); observer.observe(link); }
         });
     }
     document.addEventListener('visibilitychange', function () {
         if (document.visibilityState === 'visible') {
-            document.querySelectorAll('a[href*="utm_campaign="][href*="utm_content="]').forEach(function (link) {
+            document.querySelectorAll('a[href*="utm_campaign="][href*="utm_content="], [data-promotion-campaign]').forEach(function (link) {
                 if (observer) { observer.unobserve(link); observer.observe(link); }
             });
         }
@@ -101,15 +101,39 @@
         var dismiss = event.target.closest('.slimstat-release-dismiss');
         if (dismiss) {
             var bar = dismiss.closest('#slimstat-notice-latest-news');
+            if (dismiss.disabled) return;
+            var keepFocus = bar.contains(document.activeElement);
+            var focusMoved = false;
+            var onFocus = function (e) { if (!bar.contains(e.target)) focusMoved = true; };
+            document.addEventListener('focusin', onFocus);
+            var controller = new AbortController();
+            var timeout = setTimeout(function () { controller.abort(); }, 20000);
             dismiss.disabled = true;
-            fetch(bar.dataset.ajaxUrl, {method: 'POST', credentials: 'same-origin', body: new URLSearchParams({
-                action: 'slimstat_notice_latest_news', security: bar.dataset.dismissNonce
+            fetch(bar.dataset.ajaxUrl, {method: 'POST', credentials: 'same-origin', signal: controller.signal, body: new URLSearchParams({
+                action: 'slimstat_dismiss_notice', key: bar.dataset.noticeKey,
+                stamp: bar.dataset.noticeStamp, snooze: '0', nonce: bar.dataset.noticeNonce
             })}).then(function (response) { if (!response.ok) throw new Error(); return response.json(); }).then(function (result) {
                 if (!result.success) throw new Error();
+                record(bar, 'dismiss');
                 bar.remove();
+                if (keepFocus && !focusMoved) {
+                    var heading = document.querySelector('#wpbody-content .wrap h1');
+                    if (heading) {
+                        var previousTabindex = heading.getAttribute('tabindex');
+                        heading.setAttribute('tabindex', '-1');
+                        heading.focus({preventScroll: true});
+                        heading.addEventListener('blur', function () {
+                            if (previousTabindex === null) heading.removeAttribute('tabindex');
+                            else heading.setAttribute('tabindex', previousTabindex);
+                        }, {once: true});
+                    }
+                }
             }).catch(function () {
                 dismiss.disabled = false;
                 bar.querySelector('[role="status"]').textContent = config.dismissError || '';
+            }).finally(function () {
+                clearTimeout(timeout);
+                document.removeEventListener('focusin', onFocus);
             });
         }
         var link = event.target.closest('a[href]');

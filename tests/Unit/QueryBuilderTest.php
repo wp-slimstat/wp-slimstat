@@ -415,7 +415,64 @@ class QueryBuilderTest extends WpSlimstatTestCase
         $sql = \wp_slimstat_db::get_single_where_clause('resource', 'contains', '100%');
 
         $this->assertStringContainsString('LIKE', $sql);
-        $this->assertStringContainsString(addslashes('100\%25'), $sql, 'resource is URL-encoded before LIKE escaping');
+        $this->assertStringContainsString(addslashes('100\%'), $sql, 'Stored percent signs remain literal in resource filters');
+    }
+
+    /** @dataProvider resourceFilterValues */
+    public function test_resource_filter_matches_stored_url(string $input, string $stored): void
+    {
+        $this->assertSame("resource = '" . addslashes($stored) . "'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'equals', $input));
+        $this->assertSame("resource <> '" . addslashes($stored) . "'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'is_not_equal_to', $input));
+        $contains = "resource LIKE '%" . addslashes(addcslashes($stored, '_%\\')) . "%' ESCAPE 0x5c";
+        if ('/a+b/100%/' === $input) {
+            $contains = '(' . $contains . " OR resource LIKE '%" . addslashes(addcslashes('/a%20b/100%/', '_%\\')) . "%' ESCAPE 0x5c)";
+        }
+        $this->assertSame($contains, \wp_slimstat_db::get_single_where_clause('resource', 'contains', $input));
+    }
+
+    /** @dataProvider plusFragments */
+    public function test_resource_plus_fragments_keep_both_literal_and_space_matches(string $operator, string $input, string $alternate, string $join): void
+    {
+        $sql = \wp_slimstat_db::get_single_where_clause('resource', $operator, $input, 's');
+        $negative = 'does_not_contain' === $operator;
+        $prefix = in_array($operator, ['contains', 'does_not_contain', 'ends_with'], true) ? '%' : '';
+        $suffix = in_array($operator, ['contains', 'does_not_contain', 'starts_with'], true) ? '%' : '';
+        $like = $prefix || $suffix;
+        $comparison = $like ? ($negative ? 'NOT LIKE' : 'LIKE') : ('is_not_equal_to' === $operator ? '<>' : '=');
+        $clause = static function (string $value) use ($prefix, $suffix, $like, $comparison): string {
+            $bound = $prefix . ($like ? addcslashes($value, '_%\\') : $value) . $suffix;
+            return "s.resource $comparison '" . addslashes($bound) . "'" . ($like ? ' ESCAPE 0x5c' : '');
+        };
+        $this->assertSame('(' . $clause($input) . $join . $clause($alternate) . ')', $sql);
+    }
+
+    public static function plusFragments(): array
+    {
+        return [
+            ['contains', 'hello+world', 'hello%20world', ' OR '],
+            ['starts_with', 'hello+', 'hello%20', ' OR '],
+            ['ends_with', '+world', '%20world', ' OR '],
+            ['contains', 'qa+%26', 'qa%20%26', ' OR '],
+            ['does_not_contain', 'hello+world', 'hello%20world', ' AND '],
+            ['equals', '/a+b/?s=hello+world', '/a+b/?s=hello%20world', ' OR '],
+            ['is_not_equal_to', '/a+b/?s=hello+world', '/a+b/?s=hello%20world', ' AND '],
+            ['contains', '/a+b/?s=hello+world', '/a+b/?s=hello%20world', ' OR '],
+        ];
+    }
+
+    public static function resourceFilterValues(): array
+    {
+        return [
+            'plain permalink' => ['/wordpress/?page_id=3401', '/wordpress/?page_id=3401'],
+            'query separators' => ['/?p=12&preview=true', '/?p=12&preview=true'],
+            'path plus and percent' => ['/a+b/100%/', '/a+b/100%/'],
+            'encoded unicode' => ['/caf%c3%a9/', '/caf%c3%a9/'],
+            'decoded unicode' => ['/café/', '/caf%c3%a9/'],
+            'space' => ['/a b/', '/a%20b/'],
+            'quote' => ["/?s=O'Reilly", "/?s=O'Reilly"],
+        ];
     }
 
     public function test_literal_like_operators_escape_wildcards_and_backslashes(): void
@@ -438,6 +495,17 @@ class QueryBuilderTest extends WpSlimstatTestCase
             $this->assertSame("browser " . $sqlOperator . " '" . $pattern . "'",
                 \wp_slimstat_db::get_single_where_clause('browser', $operator, $pattern));
         }
+    }
+
+    public function test_leading_case_sensitive_regex_flag_uses_legacy_compatible_sql(): void
+    {
+        $pattern = '^' . preg_quote('/review-case/?edition=US+') . '$';
+        foreach (['matches' => 'REGEXP', 'does_not_match' => 'NOT REGEXP'] as $operator => $sqlOperator) {
+            $sql = \wp_slimstat_db::get_single_where_clause('resource', $operator, '(?-i)' . $pattern, 's');
+            $this->assertSame("CONVERT(s.resource USING utf8mb4) COLLATE utf8mb4_bin $sqlOperator '" . addslashes($pattern) . "'", $sql);
+        }
+        $this->assertSame("resource = '(?-i)/literal/'",
+            \wp_slimstat_db::get_single_where_clause('resource', 'equals', '(?-i)/literal/'));
     }
 
     /**

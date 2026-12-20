@@ -230,10 +230,26 @@ class OptionalMigrationTest extends WpSlimstatTestCase
         $this->assertSame(1, get_transient($key));
         $this->assertSame([], $manager->runAll());
         $manager->forgetProbe();
-        \Brain\Monkey\Functions\stubs(['get_current_blog_id' => 1, 'get_current_user_id' => 1, 'get_user_meta' => [], 'update_user_meta' => true]);
+        \Brain\Monkey\Functions\stubs(['get_current_blog_id' => 1, 'get_current_user_id' => 1, 'get_user_meta' => [], 'update_user_meta' => true, 'delete_user_meta' => true]);
         $manager->dismissNotice();
         $manager->resetDismissal();
         $this->assertSame(1, get_transient($key));
+    }
+
+    public function test_dismissal_reset_clears_current_and_legacy_migration_preferences_only(): void
+    {
+        $records = ['slimstat_notice_dismissals_1' => ['migration' => ['stamp' => 'old', 'until' => 0], 'tracking' => ['stamp' => 'keep', 'until' => 0]]];
+        \Brain\Monkey\Functions\stubs(['get_current_blog_id' => 1, 'get_current_user_id' => 7]);
+        \Brain\Monkey\Functions\when('get_user_meta')->alias(static function ($user, $key) use (&$records) { return $records[$key] ?? ''; });
+        \Brain\Monkey\Functions\when('update_user_meta')->alias(static function ($user, $key, $value) use (&$records) { $records[$key] = $value; return true; });
+        \Brain\Monkey\Functions\when('delete_user_meta')->alias(static function ($user, $key) use (&$records) { unset($records[$key]); return true; });
+        $manager = $this->manager([$this->offered()]);
+        $manager->dismissNotice();
+        $this->assertSame(0, $records['slimstat_notice_dismissals_1']['migration']['until']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $records['slimstat_notice_dismissals_1']['migration']['stamp']);
+        $records['slimstat_notice_dismissals_1_migration'] = ['stamp' => 'stale', 'until' => 0];
+        $manager->resetDismissal();
+        $this->assertSame(['slimstat_notice_dismissals_1' => ['tracking' => ['stamp' => 'keep', 'until' => 0]]], $records);
     }
 
     public function test_width_repair_manager_cannot_stamp_blocked_or_unreadable_columns_complete(): void

@@ -149,7 +149,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'             => 'top',
                     'columns'          => 'ip',
-                    'where'            => '(dt_out > ' . (date_i18n('U') - 300) . ') OR (dt > ' . (date_i18n('U') - 300) . ')',
+                    'where'            => '(dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ')',
                     'order_by'         => 'MAX(dt) DESC',
                     'more_select'      => 'MAX(dt) AS dt',
                     'use_date_filters' => false,
@@ -270,7 +270,7 @@ class wp_slimstat_reports
                     'columns' => 'username',
                     // Group OR conditions explicitly to help MySQL use indexes effectively
                     // AND filter excludes anonymous/empty usernames from the deduplication
-                    'where'            => '((dt_out > ' . (date_i18n('U') - 300) . ') OR (dt > ' . (date_i18n('U') - 300) . ')) AND username <> "" AND username IS NOT NULL',
+                    'where'            => '((dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ')) AND username <> "" AND username IS NOT NULL',
                     'use_date_filters' => false,
                     'raw'              => ['wp_slimstat_db', 'get_top'],
                     'empty_title'      => __('No logged-in users in the last 5 minutes.', 'wp-slimstat'),
@@ -870,8 +870,8 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'      => 'top',
-                    'columns'   => 'TRIM( TRAILING "/" FROM resource )',
-                    'as_column' => 'resource',
+                    'columns'   => 'resource',
+                    'filter_op' => 'matches',
                     'where'     => 'content_type <> "404"',
                     'having'    => 'HAVING COUNT(visit_id) = 1',
                     'raw'       => ['wp_slimstat_db', 'get_top'],
@@ -1111,7 +1111,7 @@ class wp_slimstat_reports
         // Don't show the header buttons on the frontend
         if (is_admin() && !$hide_header) {
             // Show the refresh button only if the time range is not in the past
-            if (wp_slimstat_db::$filters_normalized['utime']['end'] >= date_i18n('U') - 300) {
+            if (wp_slimstat_db::$filters_normalized['utime']['end'] >= wp_slimstat::now() - 300) {
                 $header_buttons = '<a class="noslimstat refresh" title="' . esc_attr__('Refresh', 'wp-slimstat') . '" href="' . esc_url(self::fs_url()) . '"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.44215 9.33359C2.50187 5.19973 5.89666 1.875 10.0656 1.875C12.8226 1.875 15.239 3.32856 16.5777 5.50601C16.7584 5.80006 16.6666 6.18499 16.3726 6.36576C16.0785 6.54654 15.6936 6.45471 15.5128 6.16066C14.3937 4.34037 12.3735 3.125 10.0656 3.125C6.57859 3.125 3.75293 5.89808 3.69234 9.33181L4.02599 9.00077C4.27102 8.75765 4.66675 8.75921 4.90986 9.00424C5.15298 9.24928 5.15143 9.645 4.90639 9.88812L3.50655 11.277C3.26288 11.5188 2.86982 11.5188 2.62614 11.277L1.2263 9.88812C0.981267 9.645 0.979713 9.24928 1.22283 9.00424C1.46595 8.75921 1.86167 8.75765 2.10671 9.00077L2.44215 9.33359ZM16.4885 8.72215C16.732 8.4815 17.1238 8.4815 17.3672 8.72215L18.7724 10.111C19.0179 10.3537 19.0202 10.7494 18.7776 10.9949C18.5349 11.2404 18.1392 11.2427 17.8937 11.0001L17.5521 10.6624C17.4943 14.8003 14.0846 18.125 9.90191 18.125C7.13633 18.125 4.71134 16.6725 3.3675 14.4949C3.18622 14.2012 3.2774 13.8161 3.57114 13.6348C3.86489 13.4535 4.24997 13.5447 4.43125 13.8384C5.5545 15.6586 7.58316 16.875 9.90191 16.875C13.4071 16.875 16.2433 14.0976 16.302 10.6641L15.962 11.0001C15.7165 11.2427 15.3208 11.2404 15.0782 10.9949C14.8355 10.7494 14.8378 10.3537 15.0833 10.111L16.4885 8.72215Z" fill="#676E74"/></svg></a>';
             }
 
@@ -1203,7 +1203,7 @@ class wp_slimstat_reports
         $pagination = '<p class="pagination"><span class="slimstat-pagination-range" dir="auto">' . sprintf(/* translators: 1: first displayed row, 2: last displayed row, 3: total row count. */
                 __('%1$s–%2$s of %3$s', 'wp-slimstat'), number_format_i18n($effective_start + 1), number_format_i18n($endpoint), number_format_i18n($_count_all_results) . (($_count_all_results == wp_slimstat::$settings['limit_results']) ? '+' : '')) . '</span>';
 
-        if ($_show_refresh_countdown && wp_slimstat::$settings['refresh_interval'] > 0 && wp_slimstat_db::$filters_normalized['utime']['end'] >= date_i18n('U') - 300) {
+        if ($_show_refresh_countdown && wp_slimstat::$settings['refresh_interval'] > 0 && wp_slimstat_db::$filters_normalized['utime']['end'] >= wp_slimstat::now() - 300) {
             $pagination .= ' <span class="refresh-countdown">' . __('Refresh in', 'wp-slimstat') . ' <i class="refresh-timer"></i></span>';
         }
 
@@ -1762,6 +1762,10 @@ class wp_slimstat_reports
 
                 if (is_admin()) {
                     $column_value         = is_array($results[$i]) && isset($results[$i][$_args['columns']]) ? (string) $results[$i][$_args['columns']] : '';
+                    if ('resource' === $_args['columns'] && 'matches' === $_args['filter_op']) {
+                        // A selected stored URL must not expand query '+' into a space variant.
+                        $column_value = '^' . preg_quote($column_value) . '$';
+                    }
                     $encoded_column_value = rawurlencode($column_value);
                     $element_value        = "<a class='slimstat-filter-link' href='" . self::fs_url($_args['columns'] . ' ' . $_args['filter_op'] . ' ' . $encoded_column_value) . sprintf("'><span dir='auto'>%s</span></a>", $element_value);
                 }
@@ -2599,7 +2603,7 @@ class wp_slimstat_reports
                 $base_url = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
             }
 
-            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . $a_result['resource']) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
+            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . rawurlencode($a_result['resource'] ?? '')) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
 
             $group_markup = [];
             if (!empty($a_result['column_group'])) {
@@ -3048,7 +3052,7 @@ class wp_slimstat_reports
                     continue;
                 }
 
-                $filter_value = 0 === strpos($a_filter_label, 'utm_') || 'traffic_source' === $a_filter_label
+                $filter_value = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true)
                     ? $a_filter_details[1] : str_replace('\\', '', $a_filter_details[1]);
                 $a_filter_value_no_slashes = in_array($a_filter_details[0], wp_slimstat_db::$valueless_operators, true) ? '' : htmlentities($filter_value, ENT_QUOTES, 'UTF-8');
                 $filters_html .= '<li>' . strtolower(wp_slimstat_db::$columns_names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . wp_slimstat_db::$columns_names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
@@ -3120,7 +3124,7 @@ class wp_slimstat_reports
         // Columns
         if (!empty($fn['columns'])) {
             foreach ($fn['columns'] as $a_key => $a_filter) {
-                $value = 0 === strpos($a_key, 'utm_') || 'traffic_source' === $a_key
+                $value = 0 === strpos($a_key, 'utm_') || in_array($a_key, ['traffic_source', 'resource'], true)
                     ? $a_filter[1] : str_replace('=', '%3D', $a_filter[1]);
                 $request_uri .= sprintf('&amp;fs%%5B%s%%5D=', $a_key) . urlencode($a_filter[0] . ' ' . $value);
             }
@@ -3166,7 +3170,7 @@ class wp_slimstat_reports
         $_resource = $_resource ?? '';
 
         if ('on' != wp_slimstat::$settings['convert_resource_urls_to_titles']) {
-            return htmlentities(urldecode($_resource), ENT_QUOTES, 'UTF-8');
+            return htmlentities(rawurldecode($_resource), ENT_QUOTES, 'UTF-8');
         }
 
         // Do we already have this value in our transient cache?

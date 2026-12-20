@@ -50,6 +50,7 @@ phpstan-baseline.neon
 /vendor/antecedent
 
 # Docs (wp.org uses readme.txt)
+AGENTS.md
 CHANGELOG.md
 CONTRIBUTING.md
 README.md

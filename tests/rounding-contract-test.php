@@ -1210,6 +1210,39 @@ $controls[] = [
         . ([] === $rc_shape_bad ? '' : ' — ' . implode('; ', $rc_shape_bad)),
 ];
 
+// Execute the card's value preparation and formatter together: the database's two-decimal
+// rate must not be rounded a second time to one decimal (12908/12915 is 99.9%, not 100.0%).
+$card = (string) file_get_contents($plugin_root . '/admin/view/partials/goals-funnels/goals-card.php');
+$prepared = preg_match('/(\$uniques\s*=.*?)(?=\$goal_id_attr\s*=)/s', $card, $preparation);
+$format_calls = array_values(array_filter(rc_rounding_calls($card), static function (array $call): bool {
+    return $call['name'] === 'number_format_i18n' && strpos($call['args'], '$cr') !== false;
+}));
+if (!$prepared || count($format_calls) !== 1) {
+    $failures[] = 'goal card: cannot locate the actual metric preparation and formatter';
+} else {
+    foreach ([
+        [12908, 12915, 99.95, '99.9'],
+        [9949, 100000, 9.95, '9.9'],
+        [23, 80, 28.75, '28.8'],
+        [1, 1, 100.0, '100'],
+        [0, 0, 0.0, '0'],
+        [1, null, 12.3, '12.3'], // A legacy transient may lack the denominator.
+    ] as [$matched, $visitors, $cached_cr, $expected]) {
+        $results = ['uniques' => $matched, 'total' => $matched, 'cr' => $cached_cr];
+        if ($visitors !== null) {
+            $results['total_visitors'] = $visitors;
+        }
+        $got = (static function (array $results, string $setup, string $args): string {
+            eval($setup);
+            return eval('return number_format(' . $args . ', ".", "");');
+        })($results, $preparation[1], $format_calls[0]['args']);
+        $checks++;
+        if ($got !== $expected) {
+            $failures[] = "goal card: {$matched}/{$visitors} renders {$got}, expected {$expected}";
+        }
+    }
+}
+
 // ── Report ───────────────────────────────────────────────────────────────────────────────────
 
 echo "CONTROLS\n";

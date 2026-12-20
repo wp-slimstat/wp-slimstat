@@ -1,0 +1,98 @@
+[
+  {
+    "engine": "firefox",
+    "width": 1440,
+    "kind": "dashboard",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 603,
+      "client": 603
+    },
+    "expanded": {
+      "scroll": 603,
+      "client": 603
+    },
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 1440,
+    "kind": "editor",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 248,
+      "client": 248
+    },
+    "expanded": {
+      "scroll": 248,
+      "client": 248
+    },
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 1440,
+    "kind": "order",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 938,
+      "client": 938
+    },
+    "expanded": {
+      "scroll": 938,
+      "client": 938
+    },
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "kind": "dashboard",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 366,
+      "client": 366
+    },
+    "expanded": {
+      "scroll": 366,
+      "client": 366
+    },
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "kind": "editor",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 358,
+      "client": 358
+    },
+    "expanded": {
+      "scroll": 358,
+      "client": 358
+    },
+    "errors": []
+  },
+  {
+    "engine": "firefox",
+    "width": 390,
+    "kind": "order",
+    "tier": "pro",
+    "violations": [],
+    "overflow": {
+      "scroll": 348,
+      "client": 348
+    },
+    "expanded": {
+      "scroll": 348,
+      "client": 348
+    },
+    "errors": []
+  }
+]

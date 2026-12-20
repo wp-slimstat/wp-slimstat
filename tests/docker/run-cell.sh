@@ -135,6 +135,18 @@ wpc user create dordane dordane@example.com --role=author --user_pass=testpass12
 wpc rewrite structure '/%postname%/' --hard >>"$ART/activate.log" 2>&1 || true
 wpc rewrite flush --hard                     >>"$ART/activate.log" 2>&1 || true
 
+# Pro reports require an entitlement. Use the existing local license fixture before
+# checking provider registration; an unlicensed report being absent is correct behavior.
+mkdir -p "$WP_DIR/wp-content/mu-plugins"
+cp "$PLUGIN_SRC/tests/e2e/helpers/license-fixture-mu-plugin.php" "$WP_DIR/wp-content/mu-plugins/qualification-license.php" || { fail 'license fixture copy failed'; exit 1; }
+wpc config set SLIMSTAT_E2E_TESTING true --raw >>"$ART/activate.log" 2>&1 || { fail 'license fixture guard failed'; exit 1; }
+wpc eval 'wp_set_current_user(get_user_by("login", "admin")->ID); $_POST["state"]="valid"; do_action("wp_ajax_e2e_license");' >"$ART/license-fixture.json" 2>"$ART/license-fixture-error.log" || { fail 'license fixture failed'; exit 1; }
+python3 - "$ART/license-fixture.json" <<'PYLICENSE' || { fail 'licensed Pro prerequisite not established'; exit 1; }
+import json,sys
+result=json.load(open(sys.argv[1]))
+assert result.get('success') is True and result.get('data',{}).get('state') == 'valid', result
+PYLICENSE
+
 # ── (a) plugins active ──────────────────────────────────────────────────────
 wpc plugin list --status=active --field=name > "$ART/active-plugins.txt" 2>/dev/null
 grep -q '^wp-slimstat$' "$ART/active-plugins.txt"        || fail "wp-slimstat not active"
