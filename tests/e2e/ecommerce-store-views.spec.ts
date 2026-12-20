@@ -71,9 +71,10 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await builder.getByRole('combobox', { name: 'Value', exact: true }).selectOption('GB');
     await builder.getByRole('button', { name: 'Create on Overview' }).click();
     await expect(page).toHaveURL(/page=slimview2/);
-    await page.goto('/wp-admin/admin.php?' + overview);
+    await expect(page).toHaveURL(new RegExp('from=' + day));
+    await expect(page).toHaveURL(/#slim_p10_view_[a-f0-9]{32}$/);
     const box = page.locator('[id^=slim_p10_view_]').filter({ hasText: /QA UK product\s*sales/ });
-    await box.scrollIntoViewIfNeeded();
+    await expect(box).toBeInViewport();
     await expect(box).toContainText('60.00');
     await expect(box).not.toContainText('65.00'); // Product subtotal excludes the order's fee.
 
