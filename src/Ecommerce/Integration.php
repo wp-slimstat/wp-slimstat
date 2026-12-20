@@ -727,6 +727,7 @@ final class Integration
 
 	public static function exportPersonalData($email, $page = 1): array
 	{
+		if (!is_string($email) || !is_email($email)) { return ['data' => [], 'done' => true]; }
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
@@ -774,6 +775,9 @@ final class Integration
 	public static function erase($email, $page = 1, string $column = 'email'): array
 	{
 		if (!in_array($column, ['email', 'ip'], true)) { throw new \InvalidArgumentException('Unknown privacy identifier.'); }
+		if ('email' === $column && (!is_string($email) || !is_email($email))) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';

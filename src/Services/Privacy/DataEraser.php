@@ -15,10 +15,9 @@ use SlimStat\Heatmap\Store;
  * email address through WordPress Privacy Tools. The IP helper is for verified
  * administrator requests; WordPress itself verifies requests by email only.
  *
- * Erasure strategy:
- * - Deletes pageviews and events associated with the email
- * - Removes personal identifiers (email, username, IP) from remaining records
- * - Preserves anonymized aggregated data for statistics
+ * Email erasure deletes matching pageviews and events, including archives.
+ * The separate IP helper clears selected identity fields and retains pageviews;
+ * it does not inspect arbitrary personal content in URLs, events or labels.
  *
  * @since 5.4.0
  */
@@ -33,6 +32,9 @@ class DataEraser
 	 */
 	public static function erasePageviews($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$items_removed = false;
 		$messages = [];
@@ -115,6 +117,9 @@ class DataEraser
 	 */
 	public static function eraseEvents($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
 		$items_removed = false;
@@ -239,7 +244,7 @@ class DataEraser
                 \wp_slimstat::bump_data_version();
                 $messages[] = sprintf(
                     /* translators: 1: anonymized record count, 2: IP address. */
-                    __('Anonymized %1$d record(s) with IP %2$s in SlimStat.', 'wp-slimstat'),
+                    __('Cleared IP and visitor identity fields in %1$d pageview record(s) matching %2$s.', 'wp-slimstat'),
                     $updated, $ip_address
                 );
             }

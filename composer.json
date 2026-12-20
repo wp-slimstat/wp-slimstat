@@ -62,7 +62,7 @@
   },
   "scripts": {
     "test:privacy-url-redaction": "php tests/privacy-url-redaction-test.php",
-    "test:privacy-data-wp": "wp eval-file tests/privacy-data-wp-test.php",
+    "test:privacy-data-wp": ["wp eval-file tests/privacy-data-wp-test.php", "wp eval-file tests/privacy-stored-data-wp-test.php"],
     "test:privacy-review-wp": "wp eval-file tests/privacy-review-wp-test.php",
     "test:pcp-regressions": "php tests/pcp-core-assets-test.php && php tests/dbip-stream-failure-test.php && php tests/phpcs-ignore-placement-test.php",
     "test:front-end-option-budget": "php tests/front-end-option-read-budget-test.php",
@@ -499,6 +499,8 @@
       "@test:dashboard-deferred-reports",
       "@test:privacy-export-archive",
       "@test:privacy-url-redaction",
+      "php tests/privacy-stored-data-test.php",
+      "php tests/privacy-empty-subject-test.php",
       "@test:privacy-audit-evidence"
     ],
     "test:unit": "phpunit --configuration phpunit.xml.dist --testsuite=Unit --log-junit build/junit-unit.xml",

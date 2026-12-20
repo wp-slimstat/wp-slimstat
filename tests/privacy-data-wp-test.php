@@ -17,6 +17,24 @@ $saved_purge = get_option(wp_slimstat::LAST_PURGE_OK_OPTION, 0);
 $saved_detail = get_option('slimstat_tracker_error_detail', '');
 $check = static function ($condition, $message) { if (!$condition) { throw new RuntimeException($message); } };
 try {
+    foreach (['', ' ', null, [], 'not-an-email'] as $invalid_subject) {
+        foreach ([
+            [\SlimStat\Services\Privacy\DataExporter::class, 'exportPageviews'],
+            [\SlimStat\Services\Privacy\DataExporter::class, 'exportEvents'],
+            [\SlimStat\Heatmap\Store::class, 'exportPersonalData'],
+            [\SlimStat\Ecommerce\Integration::class, 'exportPersonalData'],
+        ] as $callback) {
+            $check($callback($invalid_subject) === ['data' => [], 'done' => true], 'invalid email must not export anonymous visitors');
+        }
+        foreach ([
+            [\SlimStat\Services\Privacy\DataEraser::class, 'erasePageviews'],
+            [\SlimStat\Services\Privacy\DataEraser::class, 'eraseEvents'],
+            [\SlimStat\Heatmap\Store::class, 'erase'],
+            [\SlimStat\Ecommerce\Integration::class, 'erase'],
+        ] as $callback) {
+            $check($callback($invalid_subject) === ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true], 'invalid email must not erase anonymous visitors');
+        }
+    }
     $fresh = wp_slimstat::get_fresh_defaults();
     $check(!\SlimStat\Migration\LegacySettings5460::apply($fresh, SLIMSTAT_ANALYTICS_VERSION, false, false)['ran'], 'first page after activation needs no legacy migration write');
     $check('' === wp_slimstat::get_fresh_defaults()['rest_api_tokens'], 'new installs do not enable report token access');

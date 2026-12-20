@@ -104,6 +104,22 @@ $GLOBALS['allowed'] = true;
 eval($boundary);
 check(1 === $GLOBALS['writes'] && ['gdpr_enabled' => 'on', 'anonymize_ip' => 'no', 'set_tracker_cookie' => 'on', 'privacy_review_notice' => 'no'] === wp_slimstat::$settings, 'review changed a privacy setting');
 // The privacy-safe button stores the five new-install privacy values, and only on an authorized request.
+eval('namespace SlimStat\\Services\\Privacy; class StoredDataScan { public static function advance($restart) { $GLOBALS["scans"]++; return []; } }');
+foreach ([['valid', false, 'restart'], ['invalid', true, 'restart'], ['valid', true, ['restart']]] as [$nonce, $allowed, $operation]) {
+    $_REQUEST = ['slimstat_update_settings' => $nonce];
+    $_GET = ['action' => 'scan-stored-data'];
+    $_POST = ['slimstat_update_settings' => $nonce, 'slimstat_scan' => $operation];
+    $GLOBALS['allowed'] = $allowed;
+    $GLOBALS['scans'] = $GLOBALS['writes'] = 0;
+    try { eval($boundary); } catch (LogicException $error) { /* authorization or invalid payload */ }
+    check(0 === $GLOBALS['scans'] && 0 === $GLOBALS['writes'], 'stored-data scan ran without authorization or with invalid input');
+}
+$_POST = [];
+$GLOBALS['allowed'] = true;
+$_REQUEST = ['slimstat_update_settings' => 'valid'];
+try { eval($boundary); throw new RuntimeException('GET started a scan'); }
+catch (LogicException $error) { check('Invalid scan request.' === $error->getMessage(), 'wrong GET scan denial'); }
+
 $safe = \SlimStat\Services\SettingsStatus::SAFE_PRIVACY;
 check(['gdpr_enabled' => 'on', 'anonymize_ip' => 'on', 'set_tracker_cookie' => 'off', 'do_not_track' => 'on', 'mask_personal_data' => 'on'] === $safe, 'the privacy-safe set changed');
 $upgraded = ['gdpr_enabled' => 'off', 'anonymize_ip' => 'off', 'set_tracker_cookie' => 'on', 'hash_ip' => 'off', 'consent_integration' => 'wp_consent_api', 'auto_purge' => '0', 'archive_retention_days' => '0', 'geolocation_provider' => 'maxmind'];
@@ -166,7 +182,9 @@ $message = $erase(' 203.0.113.9 ', [$page(500, false), $page(37, true)]);
 check([['203.0.113.9', 1], ['203.0.113.9', 2]] === $GLOBALS['erase_calls'], 'erase by IP must page until the eraser reports done');
 check(false !== strpos($message[0], '537') && false !== strpos($message[0], '203.0.113.9') && 'error' !== ($message[1] ?? 'info'), 'erase by IP must report how many records it anonymized');
 $message = $erase('2001:db8::1', [$page(0, true)]);
-check([['2001:db8::1', 1]] === $GLOBALS['erase_calls'] && false === strpos($message[0], 'Anonymized'), 'an address with no stored personal data must say so');
+check([['2001:db8::1', 1]] === $GLOBALS['erase_calls'] && false !== strpos($message[0], 'Other stored data was not checked'), 'no IP match must not claim there is no personal data');
+$message = $erase('203.0.113.9', array_fill(0, 40, $page(0, false)));
+check(40 === count($GLOBALS['erase_calls']) && false !== strpos($message[0], 'More records remain'), 'pending related-data cleanup must request another pass even before any pageview fields change');
 $message = $erase('203.0.113.9', [$page(500, false), new WP_Error(), $page(1, true)]);
 check(2 === count($GLOBALS['erase_calls']) && ['erase failed', 'error'] === array_slice($message, 0, 2), 'a failed erase must stop and report the eraser\'s own error');
 $message = $erase('203.0.113.9', [new RuntimeException('Ecommerce privacy erasure failed.')]);

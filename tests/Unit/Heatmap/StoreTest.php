@@ -184,6 +184,7 @@ class StoreTest extends WpSlimstatTestCase
 	/** Heatmap rows reach a person only through the pageview, so they are erased first. */
 	public function test_eraser_runs_before_pageviews_and_only_once_tables_exist(): void
 	{
+		Functions\expect('is_email')->once()->with("o'neil@example.com")->andReturn("o'neil@example.com");
 		$existing = ['slimstat-events' => [], 'slimstat-pageviews' => []];
 		self::assertSame($existing, Store::erasers($existing));
 

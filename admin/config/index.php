@@ -666,9 +666,9 @@ $settings = [
                 'type'  => 'section_header',
             ],
             'delete_all_records' => [
-                'title'             => __('Delete all records', 'wp-slimstat'),
+                'title'             => __('Delete active records', 'wp-slimstat'),
                 'type'              => 'plain-text',
-                'after_input_field' => '<a class="button-link button-link-delete" href="' . wp_slimstat_admin::$config_url . $current_tab . '&amp;action=truncate-table&amp;slimstat_update_settings=' . wp_create_nonce('slimstat_update_settings') . '" onclick="return( confirm( \'' . esc_js(__('Delete all records from your database? This cannot be undone.', 'wp-slimstat')) . '\' ) )">' . esc_html__('Delete Records', 'wp-slimstat') . '</a>',
+                'after_input_field' => '<a class="button-link button-link-delete" href="' . wp_slimstat_admin::$config_url . $current_tab . '&amp;action=truncate-table&amp;slimstat_update_settings=' . wp_create_nonce('slimstat_update_settings') . '" onclick="return( confirm( \'' . esc_js(__('Delete active pageviews and events? Archives, Ecommerce order summaries and settings will remain. This cannot be undone.', 'wp-slimstat')) . '\' ) )">' . esc_html__('Delete Active Records', 'wp-slimstat') . '</a>',
                 'description'       => __('Permanently delete active pageview and event records, including linked full Heatmaps records through database relationships. Archives, Ecommerce order summaries, and settings remain. Archive tables may contain older records, but are not a backup of the records being deleted. Restore a database backup to recover deleted records.', 'wp-slimstat'),
             ],
             'reset_all_settings' => [
@@ -780,6 +780,17 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
     }
     if (!empty($_GET['action']) && is_string($_GET['action'])) {
         switch (sanitize_key(wp_unslash($_GET['action']))) {
+            case 'scan-stored-data':
+                if (!isset($_POST['slimstat_scan'], $_POST['slimstat_update_settings'])
+                    || !in_array($_POST['slimstat_scan'], ['restart', 'continue'], true)
+                    || !is_string($_POST['slimstat_update_settings'])
+                    || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['slimstat_update_settings'])), 'slimstat_update_settings')) {
+                    wp_die(esc_html__('Invalid scan request.', 'wp-slimstat'));
+                }
+                $slimstat_scan_result = \SlimStat\Services\Privacy\StoredDataScan::advance('restart' === $_POST['slimstat_scan']);
+                $slimstat_scan_error = is_wp_error($slimstat_scan_result) ? $slimstat_scan_result->get_error_message() : '';
+                break;
+
             case 'reset-tracker-error':
                 $settings[6]['rows']['last_tracker_error']['after_input_field'] = __('No errors.', 'wp-slimstat');
                 \SlimStat\Tracker\Utils::clearDiagnostic('slimstat_tracker_error');
@@ -806,7 +817,7 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                 break;
 
             case 'anonymize-ip':
-                // An erasure request by IP address: identifiers on matching rows are cleared, pageviews stay.
+                // Clear selected identity fields on matching pageviews; this is not a complete personal-data erasure.
                 $slimstat_ip = isset($_POST['slimstat_erase_ip']) && is_string($_POST['slimstat_erase_ip']) ? trim(sanitize_text_field(wp_unslash($_POST['slimstat_erase_ip']))) : '';
                 if (!filter_var($slimstat_ip, FILTER_VALIDATE_IP)) {
                     wp_slimstat_admin::show_message(__('Enter one complete IPv4 or IPv6 address.', 'wp-slimstat'), 'error');
@@ -828,12 +839,12 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                 }
                 if (is_wp_error($slimstat_result)) {
                     wp_slimstat_admin::show_message($slimstat_result->get_error_message(), 'error');
-                } elseif (0 === $slimstat_count) {
+                } elseif (0 === $slimstat_count && !empty($slimstat_result['done'])) {
                     /* translators: %s: IP address. */
-                    wp_slimstat_admin::show_message(sprintf(__('No record stored with IP %s holds personal data.', 'wp-slimstat'), $slimstat_ip), 'info');
+                    wp_slimstat_admin::show_message(sprintf(__('No pageview identity fields matched IP %s. Other stored data was not checked.', 'wp-slimstat'), $slimstat_ip), 'info');
                 } else {
                     /* translators: 1: anonymized record count, 2: IP address. */
-                    $slimstat_done = sprintf(__('Anonymized %1$d record(s) with IP %2$s in SlimStat.', 'wp-slimstat'), $slimstat_count, $slimstat_ip);
+                    $slimstat_done = sprintf(__('Cleared IP and visitor identity fields in %1$d pageview record(s) matching %2$s.', 'wp-slimstat'), $slimstat_count, $slimstat_ip);
                     wp_slimstat_admin::show_message(empty($slimstat_result['done']) ? $slimstat_done . ' ' . __('More records remain: run it again.', 'wp-slimstat') : $slimstat_done, 'info');
                 }
                 break;
@@ -1200,6 +1211,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                                 <strong><?php esc_html_e('Connect one consent banner.', 'wp-slimstat'); ?></strong>
                                 <?php esc_html_e('Use the built-in SlimStat banner, or select WP Consent API with a banner that sends statistics decisions. WP Consent API alone does not display a banner. Save your changes, then test accepting, declining and withdrawing consent.', 'wp-slimstat'); ?>
                                 <a href="#slimstat-setting-consent_integration"><?php esc_html_e('Choose a consent source', 'wp-slimstat'); ?></a>
+                                <a href="https://github.com/wp-slimstat/wp-slimstat/blob/56235ef3432f213bb781cc25923528ef4046cc40/tests/compat/consent/README.md" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Check tested banners and required setup (opens in a new tab)', 'wp-slimstat'); ?></a>
                             </li>
                             <li>
                                 <strong><?php esc_html_e('Choose what to keep and explain it to visitors.', 'wp-slimstat'); ?></strong>
@@ -1281,16 +1293,18 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                     </form>
                 <?php endif; ?>
                 <?php if (9 === $current_tab) : ?>
+                    <?php require __DIR__ . '/stored-data-scan.php'; ?>
                     <details class="slimstat-settings-guidance slimstat-settings-erasure">
                         <summary><?php esc_html_e('Handle a personal data request', 'wp-slimstat'); ?></summary>
                         <p><a href="<?php echo esc_url(admin_url('export-personal-data.php')); ?>"><?php esc_html_e('Export Personal Data', 'wp-slimstat'); ?></a> · <a href="<?php echo esc_url(admin_url('erase-personal-data.php')); ?>"><?php esc_html_e('Erase Personal Data', 'wp-slimstat'); ?></a></p>
                         <form method="post" action="<?php echo esc_url(wp_slimstat_admin::$config_url . '9&action=anonymize-ip'); ?>" class="slimstat-settings-status__task">
                             <?php wp_nonce_field('slimstat_update_settings', 'slimstat_update_settings', false); ?>
-                            <p id="slimstat-erase-ip-help"><?php esc_html_e('Erasure request for an IP address: clears the IP, username, email and fingerprint on every record stored with that full address and keeps the pageviews. Records stored with an anonymized or hashed IP cannot be matched to an address. For a person with an account or email, use Tools, Erase Personal Data.', 'wp-slimstat'); ?></p>
+                            <p><?php esc_html_e('WordPress privacy requests use an email address; a WordPress account is not required. These tools can find only data linked to that address.', 'wp-slimstat'); ?></p>
+                            <p id="slimstat-erase-ip-help"><?php esc_html_e('Clear the IP, forwarded IP, username, email, fingerprint and visit hash on pageviews stored with this full address, including archives. Pageviews remain. Masked or hashed IPs cannot identify a particular visitor. This is not a full personal-data erasure: URLs, events, heatmap labels and other stored content may still contain personal data.', 'wp-slimstat'); ?></p>
                             <p><?php esc_html_e('This clears matching identifiers permanently and cannot be undone. Use this only for a verified request; a shared IP address can belong to more than one visitor.', 'wp-slimstat'); ?></p>
                             <label for="slimstat-erase-ip"><?php esc_html_e('Full IP address', 'wp-slimstat'); ?></label>
                             <input type="text" aria-describedby="slimstat-erase-ip-help" id="slimstat-erase-ip" name="slimstat_erase_ip" class="regular-text" inputmode="text" autocomplete="off" spellcheck="false" required placeholder="203.0.113.9">
-                            <button type="submit" class="button"><?php esc_html_e('Anonymize records for this IP', 'wp-slimstat'); ?></button>
+                            <button type="submit" class="button"><?php esc_html_e('Clear IP and visitor identity fields', 'wp-slimstat'); ?></button>
                         </form>
                     </details>
                 <?php endif; ?>

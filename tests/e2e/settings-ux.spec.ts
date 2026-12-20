@@ -303,7 +303,7 @@ test.describe('Settings redesign keeps every saved setting', () => {
     const request = async (ip: string) => {
       await page.locator('.slimstat-settings-erasure > summary').click();
       await page.locator('#slimstat-erase-ip').fill(ip);
-      await page.getByRole('button', { name: 'Anonymize records for this IP' }).click();
+      await page.getByRole('button', { name: 'Clear IP and visitor identity fields' }).click();
       await page.waitForLoadState('load');
     };
     try {
@@ -320,12 +320,12 @@ test.describe('Settings redesign keeps every saved setting', () => {
       expect(await records(), 'a refused request must change no record').toEqual(stored);
 
       await request(target);
-      await expect(page.getByText(`Anonymized 2 record(s) with IP ${target} in SlimStat.`)).toBeVisible();
+      await expect(page.getByText(`Cleared IP and visitor identity fields in 2 pageview record(s) matching ${target}.`)).toBeVisible();
       const cleared = { ip: '0.0.0.0', username: '', email: '', fingerprint: '' };
       expect(await records()).toEqual([cleared, cleared, stored[2]]);
 
       await request(target);
-      await expect(page.getByText(`No record stored with IP ${target} holds personal data.`)).toBeVisible();
+      await expect(page.getByText(`No pageview identity fields matched IP ${target}. Other stored data was not checked.`)).toBeVisible();
       expect(await rawOptions(), 'an erasure request must not write a setting').toBe(raw);
     } finally {
       await getPool().query('DELETE FROM wp_slim_stats WHERE resource LIKE ?', [`${marker}-%`]);
