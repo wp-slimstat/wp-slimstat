@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-20T08:36:30+00:00\n"
+"POT-Creation-Date: 2026-12-20T08:57:27+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -3523,7 +3523,7 @@ msgstr ""
 #: src/Services/Admin/InsightPanel.php:20
 #: admin/assets/js/ai-analysis.js:225
 #: admin/assets/js/ai-analysis.js:229
-#: admin/assets/js/ecommerce.js:225
+#: admin/assets/js/ecommerce.js:233
 #: admin/assets/js/heatmaps.js:266
 msgid "Retry"
 msgstr ""
@@ -3699,12 +3699,12 @@ msgstr ""
 msgid "By using the network-wide customizer, all your users will see the same layout you define, and they will not be able to customize it further."
 msgstr ""
 
-#: admin/view/layout.php:40
+#: admin/view/layout.php:41
 msgid "Clone"
 msgstr ""
 
-#: admin/view/layout.php:43
-#: admin/view/layout.php:55
+#: admin/view/layout.php:44
+#: admin/view/layout.php:56
 #: admin/view/partials/goals-funnels/confirm-sheet.php:37
 #: admin/view/partials/goals-funnels/funnels-card.php:188
 #: admin/view/partials/goals-funnels/goals-card.php:148
@@ -3712,21 +3712,21 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: admin/view/layout.php:56
+#: admin/view/layout.php:57
 msgid "Move to Inactive"
 msgstr ""
 
 #. translators: %s: report title.
-#: admin/view/layout.php:60
+#: admin/view/layout.php:61
 #, php-format
 msgid "Move %s to"
 msgstr ""
 
-#: admin/view/layout.php:72
+#: admin/view/layout.php:73
 msgid "Reset every report screen to the default layout? Your arrangement, clones and inactive reports are lost."
 msgstr ""
 
-#: admin/view/layout.php:76
+#: admin/view/layout.php:77
 msgid "Reset layout"
 msgstr ""
 
@@ -3755,7 +3755,7 @@ msgid "Linking follows your existing consent controls. Without it, sales work; v
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:47
-#: admin/assets/js/ecommerce.js:185
+#: admin/assets/js/ecommerce.js:193
 #: admin/assets/js/heatmaps.js:228
 msgid "Updated just now"
 msgstr ""
@@ -9983,7 +9983,7 @@ msgstr ""
 msgid "Open store overview"
 msgstr ""
 
-#: src/Ecommerce/Widgets.php:114
+#: src/Ecommerce/Widgets.php:116
 msgid "Store data could not be loaded. Check reporting setup and try again."
 msgstr ""
 
@@ -13154,7 +13154,7 @@ msgid "%1$s buying / %2$s eligible visits"
 msgstr ""
 
 #. translators: %d: minutes since the list was computed
-#: admin/assets/js/ecommerce.js:185
+#: admin/assets/js/ecommerce.js:193
 #: admin/assets/js/heatmaps.js:230
 #, js-format
 msgid "Updated %d min ago"
@@ -13162,39 +13162,39 @@ msgid_plural "Updated %d min ago"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/assets/js/ecommerce.js:235
+#: admin/assets/js/ecommerce.js:243
 msgid "Could not refresh. Any displayed figures are from the previous response. Retry to get current data."
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:262
+#: admin/assets/js/ecommerce.js:270
 msgid "Updating reports…"
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:289
+#: admin/assets/js/ecommerce.js:297
 msgid "Reports refreshed"
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:333
+#: admin/assets/js/ecommerce.js:341
 msgid "CSV download requested for the current report and filters."
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:344
+#: admin/assets/js/ecommerce.js:352
 msgid "Saving…"
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:348
+#: admin/assets/js/ecommerce.js:356
 msgid "Could not save this view."
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:352
+#: admin/assets/js/ecommerce.js:360
 msgid "Could not save this view. Try again."
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:381
+#: admin/assets/js/ecommerce.js:389
 msgid "No matching groups. Change the date range or filters."
 msgstr ""
 
-#: admin/assets/js/ecommerce.js:382
+#: admin/assets/js/ecommerce.js:390
 msgid "Choose an available group."
 msgstr ""
 

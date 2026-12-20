@@ -52,9 +52,17 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await expect(comparison).toContainText('50.00');
     await expect(page).toHaveURL(/ec_view=[a-f0-9]{32}/);
 
-    await dashboard.locator('[data-ec-saved] > summary').click();
-    await dashboard.getByText('Build a report box', { exact: true }).click();
+    const overview = new URLSearchParams(scope); overview.set('page', 'slimview2');
+    await page.goto('/wp-admin/admin.php?' + overview);
+    await page.locator('#slim_p10_store_net').first().scrollIntoViewIfNeeded();
+    await page.getByRole('link', { name: 'Create a Store report box', exact: true }).first().click();
+    await expect(page).toHaveURL(/#ss-ec-build-box$/);
     const builder = dashboard.locator('form[data-ec-metrics]');
+    await expect(builder.getByLabel('Box name')).toBeFocused();
+    await expect(dashboard.locator('[data-metric=net]')).toContainText('115.00');
+    // Opening the builder must load secondary dimensions before offering their filters.
+    await builder.getByLabel('Order filter').selectOption('device');
+    await expect(builder.locator('[data-ec-filter-value] option')).not.toHaveCount(0);
     await builder.getByLabel('Box name').fill('QA UK product sales');
     await builder.getByLabel('Group by').selectOption('product');
     await expect(builder.locator('select[name=metric] option[value=rate]')).toBeDisabled();
@@ -63,12 +71,15 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await builder.getByRole('combobox', { name: 'Value', exact: true }).selectOption('GB');
     await builder.getByRole('button', { name: 'Create on Overview' }).click();
     await expect(page).toHaveURL(/page=slimview2/);
-    const overview = new URLSearchParams(scope); overview.set('page', 'slimview2');
     await page.goto('/wp-admin/admin.php?' + overview);
     const box = page.locator('[id^=slim_p10_view_]').filter({ hasText: /QA UK product\s*sales/ });
     await box.scrollIntoViewIfNeeded();
     await expect(box).toContainText('60.00');
     await expect(box).not.toContainText('65.00'); // Product subtotal excludes the order's fee.
+
+    await page.goto('/wp-admin/admin.php?page=slimlayout');
+    await page.getByRole('link', { name: 'Create a Store report box', exact: true }).click();
+    await expect(builder.getByLabel('Box name')).toBeFocused();
 
     scope.set('fs[addon_ecommerce_currency]', 'equals ALL');
     await page.goto('/wp-admin/admin.php?' + scope);

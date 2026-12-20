@@ -169,7 +169,15 @@
         });
     }
     function openLinkedReport() {
-        if (reportHashHandled || !window.location.hash.startsWith('#ss-ec-panel-')) return;
+        if (reportHashHandled) return;
+        if (window.location.hash === '#ss-ec-build-box') {
+            const builder = root()?.querySelector('#ss-ec-build-box'); if (!builder) return;
+            reportHashHandled = true;
+            builder.closest('[data-ec-saved]').open = true; builder.open = true;
+            const name = builder.querySelector('input'); name?.focus(); name?.scrollIntoView({ block: 'center' });
+            return;
+        }
+        if (!window.location.hash.startsWith('#ss-ec-panel-')) return;
         const panel = document.getElementById(window.location.hash.slice(1));
         if (!panel || !root()?.contains(panel) || !panel.matches('.ss-ec-report')) return;
         reportHashHandled = true;
@@ -383,7 +391,7 @@
         form.querySelector('[data-ec-filter-label]').hidden = !event.target.value;
     });
     document.addEventListener('toggle', event => {
-        if (event.target.id === 'ss-ec-more' && event.target.open && !state.more) {
+        if (['ss-ec-more', 'ss-ec-build-box'].includes(event.target.id) && event.target.open && !state.more) {
             state.more = true; window.SlimStatEcommerce.refresh();
         }
     }, true);

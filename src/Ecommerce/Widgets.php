@@ -110,7 +110,9 @@ final class Widgets
             foreach ($rows as $row) { echo '<p>' . esc_html($row['metric']) . '<span>' . esc_html($row['value'] ?? __('Not available', 'wp-slimstat')) . '</span></p>'; }
             $state = get_option(Integration::STATE, []);
             if (Integration::provisional($state) || !empty($state['error'])) { echo '<p class="description">' . esc_html__('Synchronization is incomplete. Review the store overview.', 'wp-slimstat') . '</p>'; }
-            echo '<p><a href="' . esc_url(admin_url('admin.php?page=slimview7')) . '">' . esc_html__('Open store overview', 'wp-slimstat') . '</a></p>';
+            echo '<p><a href="' . esc_url(admin_url('admin.php?page=slimview7')) . '">' . esc_html__('Open store overview', 'wp-slimstat') . '</a>';
+            do_action('slimstat_ecommerce_widget_actions');
+            echo '</p>';
         } catch (\Throwable $error) { echo '<p role="alert">' . esc_html__('Store data could not be loaded. Check reporting setup and try again.', 'wp-slimstat') . '</p>'; }
         if (wp_doing_ajax() && !\wp_slimstat_reports::is_batch_rendering()) { wp_die(); }
     }
