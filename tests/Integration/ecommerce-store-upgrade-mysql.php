@@ -10,6 +10,9 @@ $db = Integration::db(); $table = Integration::table(); $backup = $table . '_upg
 $state = get_option(Integration::STATE); $settings = get_option('slimstat_options'); $checks = [];
 $check = static function ($condition, $name) use (&$checks) { if (!$condition) { throw new RuntimeException($name); } $checks[] = $name; };
 $exec = static function ($sql) use ($db) { if (false === $db->query($sql)) { throw new RuntimeException('Upgrade fixture SQL failed: ' . $db->last_error); } };
+$order = wc_create_order();
+$order->set_status('completed'); $order->set_total('12.00'); $order->save();
+Integration::sync($order->get_id());
 $exec("RENAME TABLE {$table} TO {$backup}");
 try {
     $exec("CREATE TABLE {$table} LIKE {$backup}");
@@ -24,12 +27,9 @@ try {
     $old = $state; $old['version'] = 1; update_option(Integration::STATE, $old);
     $check(!Integration::ready(), 'old version requests upgrade');
     $before = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
-    $existing = null;
-    foreach ($before as $row) {
-        if (0 === (int) $row['kind'] && wc_get_order($row['order_id'])) { $existing = (int) $row['order_id']; break; }
-    }
-    $check(null !== $existing, 'upgrade fixture contains a real retained order');
+    $existing = $order->get_id();
     $retained = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A);
+    $check(!empty($retained), 'upgrade fixture contains a real retained order');
     Integration::sync($existing);
     $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'sync preserves existing orders until additive upgrade finishes');
     $lock = OptionClaim::acquire('slimstat_ec_import', 60);
@@ -62,5 +62,6 @@ try {
     echo wp_json_encode(['result' => 'pass', 'checks' => $checks]);
 } finally {
     $exec("DROP TABLE IF EXISTS {$table}"); $exec("RENAME TABLE {$backup} TO {$table}");
-    update_option(Integration::STATE, $state, true); Integration::invalidate();
+    update_option(Integration::STATE, $state, true);
+    $id = $order->get_id(); $order->delete(true); Integration::sync($id); Integration::invalidate();
 }
