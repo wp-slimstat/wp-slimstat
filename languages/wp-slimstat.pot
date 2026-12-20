@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-20T05:30:07+00:00\n"
+"POT-Creation-Date: 2026-12-20T08:07:27+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -3551,7 +3551,7 @@ msgid "Recorded clicks on the pages shown. Missing or locked metrics are unavail
 msgstr ""
 
 #: admin/view/heatmaps.php:127
-#: src/Ecommerce/Integration.php:756
+#: src/Ecommerce/Integration.php:775
 msgid "Device"
 msgstr ""
 
@@ -3560,19 +3560,19 @@ msgid "All devices"
 msgstr ""
 
 #: admin/view/heatmaps.php:130
-#: src/Ecommerce/Report.php:779
+#: src/Ecommerce/Report.php:781
 #: admin/assets/js/heatmaps.js:106
 msgid "Desktop"
 msgstr ""
 
 #: admin/view/heatmaps.php:131
-#: src/Ecommerce/Report.php:780
+#: src/Ecommerce/Report.php:782
 #: admin/assets/js/heatmaps.js:106
 msgid "Tablet"
 msgstr ""
 
 #: admin/view/heatmaps.php:132
-#: src/Ecommerce/Report.php:779
+#: src/Ecommerce/Report.php:781
 #: admin/assets/js/heatmaps.js:106
 msgid "Mobile"
 msgstr ""
@@ -3836,7 +3836,7 @@ msgid "Comparison incomplete"
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:78
-msgid "Too few orders to compare"
+msgid "Needs 20+ orders in each period"
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:79
@@ -3849,8 +3849,8 @@ msgstr ""
 #: admin/view/partials/ecommerce.php:144
 #: admin/view/partials/ecommerce.php:175
 #: admin/view/partials/ecommerce.php:180
-#: src/Ecommerce/Report.php:676
-#: src/Ecommerce/Report.php:686
+#: src/Ecommerce/Report.php:678
+#: src/Ecommerce/Report.php:688
 #: src/Ecommerce/Widgets.php:34
 #: admin/assets/js/ecommerce.js:55
 msgid "Net sales"
@@ -3862,7 +3862,7 @@ msgstr ""
 
 #: admin/view/partials/ecommerce.php:85
 #: admin/view/partials/ecommerce.php:175
-#: src/Ecommerce/Report.php:686
+#: src/Ecommerce/Report.php:688
 #: src/Ecommerce/Widgets.php:34
 msgid "Orders"
 msgstr ""
@@ -3883,8 +3883,8 @@ msgstr ""
 #: admin/view/upgrade-pro.php:59
 #: admin/view/upgrade-pro.php:64
 #: admin/view/upgrade-pro.php:65
-#: src/Ecommerce/Report.php:687
-#: src/Ecommerce/Report.php:688
+#: src/Ecommerce/Report.php:689
+#: src/Ecommerce/Report.php:690
 #: src/Ecommerce/Widgets.php:110
 #: src/Reports/ReportData.php:49
 msgid "Not available"
@@ -4139,7 +4139,7 @@ msgid "No included orders for this currency, date range and filters. Choose anot
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:154
-#: src/Ecommerce/Integration.php:753
+#: src/Ecommerce/Integration.php:772
 #: src/Reports/AiReport.php:172
 msgid "Customer country"
 msgstr ""
@@ -4488,7 +4488,7 @@ msgid "Standard orders with a status WooCommerce considers paid, plus refunded o
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:220
-#: src/Ecommerce/Report.php:687
+#: src/Ecommerce/Report.php:689
 msgid "Average order value"
 msgstr ""
 
@@ -4497,7 +4497,7 @@ msgid "Net sales divided by included orders. Discounts are already in the order 
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:221
-#: src/Ecommerce/Report.php:688
+#: src/Ecommerce/Report.php:690
 msgid "Purchase rate (tracked visits)"
 msgstr ""
 
@@ -7208,8 +7208,8 @@ msgstr ""
 #: languages/index.php:525
 #: languages/index.php:555
 #: languages/index.php:556
-#: src/Ecommerce/Report.php:768
-#: src/Ecommerce/Report.php:788
+#: src/Ecommerce/Report.php:770
+#: src/Ecommerce/Report.php:790
 #: src/Reports/AiReport.php:317
 #: admin/assets/js/heatmaps.js:106
 msgid "Unknown"
@@ -9651,67 +9651,67 @@ msgstr ""
 msgid "The Ecommerce visit index on the analytics table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:479
+#: src/Ecommerce/Integration.php:488
 msgid "An order amount or field is invalid. Review the order, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:482
+#: src/Ecommerce/Integration.php:491
 msgid "The reporting database could not save this order. Check the connection, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:484
+#: src/Ecommerce/Integration.php:493
 msgid "WooCommerce could not read this order. Check its products and refunds, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:702
-#: src/Ecommerce/Integration.php:747
-#: src/Ecommerce/Integration.php:770
+#: src/Ecommerce/Integration.php:721
+#: src/Ecommerce/Integration.php:766
+#: src/Ecommerce/Integration.php:789
 msgid "SlimStat Ecommerce associations"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:748
+#: src/Ecommerce/Integration.php:767
 msgid "Order ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:749
+#: src/Ecommerce/Integration.php:768
 msgid "Associated entry pageview ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:750
+#: src/Ecommerce/Integration.php:769
 msgid "Acquisition channel"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:751
+#: src/Ecommerce/Integration.php:770
 msgid "Acquisition source"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:752
+#: src/Ecommerce/Integration.php:771
 #: src/Reports/AcquisitionReport.php:18
 msgid "Campaign"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:754
+#: src/Ecommerce/Integration.php:773
 msgid "Returning customer"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:755
+#: src/Ecommerce/Integration.php:774
 #: src/Shortcodes/Shortcode.php:113
 msgid "Landing page"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:757
+#: src/Ecommerce/Integration.php:776
 msgid "WooCommerce analytics customer reference"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:798
+#: src/Ecommerce/Integration.php:817
 msgid "Activate WooCommerce and repeat erasure to remove retained order dimensions that have no visit association."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:812
+#: src/Ecommerce/Integration.php:831
 msgid "Ecommerce setup stopped unexpectedly. Check the PHP error log, then try again."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:822
+#: src/Ecommerce/Integration.php:841
 msgid "Your SlimStat analytics table uses the MyISAM storage engine, and Ecommerce needs InnoDB. Ask your host to convert the table to InnoDB, then set up Ecommerce again."
 msgstr ""
 
@@ -9719,169 +9719,169 @@ msgstr ""
 msgid "Order currency"
 msgstr ""
 
-#: src/Ecommerce/Report.php:82
-#: src/Ecommerce/Report.php:144
+#: src/Ecommerce/Report.php:83
+#: src/Ecommerce/Report.php:146
 msgid "Choose a valid order currency."
 msgstr ""
 
-#: src/Ecommerce/Report.php:86
-#: src/Ecommerce/Report.php:146
+#: src/Ecommerce/Report.php:87
+#: src/Ecommerce/Report.php:148
 msgid "Combined currencies are available with Pro."
 msgstr ""
 
-#: src/Ecommerce/Report.php:91
+#: src/Ecommerce/Report.php:92
 msgid "This addon filter cannot be applied to Ecommerce. Remove it to load this report."
 msgstr ""
 
-#: src/Ecommerce/Report.php:95
+#: src/Ecommerce/Report.php:96
 msgid "Ecommerce reports use one store at a time. Open the store dashboard to review its revenue."
 msgstr ""
 
-#: src/Ecommerce/Report.php:109
-#: src/Ecommerce/Report.php:142
-#: src/Ecommerce/Report.php:149
-#: src/Ecommerce/Report.php:154
-#: src/Ecommerce/Report.php:212
+#: src/Ecommerce/Report.php:111
+#: src/Ecommerce/Report.php:144
+#: src/Ecommerce/Report.php:151
+#: src/Ecommerce/Report.php:156
+#: src/Ecommerce/Report.php:214
 msgid "Choose a valid store filter."
 msgstr ""
 
-#: src/Ecommerce/Report.php:140
+#: src/Ecommerce/Report.php:142
 msgid "Too many store filters."
 msgstr ""
 
-#: src/Ecommerce/Report.php:156
+#: src/Ecommerce/Report.php:158
 msgid "This traffic filter is unavailable."
 msgstr ""
 
-#: src/Ecommerce/Report.php:170
+#: src/Ecommerce/Report.php:172
 msgid "Choose up to one year of first purchases for customer cohorts."
 msgstr ""
 
-#: src/Ecommerce/Report.php:194
+#: src/Ecommerce/Report.php:196
 msgid "Choose a shorter period for customer cohorts."
 msgstr ""
 
-#: src/Ecommerce/Report.php:290
-#: src/Ecommerce/Report.php:734
+#: src/Ecommerce/Report.php:292
+#: src/Ecommerce/Report.php:736
 msgid "Ecommerce data could not be loaded. Check reporting setup and the database connection, then retry."
 msgstr ""
 
-#: src/Ecommerce/Report.php:517
+#: src/Ecommerce/Report.php:519
 msgid "Choose a shorter period to explore Ecommerce trends (up to 366 monthly points)."
 msgstr ""
 
-#: src/Ecommerce/Report.php:554
+#: src/Ecommerce/Report.php:556
 msgid "Set up Ecommerce for the current analytics database before loading reports."
 msgstr ""
 
-#: src/Ecommerce/Report.php:557
+#: src/Ecommerce/Report.php:559
 msgid "SlimStat was deactivated and may have missed order changes. Rebuild Ecommerce reports to reconcile with WooCommerce."
 msgstr ""
 
-#: src/Ecommerce/Report.php:560
+#: src/Ecommerce/Report.php:562
 msgid "The store timezone changed. Rebuild Ecommerce reports to align order dates with the date picker."
 msgstr ""
 
-#: src/Ecommerce/Report.php:563
+#: src/Ecommerce/Report.php:565
 msgid "This date range is in the future. Choose a period with observed activity."
 msgstr ""
 
-#: src/Ecommerce/Report.php:666
-#: src/Ecommerce/Report.php:685
-#: src/Ecommerce/Report.php:698
+#: src/Ecommerce/Report.php:668
+#: src/Ecommerce/Report.php:687
+#: src/Ecommerce/Report.php:700
 msgid "Data quality"
 msgstr ""
 
-#: src/Ecommerce/Report.php:666
+#: src/Ecommerce/Report.php:668
 msgid "Ecommerce is unavailable. Activate WooCommerce and set up reporting."
 msgstr ""
 
-#: src/Ecommerce/Report.php:675
-#: src/Ecommerce/Report.php:685
+#: src/Ecommerce/Report.php:677
+#: src/Ecommerce/Report.php:687
 msgid "Currency"
 msgstr ""
 
-#: src/Ecommerce/Report.php:681
+#: src/Ecommerce/Report.php:683
 msgid "Provisional: synchronization is incomplete."
 msgstr ""
 
-#: src/Ecommerce/Report.php:681
+#: src/Ecommerce/Report.php:683
 msgid "Some orders could not be imported, so totals may miss them."
 msgstr ""
 
-#: src/Ecommerce/Report.php:681
+#: src/Ecommerce/Report.php:683
 msgid "WooCommerce totals; attribution covers retained tracked visits only."
 msgstr ""
 
-#: src/Ecommerce/Report.php:682
+#: src/Ecommerce/Report.php:684
 msgid "Part of this period is outside analytics retention."
 msgstr ""
 
-#: src/Ecommerce/Report.php:684
+#: src/Ecommerce/Report.php:686
 msgid "Reporting period"
 msgstr ""
 
-#: src/Ecommerce/Report.php:689
+#: src/Ecommerce/Report.php:691
 msgid "Tracked buying / eligible visits"
 msgstr ""
 
-#: src/Ecommerce/Report.php:690
+#: src/Ecommerce/Report.php:692
 msgid "Linked / included orders"
 msgstr ""
 
-#: src/Ecommerce/Report.php:691
+#: src/Ecommerce/Report.php:693
 msgid "Scope"
 msgstr ""
 
-#: src/Ecommerce/Report.php:691
+#: src/Ecommerce/Report.php:693
 msgid "Selected traffic filters; unlinked orders excluded."
 msgstr ""
 
-#: src/Ecommerce/Report.php:691
+#: src/Ecommerce/Report.php:693
 msgid "All included orders in this currency and period."
 msgstr ""
 
-#: src/Ecommerce/Report.php:692
+#: src/Ecommerce/Report.php:694
 msgid "Basis"
 msgstr ""
 
-#: src/Ecommerce/Report.php:692
+#: src/Ecommerce/Report.php:694
 msgid "Order-created cohort; refunds revise original orders; net sales exclude tax and shipping."
 msgstr ""
 
-#: src/Ecommerce/Report.php:698
+#: src/Ecommerce/Report.php:700
 msgid "Ecommerce could not be loaded. Review its reporting setup and selected filters."
 msgstr ""
 
-#: src/Ecommerce/Report.php:708
+#: src/Ecommerce/Report.php:710
 msgid "Store reporting permission is required to view Ecommerce."
 msgstr ""
 
-#: src/Ecommerce/Report.php:772
+#: src/Ecommerce/Report.php:774
 msgid "Deleted category"
 msgstr ""
 
-#: src/Ecommerce/Report.php:773
+#: src/Ecommerce/Report.php:775
 msgid "Deleted product"
 msgstr ""
 
-#: src/Ecommerce/Report.php:780
+#: src/Ecommerce/Report.php:782
 msgid "Guest checkout"
 msgstr ""
 
-#: src/Ecommerce/Report.php:781
+#: src/Ecommerce/Report.php:783
 msgid "Registered account"
 msgstr ""
 
-#: src/Ecommerce/Report.php:782
+#: src/Ecommerce/Report.php:784
 msgid "New customers"
 msgstr ""
 
-#: src/Ecommerce/Report.php:782
+#: src/Ecommerce/Report.php:784
 msgid "Returning customers"
 msgstr ""
 
-#: src/Ecommerce/Report.php:786
+#: src/Ecommerce/Report.php:788
 msgid "No campaign"
 msgstr ""
 
