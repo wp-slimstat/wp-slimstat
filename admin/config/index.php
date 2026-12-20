@@ -906,7 +906,9 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                     $slimstat_state = \SlimStat\Schema\Schema::indexState(wp_slimstat::$wpdb, $slimstat_suffix, $slimstat_prefix);
                     $slimstat_resolved = \SlimStat\Schema\Schema::resolve($slimstat_index, $slimstat_prefix);
                     $slimstat_present = in_array($slimstat_resolved, $slimstat_state['present'], true);
-                    $slimstat_missing = in_array($slimstat_index, $slimstat_state['missing'], true);
+                    // An explicit request to add optional indexes also applies to compact tables.
+                    $slimstat_missing = in_array($slimstat_index, $slimstat_state['missing'], true)
+                        || in_array($slimstat_index, $slimstat_state['omitted'] ?? [], true);
                     $slimstat_malformed = in_array($slimstat_index, $slimstat_state['malformed'], true);
                     if (in_array($slimstat_index, $slimstat_state['covered'] ?? [], true)) {
                         continue;

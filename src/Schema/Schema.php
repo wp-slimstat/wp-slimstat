@@ -457,6 +457,23 @@ final class Schema
         '{prefix}stats_fingerprint_idx' => 'idx_funnel_queries',
     ];
 
+    // Explicit provisioning only. The pair identifies the layout per table, even after
+    // restoring a dump. Prefixes narrow the index, never the value tested by SQL.
+    private const COMPACT_INDEXES = [
+        'idx_compact_resource'    => 'resource(12)',
+        'idx_compact_fingerprint' => 'fingerprint(6)',
+    ];
+
+    // Only these accelerators may be omitted. Future indexes and the identity, time,
+    // retention and privacy keys still go through normal reconciliation.
+    private const COMPACT_OMISSIONS = [
+        '{prefix}stats_resource_idx', '{prefix}stats_fingerprint_idx',
+        '{prefix}stats_browser_idx', '{prefix}stats_searchterms_idx',
+        'idx_country_dt', 'idx_dt_screen_width_screen_height',
+        'idx_dt_browser_browser_version', 'idx_dt_platform',
+        'idx_goal_queries', 'idx_funnel_queries',
+    ];
+
     /**
      * Indexes the user can switch off, and the setting that switches them.
      *
@@ -915,7 +932,7 @@ final class Schema
      * field already has, so a fresh install and a reconciled one end up byte-identical rather
      * than merely equivalent.
      */
-    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = []): string
+    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = [], bool $compact = false): string
     {
         $def   = self::table($suffix);
         $table = $prefix . $suffix;
@@ -936,7 +953,11 @@ final class Schema
 
         $lines[] = sprintf('CONSTRAINT PRIMARY KEY (%s)', $def['primary']);
 
-        foreach (self::wantedIndexes($suffix, $disabledGroups) as $name => $columns) {
+        $indexes = self::wantedIndexes($suffix, $disabledGroups);
+        if ($compact && 'slim_stats' === $suffix) {
+            $indexes = array_diff_key($indexes, array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES;
+        }
+        foreach ($indexes as $name => $columns) {
             if ('slim_stats' === $suffix && isset(self::FALLBACK_INDEXES[$name])) {
                 continue;
             }
@@ -961,7 +982,8 @@ final class Schema
             implode(",\n    ", $lines),
             $collation,
             self::ENGINE
-        );
+        ) . ($compact && in_array($suffix, ['slim_stats', 'slim_events', 'slim_events_archive'], true)
+            ? ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4' : '');
     }
 
     /** @param string[] $names Resolved fallback keys verified on this table. */
@@ -1574,7 +1596,7 @@ final class Schema
      * explicit repair decision, and treating them as absent would issue duplicate-name DDL.
      *
      * @param  string[] $disabledGroups
-     * @return array{present:string[], missing:string[], malformed:string[], covered?:string[]}
+     * @return array{present:string[], missing:string[], malformed:string[], covered?:string[], omitted?:string[]}
      */
     public static function indexState(wpdb $db, string $suffix, string $prefix, array $disabledGroups = []): array
     {
@@ -1622,9 +1644,23 @@ final class Schema
                 }
             }
             $state['missing'] = array_values(array_diff($state['missing'], $state['covered'] ?? []));
+            if (self::hasCompactIndexes($have)) {
+                $state['omitted'] = array_values(array_intersect($state['missing'], self::COMPACT_OMISSIONS));
+                $state['missing'] = array_values(array_diff($state['missing'], $state['omitted']));
+            }
         }
 
         return $state;
+    }
+
+    private static function hasCompactIndexes(array $have): bool
+    {
+        foreach (self::COMPACT_INDEXES as $name => $definition) {
+            if (!isset($have[$name]) || !self::indexMatches($have[$name], $definition)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Compare ordinary ascending, non-unique BTREE indexes declared in the manifest. */

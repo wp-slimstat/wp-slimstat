@@ -359,6 +359,49 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertContains('idx_goal_queries', $state['malformed']);
     }
 
+    public function testCompactProvisioningKeepsEveryColumnAndRequiresBothExactKeys(): void
+    {
+        $ddl = Schema::createTableSql('slim_stats', 'wp_', 'utf8mb4_unicode_ci', [], true);
+        $this->assertStringContainsString('ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4', $ddl);
+        $this->assertStringContainsString('INDEX idx_compact_resource (resource(12))', $ddl);
+        $this->assertStringContainsString('INDEX idx_compact_fingerprint (fingerprint(6))', $ddl);
+        $this->assertStringNotContainsString('INDEX idx_goal_queries ', $ddl);
+        $this->assertStringContainsString('INDEX idx_privacy_email ', $ddl);
+        foreach (Schema::columns('slim_stats') as $column => $type) {
+            $this->assertStringContainsString($column . ' ' . $type, $ddl);
+        }
+
+        [$tables, $indexes] = $this->healthy();
+        $keys = ['wp_slim_stats_dt_idx', 'wp_stats_dt_visit_idx', 'idx_dt_out', 'idx_privacy_email', 'idx_vid_hash_dt'];
+        foreach (['resource' => 12, 'fingerprint' => 6] as $field => $length) {
+            $keys[] = ['Key_name' => 'idx_compact_' . $field, 'Seq_in_index' => 1,
+                'Column_name' => $field, 'Sub_part' => $length, 'Non_unique' => 1,
+                'Index_type' => 'BTREE', 'Collation' => 'A'];
+        }
+        $indexes['wp_slim_stats'] = $keys;
+        $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => '');
+        $this->assertSame([], $this->queries);
+        $this->assertSame([], $report['indexes_deferred_to_migration']);
+        $this->assertNotContains('idx_goal_queries', $report['present']);
+
+        // A restored layout may also have the long keys. Cleanup verifies coverage after a drop.
+        $indexes['wp_slim_stats'][] = 'idx_goal_queries';
+        $mixed = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+        $this->assertContains('{prefix}stats_resource_idx', $mixed['covered']);
+        $this->assertNotContains('{prefix}stats_resource_idx', $mixed['omitted']);
+        $indexes['wp_slim_stats'] = $keys;
+        unset($indexes['wp_slim_stats'][3]);
+        $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+        $this->assertSame(['idx_privacy_email'], $state['missing']);
+        foreach (['Visible' => 'NO', 'Sub_part' => 5, 'Non_unique' => 0, 'Column_name' => 'email'] as $field => $bad) {
+            $indexes['wp_slim_stats'] = $keys;
+            $indexes['wp_slim_stats'][6][$field] = $bad;
+            $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+            $this->assertContains('idx_goal_queries', $state['missing']);
+            $this->assertContains('idx_funnel_queries', $state['missing']);
+        }
+    }
+
     public function testDisabledOptionalGroupIsNotRebuilt(): void
     {
         [$tables, $indexes] = $this->healthy();

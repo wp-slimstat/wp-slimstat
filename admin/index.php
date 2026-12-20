@@ -5098,7 +5098,7 @@ class wp_slimstat_admin
         $pending = [];
 
         foreach (self::get_index_definitions() as $def) {
-            if ('yes' !== get_option($def['option'])) {
+            if (!in_array(get_option($def['option']), ['yes', 'compact'], true)) {
                 $pending[] = $def['index'];
             }
         }
@@ -5112,6 +5112,11 @@ class wp_slimstat_admin
         $missing = [];
 
         foreach ($pending as $index) {
+            if (in_array($index, $state['omitted'] ?? [], true)) {
+                // Avoid probing again on every admin-ajax hit. Only actual keys get 'yes'.
+                update_option(Schema::indexOption($index), 'compact');
+                continue;
+            }
             if (isset($present[Schema::resolve($index, $GLOBALS['wpdb']->prefix)])) {
                 update_option(Schema::indexOption($index), 'yes');
                 continue;

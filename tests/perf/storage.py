@@ -10,7 +10,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("image", choices=["mysql:5.7.44", "mysql:8.0.46", "mysql:8.4.7",
                                       "mariadb:10.11.14", "mariadb:11.4.8"])
 parser.add_argument("rows", type=int, choices=[100000, 1000000, 1500000, 2000000, 5000000])
+parser.add_argument("--compact", action="store_true", help="Test the opt-in 4 KiB layout on MySQL 8")
 args = parser.parse_args()
+if args.compact and not args.image.startswith("mysql:8."):
+    parser.error("The compact allocation probe requires MySQL 8 innodb_tablespaces")
 client = "mariadb" if args.image.startswith("mariadb") else "mysql"
 batch = (HERE / "pageview-batch.sql").read_text()
 digits = "(" + " UNION ALL ".join(f"SELECT {i} n" for i in range(10)) + ") "
@@ -37,7 +40,7 @@ def measure(layout):
         require 'src/Schema/Schema.php';
         use SlimStat\Schema\Schema;
         foreach (['slim_stats', 'slim_events'] as $suffix) {
-            echo Schema::createTableSql($suffix, 'wp_', 'utf8mb4_unicode_520_ci'), ";\n";
+            echo Schema::createTableSql($suffix, 'wp_', 'utf8mb4_unicode_520_ci', [], 'compact' === $argv[1]), ";\n";
         }
         if ('baseline' === $argv[1]) {
             foreach (Schema::FALLBACK_INDEXES as $short => $long) {
@@ -46,6 +49,11 @@ def measure(layout):
         }
     """, layout, cwd=HERE.parents[1])
     sql("CREATE DATABASE fixture; USE fixture;" + ddl)
+    if args.compact:
+        page_size = 4096 if layout == "compact" else 0
+        verified = sql("SELECT count(*) FROM information_schema.innodb_tablespaces "
+                       f"WHERE name IN ('fixture/wp_slim_stats','fixture/wp_slim_events') AND zip_page_size={page_size}")
+        check(verified == "2", "unexpected physical layout")
     started = time.monotonic()
     for i in range(0, args.rows, 10000):
         sql("USE fixture;" + batch.format(i=i, start=i+1, stop=i+10000, end=args.rows, nums=nums))
@@ -55,19 +63,25 @@ def measure(layout):
                  " (SELECT COUNT(*) FROM wp_slim_events) FROM wp_slim_stats")
     check(list(map(int, counts.split())) == [args.rows, args.rows*4//5, args.rows*3//10],
           "unexpected pageviews, visits or event count")
-    sizes = sql("SELECT table_name,index_name,stat_value*@@innodb_page_size "
+    unit = "4096" if layout == "compact" else "@@innodb_page_size"
+    sizes = sql(f"SELECT table_name,index_name,stat_value*{unit} "
                 "FROM mysql.innodb_index_stats WHERE database_name='fixture' "
                 "AND stat_name='size' ORDER BY 1,2").splitlines()
-    check(len(sizes) >= 18, "incomplete index statistics")
+    check(len(sizes) == {"baseline": 20, "candidate": 18, "compact": 12}[layout], "incomplete index statistics")
     data = sum(int(line.split()[2]) for line in sizes if line.split()[1] == "PRIMARY")
     total = sum(int(line.split()[2]) for line in sizes)
     checksum = sql("USE fixture; CHECKSUM TABLE wp_slim_stats,wp_slim_events")
     check(len(checksum.splitlines()) == 2 and "NULL" not in checksum, "missing checksums")
-    print(json.dumps(dict(layout=layout, version=sql("SELECT VERSION()"), counts=counts,
+    allocated = None
+    if args.compact:
+        allocated = int(sql("SELECT SUM(allocated_size) FROM information_schema.innodb_tablespaces "
+                            "WHERE name LIKE 'fixture/%'"))
+        check(allocated > 0, "no allocated storage")
+    print(json.dumps(dict(layout=layout, allocated=allocated, version=sql("SELECT VERSION()"), counts=counts,
                           data=data, indexes=total-data, seconds=elapsed, sizes=sizes,
                           checksum=checksum)), flush=True)
     sql("DROP DATABASE fixture")
-    return total, checksum
+    return (allocated if args.compact else total), checksum
 
 
 container = output("docker", "run", "--rm", "-d", "--network=none",
@@ -85,9 +99,12 @@ try:
     else:
         raise RuntimeError("database startup failed")
     old, before = measure("baseline")
-    new, after = measure("candidate")
+    new, after = measure("compact" if args.compact else "candidate")
     check(before == after, "different fixture contents")
     check(new < old, "index layout did not save any space")
-    print(json.dumps({"reduction": 1 - new/old, "meets_75_percent": new*4 <= old}))
+    print(json.dumps({"metric": "allocated_files" if args.compact else "tree_pages",
+                      "reduction": 1 - new/old, "meets_75_percent": new*4 <= old}))
+    if args.compact and args.rows >= 2000000:
+        check(new*4 <= old, "two-table compact storage budget exceeded")
 finally:
     subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)
