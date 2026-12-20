@@ -222,6 +222,36 @@ for (const type of [undefined, '', 'optin', 'optout']) {
 }
 console.log('PASS: WP Consent API categories respect denial and unset types without changing CMP state');
 
+// Pending or blocked pageviews must not reparse the tracker on unrelated updates.
+{
+    const from = source.indexOf('    // Observe for parameter mutations');
+    const to = source.indexOf('    // Subresources', from);
+    assert(from >= 0 && to > from);
+    let handle, observed, scans = 0;
+    const params = {};
+    const env = {document: {documentElement: {}}, currentSlimStatParams: () => params,
+        MutationObserver: class { constructor(fn) { handle = fn; } observe(node, options) { observed = options; } },
+        SlimStat: {empty: value => !value, _extract_params() { scans++; }}};
+    vm.runInNewContext(source.slice(from, to), env);
+    const div = {localName: 'div', querySelector: () => null};
+    const script = {localName: 'script'}, meta = {localName: 'meta'};
+    const mutation = (target, addedNodes = [], removedNodes = []) => ({target, addedNodes, removedNodes});
+    for (let i = 0; i < 100; i++) handle([mutation(div, [div, {nodeType: 3}])]);
+    assert.equal(scans, 0, 'unrelated DOM updates should not rescan scripts');
+    handle([mutation(div, [script]), mutation(div, [meta])]);
+    handle([mutation(div, [{localName: 'section', querySelector: () => meta}])]);
+    handle([mutation(script, [{nodeType: 3}])]);
+    handle([mutation(div, [], [meta])]);
+    handle([{...mutation({parentNode: script}), type: 'characterData'}]);
+    handle([{...mutation(meta), type: 'attributes'}]);
+    assert.equal(scans, 6, 'inline script edits, insertion, nested fragments, attributes and removal refresh once per batch');
+    params.id = '123.signature';
+    handle([mutation(div, [script])]);
+    assert.equal(scans, 6, 'an assigned pageview must retain its ID');
+    assert(observed.subtree && observed.childList && observed.characterData && observed.attributeFilter.includes('content'));
+}
+console.log('PASS: parameter extraction only revisits relevant DOM changes before pageview assignment');
+
 // Run the actual bootstrap for both parser-time and late/deferred script execution.
 const initialStart = source.indexOf('    function startInitialPageview()');
 const initialEnd = source.indexOf('    // Listen for WP Consent API', initialStart);

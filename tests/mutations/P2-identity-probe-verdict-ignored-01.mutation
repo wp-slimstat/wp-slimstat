@@ -6,7 +6,7 @@ rationale: Use the probe form and throw its verdict away. probeVar() is still ca
 ---
 --- a/src/Tracker/Session.php
 +++ b/src/Tracker/Session.php
-@@ -312,15 +312,6 @@
+@@ -395,15 +395,6 @@
  
  		$existing_visit_id = $probe->probeVar();
  
@@ -20,5 +20,5 @@ rationale: Use the probe form and throw its verdict away. probeVar() is still ca
 -			return -1;
 -		}
  
- 		if ($existing_visit_id > 0 && 'on' !== (\wp_slimstat::$settings['extend_session'] ?? 'off')) {
- 			// The last hit bounds idle time; a fixed visit also expires from its first hit.
+ 		if (null === $existing_visit_id) {
+ 			return 0;

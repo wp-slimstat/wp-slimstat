@@ -1673,14 +1673,19 @@ var SlimStat = (function () {
             return pageviewConsentGeneration === consentGeneration && currentConsent.allowed && currentConsent.mode === preparedConsentMode;
         }
 
+        function sendPrepared(result) {
+            initFingerprintHash(result);
+            sendToServer(payloadBase + buildSlimStatData(result && result.components || {}) + consentUpgradeParam, useBeacon,
+                { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+        }
+
         var run = function () {
             if (!preparationIsCurrent()) { onComplete(false); return; }
             consentDecision = slimstatConsentAllowed(currentSlimStatParams());
             if (!consentDecision.allowed) { onComplete(false); return; }
             // If anonymous mode is active, skip fingerprinting entirely to ensure no PII is collected/sent
             if (consentDecision.mode === "anonymous") {
-                initFingerprintHash(null);
-                sendToServer(payloadBase + buildSlimStatData({}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                sendPrepared(null);
                 return;
             }
 
@@ -1701,23 +1706,19 @@ var SlimStat = (function () {
                         })
                         .then(function (result) {
                             if (!preparationIsCurrent()) { onComplete(false); return; }
-                            initFingerprintHash(result);
-                            sendToServer(payloadBase + buildSlimStatData(result && result.components || {}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                            sendPrepared(result);
                         })
                         .catch(function () {
                             if (!preparationIsCurrent()) { onComplete(false); return; }
-                            initFingerprintHash(null);
-                            sendToServer(payloadBase + buildSlimStatData({}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                            sendPrepared(null);
                         });
                 } else {
                     // Library not available; proceed without fingerprint
-                    initFingerprintHash(null);
-                    sendToServer(payloadBase + buildSlimStatData({}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                    sendPrepared(null);
                 }
             } catch (e) {
                 // Catch synchronous errors (shouldn't happen, but defensive)
-                initFingerprintHash(null);
-                sendToServer(payloadBase + buildSlimStatData({}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                sendPrepared(null);
             }
         };
         if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1000 });
@@ -2252,26 +2253,28 @@ if (!window.requestIdleCallback) {
         }, 120);
     }
 
-    // Observe for parameter mutations (meta tag or script changes)
-    // Only observe if we don't have an ID yet (to avoid unnecessary tracking requests)
-    var lastParams = JSON.stringify(currentSlimStatParams());
-    var observer = new MutationObserver(function () {
-        var params = currentSlimStatParams();
-        // Only extract params if we don't have an ID yet (initial page load)
-        if (SlimStat.empty(params.id) || parseInt(params.id, 10) <= 0) {
-            SlimStat._extract_params();
-            var serialized = JSON.stringify(currentSlimStatParams());
-            if (serialized !== lastParams) lastParams = serialized; // reserved for future diff-based logic
+    // Observe for parameter mutations without rescanning every script on unrelated DOM updates.
+    function containsParams(node) {
+        return node.localName === "script" || node.localName === "meta" ||
+            (node.querySelector && node.querySelector('script,meta[name="slimstat-params"]'));
+    }
+    var observer = new MutationObserver(function (changes) {
+        var id = currentSlimStatParams().id;
+        if (SlimStat.empty(id) || parseInt(id, 10) <= 0) {
+            if (changes.some(function (change) {
+                var node = change.type === "characterData" ? change.target.parentNode : change.target;
+                return (node && (node.localName === "script" || node.localName === "meta")) ||
+                    Array.prototype.some.call(change.addedNodes, containsParams) ||
+                    Array.prototype.some.call(change.removedNodes, containsParams);
+            })) SlimStat._extract_params();
         }
     });
     // The root exists even when the tracker runs in head, before body is parsed.
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributeFilter: ["content", "name"] });
 
     // Subresources must not hold the initial pageview until the visitor has already left.
     function startInitialPageview() {
-        SlimStat._extract_params();
-
-        // Proceed with normal tracking; consent is gated by CMP checks in sendPageview()
+        // sendPageview extracts the current parameters before checking consent.
         SlimStat._send_pageview();
 
         // Flush any offline stored payloads after initial pageview queued
