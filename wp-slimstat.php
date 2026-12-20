@@ -1609,6 +1609,7 @@ class wp_slimstat
 
         $baseurl           = wp_parse_url(get_home_url());
         $params['baseurl'] = empty($baseurl['path']) ? '/' : $baseurl['path'];
+        $params['fingerprint_url'] = add_query_arg('ver', SLIMSTAT_ANALYTICS_VERSION, plugins_url('wp-slimstat-fingerprint.min.js', __FILE__));
 
         if (!empty(self::$settings['do_not_track_outbound_classes_rel_href'])) {
             $params['dnt'] = str_replace(' ', '', self::$settings['do_not_track_outbound_classes_rel_href']);

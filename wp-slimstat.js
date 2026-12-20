@@ -1,4 +1,3 @@
-import FingerprintJS from "@fingerprintjs/fingerprintjs";
 
 /**
  * SlimStat: Browser tracking helper (refactored for maintainability)
@@ -1507,6 +1506,31 @@ var SlimStat = (function () {
         return base;
     }
 
+    var fingerprintLibrary = null;
+    var fingerprintNonce = document.currentScript && document.currentScript.nonce || '';
+    function loadFingerprintLibrary(params) {
+        if (!params.fingerprint_url) return Promise.resolve(null);
+        if (window.SlimStatFingerprintLibrary) return Promise.resolve(window.SlimStatFingerprintLibrary.default);
+        if (!fingerprintLibrary) {
+            // A classic local script also works with CDN setups that do not send module CORS headers.
+            fingerprintLibrary = new Promise(function (resolve) {
+                var script = document.createElement('script'), finished = false;
+                var finish = function () {
+                    if (finished) return; finished = true; clearTimeout(timeout);
+                    var library = window.SlimStatFingerprintLibrary && window.SlimStatFingerprintLibrary.default;
+                    if (!library) fingerprintLibrary = null;
+                    resolve(library || null);
+                };
+                var timeout = setTimeout(finish, 2000);
+                script.async = true; script.src = params.fingerprint_url;
+                if (fingerprintNonce) script.nonce = fingerprintNonce;
+                script.onload = finish; script.onerror = finish;
+                document.head.appendChild(script);
+            });
+        }
+        return fingerprintLibrary;
+    }
+
     function sendPageview(options) {
         options = options || {};
         extractSlimStatParams();
@@ -1662,23 +1686,23 @@ var SlimStat = (function () {
 
             // FingerprintJS v4 async init; if it fails, proceed without fingerprint
             try {
-                // Safely check if FingerprintJS library is available
-                var fpPromise = null;
-                if (typeof FingerprintJS !== "undefined" && FingerprintJS.load) {
-                    fpPromise = FingerprintJS.load({ monitoring: false });
-                }
+                var fpPromise = loadFingerprintLibrary(currentSlimStatParams()).then(function (library) {
+                    // Consent can be withdrawn while the separate local asset is downloading.
+                    if (!preparationIsCurrent() || !library || !library.load) return null;
+                    return library.load({ monitoring: false });
+                });
 
                 // Only proceed with promise chain if we have a valid promise
                 if (fpPromise && typeof fpPromise.then === "function") {
                     fpPromise
                         .then(function (fp) {
-                            if (!preparationIsCurrent()) return null;
+                            if (!preparationIsCurrent() || !fp) return null;
                             return fp.get();
                         })
                         .then(function (result) {
                             if (!preparationIsCurrent()) { onComplete(false); return; }
                             initFingerprintHash(result);
-                            sendToServer(payloadBase + buildSlimStatData(result.components || {}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
+                            sendToServer(payloadBase + buildSlimStatData(result && result.components || {}) + consentUpgradeParam, useBeacon, { immediate: isEmpty(params.id), onComplete: onComplete, consentGeneration: pageviewConsentGeneration });
                         })
                         .catch(function () {
                             if (!preparationIsCurrent()) { onComplete(false); return; }

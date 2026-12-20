@@ -9,11 +9,37 @@ use SlimStat\Utils\Query;
 /** One metric/query contract for Free, Pro, HTML and exports. */
 final class Report
 {
+	/** No observed denominator is missing data, not a measured zero conversion. */
+	public static function purchaseRate(int $buyers, int $visits): ?float
+	{
+		return $visits > 0 ? 100.0 * $buyers / $visits : null;
+	}
+
 	public const CURRENCY_FILTER = 'addon_ecommerce_currency';
+	public const CONVERTED = 'ALL';
+	public const DIMENSIONS = ['channel', 'source', 'campaign', 'landing', 'device', 'customer', 'country', 'returning', 'category', 'product', 'coupon'];
+	public static function isFilter(string $key): bool
+	{
+		return self::CURRENCY_FILTER === $key || (0 === strpos($key, 'addon_ecommerce_') && in_array(substr($key, 16), self::DIMENSIONS, true));
+	}
+
+	public static function filterNames(): array
+	{
+		$names = [self::CURRENCY_FILTER => [__('Order currency', 'wp-slimstat'), 'varchar']];
+		foreach (Widgets::dimensions() as $key => $label) {
+			if (in_array($key, self::DIMENSIONS, true)) { $names['addon_ecommerce_' . $key] = [$label, 'varchar']; }
+		}
+		return $names;
+	}
+	private bool $converted = false;
+	private ?array $expanded = null;
+	private bool $more = true;
+	private array $ranking = [];
 	private array $range;
 	private string $currency;
 	private array $statuses;
 	private string $scope;
+	private string $orderScope = '1=1';
 	private string $join;
 	private string $table;
 	private string $stats;
@@ -55,8 +81,13 @@ final class Report
 			|| 'equals' !== (\wp_slimstat_db::$filters_normalized['columns'][self::CURRENCY_FILTER][0] ?? 'equals')) {
 			self::fail(__('Choose a valid order currency.', 'wp-slimstat'));
 		}
+		$this->converted = self::CONVERTED === $this->currency;
+		if ($this->converted) {
+			if (!\wp_slimstat::pro_is_installed()) { self::fail(__('Combined currencies are available with Pro.', 'wp-slimstat')); }
+			$this->currency = get_woocommerce_currency();
+		}
 		foreach (array_keys(\wp_slimstat_db::$filters_normalized['columns'] ?? []) as $key) {
-			if (false !== strpos($key, 'addon_') && self::CURRENCY_FILTER !== $key) {
+			if (false !== strpos($key, 'addon_') && self::CURRENCY_FILTER !== $key && 0 !== strpos($key, 'addon_ecommerce_')) {
 				self::fail(__('This addon filter cannot be applied to Ecommerce. Remove it to load this report.', 'wp-slimstat'));
 			}
 		}
@@ -72,15 +103,171 @@ final class Report
 		$paid = function_exists('wc_get_is_paid_statuses') ? wc_get_is_paid_statuses() : ['processing', 'completed'];
 		$this->statuses = array_unique(array_merge(array_filter((array) $paid, 'is_string'), ['refunded']));
 		sort($this->statuses, SORT_STRING);
+		foreach (\wp_slimstat_db::$filters_normalized['columns'] ?? [] as $key => $filter) {
+			if (0 !== strpos($key, 'addon_ecommerce_') || self::CURRENCY_FILTER === $key) { continue; }
+			$dimension = substr($key, strlen('addon_ecommerce_'));
+			if (!in_array($filter[0], ['equals', 'is_empty'], true) || !is_scalar($filter[1])) { self::fail(__('Choose a valid store filter.', 'wp-slimstat')); }
+			$this->filterOrders($dimension, 'is_empty' === $filter[0] ? '' : (string) $filter[1]);
+		}
+
+	}
+
+	/** The interactive overview loads five rows first; detail requests stay explicitly bounded. */
+	public function overview(array $expanded, bool $more, array $ranking = []): self
+	{
+		$report = clone $this;
+		$report->expanded = array_values(array_intersect(self::DIMENSIONS, array_filter($expanded, 'is_string')));
+		$report->more = $more;
+		foreach (self::DIMENSIONS as $dimension) {
+			$sort = $ranking[$dimension] ?? [];
+			if (is_array($sort) && in_array($sort['metric'] ?? '', ['net', 'orders', 'discount'], true)) { $report->ranking[$dimension] = ['metric' => $sort['metric'], 'ascending' => in_array($sort['ascending'] ?? false, [true, 'true', '1'], true)]; }
+		}
+		return $report;
+	}
+
+	/** A comparison inherits the exact date, currency, author and traffic scope. */
+	public function segment(string $dimension, string $value): self
+	{
+		$segment = clone $this;
+		$segment->filterOrders($dimension, $value);
+		return $segment;
+	}
+
+	/** Saved boxes add their filters to the active screen; they cannot expand a traffic scope. */
+	public function withFilters(array $filters): self
+	{
+		$report = clone $this;
+		if (count($filters) > 12) { self::fail(__('Too many store filters.', 'wp-slimstat')); }
+		foreach ($filters as $key => $pair) {
+			if (!is_string($key) || !is_array($pair) || count($pair) !== 2 || !is_string($pair[0]) || !is_string($pair[1]) || strlen($pair[1]) > 255) { self::fail(__('Choose a valid store filter.', 'wp-slimstat')); }
+			if (self::CURRENCY_FILTER === $key) {
+				if ('equals' !== $pair[0] || !preg_match('/\A[A-Z0-9]{3,8}\z/', $pair[1])) { self::fail(__('Choose a valid order currency.', 'wp-slimstat')); }
+				$report->converted = self::CONVERTED === $pair[1];
+				if ($report->converted && !\wp_slimstat::pro_is_installed()) { self::fail(__('Combined currencies are available with Pro.', 'wp-slimstat')); }
+				$report->currency = $report->converted ? get_woocommerce_currency() : $pair[1];
+			} elseif (self::isFilter($key)) {
+				if (!in_array($pair[0], ['equals', 'is_empty'], true)) { self::fail(__('Choose a valid store filter.', 'wp-slimstat')); }
+				$report->filterOrders(substr($key, 16), 'is_empty' === $pair[0] ? '' : $pair[1]);
+			} else {
+				if (!in_array($key, ['traffic_channel', 'traffic_source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'country', 'browser', 'platform', 'resource'], true)
+					|| !in_array($pair[0], ['equals', 'is_not_equal_to', 'contains', 'starts_with', 'ends_with', 'is_empty', 'is_not_empty'], true)
+					|| !\SlimStat\Reports\ReportPrivacy::canFilter($key)) { self::fail(__('Choose a valid store filter.', 'wp-slimstat')); }
+				$clause = \wp_slimstat_db::get_single_where_clause($key, $pair[0], $pair[1], 'p');
+				if (!$clause) { self::fail(__('This traffic filter is unavailable.', 'wp-slimstat')); }
+				$report->scope = '(' . $report->scope . ') AND (' . $clause . ')';
+			}
+		}
+		return $report;
+	}
+
+	/** First known purchases only; missing/erased history never becomes a new-customer cohort. */
+	public function cohorts(): array
+	{
+		if (!\wp_slimstat::pro_is_installed()) { return []; }
+		$this->context();
+		$start = max((int) $this->range['start'], Integration::retentionStart());
+		$end = (int) $this->range['end'];
+		if ($end - $start > 366 * DAY_IN_SECONDS) { self::fail(__('Choose up to one year of first purchases for customer cohorts.', 'wp-slimstat')); }
+		$db = Integration::db();
+		$statuses = implode(',', array_fill(0, count($this->statuses), '%s'));
+		$paid = $db->prepare("f.status IN ({$statuses})", $this->statuses);
+		$earlier = str_replace('f.status', 'prior.status', $paid);
+		$first = $db->prepare("f.kind = 0 AND f.cohort_id > 0 AND f.returning = 0 AND f.erased = 0 AND f.dt BETWEEN %d AND %d AND {$paid}", $start, $end);
+		$first .= " AND NOT EXISTS (SELECT 1 FROM {$this->table} prior WHERE prior.kind = 0 AND prior.cohort_id = f.cohort_id AND {$earlier} AND (prior.dt < f.dt OR (prior.dt = f.dt AND prior.order_id < f.order_id)))";
+		$first .= ' AND (' . str_replace(['e.', 's.'], ['f.', 'fs.'], $this->where($start, $end)) . ')';
+		$where = $this->where($start, $end, 0, false, true, false);
+		$net = $this->amount('net');
+		$month = "DATE_FORMAT(DATE_ADD('1970-01-01', INTERVAL f.dt SECOND), '%Y-%m')";
+		$age = "TIMESTAMPDIFF(MONTH, CONCAT({$month}, '-01'), DATE_ADD('1970-01-01', INTERVAL e.dt SECOND))";
+		$channel = $this->acquisition ? "COALESCE(NULLIF(fs.traffic_channel,''),NULLIF(f.channel,''),'unattributed')" : "COALESCE(NULLIF(f.channel,''),'unattributed')";
+		// ROLLUP keeps the total in DECIMAL arithmetic without summing money floats in PHP.
+		$sql = "SELECT * FROM (SELECT {$month} cohort_month, {$channel} first_channel, {$age} age,
+			COUNT(DISTINCT e.cohort_id) customers, COUNT(*) orders, SUM({$net}) net,
+			COUNT(DISTINCT CASE WHEN e.order_id <> f.order_id THEN e.cohort_id END) returning_customers
+			FROM {$this->table} f INNER JOIN {$this->table} e ON e.cohort_id = f.cohort_id AND e.dt >= f.dt LEFT JOIN {$this->stats} fs ON fs.id = f.stat_id {$this->join}
+			WHERE {$first} AND {$where} GROUP BY cohort_month, first_channel, age WITH ROLLUP) cohorts
+			WHERE cohort_month IS NOT NULL AND first_channel IS NOT NULL ORDER BY cohort_month DESC, first_channel, age LIMIT 2501";
+		$key = 'slimstat_ec_cohorts_' . Query::cacheHash($db, $sql . get_option('slimstat_ecommerce_generation', ''));
+		$rows = get_transient($key);
+		if (!is_array($rows)) {
+			$rows = $this->query($sql);
+			if (count($rows) > 2500) { self::fail(__('Choose a shorter period for customer cohorts.', 'wp-slimstat')); }
+			set_transient($key, $rows, MINUTE_IN_SECONDS);
+		}
+		$totals = []; $result = [];
+		foreach ($rows as $row) { if (null === $row['age']) { $totals[$row['cohort_month'] . '|' . $row['first_channel']] = $row['net']; } }
+		foreach ($rows as $row) {
+			if (null === $row['age']) { continue; }
+			$row['month'] = $row['cohort_month']; $row['channel'] = $row['first_channel'];
+			$row['cohort_net'] = $totals[$row['month'] . '|' . $row['channel']];
+			unset($row['cohort_month'], $row['first_channel']); $result[] = $row;
+		}
+		return $result;
+	}
+
+	private function filterOrders(string $dimension, string $value): void
+	{
+		$dimensions = $this->dimensions();
+		if (!isset($dimensions[$dimension]) || strlen($value) > 255 || ('landing' === $dimension && !\SlimStat\Reports\ReportPrivacy::canFilter('resource'))) {
+			self::fail(__('Choose a valid store filter.', 'wp-slimstat'));
+		}
+		[$expression, $kind] = $dimensions[$dimension];
+		if (0 === $kind) {
+			$this->orderScope .= Integration::db()->prepare(" AND ({$expression}) = %s", $value);
+		} else {
+			$column = 'product' === $dimension ? 'product_id' : ('category' === $dimension ? 'item_id' : 'label');
+			$this->orderScope .= Integration::db()->prepare(" AND EXISTS (SELECT 1 FROM {$this->table} item WHERE item.order_id = e.order_id AND item.kind = %d AND item.{$column} = %s)", $kind, $value);
+		}
+	}
+
+	/** One grouped query for visible traffic rows; matches applying those native filters. */
+	public function trafficRows(array $fields, array $values, bool $entryOnly = false): array
+	{
+		$this->context();
+		$allowed = ['traffic_channel', 'traffic_source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'country', 'resource'];
+		if (!$fields || count($fields) > 6 || array_diff($fields, $allowed) || count($values) > 100) { throw new \InvalidArgumentException('Unsupported traffic sales grouping.'); }
+		if (!$values) { return []; }
+		$db = Integration::db(); $select = []; $group = []; $conditions = [];
+		foreach ($fields as $field) { $select[] = "COALESCE(p.{$field},'') {$field}"; $group[] = "COALESCE(p.{$field},'')"; }
+		foreach ($values as $row) {
+			$parts = [];
+			foreach ($fields as $field) { $parts[] = $db->prepare("COALESCE(p.{$field},'') = %s", (string) ($row[$field] ?? '')); }
+			$conditions[] = '(' . implode(' AND ', $parts) . ')';
+		}
+		$start = max((int) $this->range['start'], Integration::retentionStart()); $end = (int) $this->range['end'];
+		$select = implode(', ', $select); $group = implode(', ', $group); $conditions = implode(' OR ', array_unique($conditions));
+		$entry = $entryOnly ? " INNER JOIN (SELECT MIN(p.id) id FROM {$this->stats} p WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) GROUP BY p.visit_id) first_page ON first_page.id = p.id " : '';
+		$members = "SELECT p.visit_id, {$select}, MAX(p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%') measured FROM {$this->stats} p {$entry}
+			WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$conditions}) GROUP BY p.visit_id, {$group}";
+		$where = $this->where($start, $end, 0, false); $net = $this->amount('net');
+		$purchases = "SELECT s.visit_id, e.order_id, {$net} net FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where}";
+		$columns = 'm.' . implode(', m.', $fields);
+		$sql = "SELECT {$columns}, COALESCE(SUM(o.net),0) net, COUNT(o.order_id) orders,
+			COUNT(DISTINCT CASE WHEN m.measured = 1 THEN m.visit_id END) visits,
+			COUNT(DISTINCT CASE WHEN m.measured = 1 AND o.order_id IS NOT NULL THEN m.visit_id END) buyers
+			FROM ({$members}) m LEFT JOIN ({$purchases}) o ON o.visit_id = m.visit_id GROUP BY {$columns}";
+		$key = 'slimstat_ec_traffic_' . Query::cacheHash($db, $sql . get_option('slimstat_ecommerce_generation', ''));
+		$rows = get_transient($key);
+		if (!is_array($rows)) { $rows = $this->query($sql); set_transient($key, $rows, MINUTE_IN_SECONDS); }
+		foreach ($rows as &$row) {
+			$row['rate'] = self::purchaseRate((int) $row['buyers'], (int) $row['visits']);
+			$row['currency'] = $this->currency;
+			if (!\wp_slimstat::pro_is_installed()) { unset($row['orders'], $row['visits'], $row['buyers'], $row['rate']); }
+		}
+		unset($row);
+		return $rows;
 	}
 
 	/** Date/currency/status always scope money; traffic filters select associated visits. */
-	private function where(int $start, int $end, ?int $kind = 0, bool $trafficScope = true): string
+	private function where(int $start, int $end, ?int $kind = 0, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true): string
 	{
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
 		$placeholders = implode(',', array_fill(0, count($this->statuses), '%s'));
-		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.currency = %s AND e.status IN ({$placeholders})", array_merge([$start, $end, $this->currency], $this->statuses));
+		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
+		if ($currencyScope) {
+			$where .= $this->converted ? $db->prepare(' AND e.base_currency = %s AND e.base_net IS NOT NULL', $this->currency) : $db->prepare(' AND e.currency = %s', $this->currency);
+		}
 		if (null !== $kind) {
 			$where .= $db->prepare(' AND e.kind = %d', $kind);
 		} else {
@@ -89,7 +276,7 @@ final class Report
 		if ($trafficScope && '1=1' !== $this->scope) {
 			$where .= $db->prepare(" AND EXISTS (SELECT 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
 		}
-		return $where;
+		return $where . ($orderScope ? ' AND (' . $this->orderScope . ')' : '');
 	}
 
 	/** Preserve database errors as unavailable data instead of turning them into zero. */
@@ -108,20 +295,28 @@ final class Report
 		}
 	}
 
+	private function amount(string $metric): string
+	{
+		return 'e.' . ($this->converted ? 'base_' : '') . $metric;
+	}
+
 	/** The same per-order basis is used in every summary and dimension. */
 	private function summary(int $start, int $end): array
 	{
 		$where = $this->where($start, $end, null);
+		$net = $this->amount('net'); $refund = $this->amount('refund'); $discount = $this->amount('discount');
+		$tax = $this->amount('tax'); $shipping = $this->amount('shipping');
 		$rows = $this->query("SELECT
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN e.net ELSE 0 END),0) net,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$net} ELSE 0 END),0) net,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$net} + {$refund} + {$tax} + {$shipping} ELSE 0 END),0) order_total,
 			COUNT(CASE WHEN e.kind = 0 THEN 1 END) orders,
 			COUNT(CASE WHEN e.kind = 0 AND s.id IS NOT NULL THEN 1 END) matched,
 			COUNT(CASE WHEN e.kind = 0 AND s.id IS NULL AND e.channel <> '' THEN 1 END) wc_attributed,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN e.refund ELSE 0 END),0) refund,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN e.discount ELSE 0 END),0) discount,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN e.tax ELSE 0 END),0) tax,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN e.shipping ELSE 0 END),0) shipping,
-			COALESCE(SUM(CASE WHEN e.kind = 1 THEN e.net ELSE 0 END),0) product_net,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$refund} ELSE 0 END),0) refund,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$discount} ELSE 0 END),0) discount,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$tax} ELSE 0 END),0) tax,
+			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$shipping} ELSE 0 END),0) shipping,
+			COALESCE(SUM(CASE WHEN e.kind = 1 THEN {$net} ELSE 0 END),0) product_net,
 			COALESCE(SUM(CASE WHEN e.kind = 1 THEN e.quantity ELSE 0 END),0) quantity
 			FROM {$this->table} e {$this->join} WHERE {$where}");
 		return $rows[0];
@@ -139,31 +334,49 @@ final class Report
 			'channel' => ["COALESCE({$channel} NULLIF(e.channel,''),'unattributed')", 0],
 			'source' => ["COALESCE({$source},'')", 0],
 			'campaign' => ["COALESCE({$campaign},'')", 0],
-			'landing' => ["COALESCE(SUBSTRING_INDEX(SUBSTRING_INDEX(s.resource,'?',1),'#',1),'')", 0],
-			'device' => ["CASE WHEN s.id IS NULL THEN '' WHEN s.browser_type = 2 THEN 'mobile' WHEN s.browser_type = 0 THEN 'desktop' ELSE '' END", 0],
+			'landing' => ["COALESCE(NULLIF(SUBSTRING_INDEX(SUBSTRING_INDEX(s.resource,'?',1),'#',1),''),e.landing)", 0],
+			'device' => ["CASE WHEN s.id IS NULL THEN e.device WHEN s.browser_type = 2 THEN 'mobile' WHEN s.browser_type = 0 THEN 'desktop' ELSE e.device END", 0],
 			'customer' => ["CASE WHEN e.customer = 1 THEN 'account' ELSE 'guest' END", 0],
+			'country' => ['e.country', 0],
+			'returning' => ["CASE WHEN e.returning = 1 THEN 'returning' WHEN e.returning = 0 THEN 'new' ELSE '' END", 0],
+			'category' => ['e.item_id', 3],
 			'product' => ['e.product_id', 1],
 			'coupon' => ['e.label', 2],
 		];
 	}
 
 	/** Bounded rankings; callers render the remaining value as Other, not a false total. */
-	public function rows(string $dimension, int $limit = 10): array
+	public function rows(string $dimension, int $limit = 10, string $sort = 'net'): array
     {
-        if (\wp_slimstat::pro_is_installed()) { return $this->queryRows($dimension, $limit); }
-        if (!in_array($dimension, ['channel', 'source', 'product'], true)) { return []; }
+        if (\wp_slimstat::pro_is_installed()) { return self::protectRows($dimension, $this->queryRows($dimension, $limit, $sort)); }
+        if (!in_array($dimension, ['channel', 'source', 'product', 'country', 'returning', 'category'], true)) { return []; }
         return array_map([self::class, 'freeRow'], $this->queryRows($dimension, min(2, $limit)));
+    }
+
+    private static function protectRows(string $dimension, array $rows): array
+    {
+        if ('landing' === $dimension && \SlimStat\Reports\ReportPrivacy::enabled()) {
+            foreach ($rows as &$row) {
+                $row['dimension'] = \SlimStat\Tracker\Storage::redactSensitiveUrl((string) $row['dimension']);
+                $row['can_filter'] = false;
+            }
+            unset($row);
+        }
+        return $rows;
     }
 
     private static function freeRow(array $row): array
     {
-        return array_intersect_key($row, array_flip(['dimension', 'label', 'net'])) + ['can_filter' => !empty($row['matched'])];
+        return array_intersect_key($row, array_flip(['dimension', 'label', 'net'])) + ['can_filter' => $row['can_filter'] ?? true];
     }
 
     /** Remove locked fields after cache reads so a previously cached Pro response stays private. */
     public static function freeData(array $data): array
     {
+        $data['comparison_eligible'] = min((int) ($data['current']['orders'] ?? 0), (int) ($data['previous']['orders'] ?? 0)) >= 20;
         $data['has_orders'] = !empty($data['current']['orders']);
+        $data['conversion_available'] = !empty($data['journey']['visits']);
+        $data['reconciliation'] = array_intersect_key($data['current'], array_flip(['net', 'order_total', 'tax', 'shipping', 'refund']));
         foreach (['current', 'previous'] as $period) {
             $data[$period] = array_intersect_key($data[$period], ['net' => true]);
             if (isset($data['series'][$period])) {
@@ -174,7 +387,7 @@ final class Report
         }
         unset($data['journey']);
         foreach ($data['groups'] ?? [] as $dimension => $rows) {
-            if (!in_array($dimension, ['channel', 'source', 'product'], true)) {
+            if (!in_array($dimension, ['channel', 'source', 'product', 'country', 'returning', 'category'], true)) {
                 unset($data['groups'][$dimension]); continue;
             }
             $data['group_totals'][$dimension] = count($rows);
@@ -183,7 +396,7 @@ final class Report
         return $data;
     }
 
-    private function queryRows(string $dimension, int $limit = 10): array
+    private function queryRows(string $dimension, int $limit = 10, string $sort = 'net', bool $ascending = false): array
     {
 		$dimensions = $this->dimensions();
 		if (!isset($dimensions[$dimension])) {
@@ -191,21 +404,66 @@ final class Report
 		}
 		[$expression, $kind] = $dimensions[$dimension];
 		$limit = max(1, min(1000, $limit));
+		if ('rate' === $sort && \wp_slimstat::pro_is_installed()) {
+			$rows = array_slice(array_values($this->rates($dimension, true)), 0, $limit);
+			foreach ($rows as &$row) { $row['rate'] = self::purchaseRate((int) $row['buyers'], (int) $row['visits']); }
+			unset($row);
+			return $rows;
+		}
 		$where = $this->where((int) $this->range['start'], (int) $this->range['end'], $kind);
-		$order = 'coupon' === $dimension ? 'discount' : 'net';
+		$direction = $ascending ? 'ASC' : 'DESC';
+		$order = in_array($sort, ['net', 'orders', 'refund', 'discount', 'quantity', 'aov'], true) ? $sort : 'net';
+		if ('coupon' === $dimension && 'net' === $order) { $order = 'discount'; }
+		$net = $this->amount('net'); $refund = $this->amount('refund'); $discount = $this->amount('discount');
 		// Summary facts have exactly one row per order (item_id = 0). Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';
 		$matched = 0 === $kind ? 'COUNT(CASE WHEN s.id IS NOT NULL THEN 1 END)' : 'COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.order_id END)';
-		return $this->query("SELECT {$expression} dimension, MAX(e.label) label, SUM(e.net) net,
-			{$count} orders, SUM(e.quantity) quantity, SUM(e.refund) refund, SUM(e.discount) discount,
+		$rows = $this->query("SELECT {$expression} dimension, MAX(e.label) label, SUM({$net}) net, SUM({$net}) / NULLIF({$count}, 0) aov,
+			{$count} orders, SUM(e.quantity) quantity, SUM({$refund}) refund, SUM({$discount}) discount,
 			{$matched} matched
 			FROM {$this->table} e {$this->join} WHERE {$where}
-			GROUP BY {$expression} ORDER BY {$order} DESC, dimension LIMIT {$limit}");
+			GROUP BY {$expression} ORDER BY {$order} {$direction}, dimension LIMIT {$limit}");
+        if (\wp_slimstat::pro_is_installed()) {
+            $rates = ('category' === $dimension || 'rate' === $sort) ? $this->rates($dimension) : [];
+            foreach ($rows as &$row) {
+                $observed = $rates[(string) $row['dimension']] ?? [];
+                $row['visits'] = (int) ($observed['visits'] ?? 0);
+                $row['buyers'] = (int) ($observed['buyers'] ?? 0);
+                $row['rate'] = self::purchaseRate($row['buyers'], $row['visits']);
+            }
+            unset($row);
+        }
+        return $rows;
 	}
 
+    /** Measured visits and later purchases; customer country/type have no visit denominator. */
+    private function rates(string $dimension, bool $rank = false): array
+    {
+        if ('1=1' !== $this->orderScope || !in_array($dimension, ['channel', 'source', 'campaign', 'landing', 'category'], true)) { return []; }
+        if ('category' !== $dimension && !$this->acquisition) { return []; }
+        $start = max((int) $this->range['start'], Integration::retentionStart()); $end = (int) $this->range['end'];
+        $eligible = "p.dt BETWEEN {$start} AND {$end} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope})";
+        if ('category' === $dimension) {
+            $value = "SUBSTRING_INDEX(SUBSTRING_INDEX(p.notes,'[ec:category:',-1),']',1)";
+            $visits = "SELECT {$value} dimension, p.visit_id, MIN(p.dt) viewed FROM {$this->stats} p WHERE {$eligible} AND p.notes LIKE '%[ec:category:%]%' GROUP BY dimension, p.visit_id";
+        } else {
+            $values = ['channel' => "COALESCE(NULLIF(p.traffic_channel,''),'unattributed')", 'source' => "COALESCE(p.traffic_source,'')", 'campaign' => "COALESCE(p.utm_campaign,'')", 'landing' => "SUBSTRING_INDEX(SUBSTRING_INDEX(p.resource,'?',1),'#',1)"];
+            // Exactly one retained entry per eligible visit, even when it views many pages.
+            $visits = "SELECT {$values[$dimension]} dimension, p.visit_id, p.dt viewed FROM {$this->stats} p INNER JOIN (SELECT p.visit_id, MIN(p.id) entry_id FROM {$this->stats} p WHERE {$eligible} GROUP BY p.visit_id) eligible ON eligible.entry_id = p.id";
+        }
+        $where = $this->where($start, $end, 0, false);
+        $purchases = "SELECT s.visit_id, MAX(e.dt) purchased FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where} GROUP BY s.visit_id";
+        $order = $rank ? 'buyers / NULLIF(visits, 0) DESC, visits DESC, v.dimension' : 'visits DESC, v.dimension';
+        $sql = "SELECT v.dimension, COUNT(*) visits, COUNT(CASE WHEN b.purchased >= v.viewed THEN 1 END) buyers FROM ({$visits}) v LEFT JOIN ({$purchases}) b ON b.visit_id = v.visit_id GROUP BY v.dimension ORDER BY {$order} LIMIT 1000";
+        $key = 'slimstat_ec_rates_' . Query::cacheHash(Integration::db(), $sql . get_option('slimstat_ecommerce_generation', ''));
+        $rows = get_transient($key);
+        if (!is_array($rows)) { $rows = $this->query($sql); set_transient($key, $rows, MINUTE_IN_SECONDS); }
+        return array_column($rows, null, 'dimension');
+    }
+
 	/** Ordered observations only; checkout visits and successful cart changes are different events. */
-	private function journey(): array
+	private function journey(bool $details = true): array
 	{
 		$db = Integration::db();
 		$start = max((int) $this->range['start'], Integration::retentionStart());
@@ -219,6 +477,10 @@ final class Report
 		// repeating the same filtered EXISTS per visit becomes quadratic on MariaDB.
 		$where = $this->where($start, $end, 0, false);
 		$purchases = "SELECT s.visit_id, MAX(e.dt) last_purchase FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where} GROUP BY s.visit_id";
+		if (!$details) {
+			$result = $this->query("SELECT COUNT(*) visits, COUNT(p.last_purchase) buyers FROM ({$cohort}) d LEFT JOIN ({$purchases}) p ON p.visit_id = d.visit_id");
+			return array_map('intval', $result[0]) + array_fill_keys(['products', 'carts', 'checkouts', 'completed'], 0);
+		}
 		$result = $this->query("SELECT COUNT(*) visits, COUNT(product_at) products, COUNT(cart_at) carts, COUNT(checkout_at) checkouts,
 			COUNT(p.last_purchase) buyers, COUNT(CASE WHEN p.last_purchase >= d.checkout_at THEN 1 END) completed
 			FROM ({$checkouts}) d LEFT JOIN ({$purchases}) p ON p.visit_id = d.visit_id");
@@ -237,6 +499,7 @@ final class Report
 			if ('monthly' === $interval) { return "EXTRACT(YEAR_MONTH FROM DATE_ADD('1970-01-01', INTERVAL {$time} SECOND))"; }
 			return 'weekly' === $interval ? "FLOOR(({$time} + {$shift}) / 604800)" : "FLOOR({$time} / 86400)";
 		};
+		$netColumn = $this->amount('net');
 		$bins = [];
 		$cursor = $start;
 		while ($cursor <= $end && count($bins) < 366) {
@@ -258,7 +521,7 @@ final class Report
 			$retainedFrom = max($from, Integration::retentionStart());
 			$where = $this->where($from, $to);
 			$orderBucket = $bucket('e.dt', $offset); $visitBucket = $bucket('p.dt', $offset);
-			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM(e.net) net, COUNT(*) orders FROM {$this->table} e {$this->join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
+			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM({$netColumn}) net, COUNT(*) orders FROM {$this->table} e {$this->join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
 			// Distinct visits per bucket, not summed daily rates. Multiple purchases count once.
 			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) GROUP BY bucket, p.visit_id";
 			$purchasesWhere = $this->where($from, $to, 0, false);
@@ -273,9 +536,8 @@ final class Report
 				$result[$period][] = [
 					'start' => $first, 'end' => $last, 'label' => self::date('M j, Y H:i', $first) . ' – ' . self::date('M j, Y H:i', $last),
 					'short' => self::date('M j', $first), 'net' => $net, 'orders' => $orders,
-					// Retained intervals without orders or visits plot at zero; only expired history is unavailable.
-					'aov' => $unavailable ? null : ($orders ? $net / $orders : 0.0), 'visits' => $count, 'buyers' => $buyers,
-					'rate' => $unavailable ? null : ($count ? 100 * $buyers / $count : 0.0),
+					'aov' => $unavailable || !$orders ? null : $net / $orders, 'visits' => $count, 'buyers' => $buyers,
+					'rate' => $unavailable ? null : ('1=1' === $this->orderScope ? self::purchaseRate($buyers, $count) : null),
 					'partial' => $partial || $first < Integration::retentionStart(),
 					'provisional' => Integration::provisional($state),
 				];
@@ -300,30 +562,31 @@ final class Report
 		if ($this->range['start'] > $this->range['end']) {
 			self::fail(__('This date range is in the future. Choose a period with observed activity.', 'wp-slimstat'));
 		}
-		return ['currency' => $this->currency, 'range' => [(int) $this->range['start'], (int) $this->range['end']],
+		return ['currency' => $this->currency, 'converted' => $this->converted, 'range' => [(int) $this->range['start'], (int) $this->range['end']],
 			'provisional' => Integration::provisional($state),
 			'retention_limited' => $this->range['start'] < Integration::retentionStart()];
 	}
 
 	/** Cached response; email omits interactive rankings/series that it does not render. */
-	public function data(string $interval = 'auto', bool $details = true): array
+	public function data(string $interval = 'auto', bool $details = true, bool $rankings = true): array
 	{
-		$data = $this->queryData($interval, $details);
+		$data = $this->queryData($interval, $details, $rankings);
+		foreach ($data['groups'] ?? [] as $dimension => $rows) { $data['groups'][$dimension] = self::protectRows($dimension, $rows); }
 		return \wp_slimstat::pro_is_installed() ? $data : self::freeData($data);
 	}
 
-	private function queryData(string $interval = 'auto', bool $details = true): array
+	private function queryData(string $interval = 'auto', bool $details = true, bool $rankings = true): array
 	{
 		$this->context();
 		$state = get_option(Integration::STATE, []);
-		$extra = array_values(array_intersect(['campaign', 'landing', 'device', 'customer', 'coupon'], (array) apply_filters('slimstat_ecommerce_dimensions', [])));
+		$extra = array_values(array_intersect(['campaign', 'landing', 'device', 'customer', 'coupon', 'country', 'returning', 'category'], (array) apply_filters('slimstat_ecommerce_dimensions', [])));
 		$days = ($this->range['end'] - $this->range['start']) / DAY_IN_SECONDS;
 		$interval = in_array($interval, ['daily', 'weekly', 'monthly'], true) ? $interval : ($days > 730 ? 'monthly' : ($days > 62 ? 'weekly' : 'daily'));
 		// Bound response size even for a manually requested all-time range.
 		if ($days > 366 && 'daily' === $interval) { $interval = 'weekly'; }
 		if ($days > 2562) { $interval = 'monthly'; }
 		$key = 'slimstat_ec_' . md5(wp_json_encode([
-			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, 4, $this->statuses,
+			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, $rankings, 10, $this->converted, $this->statuses, $this->orderScope, \wp_slimstat::pro_is_installed(), $this->expanded, $this->more, $this->ranking,
 		]));
 		$signature = [get_option('slimstat_ecommerce_generation', ''), $state, \wp_slimstat::$settings['auto_purge'] ?? 420];
 		$cached = get_transient($key);
@@ -334,14 +597,37 @@ final class Report
 			$end = (int) $this->range['end'];
 			$span = $end - $start + 1;
 			$data = [
-				'currency' => $this->currency, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
+				'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
 				'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
 				'filtered' => '1=1' !== $this->scope,
 				'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency"),
-				'journey' => $this->journey(), 'groups' => [],
+				'journey' => '1=1' === $this->orderScope ? $this->journey($this->more) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [],
+				'order_filtered' => '1=1' !== $this->orderScope,
 			];
-			foreach ($details ? array_merge(['channel', 'product', 'source'], $extra) : [] as $dimension) {
-				$data['groups'][$dimension] = $this->queryRows($dimension, 1000);
+			$data['unconverted_orders'] = 0;
+			if ($this->converted) {
+				$all = $this->where($start, $end, 0, true, false);
+				$missing = Integration::db()->prepare('(e.base_currency <> %s OR e.base_net IS NULL)', $this->currency);
+				$data['unconverted_orders'] = (int) $this->query("SELECT COUNT(*) missing FROM {$this->table} e {$this->join} WHERE {$all} AND {$missing}")[0]['missing'];
+			}
+			$data['excluded_orders'] = $data['unlinked_orders'] = 0;
+			if ($data['filtered']) {
+				$all = $this->where($start, $end, 0, false);
+				$coverage = $this->query("SELECT COUNT(*) orders, COUNT(CASE WHEN s.id IS NULL THEN 1 END) unlinked FROM {$this->table} e {$this->join} WHERE {$all}")[0];
+				$data['excluded_orders'] = max(0, (int) $coverage['orders'] - (int) $data['current']['orders']);
+				$data['unlinked_orders'] = (int) $coverage['unlinked'];
+			}
+			foreach ($details && $rankings ? array_unique(array_merge(['channel', 'product', 'source', 'country', 'returning', 'category'], $extra)) : [] as $dimension) {
+				$limit = null === $this->expanded || in_array($dimension, $this->expanded, true) ? 1000 : 5;
+				$data['group_limits'][$dimension] = $limit;
+				if (!$this->more && !in_array($dimension, ['channel', 'source', 'product', 'category', 'country', 'returning'], true)) { $data['groups'][$dimension] = []; continue; }
+				try {
+					$sort = \wp_slimstat::pro_is_installed() ? ($this->ranking[$dimension] ?? []) : [];
+					$data['groups'][$dimension] = $this->queryRows($dimension, \wp_slimstat::pro_is_installed() ? $limit : 2, $sort['metric'] ?? 'net', $sort['ascending'] ?? false);
+				} catch (\RuntimeException $error) {
+					$data['groups'][$dimension] = [];
+					$data['group_errors'][$dimension] = true;
+				}
 			}
 			set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
 		}
@@ -398,8 +684,8 @@ final class Report
 				__('Reporting period', 'wp-slimstat') => self::date('Y-m-d H:i', $data['range'][0]) . ' – ' . self::date('Y-m-d H:i', $data['range'][1]) . ' (' . wp_timezone_string() . ')',
 				__('Currency', 'wp-slimstat') => $data['currency'], __('Data quality', 'wp-slimstat') => $quality,
 				__('Net sales', 'wp-slimstat') => self::plainMoney($data['current']['net'], $data['currency']), __('Orders', 'wp-slimstat') => number_format_i18n($orders),
-				__('Average order value', 'wp-slimstat') => self::plainMoney($orders ? (float) $data['current']['net'] / $orders : 0.0, $data['currency']),
-				__('Purchase rate (tracked visits)', 'wp-slimstat') => number_format_i18n($journey['visits'] ? 100 * $journey['buyers'] / $journey['visits'] : 0, 2) . '%',
+				__('Average order value', 'wp-slimstat') => ($orders ? self::plainMoney((float) $data['current']['net'] / $orders, $data['currency']) : __('Not available', 'wp-slimstat')),
+				__('Purchase rate (tracked visits)', 'wp-slimstat') => $journey['visits'] ? number_format_i18n(self::purchaseRate((int) $journey['buyers'], (int) $journey['visits']), 2) . '%' : __('Not available', 'wp-slimstat'),
 				__('Tracked buying / eligible visits', 'wp-slimstat') => $journey['buyers'] . ' / ' . $journey['visits'],
 				__('Linked / included orders', 'wp-slimstat') => $data['current']['matched'] . ' / ' . $orders,
 				__('Scope', 'wp-slimstat') => $data['filtered'] ? __('Selected traffic filters; unlinked orders excluded.', 'wp-slimstat') : __('All included orders in this currency and period.', 'wp-slimstat'),
@@ -436,7 +722,14 @@ final class Report
 			try {
 				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only aggregation selector; canView gates the report and the AJAX route checks its nonce.
 				$interval = isset($_POST['ecommerce_interval']) && is_string($_POST['ecommerce_interval']) ? sanitize_key(wp_unslash($_POST['ecommerce_interval'])) : 'auto';
-				$data = (new self())->data($interval);
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- overview() intersects dimension names with its fixed allowlist; native route verifies nonce/capability.
+				$expanded = isset($_POST['ecommerce_expanded']) && is_array($_POST['ecommerce_expanded']) ? wp_unslash($_POST['ecommerce_expanded']) : [];
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Same read-only report request.
+				$more = isset($_POST['ecommerce_more']) && '1' === $_POST['ecommerce_more'];
+				// phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- overview() reconstructs bounded ranking options using literal metric and boolean allowlists.
+				$ranking = isset($_POST['ecommerce_sort']) && is_array($_POST['ecommerce_sort']) ? wp_unslash($_POST['ecommerce_sort']) : [];
+				$more = (bool) apply_filters('slimstat_ecommerce_load_more', $more);
+				$data = (new self())->overview($expanded, $more, $ranking)->data($interval);
 			} catch (\Throwable $exception) {
 				$error = $exception instanceof \RuntimeException ? $exception->getMessage() : __('Ecommerce data could not be loaded. Check reporting setup and the database connection, then retry.', 'wp-slimstat');
 			}
@@ -472,20 +765,26 @@ final class Report
 	{
 		$value = (string) $row['dimension'];
 		if ('channel' === $dimension) {
-			return Acquisition::labels()[$value] ?? __('Unassigned', 'wp-slimstat');
+			return Acquisition::labels()[$value] ?? __('Unknown', 'wp-slimstat');
 		}
-		if ('product' === $dimension) {
-			return $row['label'] ?: __('Deleted product', 'wp-slimstat');
+		if (in_array($dimension, ['product', 'category'], true)) {
+			if (!empty($row['label'])) { return $row['label']; }
+			if ('category' === $dimension) { $term = get_term((int) $value, 'product_cat'); return $term && !is_wp_error($term) ? $term->name : __('Deleted category', 'wp-slimstat'); }
+			return __('Deleted product', 'wp-slimstat');
+		}
+		if ('country' === $dimension && '' !== $value) {
+			return WC()->countries->get_countries()[$value] ?? $value;
 		}
 		$labels = [
 			'mobile' => __('Mobile', 'wp-slimstat'), 'desktop' => __('Desktop', 'wp-slimstat'),
 			'tablet' => __('Tablet', 'wp-slimstat'), 'guest' => __('Guest checkout', 'wp-slimstat'),
 			'account' => __('Registered account', 'wp-slimstat'),
+			'new' => __('New customers', 'wp-slimstat'), 'returning' => __('Returning customers', 'wp-slimstat'),
 		];
 		if ('campaign' === $dimension && '' === $value) {
 			// Channels' "Unassigned" means a pageview from before report setup (QA U1).
 			return __('No campaign', 'wp-slimstat');
 		}
-		return '' === $value ? __('Unassigned', 'wp-slimstat') : (in_array($dimension, ['device', 'customer'], true) ? ($labels[$value] ?? $value) : $value);
+		return '' === $value ? __('Unknown', 'wp-slimstat') : (in_array($dimension, ['device', 'customer', 'returning'], true) ? ($labels[$value] ?? $value) : $value);
 	}
 }

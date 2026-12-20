@@ -679,25 +679,12 @@ class Utils
 			$content_info['content_type'] = 'singular';
 		} elseif (is_post_type_archive()) {
 			$content_info['content_type'] = 'post_type_archive';
-		} elseif (is_tag()) {
-			$content_info['content_type'] = 'tag';
-			$list_tags                    = get_the_tags();
-			if (is_array($list_tags)) {
-				$tag_info = array_pop($list_tags);
-				if (!empty($tag_info)) {
-					$content_info['category'] = $tag_info->term_id;
-				}
-			}
-		} elseif (is_tax()) {
-			$content_info['content_type'] = 'taxonomy';
-		} elseif (is_category()) {
-			$content_info['content_type'] = 'category';
-			$list_categories              = get_the_category();
-			if (is_array($list_categories)) {
-				$cat_info = array_pop($list_categories);
-				if (!empty($cat_info)) {
-					$content_info['category'] = $cat_info->term_id;
-				}
+		} elseif (is_tag() || is_tax() || is_category()) {
+			$term = get_queried_object();
+			$content_info['content_type'] = is_tag() ? 'tag' : (is_category() ? 'category' : 'taxonomy');
+			if (is_object($term) && isset($term->term_id, $term->taxonomy)) {
+				$content_info['category'] = (string) (int) $term->term_id;
+				if ('taxonomy' === $content_info['content_type']) { $content_info['content_type'] .= ':' . $term->taxonomy; }
 			}
 		} elseif (is_date()) {
 			$content_info['content_type'] = 'date';

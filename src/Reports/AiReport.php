@@ -54,7 +54,7 @@ final class AiReport {
 			return self::invalid();
 		}
 		$ecommerce += array('view' => 'summary', 'metric' => 'net', 'compare' => true, 'ascending' => false);
-		if (!in_array($ecommerce['view'], array('summary', 'trend', 'journey', 'channel', 'source', 'campaign', 'product', 'coupon', 'device', 'customer', 'landing'), true)
+		if (!in_array($ecommerce['view'], array('summary', 'trend', 'journey', 'channel', 'source', 'campaign', 'product', 'coupon', 'device', 'customer', 'landing', 'country', 'returning', 'category'), true)
 			|| !in_array($ecommerce['metric'], array('net', 'orders', 'aov', 'rate', 'discount'), true)
 			|| !is_bool($ecommerce['compare']) || !is_bool($ecommerce['ascending'])
 			|| ('slim_p10_01' === $id && !\wp_slimstat::pro_is_installed() && (!in_array($ecommerce['view'], array('summary', 'trend', 'channel', 'source', 'product'), true) || 'net' !== $ecommerce['metric']))) {
@@ -96,7 +96,7 @@ final class AiReport {
 		if ( is_wp_error( $normalized ) || ! AiPromptButton::eligible( $id, $report, $normalized ) ) {
 			return self::error( 'privacy', __( 'This report selection cannot be sent to AI. Remove personal or unsupported filters, or copy an eligible aggregate report.', 'wp-slimstat' ), 400 );
 		}
-		if ( 'slim_p10_01' !== $id && isset( $normalized[ Ecommerce::CURRENCY_FILTER ] ) ) {
+		if ( 'slim_p10_01' !== $id && array_filter(array_keys($normalized), [Ecommerce::class, 'isFilter']) ) {
 			return self::invalid();
 		}
 		$device    = $input['device'] ?? '';
@@ -162,19 +162,23 @@ final class AiReport {
 	private static function ecommerce(array $context): array {
 		$selection = $context['ecommerce'];
 		$reader = new Ecommerce();
+		$reader = $reader->overview([$selection['view']], !in_array($selection['view'], ['summary', 'trend', 'channel', 'source', 'product', 'category', 'country', 'returning'], true));
 		$data = $reader->data($context['gran']) + $reader->context();
 		$view = $selection['view'];
 		$metric = $selection['metric'];
 		$titles = array('summary' => __('Store summary', 'wp-slimstat'), 'trend' => __('Store performance', 'wp-slimstat'),
 			'journey' => __('Purchase journey', 'wp-slimstat'), 'channel' => __('Channels', 'wp-slimstat'), 'source' => __('Sources', 'wp-slimstat'),
 			'campaign' => __('Campaigns', 'wp-slimstat'), 'product' => __('Products', 'wp-slimstat'), 'coupon' => __('Coupons', 'wp-slimstat'),
-			'device' => __('Devices', 'wp-slimstat'), 'customer' => __('Customer segments', 'wp-slimstat'), 'landing' => __('Landing pages', 'wp-slimstat'));
+			'device' => __('Devices', 'wp-slimstat'), 'customer' => __('Customer segments', 'wp-slimstat'), 'landing' => __('Landing pages', 'wp-slimstat'), 'country' => __('Customer country', 'wp-slimstat'), 'returning' => __('New and returning customers', 'wp-slimstat'), 'category' => __('Product categories', 'wp-slimstat'));
 		$public = $context['public'];
 		$public['title'] .= ' · ' . $titles[$view];
 		$public['currency'] = $data['currency'];
 		$public['metric'] = $metric;
 		$public['provisional'] = $data['provisional'];
 		$public['retention_limited'] = $data['retention_limited'];
+		$public['converted'] = $data['converted'];
+		$public['orders_missing_historical_rate'] = $data['unconverted_orders'];
+		$public['orders_excluded_by_traffic_filters'] = $data['excluded_orders'];
 		$public['from'] = gmdate('Y-m-d H:i:s', $data['range'][0]);
 		$public['to'] = gmdate('Y-m-d H:i:s', $data['range'][1]);
 		if ($selection['compare'] && in_array($view, array('summary', 'trend'), true)) {
@@ -187,14 +191,22 @@ final class AiReport {
 			foreach ($selection['compare'] ? array('current', 'previous') : array('current') as $period) {
 				$row = array('period' => $period) + array_intersect_key($data[$period], array_flip($fields));
 				if (isset($row['orders'])) {
-					$row['aov'] = $row['orders'] ? (float) $row['net'] / (int) $row['orders'] : 0.0;
+					$row['aov'] = $row['orders'] ? (float) $row['net'] / (int) $row['orders'] : null;
 					if ('current' === $period) {
 						$row['visits'] = $data['journey']['visits'];
 						$row['buyers'] = $data['journey']['buyers'];
-						$row['rate'] = $row['visits'] ? 100 * $row['buyers'] / $row['visits'] : 0.0;
+						$row['rate'] = Ecommerce::purchaseRate((int) $row['buyers'], (int) $row['visits']);
 					}
 				}
 				$rows[] = $row;
+			}
+			foreach (['channel', 'product', 'returning', 'country'] as $dimension) {
+				foreach (array_slice($data['groups'][$dimension] ?? [], 0, 4) as $index => $group) {
+					$name = self::clean(Ecommerce::label($dimension, $group));
+					$label = 'product' === $dimension ? self::row(count($labels)) : $name;
+					if ($label !== $name) { $labels[$label] = $name; }
+					$rows[] = ['dimension' => $dimension, 'label' => $label] + array_intersect_key($group, array_flip(['net', 'orders']));
+				}
 			}
 		} elseif ('trend' === $view) {
 			$periods = $selection['compare'] ? array('current', 'previous') : array('current');
@@ -237,8 +249,8 @@ final class AiReport {
 		}
 		$public['rows_included'] = count($rows);
 		$public['definitions'] = array_intersect_key(self::definitions($view, $data['currency']), array_merge(...$rows));
-		$public['limitations'] = __('Net sales is after discounts and refunds, excluding tax and shipping, for paid and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Customer segments mean guest or account, not new or returning customers. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device attribution require a retained visit. Traffic filters exclude unlinked orders. Missing data is unknown, not zero.', 'wp-slimstat');
-		$public['limitations'] .= ' ' . __('At most 20 rows or intervals are included. Ranked reports start from at most 1,000 groups and may be limited further by access. These rows are not the entire dataset; do not sum them as a store total. Free-form labels and personal identifiers are withheld. Currency is never combined. Comparisons, partial intervals and provisional or retention-limited data must be qualified.', 'wp-slimstat');
+		$public['limitations'] = __('Net sales is after discounts and refunds, excluding tax and shipping, for paid and refunded orders by creation date. Product amounts use itemized refunds; fees and amount-only refunds are unallocated. Coupon discounts are not incremental revenue; orders can use multiple coupons. Checkout segments mean guest or account; new and returning customers use WooCommerce analytics history and can be unknown. Purchase rate is buying divided by eligible tracked visits; average order value is net sales divided by included orders. Attribution depends on retained visits or WooCommerce acquisition; landing and device may fall back to WooCommerce order metadata. Customer country comes from the order, not visitor geolocation. Categories overlap when products belong to more than one category. Converted currency totals use stored historical rates and exclude orders with missing rates or an unknown historical base currency. Traffic filters exclude unlinked orders. Missing data is unknown, not zero.', 'wp-slimstat');
+		$public['limitations'] .= ' ' . __('At most 20 rows or intervals are included. Ranked reports start from at most 1,000 groups and may be limited further by access. These rows are not the entire dataset; do not sum them as a store total. Free-form labels and personal identifiers are withheld. Different currencies are combined only in the explicitly selected historical-rate view. Comparisons, partial intervals and provisional or retention-limited data must be qualified.', 'wp-slimstat');
 		return array('prompt' => AiPrompt::build($public, $rows), 'context' => $public, 'labels' => $labels);
 	}
 
@@ -356,10 +368,10 @@ final class AiReport {
 			return self::invalid(); }
 		$result = array();
 		foreach ( $filters as $column => $expression ) {
-			if ( ! is_string( $column ) || ( ! isset( \wp_slimstat_db::$columns_names[ $column ] ) && Ecommerce::CURRENCY_FILTER !== $column )
-				|| ( 0 === strpos( $column, 'addon_' ) && Ecommerce::CURRENCY_FILTER !== $column ) || 0 === strpos( $column, 'no_filter' )
+			if ( ! is_string( $column ) || ( ! isset( \wp_slimstat_db::$columns_names[ $column ] ) && !Ecommerce::isFilter($column) )
+				|| ( 0 === strpos( $column, 'addon_' ) && !Ecommerce::isFilter($column) ) || 0 === strpos( $column, 'no_filter' )
 				|| ! is_string( $expression ) || strlen( $expression ) > 256
-				|| ! preg_match( '/\A([a-z_]+)(?: (.*))?\z/s', ( $literal_acquisition && ( 0 === strpos( $column, 'utm_' ) || 'traffic_source' === $column ) ? $expression : urldecode( $expression ) ), $parts )
+				|| ! preg_match( '/\A([a-z_]+)(?: (.*))?\z/s', ( $literal_acquisition && ( Ecommerce::isFilter($column) || 0 === strpos( $column, 'utm_' ) || 'traffic_source' === $column ) ? $expression : urldecode( $expression ) ), $parts )
 				|| ! isset( \wp_slimstat_db::$operator_names[ $parts[1] ] )
 				|| in_array( $parts[1], array( 'matches', 'does_not_match', 'sounds_like' ), true ) ) {
 				return self::invalid();

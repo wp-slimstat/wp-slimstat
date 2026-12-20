@@ -23,7 +23,7 @@ final class Shortcode
     {
         // A registered report may expose a personal column even when its title sounds aggregate.
         $columns = array_map('trim', explode(',', (string) ($args['columns'] ?? '')));
-        return in_array($id, self::PERSONAL_COLUMNS, true) || in_array($id, self::STAFF_REPORTS, true) || 'slim_p10_01' === $id
+        return in_array($id, self::PERSONAL_COLUMNS, true) || in_array($id, self::STAFF_REPORTS, true) || 'slim_p10_01' === $id || !empty($args['commerce'])
             || (bool) array_intersect(self::PERSONAL_COLUMNS, $columns) || (bool) array_intersect(['*', 'id'], $columns);
     }
 

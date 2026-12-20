@@ -20,7 +20,7 @@ SlimStat Analytics helps you understand your WordPress traffic without sending v
 * **Understand your audience:** real-time visits, referrers, countries, devices, returning visitors and a searchable access log.
 * **Find traffic that converts:** channels, UTM campaigns and one conversion goal. Build campaign links inside the report.
 * **See where people click:** page-level click counts, device breakdowns and the five most-clicked links and buttons.
-* **Measure your store:** WooCommerce net sales, orders, period comparisons and top products. Enable Ecommerce when needed; WooCommerce 8.3+ and HPOS are supported.
+* **Measure your store:** WooCommerce net sales, period comparisons and compact revenue-driver reports. Enable Ecommerce when needed; WooCommerce 8.3+ and HPOS are supported.
 * **Share and explore reports:** CSV downloads, shortcodes and a Shortcode Playground. Copy Prompt prepares report context for an AI assistant you choose; nothing is sent by copying it.
 * **Control privacy:** consent integration, a built-in banner, IP protection, cookie controls, Do Not Track, Global Privacy Control, report masking, retention and personal-data requests. These controls are included in Free.
 * **Fit your site:** client-side tracking for cached pages or server-side tracking for requests that reach WordPress, plus filters for team members, bots and other traffic you exclude.
@@ -36,7 +36,7 @@ Keep Free for everyday traffic, privacy controls and a first conversion goal. [S
 * **Find page friction:** visual click and scroll heatmaps for desktop, tablet and phone, with dead-click and rage-click insights.
 * **Follow conversion paths:** up to five goals and three funnels; identify the step where visitors drop off.
 * **Save reporting time:** schedule selected reports as email tables or CSV attachments, or export to Excel.
-* **Understand store performance:** add campaign, landing-page, device, customer, coupon and refund breakdowns to Ecommerce reports.
+* **Understand store performance:** add order and conversion metrics, detailed breakdowns, group comparisons, historical currency conversion, saved views, report boxes and customer cohorts.
 * **Explore further:** all cities in country drilldowns, registered-user journeys, network-wide reports and an external analytics database.
 * **Use AI when you choose:** request findings inside SlimStat through a provider connected in WordPress 7.0+. Visitor identifiers, URLs and free-text labels are excluded from outbound context. Provider charges may apply.
 

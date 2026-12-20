@@ -531,6 +531,8 @@
     "test:privacy-audit-evidence": "php tests/privacy-audit-evidence-test.php",
     "test:privacy-export-archive": "php tests/privacy-export-archive-test.php",
     "test:data-version-mysql": "wp eval-file tests/Integration/data-version-mysql.php",
+    "test:ecommerce-store-overview-mysql": "wp eval-file tests/Integration/ecommerce-store-overview-mysql.php",
+    "test:ecommerce-store-upgrade-mysql": "wp eval-file tests/Integration/ecommerce-store-upgrade-mysql.php",
     "test:ecommerce-full-refund-mysql": "wp eval-file tests/Integration/ecommerce-full-refund-mysql.php",
     "test:ecommerce-paid-statuses-mysql": "wp eval-file tests/Integration/ecommerce-paid-statuses-mysql.php",
     "test:privacy-erasure-mysql": ["wp eval-file tests/Integration/data-eraser-mysql.php", "wp eval-file tests/Integration/privacy-external-mysql.php"],

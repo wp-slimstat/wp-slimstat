@@ -370,9 +370,9 @@ async function preparationAndTransportRaces() {
     const pageStart = source.indexOf('    function sendPageview(');
     const pageEnd = source.indexOf('\n    // -------------------------- Consent Management', pageStart);
     const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
-    for (const phase of ['idle', 'load', 'get', 'unchanged', 'anonymous']) {
+    for (const phase of ['idle', 'library', 'load', 'get', 'unchanged', 'anonymous']) {
         let mode = phase === 'anonymous' ? 'anonymous' : 'full';
-        let idleRun, resolveLoad, resolveGet, gets = 0;
+        let idleRun, resolveLibrary, resolveLoad, resolveGet, gets = 0, loads = 0;
         const payloads = [], fingerprints = [];
         const params = {id: null, set_tracker_cookie: 'on'};
         const env = vm.createContext({
@@ -391,7 +391,7 @@ async function preparationAndTransportRaces() {
             initFingerprintHash: value => fingerprints.push(value),
             sendToServer: (payload, beacon, opts) => { payloads.push(payload); opts.onComplete(true); },
             setTimeout: fn => fn(), clearSessionState() {}, PENDING_SESSION_KEY: 'pending',
-            FingerprintJS: {load: () => new Promise(resolve => { resolveLoad = resolve; })},
+            loadFingerprintLibrary: () => new Promise(resolve => { resolveLibrary = resolve; }),
         });
         vm.runInContext(source.slice(pageStart, pageEnd), env);
         env.sendPageview();
@@ -399,6 +399,11 @@ async function preparationAndTransportRaces() {
         if (phase === 'idle') revoke();
         idleRun();
         if (phase !== 'idle' && phase !== 'anonymous') {
+            if (phase === 'library') revoke();
+            resolveLibrary({load: () => { loads++; return new Promise(resolve => { resolveLoad = resolve; }); }});
+            await settle();
+        }
+        if (!['idle', 'anonymous', 'library'].includes(phase)) {
             if (phase === 'load') revoke();
             resolveLoad({get: () => { gets++; return new Promise(resolve => { resolveGet = resolve; }); }});
             await settle();
@@ -408,9 +413,10 @@ async function preparationAndTransportRaces() {
                 await settle();
             }
         }
-        if (['idle', 'load', 'get'].includes(phase)) {
+        if (['idle', 'library', 'load', 'get'].includes(phase)) {
             assert.equal(payloads.length, 0, `${phase}: no stale identity is sent`);
             assert.equal(fingerprints.length, 0, `${phase}: no stale fingerprint is persisted`);
+            if (['idle', 'library'].includes(phase)) assert.equal(loads, 0, `${phase}: no fingerprint initialization starts`);
             if (phase !== 'get') assert.equal(gets, 0, `${phase}: no fingerprint collection starts`);
         } else {
             assert.equal(payloads.length, 1, `${phase}: ordinary pageview still works`);

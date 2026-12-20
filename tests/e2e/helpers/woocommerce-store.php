@@ -7,7 +7,12 @@ if ($fixture_mode === 'cleanup') {
     $fixture = get_option($fixture_key, []);
     if ($fixture) {
         foreach (wc_get_orders(['billing_email' => $fixture['email'], 'limit' => -1]) as $order) {
+            $order_id = $order->get_id();
             $order->delete(true);
+            // Settle the queued deletion before another fixture checks unfiltered totals.
+            if (class_exists('SlimStat\\Ecommerce\\Integration')) {
+                \SlimStat\Ecommerce\Integration::sync($order_id);
+            }
         }
         foreach ($fixture['posts'] as $post_id) {
             wp_delete_post($post_id, true);

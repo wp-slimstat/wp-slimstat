@@ -230,6 +230,7 @@ class wp_slimstat_reports
                 'title'         => __('Top Countries', 'wp-slimstat'),
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
+                    'commerce_sales' => true,
                     'type'    => 'top',
                     'columns' => 'country',
                     'raw'     => ['wp_slimstat_db', 'get_top'],
@@ -896,6 +897,7 @@ class wp_slimstat_reports
                 'title'         => __('Top Entry Pages', 'wp-slimstat'),
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
+                    'commerce_sales'      => true,
                     'type'                => 'top',
                     'columns'             => 'visit_id',
                     'outer_select_column' => 'resource',
@@ -1508,6 +1510,7 @@ class wp_slimstat_reports
                 $_args['columns'] = trim($_args['columns'][0]);
             }
 
+            if (!empty($_args['commerce_sales'])) { $results = \SlimStat\Ecommerce\SalesColumns::attach($results, [$_args['columns']], 'resource' === $_args['columns']); }
             $permalinks_enabled = get_option('permalink_structure');
 
             for ($i = 0; $i < $count_page_results; $i++) {
@@ -1843,6 +1846,7 @@ class wp_slimstat_reports
                     $bar = '<span class="slimstat-tooltip-bar-wrap"><span class="slimstat-tooltip-bar" style="width:' . min(100, $percentage_rounded) . '%"></span></span>';
                 }
                 $row_output = sprintf("<p class='slimstat-tooltip-trigger'%s>%s%s%s%s %s</p>", $row_attributes, $bar, $element_pre_value, $element_value, $percentage, $row_details);
+                if (isset($results[$i]['commerce'])) { $row_output .= '<p class="description">' . esc_html(\SlimStat\Ecommerce\SalesColumns::text($results[$i]['commerce'])) . '</p>'; }
 
                 // Strip all the filter links, if this information is shown on the frontend
                 if (!is_admin()) {
@@ -3051,17 +3055,18 @@ class wp_slimstat_reports
     public static function get_filters_html($_filters_array = [])
     {
         $filters_html = '';
+        $names = wp_slimstat_db::$columns_names + \SlimStat\Ecommerce\Report::filterNames();
 
         if (!empty($_filters_array)) {
             foreach ($_filters_array as $a_filter_label => $a_filter_details) {
-                if (!array_key_exists($a_filter_label, wp_slimstat_db::$columns_names) || false !== strpos($a_filter_label, 'no_filter')) {
+                if (!array_key_exists($a_filter_label, $names) || false !== strpos($a_filter_label, 'no_filter')) {
                     continue;
                 }
 
-                $filter_value = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true)
+                $filter_value = \SlimStat\Ecommerce\Report::isFilter($a_filter_label) || 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true)
                     ? $a_filter_details[1] : str_replace('\\', '', $a_filter_details[1]);
                 $a_filter_value_no_slashes = in_array($a_filter_details[0], wp_slimstat_db::$valueless_operators, true) ? '' : htmlentities($filter_value, ENT_QUOTES, 'UTF-8');
-                $filters_html .= '<li>' . strtolower(wp_slimstat_db::$columns_names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . wp_slimstat_db::$columns_names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
+                $filters_html .= '<li>' . strtolower($names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . $names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
             }
         }
 
@@ -3130,7 +3135,7 @@ class wp_slimstat_reports
         // Columns
         if (!empty($fn['columns'])) {
             foreach ($fn['columns'] as $a_key => $a_filter) {
-                $value = 0 === strpos($a_key, 'utm_') || in_array($a_key, ['traffic_source', 'resource'], true)
+                $value = \SlimStat\Ecommerce\Report::isFilter($a_key) || 0 === strpos($a_key, 'utm_') || in_array($a_key, ['traffic_source', 'resource'], true)
                     ? $a_filter[1] : str_replace('=', '%3D', $a_filter[1]);
                 $request_uri .= sprintf('&amp;fs%%5B%s%%5D=', $a_key) . urlencode($a_filter[0] . ' ' . $value);
             }

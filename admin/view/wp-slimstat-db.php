@@ -226,7 +226,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
+                if (\SlimStat\Ecommerce\Report::isFilter($safe_name) || 0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -901,7 +901,7 @@ class wp_slimstat_db
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
                         // These values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
+                        if (!\SlimStat\Ecommerce\Report::isFilter($a_filter[1]) && 0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {

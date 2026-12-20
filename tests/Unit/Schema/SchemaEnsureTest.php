@@ -210,7 +210,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // update this number deliberately, which is the point.
         // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
         // Heatmaps enabled: three capture indexes (including dictionary cleanup); the element dictionary has none.
-        $this->assertCount(27, $report['present']);
+        $this->assertCount(29, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,

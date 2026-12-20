@@ -220,7 +220,7 @@ if ('chart' === $mode) {
 		$same(120, $daily['journey']['visits'], 'Overall visits remain distinct');
 		$same(240, array_sum(array_column($daily['series']['current'], 'visits')), 'A visit active on both days appears in both daily intervals');
 		$same(0.0, (float) $daily['series']['current'][1]['rate'], 'Measured zero purchases is a valid zero rate');
-		$same(0.0, $daily['series']['current'][1]['aov'], 'No orders plots AOV at zero');
+		$same(null, $daily['series']['current'][1]['aov'], 'No orders leaves AOV unavailable');
 		$monthly = $reportData('monthly');
 		$same(120, $monthly['series']['current'][0]['visits'], 'Month recomputes distinct visits instead of summing daily counts');
 		$same(100 / 120, $monthly['series']['current'][0]['rate'], 'Month recomputes rate from its own cohort');
@@ -335,7 +335,7 @@ if ('safety' === $mode) {
 		// A missed deletion is repaired through WC CRUD during a bounded rebuild.
 		$db->insert($table, ['order_id' => 900001, 'item_id' => 0, 'dt' => $fixture['start'], 'currency' => 'USD', 'status' => 'completed', 'net' => '999']);
 		Integration::setup();
-		$pending = get_option(Integration::STATE); $pending['cursor'] = max($fixture['orders']); update_option(Integration::STATE, $pending, false);
+		$pending = get_option(Integration::STATE); $pending['cursor'] = max($fixture['orders']); $pending['recent_complete'] = true; update_option(Integration::STATE, $pending, false);
 		Integration::import();
 		$same('0', (string) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id = 900001"), 'Rebuild removes missed deleted orders');
 		$same($started, get_option(Integration::STATE)['started'], 'Repeated setup preserves tracking start');
@@ -349,12 +349,12 @@ if ('safety' === $mode) {
 		$retention = wp_slimstat::$settings['auto_purge']; wp_slimstat::$settings['auto_purge'] = 1;
 		try { $same([], \SlimStat\Ecommerce\OrderData::rows(wc_get_order($fixture['primary'])), 'Expired orders do not read unnecessary or corrupt item metadata'); }
 		finally { wp_slimstat::$settings['auto_purge'] = $retention; }
-		try { Integration::import(); } finally { remove_filter('woocommerce_order_get_items', $unreadable, 10); }
+		try { for ($i = 0; $i < 5 && !get_option(Integration::STATE)['complete']; ++$i) { Integration::import(); } } finally { remove_filter('woocommerce_order_get_items', $unreadable, 10); }
 		$failed = get_option(Integration::STATE);
 		$same($fixture['primary'], $failed['failed_order'] ?? 0, 'Unreadable order identified without customer data');
 		$same(true, $failed['error'], 'Partial import never presented as reconciled totals');
 		$same(true, $failed['complete'], 'Other orders still imported after one unreadable order');
-		Integration::setup(); Integration::import();
+		Integration::setup(); for ($i = 0; $i < 5 && !get_option(Integration::STATE)['complete']; ++$i) { Integration::import(); }
 		$same(false, get_option(Integration::STATE)['error'], 'Rebuild recovers after order read failure');
 
 		// Database failures must be explicit, not a plausible all-zero dashboard.

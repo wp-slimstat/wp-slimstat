@@ -3,7 +3,7 @@
     'use strict';
     const { __, sprintf } = window.wpSlimstatI18n;
     let chart, request, requestKey, feedbackTimer, serial = 0, reportHashHandled = false;
-    const state = { metric: 'net', interval: 'auto', compare: true, tabs: {}, expanded: {}, sort: {}, pages: {} };
+    const state = { metric: 'net', interval: 'auto', compare: true, tabs: {}, expanded: {}, sort: {}, pages: {}, segments: null, cohorts: false, more: false };
     const root = () => document.querySelector('.ss-ec[data-ecommerce]');
     const announce = (message, visible = false) => {
         const target = document.querySelector('.ss-ec-feedback');
@@ -18,6 +18,7 @@
     };
     function selectTab(tab, focus) {
         const card = tab.closest('.ss-ec-card');
+        const more = card.closest('#ss-ec-more'); if (more) more.open = true;
         card.querySelectorAll('[role=tab]').forEach(item => {
             const active = item === tab;
             item.setAttribute('aria-selected', String(active)); item.tabIndex = active ? 0 : -1;
@@ -30,7 +31,7 @@
         if (!panel.querySelector('[data-expand]')) return;
         panel.querySelector('[data-expand]').setAttribute('aria-expanded', String(open));
         panel.querySelector('.ss-ec-report-detail').hidden = !open;
-        panel.querySelector('[data-expand]').textContent = open ? __('Close report', 'wp-slimstat') : __('Full report', 'wp-slimstat');
+        panel.querySelector('[data-expand]').textContent = open ? __('Close report', 'wp-slimstat') : __('See all', 'wp-slimstat');
         state.expanded[panel.dataset.dimension] = open;
         rank(panel);
         if (focus) panel.querySelector('[data-expand]').focus();
@@ -148,6 +149,7 @@
                             if (!items.length) return [];
                             const index = items[0].dataIndex, point = series.current[index];
                             const notes = [pointNote(point)];
+                            // translators: 1: visits with an order, 2: eligible tracked visits.
                             if (metric === 'rate') notes.push(sprintf(__('%1$s buying / %2$s eligible visits', 'wp-slimstat'), point.buyers, point.visits));
                             if (state.compare) {
                                 const before = series.previous[index];
@@ -171,6 +173,7 @@
         const panel = document.getElementById(window.location.hash.slice(1));
         if (!panel || !root()?.contains(panel) || !panel.matches('.ss-ec-report')) return;
         reportHashHandled = true;
+        if (Number(panel.dataset.resultLimit) < 1000) setTimeout(() => window.SlimStatEcommerce.refresh(), 0);
         selectTab(document.getElementById(panel.getAttribute('aria-labelledby')), false);
         expand(panel, true, false);
         panel.focus({ preventScroll: true });
@@ -184,11 +187,27 @@
     window.addEventListener('hashchange', () => { reportHashHandled = false; openLinkedReport(); });
     function init() {
         const dashboard = root(); if (!dashboard) return;
+        const saved = dashboard.querySelector('[data-ec-saved]');
+        if (saved && !state.segments) { const initial = JSON.parse(saved.dataset.initial); state.segments = Object.keys(initial.segments || {}).length ? initial.segments : null; state.cohorts = initial.cohorts || state.cohorts; }
+        // A saved comparison already includes the secondary data in this response.
+        // Set the state before opening the disclosure, so its toggle cannot refresh away a form.
+        if (dashboard.querySelector('[data-ec-comparison]')) state.more = true;
+        if (state.more) dashboard.querySelector('#ss-ec-more').open = true;
         const updated = dashboard.querySelector('.ss-ec-updated'); if (updated) updated.dataset.at = Date.now();
         const interval = dashboard.querySelector('[data-interval]'); if (interval) state.interval = interval.value;
         dashboard.querySelectorAll('.ss-ec-card').forEach(card => {
             const tab = document.getElementById(state.tabs[card.getAttribute('aria-label')]);
             if (tab && card.contains(tab)) selectTab(tab, false);
+        });
+        dashboard.querySelectorAll('[data-ec-comparison-series]').forEach(canvas => {
+            if (!window.Chart) return;
+            const series = JSON.parse(canvas.dataset.ecComparisonSeries);
+            if (Chart.getChart(canvas)) Chart.getChart(canvas).destroy();
+            new Chart(canvas, { type: 'line', data: {
+                labels: series[0].points.map(point => point.short),
+                datasets: series.map((group, index) => ({ label: group.label, data: group.points.map(point => point.net),
+                    borderColor: index ? '#757575' : '#2271b1', borderDash: index ? [5, 4] : [], borderWidth: 2, pointRadius: 2, spanGaps: false }))
+            }, options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { intersect: false, mode: 'index' } } });
         });
         dashboard.querySelectorAll('.ss-ec-report').forEach(panel => {
             const sort = state.sort[panel.dataset.dimension];
@@ -220,6 +239,13 @@
             const payload = { action: 'slimstat_load_report', security: $('#meta-box-order-nonce').val(), page: window.SlimStatAdmin.get_current_tab(), report_id: 'slim_p10_01', ecommerce_interval: state.interval };
             $('#slimstat-filters-form .slimstat-post-filter').each(function () { payload[this.name] = this.value; });
             if (window.SlimStatAdminParams.network_scope_nonce) { payload.slimstat_network_scope = 1; payload.slimstat_network_nonce = window.SlimStatAdminParams.network_scope_nonce; }
+            payload.ecommerce_sort = state.sort;
+            payload.ecommerce_expanded = Object.keys(state.expanded).filter(key => state.expanded[key]);
+            payload.ecommerce_more = state.more || state.segments || state.cohorts ? '1' : '0';
+            if (state.segments) payload.ecommerce_segments = state.segments;
+            if (state.cohorts) payload.ecommerce_cohorts = '1';
+            const view = new URLSearchParams(location.search).get('ec_view');
+            if (view) payload.ecommerce_view = view;
             const key = JSON.stringify(payload);
             if (request && key === requestKey) return request.then(function () {}, function () {});
             const token = ++serial;
@@ -229,6 +255,8 @@
             const active = document.activeElement;
             const focusInterval = active && active.matches('[data-interval]');
             const focusRefresh = active && active.matches('.ss-ec .refresh');
+            const focusRank = active?.matches('[data-rank-metric],[data-sort]') ? { dimension: active.closest('[data-dimension]').dataset.dimension, selector: active.matches('[data-sort]') ? '[data-sort]' : '[data-rank-metric]' } : null;
+            const focusExpanded = active?.matches('[data-expand]') ? active.closest('[data-dimension]').dataset.dimension : null;
             const manual = Boolean(root());
             if (root()) { root().classList.add('is-loading'); root().setAttribute('aria-busy', 'true'); announce(__('Updating reports…', 'wp-slimstat')); }
             else { inside.innerHTML = '<div class="ss-ec-skeleton" aria-hidden="true"><div></div><div></div><div></div></div>'; inside.setAttribute('aria-busy', 'true'); }
@@ -237,11 +265,14 @@
                     if (token !== serial) return;
                     const wrapper = document.createElement('div'); wrapper.innerHTML = response;
                     if (!wrapper.querySelector('[data-ecommerce]')) { failedRefresh(inside); return; }
-                    if (chart) { chart.destroy(); chart = null; }
+                    root()?.querySelectorAll('canvas').forEach(canvas => window.Chart?.getChart(canvas)?.destroy());
+                    chart = null;
                     inside.replaceChildren(...wrapper.childNodes); init();
                     announce(__('Reports refreshed', 'wp-slimstat'), manual);
                     if (focusInterval) root().querySelector('[data-interval]')?.focus();
                     if (focusRefresh) root().querySelector('.refresh')?.focus();
+                    if (focusRank) root().querySelector('[data-dimension="' + focusRank.dimension + '"] ' + focusRank.selector)?.focus();
+                    if (focusExpanded) root().querySelector('[data-dimension="' + focusExpanded + '"] [data-expand]')?.focus();
                 })
                 .fail((_xhr, reason) => {
                     if (token !== serial || reason === 'abort') return;
@@ -268,9 +299,9 @@
             state.metric = target.dataset.chartMetric; draw();
         }
         if (target.matches('[role=tab]')) selectTab(target, false);
-        if (target.matches('[data-expand]')) expand(target.closest('.ss-ec-report'), target.getAttribute('aria-expanded') !== 'true', false);
+        if (target.matches('[data-expand]')) { const panel = target.closest('.ss-ec-report'), open = target.getAttribute('aria-expanded') !== 'true'; expand(panel, open, false); if (open && Number(panel.dataset.resultLimit) < 1000) window.SlimStatEcommerce.refresh(); }
         if (target.matches('[data-page-step]')) { const panel = target.closest('.ss-ec-report'); state.pages[panel.dataset.dimension] += Number(target.dataset.pageStep); rank(panel); }
-        if (target.matches('[data-sort]')) { target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true')); rank(target.closest('.ss-ec-report')); }
+        if (target.matches('[data-sort]')) { target.setAttribute('aria-pressed', String(target.getAttribute('aria-pressed') !== 'true')); rank(target.closest('.ss-ec-report')); window.SlimStatEcommerce.refresh(); }
         if (target.matches('[data-open-report]')) {
             const panel = root().querySelector('[data-dimension="' + target.dataset.openReport + '"]');
             if (panel) { selectTab(document.getElementById(panel.getAttribute('aria-labelledby')), false); expand(panel, true, false); panel.focus({ preventScroll: true }); panel.scrollIntoView({ block: 'center' }); }
@@ -279,19 +310,80 @@
             const destination = document.querySelector(target.getAttribute('href'));
             if (destination) { event.preventDefault(); if (destination.tagName === 'DETAILS') destination.open = true; destination.tabIndex = -1; destination.focus(); destination.scrollIntoView({ block: 'center' }); }
         }
+        if (target.matches('[data-ec-preset]')) { state.segments = JSON.parse(target.dataset.ecPreset); window.SlimStatEcommerce.refresh(); }
         if (target.matches('[data-ec-export]')) announce(__('CSV download requested for the current report and filters.', 'wp-slimstat'), true);
-        // QA C3: the Pro reports panel retires once a report it lists is opened, by its button or its tab, or on Dismiss.
-        const opened = target.dataset.openReport || (target.matches('[role=tab]') && target.getAttribute('aria-controls').replace('ss-ec-panel-', ''));
-        const discover = root().querySelector('.ss-ec-discover');
-        const dismiss = target.matches('[data-ec-discover-dismiss]');
-        if (dismiss || (opened && discover?.querySelector('[data-open-report="' + opened + '"]'))) window.setUserSetting('slimstat_ec_discover', 'seen');
-        if (dismiss) { const next = discover.nextElementSibling; discover.remove(); next.tabIndex = -1; next.focus(); }
     });
     document.addEventListener('change', event => {
         if (!root()?.contains(event.target)) return;
         if (event.target.matches('[data-compare]')) { state.compare = event.target.checked; draw(); }
         if (event.target.matches('[data-interval]')) { state.interval = event.target.value; window.SlimStatEcommerce.refresh(); }
-        if (event.target.matches('[data-rank-metric]')) rank(event.target.closest('.ss-ec-report'));
+        if (event.target.matches('[data-rank-metric]')) { rank(event.target.closest('.ss-ec-report')); window.SlimStatEcommerce.refresh(); }
+    });
+    function saveView(container, config, remove) {
+        const status = container.querySelector('[data-ec-save-status]');
+        const buttons = container.querySelectorAll('button'); buttons.forEach(button => { button.disabled = true; });
+        status.textContent = __('Saving…', 'wp-slimstat');
+        $.ajax({ url: window.SlimStatAdminParams.ajaxurl || window.ajaxurl, type: 'POST', dataType: 'json',
+            data: { action: 'slimstat_store_view', security: container.dataset.security, config: config ? JSON.stringify(config) : '', delete: remove || '' }
+        }).done(response => {
+            if (!response.success) { status.textContent = response.data?.message || __('Could not save this view.', 'wp-slimstat'); return; }
+            if (response.data.url) { window.location.assign(response.data.url); return; }
+            container.querySelector('[data-ec-delete="' + remove + '"]')?.closest('li').remove();
+            status.textContent = response.data.message;
+        }).fail(xhr => { status.textContent = xhr.responseJSON?.data?.message || __('Could not save this view. Try again.', 'wp-slimstat'); })
+            .always(() => buttons.forEach(button => { button.disabled = false; }));
+    }
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-ec-delete]');
+        if (button && root()?.contains(button)) saveView(button.closest('[data-ec-saved]'), null, button.dataset.ecDelete);
+    });
+    document.addEventListener('submit', event => {
+        if (!event.target.matches('[data-ec-save]') || !root()?.contains(event.target)) return;
+        event.preventDefault();
+        const form = event.target, config = JSON.parse(form.dataset.config);
+        Object.assign(config, Object.fromEntries(new FormData(form)));
+        config.segments = state.segments || {}; config.cohorts = state.cohorts;
+        saveView(form.closest('[data-ec-saved]'), config);
+    });
+    document.addEventListener('change', event => {
+        const form = event.target.closest('form[data-ec-metrics]');
+        if (!form || event.target.name !== 'dimension') return;
+        const supported = JSON.parse(form.dataset.ecMetrics)[event.target.value] || [];
+        const select = form.elements.metric;
+        [...select.options].forEach(option => { option.disabled = !supported.includes(option.value); });
+        if (!supported.includes(select.value)) select.value = supported[0];
+    });
+    document.addEventListener('change', event => {
+        if (!event.target.matches('[data-ec-filter-dimension]')) return;
+        const form = event.target.closest('form'), select = form.querySelector('[data-ec-filter-value]');
+        const options = JSON.parse(form.dataset.options)[event.target.value] || [];
+        select.replaceChildren(...options.map(row => new Option(row.label, row.value)));
+        select.required = !!event.target.value;
+        if (event.target.value && !options.length) select.append(new Option(__('No matching groups. Change the date range or filters.', 'wp-slimstat'), ''));
+        select.setCustomValidity(event.target.value && !options.length ? __('Choose an available group.', 'wp-slimstat') : '');
+        form.querySelector('[data-ec-filter-label]').hidden = !event.target.value;
+    });
+    document.addEventListener('toggle', event => {
+        if (event.target.id === 'ss-ec-more' && event.target.open && !state.more) {
+            state.more = true; window.SlimStatEcommerce.refresh();
+        }
+    }, true);
+    document.addEventListener('submit', event => {
+        if (event.target.matches('[data-ec-cohorts]')) { event.preventDefault(); state.cohorts = true; window.SlimStatEcommerce.refresh(); return; }
+        if (!event.target.matches('[data-ec-segments]')) return;
+        event.preventDefault();
+        const form = event.target;
+        state.segments = Object.fromEntries(new FormData(form));
+        window.SlimStatEcommerce.refresh();
+    });
+    document.addEventListener('change', event => {
+        if (!event.target.matches('[data-ec-segment-dimension]')) return;
+        const form = event.target.closest('form');
+        const options = JSON.parse(form.dataset.options)[event.target.value] || [];
+        form.querySelectorAll('[data-ec-segment-value]').forEach((select, index) => {
+            select.replaceChildren(...options.map(row => new Option(row.label, row.value)));
+            select.selectedIndex = Math.min(index, options.length - 1);
+        });
     });
     document.addEventListener('keydown', event => {
         if (!root()?.contains(event.target)) return;

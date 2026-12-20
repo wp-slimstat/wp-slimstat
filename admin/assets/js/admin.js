@@ -172,7 +172,6 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
     const button = this;
     const box = button.closest("[data-ecommerce], .ss-hm, .postbox");
     const body = box.matches(".postbox") ? SlimStatReportBody(box.id)[0] : box;
-    const rows = SlimStatReportRows(body);
     const label = button.innerHTML;
     // Busy, not disabled: a disabled button drops keyboard focus, and the toast's Close returns it here.
     if (button.getAttribute("aria-disabled") === "true") return;
@@ -198,6 +197,7 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
         }
         return;
     }
+    const rows = SlimStatReportRows(body);
     if (!rows.length) return show(__("No data to copy", "wp-slimstat"));
 
     // Visitor text cannot open or close a section of the prompt.

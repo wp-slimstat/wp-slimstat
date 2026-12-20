@@ -1,6 +1,7 @@
 <?php
 // Execute the real shared request parser; isolate date normalization and SQL reads.
 require __DIR__ . '/lib/source-scan.php';
+require dirname(__DIR__) . '/src/Ecommerce/Report.php';
 class wp_slimstat { public static function now() { return 1767227400; } public static $settings = ['geolocation_country' => 'off', 'restrict_authors_view' => 'on']; }
 function __($text, $domain) { return $text; }
 function apply_filters($hook, $value) { return $value; }

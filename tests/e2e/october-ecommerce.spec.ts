@@ -42,14 +42,14 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
     await page.goto('/wp-admin/admin.php?' + params);
     const dash = page.locator('[data-ecommerce]');
     await expect(dash.locator('[data-metric=orders]')).toHaveText('28');
-    for (const metric of ['net','orders','aov']) await expect(dash.locator(`[data-chart-metric=${metric}] small`)).toContainText('Not enough data in the previous period');
-    await expect(dash).toContainText('Purchase rate (tracked visits)');
-    await expect(dash).toContainText('Visits with a purchase ÷ eligible tracked visits.');
+    for (const metric of ['net','orders','aov']) await expect(dash.locator(`[data-chart-metric=${metric}] small`)).toContainText('Too few orders to compare');
+    await expect(dash).toContainText('Conversion rate');
+    await expect(dash).toContainText('Visits that ended in an order.');
     await expect(dash).not.toContainText('Activate your license');
     await page.getByRole('tab', { name: 'Sources', exact: true }).click();
     const panel = page.locator('[data-dimension=source]');
     await expect(panel.locator('.ss-ec-rankings > li:visible')).toHaveCount(5);
-    await panel.getByRole('button', { name: 'Full report', exact: true }).click();
+    await panel.getByRole('button', { name: 'See all', exact: true }).click();
     await expect(panel.locator('.ss-ec-rankings > li:visible')).toHaveCount(20);
     await expect(panel.locator('table')).toHaveCount(0);
     await panel.getByRole('button', { name: 'Next', exact: true }).click();
@@ -58,7 +58,7 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
     await panel.getByRole('button', { name: 'Previous', exact: true }).click();
     await panel.locator('[data-rank-metric]').selectOption('orders');
     await panel.locator('[data-sort]').click();
-    await page.getByRole('tab', { name: 'Campaigns', exact: true }).click();
+    await page.getByRole('tab', { name: 'Channels', exact: true }).click();
     await page.getByRole('tab', { name: 'Sources', exact: true }).click();
     await expect(panel.locator('[data-rank-metric]')).toHaveValue('orders');
     await expect(panel.locator('[data-sort]')).toHaveAttribute('aria-pressed','true');
@@ -72,10 +72,11 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
     expect(csv.ok()).toBeTruthy(); expect(await csv.text()).toContain('source-23');
     await info.attach('source-export.csv', { body: await csv.body(), contentType: 'text/csv' });
     await page.screenshot({ path: info.outputPath('ecommerce-full-report.png'), fullPage: true });
+    await dash.locator('.ss-ec-more > summary').click();
     await dash.getByRole('button', { name: 'Explore products', exact: true }).click();
     await expect(page.locator('[data-dimension=product]')).toBeFocused();
     // The same reporting scope crosses the exact previous-period order threshold.
-    for (const previousOrders of [4, 5, 0]) {
+    for (const previousOrders of [19, 20, 0]) {
       runWordPressFixture(`<?php
         $f=get_option('slimstat_ecommerce_test_fixture');
         foreach ($f['orders'] as $id) {
@@ -91,13 +92,14 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
       await page.reload();
       for (const metric of ['net','orders','aov']) {
         const comparison=dash.locator(`[data-chart-metric=${metric}] small`);
-        if (previousOrders<5) await expect(comparison).toContainText('Not enough data in the previous period');
+        if (previousOrders<20) await expect(comparison).toContainText('Too few orders to compare');
         else await expect(comparison).toContainText('%');
       }
     }
     const trafficParams=new URLSearchParams(params); trafficParams.set('page','slimview5'); trafficParams.delete('fs[addon_ecommerce_currency]');
     await page.goto('/wp-admin/admin.php?'+trafficParams);
     for (const [report, tab] of [['slim_p3_03','channel'],['slim_p3_04','campaign']]) {
+      await page.locator('#'+report).locator('.slimstat-acquisition__group > summary').first().click();
       const link=page.locator('#'+report).getByRole('link',{name:'View sales in Ecommerce',exact:true}).first();
       await expect(link).toBeVisible(); await link.click();
       await expect(page.locator('[data-dimension='+tab+']')).toBeVisible();
@@ -111,12 +113,13 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
     params.set('fs[addon_ecommerce_currency]', 'equals GBP');
     await page.goto('/wp-admin/admin.php?' + params);
     await expect(dash).toContainText('No included orders for this currency');
-    // Intervals without orders or visits plot at zero, not as gaps.
+    // Average order requires orders; a measured visit with no purchase has a zero rate.
     for (const metric of ['aov', 'rate']) {
       await dash.locator(`[data-chart-metric=${metric}]`).click();
-      await expect(dash.locator('[data-chart-gaps]')).toBeHidden();
+      if (metric === 'aov') await expect(dash.locator('[data-chart-gaps]')).toContainText('No data');
       const values = await dash.locator('canvas').evaluate(canvas => (window as any).Chart.getChart(canvas).data.datasets[0].data);
-      expect(values.length).toBeGreaterThan(0); expect(values.every((v: unknown) => v === 0)).toBe(true);
+      expect(values.length).toBeGreaterThan(0);
+      expect(values.every((v: unknown) => metric === 'aov' ? v === null : v === null || v === 0)).toBe(true);
     }
     // A measured zero/positive point between null intervals must remain visible in both series.
     for (const metric of ['aov', 'rate']) {

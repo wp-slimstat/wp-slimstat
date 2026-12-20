@@ -14,7 +14,7 @@ use SlimStat\Utils\OptionClaim;
 /** Optional WooCommerce lifecycle and bounded, rebuildable reporting projection. */
 final class Integration
 {
-	public const VERSION = 1;
+	public const VERSION = 2;
 	public const GROUP = 'slimstat-ecommerce';
 	public const STATE = 'slimstat_ecommerce_state';
 
@@ -25,7 +25,9 @@ final class Integration
 		add_filter('wp_privacy_personal_data_erasers', [self::class, 'erasers'], 5);
 		add_filter('wp_privacy_personal_data_exporters', [self::class, 'exporters']);
 		add_action('slimstat_ecommerce_maintenance', [self::class, 'maintenance']);
+		add_filter('slimstat_reports_info', [Widgets::class, 'register']);
 		add_action('wp_slimstat_purge', [self::class, 'maintenance'], 20);
+		add_action('woocommerce_privacy_before_remove_order_personal_data', [self::class, 'eraseOrder']);
 		if (!self::available()) {
 			return;
 		}
@@ -35,6 +37,7 @@ final class Integration
 			}
 		});
 		add_action('admin_post_slimstat_ecommerce_setup', [self::class, 'setupAction']);
+		add_action('admin_notices', [self::class, 'setupNotice']);
 		add_action('slimstat_ecommerce_sync', [self::class, 'sync']);
 		add_action('slimstat_ecommerce_import', [self::class, 'import']);
 		if (!self::ready()) {
@@ -44,6 +47,7 @@ final class Integration
 			add_action($hook, [self::class, 'changed'], 20, 2);
 		}
 		add_action('woocommerce_order_refunded', [self::class, 'queue']);
+		add_action('woocommerce_analytics_update_order_stats', [self::class, 'queue']);
 		add_action('woocommerce_refund_deleted', static function ($refund, $order) { self::queue($order); }, 20, 2);
 		add_action('woocommerce_before_delete_order', [self::class, 'beforeDelete'], 20, 2);
 		// Legacy refund CRUD deletes a post before its WC deletion hook has the parent.
@@ -55,7 +59,6 @@ final class Integration
 		add_action('woocommerce_store_api_checkout_order_processed', [self::class, 'associate']);
 		add_filter('slimstat_filter_pageview_stat', [self::class, 'markPageview'], 20);
 		add_action('woocommerce_add_to_cart', [self::class, 'cart'], 20, 2);
-		add_action('woocommerce_privacy_before_remove_order_personal_data', [self::class, 'eraseOrder']);
 	}
 
 	/** The analytics handle may be external; WC CRUD always resolves its own store. */
@@ -85,6 +88,25 @@ final class Integration
 			&& (!isset($state['database']) || $state['database'] === Acquisition::readinessKey());
 	}
 
+	/** Existing privacy controls remain available while an additive report upgrade waits. */
+	private static function hasStorage(): bool
+	{
+		$state = get_option(self::STATE, []);
+		return (int) ($state['version'] ?? 0) >= 1
+			&& (!isset($state['database']) || $state['database'] === Acquisition::readinessKey());
+	}
+
+	private static function erasedFields(): array
+	{
+		$fields = ['stat_id' => null, 'erased' => 1, 'channel' => '', 'source' => '', 'campaign' => ''];
+		$extra = ['country' => '', 'landing' => '', 'device' => '', 'returning' => null, 'cohort_id' => 0];
+		if (self::ready()) { return $fields + $extra; }
+		// A partially completed upgrade can already contain new fields; erase what actually exists.
+		$columns = Schema::columnState(self::db(), 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+		if (!empty($columns['unavailable'])) { throw new \RuntimeException('Ecommerce privacy fields unavailable.'); }
+		return $fields + array_intersect_key($extra, array_flip($columns['present']));
+	}
+
 	/** HPOS, Blocks checkout and Action Scheduler APIs used by this integration. */
 	public static function available(): bool
 	{
@@ -94,6 +116,13 @@ final class Integration
 	}
 
 	/** Admin mutation; viewing traffic alone never grants access to store revenue. */
+	public static function setupNotice(): void
+	{
+		$screen = get_current_screen();
+		if (!$screen || !in_array($screen->id, ['woocommerce_page_wc-admin', 'woocommerce_page_wc-orders'], true) || self::ready() || !Report::canView()) { return; }
+		echo '<div class="notice notice-info"><p>' . esc_html__('See your store sales alongside the traffic that brought buyers.', 'wp-slimstat') . ' <a href="' . esc_url(admin_url('admin.php?page=slimview7')) . '">' . esc_html__('Set up SlimStat store reports', 'wp-slimstat') . '</a></p></div>';
+	}
+
 	public static function setupAction(): void
 	{
 		if ((!current_user_can('manage_woocommerce') && !current_user_can('manage_options')) || !Report::canView()) {
@@ -101,11 +130,24 @@ final class Integration
 		}
 		check_admin_referer('slimstat_ecommerce_setup');
 		try {
-			self::setup();
+			if (isset($_POST['ecommerce_retry']) && '1' === $_POST['ecommerce_retry']) {
+				$state = get_option(self::STATE, []);
+				$ids = array_keys($state['failed_orders'] ?? []);
+				if (!$ids && !empty($state['failed_order'])) { $ids[] = (int) $state['failed_order']; }
+				foreach (array_slice($ids, 0, 20) as $id) { self::queue((int) $id); }
+			} else {
+				self::setup();
+				$linking = isset($_POST['ecommerce_linking']) && is_string($_POST['ecommerce_linking']) ? sanitize_key(wp_unslash($_POST['ecommerce_linking'])) : 'keep';
+				if (current_user_can('manage_options') && in_array($linking, ['on', 'off'], true)) {
+					$options = get_option('slimstat_options', []);
+					$options['set_tracker_cookie'] = $linking;
+					\wp_slimstat::update_option('slimstat_options', $options, true);
+				}
+			}
 		} catch (\Throwable $error) {
 			self::failure($error);
 		}
-		wp_safe_redirect(admin_url('admin.php?page=slimview7'));
+		wp_safe_redirect(admin_url('admin.php?page=slimview7&type=last_30_days'));
 		exit;
 	}
 
@@ -127,8 +169,25 @@ final class Integration
 				self::fail(__('The Ecommerce reporting table could not be created.', 'wp-slimstat'));
 			}
 			$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+			if ($columns['present'] && $columns['missing'] && !$columns['narrow']) {
+				if (false === Schema::alterOnline($db, Schema::addColumnsSql('slim_ecommerce', $columns['missing'], $GLOBALS['wpdb']->prefix))) {
+					self::fail(__('The store report update could not finish. Retry when the database is less busy.', 'wp-slimstat'));
+				}
+				$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+			}
 			if (!$columns['present'] || $columns['missing'] || $columns['narrow'] || $db->last_error) {
 				self::fail(__('The Ecommerce reporting table needs repair.', 'wp-slimstat'));
+			}
+			$table = self::table();
+			$primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
+			if (is_array($primary) && Schema::indexMatches($primary, 'order_id, item_id', true)) {
+				if (false === Schema::alterOnline($db, Schema::replacePrimaryKeySql('slim_ecommerce', $GLOBALS['wpdb']->prefix))) {
+					self::fail(__('The store report key could not be updated. Retry when the database is less busy.', 'wp-slimstat'));
+				}
+				$primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
+			}
+			if (!is_array($primary) || !Schema::indexMatches($primary, 'order_id, item_id, kind', true)) {
+				self::fail(__('The store report key needs repair.', 'wp-slimstat'));
 			}
 			$indexes = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
 			if ($indexes['malformed'] || (!$indexes['present'] && !$indexes['missing'])) { self::fail(__('The Ecommerce reporting indexes need repair.', 'wp-slimstat')); }
@@ -149,7 +208,9 @@ final class Integration
 			$state = array_merge($state, [
 				'version' => self::VERSION, 'started' => $state['started'] ?? \wp_slimstat::now(),
 				'cursor' => 0, 'ceiling' => max((int) ($last[0] ?? 0), (int) $db->get_var('SELECT MAX(order_id) FROM ' . self::table())), 'imported' => 0,
-				'complete' => false, 'error' => false, 'error_message' => '', 'failed_order' => 0, 'needs_rebuild' => false, 'timezone' => wp_timezone_string(), 'database' => Acquisition::readinessKey(),
+				'recent_cursor' => (int) ($last[0] ?? 0) + 1, 'recent_complete' => false,
+				'recent_since' => time() - 90 * DAY_IN_SECONDS,
+				'complete' => false, 'error' => false, 'failed_reason' => '', 'failed_orders' => [], 'failed_overflow' => false, 'error_message' => '', 'failed_order' => 0, 'needs_rebuild' => false, 'timezone' => wp_timezone_string(), 'database' => Acquisition::readinessKey(),
 			]);
 			update_option(self::STATE, $state, true);
 			self::invalidate();
@@ -179,6 +240,19 @@ final class Integration
 			return;
 		}
 		try {
+			if (isset($state['recent_cursor']) && empty($state['recent_complete'])) {
+				$ids = self::orderIds(0, (int) $state['recent_cursor'] - 1, (int) $state['recent_since']);
+				foreach ($ids as $id) {
+					try { self::sync((int) $id); } catch (\Throwable $error) { /* sync preserves the recovery pointer. */ }
+				}
+				$state = array_merge($state, array_intersect_key(get_option(self::STATE, []), array_flip(['error', 'failed_order', 'failed_reason', 'failed_orders', 'failed_overflow'])));
+				$state['recent_cursor'] = $ids ? (int) end($ids) : 0;
+				$state['recent_complete'] = count($ids) < 50;
+				$state['imported'] += count($ids);
+				self::changeState(static function ($latest) use ($state) { return array_replace($latest, array_intersect_key($state, array_flip(['recent_cursor', 'recent_complete', 'imported']))); });
+				as_schedule_single_action(time() + 5, 'slimstat_ecommerce_import', [], self::GROUP);
+				return;
+			}
 			$upper = (int) $state['ceiling'];
 			$ids = [];
 			if ($upper > $state['cursor']) {
@@ -194,17 +268,15 @@ final class Integration
 					try {
 						self::sync((int) $id);
 					} catch (\Throwable $error) {
-						// One corrupt WC object must not block the rest of a store. Keep
-						// a bounded recovery pointer and label all figures provisional.
-						$state['failed_order'] = !empty($state['failed_order']) ? $state['failed_order'] : (int) $id;
+						// sync keeps a bounded recovery queue; continue the rest of the batch.
 					}
 				}
 			}
 			$state['cursor'] = count($ids) === 50 ? (int) end($ids) : $upper;
 			$state['imported'] += count($ids);
 			$state['complete'] = $state['cursor'] >= $state['ceiling'];
-			$state['error'] = !empty($state['failed_order']) || !empty(get_option(self::STATE, [])['error']);
-			update_option(self::STATE, $state, true);
+			$state = array_merge($state, array_intersect_key(get_option(self::STATE, []), array_flip(['error', 'failed_order', 'failed_reason', 'failed_orders', 'failed_overflow'])));
+			self::changeState(static function ($latest) use ($state) { return array_replace($latest, array_intersect_key($state, array_flip(['cursor', 'imported', 'complete']))); });
 			if (!$state['complete']) {
 				// A delayed successor avoids an unbounded loop in one background request.
 				as_schedule_single_action(time() + 5, 'slimstat_ecommerce_import', [], self::GROUP);
@@ -218,10 +290,11 @@ final class Integration
 	}
 
 	/** WC documents custom query parameters separately for HPOS and its legacy store. */
-	private static function orderIds(int $cursor, int $ceiling): array
+	private static function orderIds(int $cursor, int $ceiling, int $since = 0): array
 	{
 		$args = ['type' => 'shop_order', 'status' => array_keys(wc_get_order_statuses()),
-			'limit' => 50, 'orderby' => 'ID', 'order' => 'ASC', 'return' => 'ids'];
+			'limit' => 50, 'orderby' => 'ID', 'order' => $since ? 'DESC' : 'ASC', 'return' => 'ids'];
+		if ($since) { $args['date_created'] = '>=' . $since; }
 		$hpos = \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
 		if ($hpos) {
 			$args['field_query'] = [['field' => 'id', 'value' => [$cursor + 1, $ceiling], 'compare' => 'BETWEEN']];
@@ -309,7 +382,7 @@ final class Integration
 				throw new \RuntimeException('Ecommerce transaction unavailable.');
 			}
 			// The checkout capture upsert locks this same summary row, avoiding lost associations.
-			$association = $db->get_row($db->prepare("SELECT stat_id, erased, dt FROM {$table} WHERE order_id = %d AND item_id = 0 FOR UPDATE", $id), ARRAY_A);
+			$association = $db->get_row($db->prepare("SELECT stat_id, erased, dt FROM {$table} WHERE order_id = %d AND item_id = 0 AND kind = 0 FOR UPDATE", $id), ARRAY_A);
 			if ($db->last_error) {
 				throw new \RuntimeException('Ecommerce association unavailable.');
 			}
@@ -322,13 +395,37 @@ final class Integration
 				if ($row['erased']) {
 					$row['stat_id'] = null;
 					$row['source'] = $row['channel'] = $row['campaign'] = '';
+					$row['country'] = $row['landing'] = $row['device'] = '';
+					$row['returning'] = null;
+					$row['cohort_id'] = 0;
 				}
 				if (false === $db->insert($table, $row)) {
 					throw new \RuntimeException('Ecommerce write failed.');
 				}
 			}
+			if ($rows) {
+				$converted = []; $overflow = [];
+				foreach (['net', 'refund', 'discount', 'tax', 'shipping'] as $metric) {
+					$amount = "ROUND(CASE WHEN fx_divide = 1 THEN {$metric} / NULLIF(fx_rate, 0) ELSE {$metric} * fx_rate END, 6)";
+					$converted[] = "base_{$metric} = CASE WHEN fx_rate > 0 THEN {$amount} ELSE NULL END";
+					$overflow[] = "ABS({$amount}) >= 100000000000000000000";
+				}
+				// Non-strict databases silently clamp overflowing DECIMAL values. Exclude the
+				// entire order's conversion instead, preserving consistent summary/item totals.
+				$invalid = $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d AND (" . implode(' OR ', $overflow) . ')', $id));
+				if (null === $invalid) { throw new \RuntimeException('Ecommerce currency validation failed.'); }
+				if ($invalid && false === $db->query($db->prepare("UPDATE {$table} SET fx_rate = NULL WHERE order_id = %d", $id))) { throw new \RuntimeException('Ecommerce currency validation failed.'); }
+				// Exact DECIMAL arithmetic once per background job, never in the browser or a money float.
+				if (false === $db->query($db->prepare("UPDATE {$table} SET " . implode(', ', $converted) . ' WHERE order_id = %d', $id))) {
+					throw new \RuntimeException('Ecommerce currency conversion failed.');
+				}
+			}
 			if (false === $db->query('COMMIT')) {
 				throw new \RuntimeException('Ecommerce commit failed.');
+			}
+			$state = get_option(self::STATE, []);
+			if ((int) ($state['failed_order'] ?? 0) === $id || isset($state['failed_orders'][$id])) {
+				self::changeState(static function ($latest) use ($id) { return self::importFailureState($latest, $id, null); });
 			}
 			self::invalidate();
 			$today = intdiv(\wp_slimstat::now(), DAY_IN_SECONDS) * DAY_IN_SECONDS;
@@ -337,11 +434,54 @@ final class Integration
 			}
 		} catch (\Throwable $error) {
 			$db->query('ROLLBACK');
-			self::failure();
+			$state = get_option(self::STATE, []);
+			self::changeState(static function ($latest) use ($id, $error) { return self::importFailureState($latest, $id, self::importReason($error)); });
 			throw $error;
 		} finally {
 			OptionClaim::delete($lock, $token);
 		}
+	}
+
+	/** Preserve concurrent import progress and failures using the existing options CAS primitive. */
+	private static function changeState(callable $change): array
+	{
+		$db = $GLOBALS['wpdb'];
+		for ($attempt = 0; $attempt < 5; $attempt++) {
+			$raw = $db->get_var($db->prepare("SELECT option_value FROM {$db->options} WHERE option_name = %s", self::STATE));
+			if ($db->last_error || null === $raw) { throw new \RuntimeException('Ecommerce state unavailable.'); }
+			$state = maybe_unserialize($raw);
+			if (!is_array($state)) { throw new \RuntimeException('Ecommerce state invalid.'); }
+			$next = $change($state);
+			if ($next === $state || OptionClaim::compareAndSwap(self::STATE, $raw, maybe_serialize($next), 'yes')) { return $next; }
+		}
+		throw new \RuntimeException('Ecommerce state changed concurrently; retry this job.');
+	}
+
+	/** Bounded state: a repaired order must not hide another failed order. */
+	private static function importFailureState(array $state, int $id, ?string $reason): array
+	{
+		$failed = $state['failed_orders'] ?? [];
+		if (!$failed && !empty($state['failed_order'])) { $failed[(int) $state['failed_order']] = $state['failed_reason'] ?? ''; }
+		if (null === $reason) { unset($failed[$id]); }
+		elseif (isset($failed[$id]) || count($failed) < 20) { $failed[$id] = $reason; }
+		else { $state['failed_overflow'] = true; }
+		$state['failed_orders'] = $failed;
+		$state['failed_order'] = $failed ? (int) array_key_first($failed) : 0;
+		$state['failed_reason'] = $failed ? reset($failed) : '';
+		$state['error'] = (bool) $failed || !empty($state['failed_overflow']) || !empty($state['error_message']);
+		return $state;
+	}
+
+	/** Never display third-party exception contents: they can contain order/customer secrets. */
+	private static function importReason(\Throwable $error): string
+	{
+		if ($error instanceof \OverflowException || $error instanceof \InvalidArgumentException) {
+			return __('An order amount or field is invalid. Review the order, then retry.', 'wp-slimstat');
+		}
+		if ($error instanceof \RuntimeException && 0 === strpos($error->getMessage(), 'Ecommerce ')) {
+			return __('The reporting database could not save this order. Check the connection, then retry.', 'wp-slimstat');
+		}
+		return __('WooCommerce could not read this order. Check its products and refunds, then retry.', 'wp-slimstat');
 	}
 
 	/** Add stage markers after the tracker has applied consent and exclusions. */
@@ -357,6 +497,9 @@ final class Integration
 			return $stat;
 		}
 		$stat['notes'][] = 'ec:eligible';
+		if (in_array($stat['content_type'] ?? '', ['taxonomy:product_cat', 'taxonomy:product_cat:paged'], true) && ctype_digit((string) ($stat['category'] ?? ''))) {
+			$stat['notes'][] = 'ec:category:' . (int) $stat['category'];
+		}
 		if ('cpt:product' === ($stat['content_type'] ?? '')) {
 			$stat['notes'][] = 'ec:product';
 		}
@@ -525,13 +668,26 @@ final class Integration
 				wp_schedule_single_event(time() + 10, 'slimstat_ecommerce_maintenance');
 			}
 		}
+		if (self::available()) {
+			$state = get_option(self::STATE, []); $before = $state;
+			$failed = array_keys($state['failed_orders'] ?? []);
+			if (!$failed && !empty($state['failed_order'])) { $failed[] = (int) $state['failed_order']; }
+			foreach (array_slice($failed, 0, 20) as $id) {
+				try {
+					$order = wc_get_order($id);
+					$created = $order && $order->get_date_created() ? (new \DateTimeImmutable(wp_date('Y-m-d H:i:s', $order->get_date_created()->getTimestamp(), wp_timezone()), new \DateTimeZone('UTC')))->getTimestamp() : 0;
+					if (!$order || ($created && $created < self::retentionStart())) { self::changeState(static function ($latest) use ($id) { return self::importFailureState($latest, (int) $id, null); }); }
+				} catch (\Throwable $error) { /* Keep the warning if WooCommerce still cannot read the order. */ }
+			}
+		}
 		self::invalidate();
 	}
 
-	/** Clear the association before WC removes identifiers. No customer data is mirrored. */
+	/** Clear retained customer dimensions before WooCommerce removes its identity lookup. */
 	public static function eraseOrder($order): void
 	{
-		if (false === self::db()->update(self::table(), ['stat_id' => null, 'erased' => 1, 'channel' => '', 'source' => '', 'campaign' => ''], ['order_id' => $order->get_id()])) {
+		if (!self::hasStorage()) { return; }
+		if (false === self::db()->update(self::table(), self::erasedFields(), ['order_id' => $order->get_id()])) {
 			throw new \RuntimeException('Ecommerce privacy erasure failed.');
 		}
 		self::invalidate();
@@ -539,7 +695,7 @@ final class Integration
 
 	public static function exporters(array $exporters): array
 	{
-		if (!self::ready()) {
+		if (!self::hasStorage()) {
 			return $exporters;
 		}
 		$exporters['slimstat-ecommerce'] = [
@@ -549,28 +705,64 @@ final class Integration
 		return $exporters;
 	}
 
+	/** WooCommerce owns identity; resolve at request time instead of copying emails. */
+	private static function privacyOrderIds(string $email, int $page): array
+	{
+		if (!self::hasStorage() || !function_exists('wc_get_orders')) { return []; }
+		$ids = wc_get_orders(['type' => 'shop_order', 'billing_email' => $email,
+			'limit' => 100, 'offset' => max(0, $page - 1) * 100, 'orderby' => 'ID', 'order' => 'ASC', 'return' => 'ids']);
+		if ($GLOBALS['wpdb']->last_error) { throw new \RuntimeException('Ecommerce privacy order lookup failed.'); }
+		return array_map('intval', $ids);
+	}
+
 	/** Only expose the association; WooCommerce's exporter owns customer/order details. */
+	/** A failed lookup must stop the privacy export instead of claiming no retained data. */
+	private static function privacyRows(string $sql): array
+	{
+		$db = self::db();
+		$rows = $db->get_results($sql, ARRAY_A);
+		if ($db->last_error || !is_array($rows)) { throw new \RuntimeException('Ecommerce privacy export failed.'); }
+		return $rows;
+	}
+
 	public static function exportPersonalData($email, $page = 1): array
 	{
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$rows = $db->get_results($db->prepare("SELECT DISTINCT e.order_id, e.stat_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE e.kind = 0 AND p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max(0, (int) $page - 1) * 100), ARRAY_A);
-		if ($db->last_error) { throw new \RuntimeException('Ecommerce privacy export failed.'); }
+		if (!function_exists('wc_get_orders')) { throw new \RuntimeException('Activate WooCommerce to complete the Ecommerce privacy export.'); }
+		$columns = array_keys(self::erasedFields());
+		$select = 'e.order_id, e.' . implode(', e.', $columns);
+		$rows = self::privacyRows($db->prepare("SELECT DISTINCT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE e.kind = 0 AND p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max(0, (int) $page - 1) * 100));
+		$linkedCount = count($rows);
+		$wcIds = self::privacyOrderIds((string) $email, (int) $page);
+		if ($wcIds) {
+			$placeholders = implode(',', array_fill(0, count($wcIds), '%d'));
+			$orders = self::privacyRows($db->prepare("SELECT {$select} FROM {$table} e WHERE e.kind = 0 AND e.erased = 0 AND e.order_id IN ({$placeholders})", $wcIds));
+			$rows = array_values(array_column(array_merge($rows, $orders), null, 'order_id'));
+		}
 		$data = [];
 		foreach ($rows as $row) {
 			$data[] = ['group_id' => 'slimstat-ecommerce', 'group_label' => __('SlimStat Ecommerce associations', 'wp-slimstat'), 'item_id' => 'slimstat-order-' . $row['order_id'], 'data' => [
 				['name' => __('Order ID', 'wp-slimstat'), 'value' => $row['order_id']],
-				['name' => __('Associated entry pageview ID', 'wp-slimstat'), 'value' => $row['stat_id']],
+				['name' => __('Associated entry pageview ID', 'wp-slimstat'), 'value' => $row['stat_id'] ?? ''],
+				['name' => __('Acquisition channel', 'wp-slimstat'), 'value' => $row['channel'] ?? ''],
+				['name' => __('Acquisition source', 'wp-slimstat'), 'value' => $row['source'] ?? ''],
+				['name' => __('Campaign', 'wp-slimstat'), 'value' => $row['campaign'] ?? ''],
+				['name' => __('Customer country', 'wp-slimstat'), 'value' => $row['country'] ?? ''],
+				['name' => __('Returning customer', 'wp-slimstat'), 'value' => isset($row['returning']) ? (string) $row['returning'] : ''],
+				['name' => __('Landing page', 'wp-slimstat'), 'value' => $row['landing'] ?? ''],
+				['name' => __('Device', 'wp-slimstat'), 'value' => $row['device'] ?? ''],
+				['name' => __('WooCommerce analytics customer reference', 'wp-slimstat'), 'value' => $row['cohort_id'] ?? ''],
 			]];
 		}
-		return ['data' => $data, 'done' => count($rows) < 100];
+		return ['data' => $data, 'done' => $linkedCount < 100 && count($wcIds) < 100];
 	}
 
 	/** Remove associations before SlimStat erases their parent pageviews. */
 	public static function erasers(array $erasers): array
 	{
-		if (!self::ready()) {
+		if (!self::hasStorage()) {
 			return $erasers;
 		}
 		return ['slimstat-ecommerce' => [
@@ -587,13 +779,19 @@ final class Integration
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$ids = $db->get_col($db->prepare("SELECT DISTINCT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE p.{$column} = %s LIMIT 100", $email));
 		if ($db->last_error) { throw new \RuntimeException('Ecommerce privacy erasure failed.'); }
+		$linkedCount = count($ids);
+		$wcIds = 'email' === $column ? self::privacyOrderIds((string) $email, (int) $page) : [];
+		$ids = array_unique(array_merge($ids, $wcIds));
+		$fields = self::erasedFields(); $removed = false;
 		foreach ($ids as $id) {
-			if (false === $db->update($table, ['stat_id' => null, 'erased' => 1, 'source' => '', 'channel' => '', 'campaign' => ''], ['order_id' => (int) $id])) {
+			$updated = $db->update($table, $fields, ['order_id' => (int) $id]);
+			$removed = $removed || $updated > 0;
+			if (false === $updated) {
 				throw new \RuntimeException('Ecommerce privacy erasure failed.');
 			}
 		}
 		self::invalidate();
-		return ['items_removed' => (bool) $ids, 'items_retained' => false, 'messages' => [], 'done' => count($ids) < 100];
+		return ['items_removed' => $removed, 'items_retained' => !function_exists('wc_get_orders'), 'messages' => function_exists('wc_get_orders') ? [] : [__('Activate WooCommerce and repeat erasure to remove retained order dimensions that have no visit association.', 'wp-slimstat')], 'done' => $linkedCount < 100 && count($wcIds) < 100];
 	}
 
 	public static function invalidate(): void

@@ -115,6 +115,11 @@ final class Schema
                 'product_id'  => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
                 'label'       => "VARCHAR(255) NOT NULL DEFAULT ''",
                 'customer'    => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'country'     => "CHAR(2) NOT NULL DEFAULT ''",
+                'returning'   => 'TINYINT UNSIGNED DEFAULT NULL',
+                'cohort_id'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'landing'     => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'device'      => "VARCHAR(16) NOT NULL DEFAULT ''",
                 'channel'     => "VARCHAR(32) NOT NULL DEFAULT ''",
                 'source'      => "VARCHAR(191) NOT NULL DEFAULT ''",
                 'campaign'    => "VARCHAR(191) NOT NULL DEFAULT ''",
@@ -124,8 +129,17 @@ final class Schema
                 'tax'         => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
                 'shipping'    => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
                 'quantity'    => 'DECIMAL(20,6) NOT NULL DEFAULT 0',
+                'base_currency' => "VARCHAR(8) NOT NULL DEFAULT ''",
+                'fx_rate'     => 'DECIMAL(22,12) DEFAULT NULL',
+                'fx_divide'   => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'fx_provider' => "VARCHAR(24) NOT NULL DEFAULT ''",
+                'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_tax'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_shipping' => 'DECIMAL(26,6) DEFAULT NULL',
             ],
-            'primary' => 'order_id, item_id',
+            'primary' => 'order_id, item_id, kind',
             'foreign_key' => [
                 'name' => 'fk_{prefix}slim_ecommerce_stat',
                 'column' => 'stat_id', 'references' => 'slim_stats', 'on' => 'id',
@@ -133,6 +147,8 @@ final class Schema
             ],
             'indexes' => [
                 'idx_ecommerce_period' => 'kind, currency, dt',
+                'idx_ecommerce_base' => 'kind, base_currency, dt',
+                'idx_ecommerce_cohort' => 'kind, cohort_id, dt, order_id',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],
@@ -1068,6 +1084,12 @@ final class Schema
         return self::addColumnsSql($suffix, [$column], $prefix) . ('' === $after ? '' : ' AFTER ' . $after);
     }
 
+    /** Preserve all rows while expanding a manifest primary key for new row kinds. */
+    public static function replacePrimaryKeySql(string $suffix, string $prefix): string
+    {
+        return 'ALTER TABLE ' . self::tableName($suffix, $prefix) . ' DROP PRIMARY KEY, ADD PRIMARY KEY (' . self::TABLES[$suffix]['primary'] . ')';
+    }
+
     /** One table rebuild for a group of new fields; the manifest owns every definition. */
     public static function addColumnsSql(string $suffix, array $names, string $prefix): string
     {
@@ -1576,7 +1598,7 @@ final class Schema
     }
 
     /** Compare ordinary ascending, non-unique BTREE indexes declared in the manifest. */
-    public static function indexMatches(array $rows, string $definition): bool
+    public static function indexMatches(array $rows, string $definition, bool $unique = false): bool
     {
         $expected = [];
         foreach (explode(',', $definition) as $part) {
@@ -1596,7 +1618,7 @@ final class Schema
             if (!ctype_digit((string) $row['Seq_in_index']) || (int) $row['Seq_in_index'] < 1
                 || !is_string($row['Column_name']) || '' === $row['Column_name']
                 || (null !== $row['Sub_part'] && (!ctype_digit((string) $row['Sub_part']) || (int) $row['Sub_part'] < 1))
-                || '1' !== (string) $row['Non_unique'] || 'BTREE' !== strtoupper((string) $row['Index_type'])
+                || ($unique ? '0' : '1') !== (string) $row['Non_unique'] || 'BTREE' !== strtoupper((string) $row['Index_type'])
                 || 'A' !== strtoupper((string) $row['Collation'])
                 || (isset($row['Visible']) && 'YES' !== strtoupper((string) $row['Visible']))
                 || (isset($row['Ignored']) && 'NO' !== strtoupper((string) $row['Ignored']))

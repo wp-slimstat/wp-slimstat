@@ -1,5 +1,10 @@
 = 6.1.6 - Unreleased =
 
+* WooCommerce Store overview: four focused metrics, a shared trend, compact revenue drivers and secondary reports loaded on demand. Country, category and new/returning customer breakdowns distinguish unknown history from observed results.
+* Store accuracy and setup: show missing tracking coverage and excluded orders, reconcile net sales with discounts/refunds/tax/shipping, import the newest 90 days first and retry failed orders. Upgrades preserve existing privacy choices and erased order associations.
+* Connect sales to acquisition, country and entry-page reports; add reusable store report boxes to Overview. Pro adds comparisons, historical currency conversion, private saved views, configurable boxes and customer cohorts with the companion update.
+* Load the fingerprint library only for eligible full tracking; anonymous and blocked visits do not download it.
+
 * Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
 
 * Consent withdrawal removes the tracking cookie when a banner immediately reloads a cached page or blocks the analytics REST endpoint. The fallback can only revoke consent; it cannot send pageviews or grant permission.

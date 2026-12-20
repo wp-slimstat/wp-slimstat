@@ -317,7 +317,7 @@ class Processor
             $ignore_content_types = self::normalizeLegacySetting($ignore_content_types);
         }
 
-        if (!empty($ignore_content_types) && !empty($stat['content_type']) && Utils::isBlacklisted($stat['content_type'], $ignore_content_types)) {
+        if (!empty($ignore_content_types) && !empty($stat['content_type']) && (Utils::isBlacklisted($stat['content_type'], $ignore_content_types) || (0 === strpos($stat['content_type'], 'taxonomy:') && Utils::isBlacklisted('taxonomy', $ignore_content_types)))) {
             Query::setProcessingTimestamp(null);
             return Utils::logError(307);
         }
