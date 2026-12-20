@@ -6,6 +6,7 @@ class EraserCommerce { public static function ready() { return false; } }
 class_alias(EraserCommerce::class, 'SlimStat\\Ecommerce\\Integration');
 class_alias(EraserCommerce::class, 'SlimStat\\Heatmap\\Store');
 function __($text, $domain = '') { return $text; }
+function is_email($value) { return filter_var($value, FILTER_VALIDATE_EMAIL); }
 function apply_filters($hook, $value) { return $value; }
 class wp_slimstat {
     public static $wpdb;

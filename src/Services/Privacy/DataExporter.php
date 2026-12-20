@@ -24,6 +24,7 @@ class DataExporter
 	/** Read one bounded, uncached page from each applicable storage table. */
 	private static function getExportRows($email_address, $page, $events)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) { return ['rows' => [], 'done' => true]; }
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
 		$number = 500;

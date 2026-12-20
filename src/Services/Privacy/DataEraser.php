@@ -32,6 +32,9 @@ class DataEraser
 	 */
 	public static function erasePageviews($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$items_removed = false;
 		$messages = [];
@@ -114,6 +117,9 @@ class DataEraser
 	 */
 	public static function eraseEvents($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
 		$items_removed = false;

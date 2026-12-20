@@ -1,5 +1,8 @@
 = 6.1.6 - Unreleased =
 
+* Privacy: check stored live and archived pageviews from Privacy & GDPR. The optional scan runs in small batches, can pause and resume, and shows counts without exposing visitor values. It does not change settings, tracking or stored records; its scope and limits are shown with the results.
+* Privacy requests: reject empty and invalid email subjects before reading or erasing pageviews, events, heatmaps or Ecommerce associations. Valid WordPress export and erasure requests keep their existing behavior.
+
 * Privacy tools describe their actual scope: active-record deletion keeps archives, and IP cleanup clears selected identity fields rather than claiming complete erasure. Incomplete related-data cleanup correctly asks for another run, even before pageview fields change. Saved settings and tracking behavior are unchanged.
 
 * Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.

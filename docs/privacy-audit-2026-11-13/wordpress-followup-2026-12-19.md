@@ -27,7 +27,7 @@ This supersedes the earlier “ready” assessment for the currently bundled Fre
 | C3 — archives | Existing archive retention is preserved. The destructive title and confirmation now say Delete active records and name what remains. The readme no longer recommends deleting every visitor's data or uninstalling to satisfy one person's request; it directs email-linked requests to core privacy tools. Automatic retroactive deletion is not introduced. |
 | C3 — scheduler | WP-Cron or an administrator's server scheduler is required. Traffic-driven scheduling is normal WordPress behavior; configuring retention does not promise an exact execution time or storage-byte limit. |
 | #466 — missing statistics signal | Confirmed integration gaps, not permission to assume consent. The tested matrix remains authoritative per version/configuration. Setup now links to the recorded matrix and manual instructions. No speculative adapters or grants are added for the ten unsupported banners. Account/licensed targets remain unverified. |
-| WP Statistics parity | A historical personal-data scanner and opt-in URL allow-list remain feature gaps, as the supplied audit itself schedules for a later release. The newer Premium implementation is useful reference, not a WordPress-core mandate. Introducing either needs separate bounded scanning/preview or explicit configuration, plus migration and data-accuracy tests. No historical rewrite, default allow-list or “all stored data is clean” claim is added. |
+| WP Statistics parity | The follow-up adds an administrator-run check of live and archived pageview fields. It is read-only, bounded and resumable, and returns counts rather than visitor values. It does not scan every data store or automatically clean records. An opt-in URL allow-list remains outside this behavior-preserving change; current URL collection is unchanged. |
 | C5 — expired token | Grant endpoints reject invalid/expired tokens; denial can revoke through REST/AJAX without a current token. Keep that protection. A cache-aware grant recovery flow is not implemented here. The built-in browser writes its choice before sending requests, so a direct endpoint 403 test alone does not establish that the visitor's entire banner click was rejected. |
 | C5 — Real Cookie Banner | Current Settings offers SlimStat banner and WP Consent API. The old real_cookie_banner saved value is an alias, not a separate current dropdown option. The documented single-Statistics-service mapping remains manual and configuration-specific. |
 | Other checks | PEX closing-timeout runs remain blocked, CodeRabbit's capacity limit is not a completed review, and Plugin Check's documented slug/commercial-updater findings remain visible. None becomes a pass through wording changes. |
@@ -53,3 +53,23 @@ The supplied audit's statements that the revocation AJAX action still requires a
 - Full source gate passes; the commit gate repeats it on the final files. Updated E2E selectors preserve the existing field-clear/repeat-request assertions. Full PEX and the entire browser matrix are not repeated for this admin wording/status-only patch.
 
 Raw logs and the original failing controls are retained in the workspace output privacy-wordpress-review-20261219. Final hosting/CI state belongs in the PR follow-up, not inferred from the previous head's green checks. No new release ZIP is qualified while the dependency license remains unresolved.
+
+## Additional behavior-preserving fixes
+
+The owner explicitly retained the current tracking behavior after the licensing review. FingerprintJS, consent defaults, visitor identification, URL filtering, saved settings and retention choices remain unchanged.
+
+### Stored-pageview check
+
+Settings → Privacy & GDPR → **Check stored pageviews** now starts an optional scan. Each request reads at most 250 pageviews, using the primary-key cursor and initial maximum ID rather than OFFSET. Live and archived pageviews are checked separately, including legacy archives without newer identity columns. New traffic after the scan starts is excluded. No visitor record is changed.
+
+The results count IP fields (including masked and legacy integer addresses), email/username fields, fingerprints and hashes, URL credentials/known sensitive fields, and possible email addresses in selected URL/text fields. Personal values are neither displayed nor stored in scan progress. Progress uses a per-administrator, site-local expiring WordPress transient; it never changes `slimstat_options`. There is no frontend scan, scheduled scan, schema change or tracking-request write. Each successful administrator batch saves one bounded transient (value/expiry option writes without persistent object caching). Database failures stop the scan and retain the previous cursor.
+
+The browser processes one batch at a time and supports pausing and resuming after reload. The native form also works without JavaScript. Permissions and POST nonce checks precede any scan. HTTP errors stop the loop instead of claiming completion.
+
+Limits are shown with the results: selected pageview fields only; first 4,096 characters per field; counts describe records checked rather than unique people. Events, heatmap labels, Ecommerce records, Pro analyses, delivered emails, backups and server logs are not scanned. These stores retain their existing export/erasure handling. The scan is not a compliance certificate, historical rewrite or automatic cleanup. Administrators use the existing request and retention tools after review.
+
+### Invalid email subjects
+
+An empty email could previously reach Free's database callbacks and match anonymous records. Native WordPress normally validates the request first, so this is defensive callback validation, not a demonstrated anonymous web exploit. Free now matches Pro's existing behavior: empty, malformed or non-string email subjects return an empty completed result before any database access. This covers all eight pageview, event, heatmap and Ecommerce export/erase callbacks. Valid email requests and the separately validated IP cleanup path are unchanged.
+
+Verification includes a before-fix failing callback regression, exact real-MySQL scan counts, legacy archives, oversized fields, records arriving during the scan, failed reads, and all eight invalid-subject callbacks. Four browser cases cover mobile pause/reload/resume, no-JavaScript operation, invalid nonces and failed requests. Free and Pro's real WordPress privacy suites pass together, with byte-identical saved settings.

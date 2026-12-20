@@ -388,6 +388,9 @@ final class Store
 
 	public static function erase($email, $page = 1): array
 	{
+		if (!is_string($email) || !is_email($email)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db    = Query::db();
 		$table = self::table();
 		$stats = self::table('slim_stats');
@@ -440,6 +443,7 @@ final class Store
 	/** Page, date, click or scroll, and the element label. No coordinates leave as personal data. */
 	public static function exportPersonalData($email, $page = 1): array
 	{
+		if (!is_string($email) || !is_email($email)) { return ['data' => [], 'done' => true]; }
 		$db       = Query::db();
 		$table    = self::table();
 		$elements = self::table('slim_heatmap_elements');

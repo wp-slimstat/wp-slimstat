@@ -18,6 +18,68 @@
         return document.getElementById(id);
     }
 
+    // Historical checks run only after an administrator starts them, one request at a time.
+    var scanBox = find('slimstat-stored-data-scan');
+    if (scanBox && window.fetch && window.FormData && window.DOMParser) {
+        var scanning = false;
+        var scanBusy = false;
+        var scanTimer;
+        var scanControls = function () {
+            scanBox.querySelectorAll('button[type=submit]').forEach(function (button) { button.disabled = scanning || scanBusy; });
+            scanBox.querySelector('.slimstat-scan-pause').hidden = !scanning;
+        };
+        var scanBatch = function (operation) {
+            if (!scanning || scanBusy) { return; }
+            scanBusy = true;
+            var form = scanBox.querySelector('form');
+            var body = new FormData(form);
+            body.set('slimstat_scan', operation);
+            var previous = scanBox.getAttribute('data-progress');
+            var scanFocused = scanBox.contains(document.activeElement);
+            scanControls();
+            if (scanFocused) { scanBox.querySelector('.slimstat-scan-pause').focus({ preventScroll: true }); }
+            scanBox.querySelector('.slimstat-scan-status').textContent = i18n.__('Checking stored pageviews… You can pause safely.', 'wp-slimstat');
+            window.fetch(form.action, { method: 'POST', credentials: 'same-origin', body: body }).then(function (response) {
+                if (!response.ok) { throw new Error('request'); }
+                return response.text();
+            }).then(function (html) {
+                var next = new DOMParser().parseFromString(html, 'text/html').getElementById('slimstat-stored-data-scan');
+                if (!next || next.getAttribute('data-progress') === previous) { throw new Error('progress'); }
+                var focused = scanBox.contains(document.activeElement);
+                scanBox.replaceWith(next);
+                scanBox = next;
+                scanBusy = false;
+                if (next.getAttribute('data-error') === '1' || !next.querySelector('button[value=continue]')) { scanning = false; }
+                scanControls();
+                if (focused) { next.querySelector(scanning ? '.slimstat-scan-pause' : 'button[type=submit]').focus({ preventScroll: true }); }
+                if (scanning) { scanTimer = window.setTimeout(function () { scanBatch('continue'); }, 250); }
+            }).catch(function () {
+                var focused = scanBox.contains(document.activeElement);
+                scanning = scanBusy = false;
+                scanControls();
+                if (focused) { scanBox.querySelector('button[type=submit]').focus({ preventScroll: true }); }
+                scanBox.querySelector('.slimstat-scan-status').textContent = i18n.__('Scan paused because the request could not be completed. Reload this page to recover saved progress, then try again.', 'wp-slimstat');
+            });
+        };
+        document.addEventListener('submit', function (event) {
+            if (!scanBox.contains(event.target)) { return; }
+            event.preventDefault();
+            if (scanning || scanBusy) { return; }
+            var button = event.submitter || event.target.querySelector('button[type=submit]');
+            window.clearTimeout(scanTimer);
+            scanning = true;
+            scanBatch(button.value);
+        });
+        document.addEventListener('click', function (event) {
+            if (!scanBox.contains(event.target) || !event.target.matches('.slimstat-scan-pause')) { return; }
+            scanning = false;
+            window.clearTimeout(scanTimer);
+            scanControls();
+            scanBox.querySelector('.slimstat-scan-status').textContent = i18n.__('Scan paused. An in-progress batch may finish; you can continue later.', 'wp-slimstat');
+            if (!scanBusy) { scanBox.querySelector('button[type=submit]').focus({ preventScroll: true }); }
+        });
+    }
+
     function link(row) {
         return data.url + row.t + '#' + row.id;
     }

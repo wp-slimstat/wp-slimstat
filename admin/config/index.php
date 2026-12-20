@@ -780,6 +780,17 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
     }
     if (!empty($_GET['action']) && is_string($_GET['action'])) {
         switch (sanitize_key(wp_unslash($_GET['action']))) {
+            case 'scan-stored-data':
+                if (!isset($_POST['slimstat_scan'], $_POST['slimstat_update_settings'])
+                    || !in_array($_POST['slimstat_scan'], ['restart', 'continue'], true)
+                    || !is_string($_POST['slimstat_update_settings'])
+                    || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['slimstat_update_settings'])), 'slimstat_update_settings')) {
+                    wp_die(esc_html__('Invalid scan request.', 'wp-slimstat'));
+                }
+                $slimstat_scan_result = \SlimStat\Services\Privacy\StoredDataScan::advance('restart' === $_POST['slimstat_scan']);
+                $slimstat_scan_error = is_wp_error($slimstat_scan_result) ? $slimstat_scan_result->get_error_message() : '';
+                break;
+
             case 'reset-tracker-error':
                 $settings[6]['rows']['last_tracker_error']['after_input_field'] = __('No errors.', 'wp-slimstat');
                 \SlimStat\Tracker\Utils::clearDiagnostic('slimstat_tracker_error');
@@ -1282,6 +1293,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                     </form>
                 <?php endif; ?>
                 <?php if (9 === $current_tab) : ?>
+                    <?php require __DIR__ . '/stored-data-scan.php'; ?>
                     <details class="slimstat-settings-guidance slimstat-settings-erasure">
                         <summary><?php esc_html_e('Handle a personal data request', 'wp-slimstat'); ?></summary>
                         <p><a href="<?php echo esc_url(admin_url('export-personal-data.php')); ?>"><?php esc_html_e('Export Personal Data', 'wp-slimstat'); ?></a> · <a href="<?php echo esc_url(admin_url('erase-personal-data.php')); ?>"><?php esc_html_e('Erase Personal Data', 'wp-slimstat'); ?></a></p>

@@ -104,6 +104,22 @@ $GLOBALS['allowed'] = true;
 eval($boundary);
 check(1 === $GLOBALS['writes'] && ['gdpr_enabled' => 'on', 'anonymize_ip' => 'no', 'set_tracker_cookie' => 'on', 'privacy_review_notice' => 'no'] === wp_slimstat::$settings, 'review changed a privacy setting');
 // The privacy-safe button stores the five new-install privacy values, and only on an authorized request.
+eval('namespace SlimStat\\Services\\Privacy; class StoredDataScan { public static function advance($restart) { $GLOBALS["scans"]++; return []; } }');
+foreach ([['valid', false, 'restart'], ['invalid', true, 'restart'], ['valid', true, ['restart']]] as [$nonce, $allowed, $operation]) {
+    $_REQUEST = ['slimstat_update_settings' => $nonce];
+    $_GET = ['action' => 'scan-stored-data'];
+    $_POST = ['slimstat_update_settings' => $nonce, 'slimstat_scan' => $operation];
+    $GLOBALS['allowed'] = $allowed;
+    $GLOBALS['scans'] = $GLOBALS['writes'] = 0;
+    try { eval($boundary); } catch (LogicException $error) { /* authorization or invalid payload */ }
+    check(0 === $GLOBALS['scans'] && 0 === $GLOBALS['writes'], 'stored-data scan ran without authorization or with invalid input');
+}
+$_POST = [];
+$GLOBALS['allowed'] = true;
+$_REQUEST = ['slimstat_update_settings' => 'valid'];
+try { eval($boundary); throw new RuntimeException('GET started a scan'); }
+catch (LogicException $error) { check('Invalid scan request.' === $error->getMessage(), 'wrong GET scan denial'); }
+
 $safe = \SlimStat\Services\SettingsStatus::SAFE_PRIVACY;
 check(['gdpr_enabled' => 'on', 'anonymize_ip' => 'on', 'set_tracker_cookie' => 'off', 'do_not_track' => 'on', 'mask_personal_data' => 'on'] === $safe, 'the privacy-safe set changed');
 $upgraded = ['gdpr_enabled' => 'off', 'anonymize_ip' => 'off', 'set_tracker_cookie' => 'on', 'hash_ip' => 'off', 'consent_integration' => 'wp_consent_api', 'auto_purge' => '0', 'archive_retention_days' => '0', 'geolocation_provider' => 'maxmind'];
