@@ -1162,15 +1162,10 @@ $capture_windowed('top_language_family_pinned', static function () {
     ]]));
 });
 
-// Sparse identified visits need their own activity pin: the corpus's newest five
-// minutes can contain only anonymous visits, leaving this report unexercised.
-$username_db = $slimstat_analytics_handle ?? $GLOBALS['wpdb'];
-$username_now = (int) $username_db->get_var('SELECT MAX(GREATEST(dt, COALESCE(dt_out, dt))) FROM '
-    . $username_db->prefix . 'slim_stats WHERE username IS NOT NULL AND username <> ""');
-$capture_windowed('top_current_username_pinned', static function () use ($username_now) {
+$capture_windowed('top_current_username_pinned', static function () use ($end) {
     return slimstat_canon_rows(slimstat_invoke('wp_slimstat_db', 'get_top', [[
         'columns' => 'username',
-        'where' => '((dt_out > ' . ($username_now - 300) . ') OR (dt > ' . ($username_now - 300) . ')) AND username <> "" AND username IS NOT NULL',
+        'where' => '((dt_out > ' . ($end - 300) . ') OR (dt > ' . ($end - 300) . ')) AND username <> "" AND username IS NOT NULL',
         'use_date_filters' => false,
     ]]));
 });
