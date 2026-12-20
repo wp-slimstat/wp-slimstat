@@ -332,7 +332,7 @@ final class Integration
 	/** Only IDs enter the queue; never customer data or browser identifiers. */
 	public static function queue($id): void
 	{
-		if (self::ready() && (int) $id > 0 && function_exists('as_enqueue_async_action')) {
+		if (self::hasStorage() && (int) $id > 0 && function_exists('as_enqueue_async_action')) {
 			// A change during an in-progress sync needs a successor. Scheduler-level
 			// uniqueness would drop it; atomic replacement makes duplicate jobs harmless.
 			as_enqueue_async_action('slimstat_ecommerce_sync', [(int) $id], self::GROUP);
@@ -363,7 +363,7 @@ final class Integration
 	/** Atomic replacement prevents half-imported products and duplicate sales. */
 	public static function sync($id): void
 	{
-		if (!self::ready() || !self::available()) {
+		if (!self::hasStorage() || !self::available()) {
 			return;
 		}
 		$id = (int) $id;
@@ -377,6 +377,15 @@ final class Integration
 		}
 		try {
 			$order = wc_get_order($id);
+			// Pending upgrades can remove deleted orders using the old schema, but cannot rebuild yet.
+			if (!self::ready()) {
+				if (!$order) {
+					$deleted = $db->query($db->prepare("DELETE FROM {$table} WHERE order_id = %d", $id));
+					if (false === $deleted) { throw new \RuntimeException('Ecommerce cleanup failed.'); }
+					if ($deleted > 0) { self::invalidate(); \wp_slimstat::bump_data_version(); }
+				}
+				return;
+			}
 			$rows = $order ? OrderData::rows($order) : [];
 			if (false === $db->query('START TRANSACTION')) {
 				throw new \RuntimeException('Ecommerce transaction unavailable.');
@@ -487,7 +496,8 @@ final class Integration
 	/** Add stage markers after the tracker has applied consent and exclusions. */
 	public static function markPageview(array $stat): array
 	{
-		if (!self::trackingAllowed() || empty($stat['visit_id']) || !in_array((int) ($stat['browser_type'] ?? 1), [0, 2], true)) {
+		if ('404' === ($stat['content_type'] ?? '') || Utils::isNonPageResource((string) ($stat['resource'] ?? ''))
+			|| !self::trackingAllowed() || empty($stat['visit_id']) || !in_array((int) ($stat['browser_type'] ?? 1), [0, 2], true)) {
 			return $stat;
 		}
 		$stat['notes'] = isset($stat['notes']) && is_array($stat['notes']) ? $stat['notes'] : [];
@@ -513,6 +523,14 @@ final class Integration
 		return $stat;
 	}
 
+	/** Exclude historical non-page rows at query time without rewriting retained history. */
+	public static function pageviewScope(string $alias = ''): string
+	{
+		if ('' !== $alias && !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $alias)) { throw new \InvalidArgumentException('Invalid pageview alias.'); }
+		$prefix = '' === $alias ? '' : $alias . '.';
+		return self::db()->prepare("COALESCE({$prefix}content_type,'') <> %s AND LOWER(COALESCE({$prefix}resource,'')) NOT REGEXP %s", '404', Utils::NON_PAGE_RESOURCE_REGEX);
+	}
+
 	/** Match only a verified retained visit; never guess from IP or email. */
 	private static function trackedPage(bool $recoverPending = true): ?array
 	{
@@ -526,8 +544,9 @@ final class Integration
 		$db = self::db();
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$now = \wp_slimstat::now();
+		$pageScope = self::pageviewScope();
 		$row = $db->get_row($db->prepare(
-			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND (notes NOT LIKE %s OR notes LIKE %s) ORDER BY dt DESC, id DESC LIMIT 1",
+			"SELECT id, visit_id, dt, resource, notes, content_type, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND notes LIKE %s AND (notes NOT LIKE %s OR notes LIKE %s) AND ({$pageScope}) ORDER BY dt DESC, id DESC LIMIT 1",
 			(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now, '%[ec:eligible]%', '%[pre:yes]%', '%[ec:activated]%'
 		), ARRAY_A);
 		if ($db->last_error) { return null; }
@@ -544,7 +563,7 @@ final class Integration
 			// Successful WC actions can prove use of a prefetched document without tracker JS.
 			// Never recover an older speculative page past a newer ordinary navigation.
 			$row = $db->get_row($db->prepare(
-				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
+				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) AND ({$pageScope}) ORDER BY dt DESC, id DESC LIMIT 1",
 				(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now,
 				'%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
 			), ARRAY_A);
@@ -654,7 +673,7 @@ final class Integration
 	/** Bounded retention; associations are never recovered from archived visitor records. */
 	public static function maintenance(): void
 	{
-		if (!self::ready()) {
+		if (!self::hasStorage()) {
 			return;
 		}
 		$db = self::db();

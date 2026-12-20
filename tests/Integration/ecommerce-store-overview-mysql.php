@@ -50,7 +50,7 @@ try {
     $check(false !== strpos(wp_json_encode($export), 'GB'), 'unlinked order dimensions included in privacy export');
     Integration::erase('store-overview@example.test');
     Integration::sync($order->get_id());
-    $saved = Integration::db()->get_row(Integration::db()->prepare('SELECT country, landing, device, returning, erased FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id()), ARRAY_A);
+    $saved = Integration::db()->get_row(Integration::db()->prepare('SELECT country, landing, device, `returning`, erased FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id()), ARRAY_A);
     $check('' === $saved['country'] && '' === $saved['landing'] && '' === $saved['device'] && null === $saved['returning'] && 1 === (int) $saved['erased'], 'rebuild cannot restore erased dimensions');
     $check([] === Integration::exportPersonalData('store-overview@example.test')['data'], 'erased unlinked dimensions no longer exported');
     // Three historical currencies, one missing rate, and real WooCommerce customer history.
@@ -82,7 +82,14 @@ try {
         $statIds[] = (int) Integration::db()->insert_id;
     }
     foreach ([1, 2] as $i) { Integration::db()->update(Integration::table(), ['stat_id' => $statIds[$i - 1]], ['order_id' => $fxIds[$i]]); }
+    // Older versions could tag background requests eligible. Do not inflate denominators after an update.
+    foreach ([['/uploads/missing.PNG', '404'], ['/missing-page/', '404'], ['/checkout/order-received/123/undefinedwc/store/v1/cart/', 'page']] as $i => [$resource, $type]) {
+        Integration::db()->insert($GLOBALS['wpdb']->prefix . 'slim_stats', ['dt' => $stamp + DAY_IN_SECONDS + 1, 'visit_id' => 1990000 + $product->get_id() * 10 + $i, 'browser_type' => 0, 'resource' => $resource, 'content_type' => $type, 'notes' => '[ec:eligible][ec:category:' . $terms[0] . ']']);
+        $statIds[] = (int) Integration::db()->insert_id;
+    }
     Integration::invalidate();
+    $clean = (new Report())->data();
+    $check(3 === $clean['journey']['visits'], 'historical non-page rows do not inflate overview visit denominators');
     $categoryRates = array_column((new Report())->rows('category', 5), null, 'dimension');
     $check(3 === $categoryRates[$terms[0]]['visits'] && 2 === $categoryRates[$terms[0]]['buyers'] && abs($categoryRates[$terms[0]]['rate'] - 200 / 3) < 0.0001, 'category conversion counts distinct viewers who later buy');
     $check(null === $categoryRates[$terms[1]]['rate'], 'unobserved category conversion is unavailable');

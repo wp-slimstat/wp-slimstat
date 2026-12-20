@@ -39,6 +39,7 @@ final class Report
 	private string $currency;
 	private array $statuses;
 	private string $scope;
+	private string $pageScope;
 	private string $orderScope = '1=1';
 	private string $join;
 	private string $table;
@@ -99,6 +100,7 @@ final class Report
 		$this->join = " LEFT JOIN {$this->stats} s ON s.id = e.stat_id ";
 		$this->acquisition = '1' === get_option(Acquisition::readinessKey(), '0');
 		$this->scope = \wp_slimstat_db::get_combined_where('', '', false, 'p');
+		$this->pageScope = Integration::pageviewScope('p');
 		// One status set for every query and cache entry in this report.
 		$paid = function_exists('wc_get_is_paid_statuses') ? wc_get_is_paid_statuses() : ['processing', 'completed'];
 		$this->statuses = array_unique(array_merge(array_filter((array) $paid, 'is_string'), ['refunded']));
@@ -236,9 +238,9 @@ final class Report
 		}
 		$start = max((int) $this->range['start'], Integration::retentionStart()); $end = (int) $this->range['end'];
 		$select = implode(', ', $select); $group = implode(', ', $group); $conditions = implode(' OR ', array_unique($conditions));
-		$entry = $entryOnly ? " INNER JOIN (SELECT MIN(p.id) id FROM {$this->stats} p WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) GROUP BY p.visit_id) first_page ON first_page.id = p.id " : '';
+		$entry = $entryOnly ? " INNER JOIN (SELECT MIN(p.id) id FROM {$this->stats} p WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY p.visit_id) first_page ON first_page.id = p.id " : '';
 		$members = "SELECT p.visit_id, {$select}, MAX(p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%') measured FROM {$this->stats} p {$entry}
-			WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$conditions}) GROUP BY p.visit_id, {$group}";
+			WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) AND ({$conditions}) GROUP BY p.visit_id, {$group}";
 		$where = $this->where($start, $end, 0, false); $net = $this->amount('net');
 		$purchases = "SELECT s.visit_id, e.order_id, {$net} net FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where}";
 		$columns = 'm.' . implode(', m.', $fields);
@@ -443,7 +445,7 @@ final class Report
         if ('1=1' !== $this->orderScope || !in_array($dimension, ['channel', 'source', 'campaign', 'landing', 'category'], true)) { return []; }
         if ('category' !== $dimension && !$this->acquisition) { return []; }
         $start = max((int) $this->range['start'], Integration::retentionStart()); $end = (int) $this->range['end'];
-        $eligible = "p.dt BETWEEN {$start} AND {$end} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope})";
+        $eligible = "p.dt BETWEEN {$start} AND {$end} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) AND ({$this->pageScope})";
         if ('category' === $dimension) {
             $value = "SUBSTRING_INDEX(SUBSTRING_INDEX(p.notes,'[ec:category:',-1),']',1)";
             $visits = "SELECT {$value} dimension, p.visit_id, MIN(p.dt) viewed FROM {$this->stats} p WHERE {$eligible} AND p.notes LIKE '%[ec:category:%]%' GROUP BY dimension, p.visit_id";
@@ -469,10 +471,10 @@ final class Report
 		$start = max((int) $this->range['start'], Integration::retentionStart());
 		$end = (int) $this->range['end'];
 		$events = $GLOBALS['wpdb']->prefix . 'slim_events';
-		$cohort = $db->prepare("SELECT p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN %d AND %d AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE %s AND ({$this->scope}) GROUP BY p.visit_id", $start, $end, '%[ec:eligible]%');
-		$products = "SELECT c.visit_id, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = c.visit_id AND p.dt BETWEEN {$start} AND {$end} AND p.notes LIKE '%[ec:product]%') product_at FROM ({$cohort}) c";
+		$cohort = $db->prepare("SELECT p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN %d AND %d AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE %s AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY p.visit_id", $start, $end, '%[ec:eligible]%');
+		$products = "SELECT c.visit_id, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = c.visit_id AND p.dt BETWEEN {$start} AND {$end} AND p.notes LIKE '%[ec:product]%' AND ({$this->pageScope})) product_at FROM ({$cohort}) c";
 		$carts = "SELECT a.*, (SELECT MIN(v.dt) FROM {$this->stats} p INNER JOIN {$events} v ON v.id = p.id WHERE p.visit_id = a.visit_id AND v.dt BETWEEN a.product_at AND {$end} AND v.notes = '[ec:cart]') cart_at FROM ({$products}) a";
-		$checkouts = "SELECT b.*, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = b.visit_id AND p.dt BETWEEN b.cart_at AND {$end} AND p.notes LIKE '%[ec:checkout]%') checkout_at FROM ({$carts}) b";
+		$checkouts = "SELECT b.*, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = b.visit_id AND p.dt BETWEEN b.cart_at AND {$end} AND p.notes LIKE '%[ec:checkout]%' AND ({$this->pageScope})) checkout_at FROM ({$carts}) b";
 		// The eligible cohort already applies traffic filters. Aggregate purchases once;
 		// repeating the same filtered EXISTS per visit becomes quadratic on MariaDB.
 		$where = $this->where($start, $end, 0, false);
@@ -523,7 +525,7 @@ final class Report
 			$orderBucket = $bucket('e.dt', $offset); $visitBucket = $bucket('p.dt', $offset);
 			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM({$netColumn}) net, COUNT(*) orders FROM {$this->table} e {$this->join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
 			// Distinct visits per bucket, not summed daily rates. Multiple purchases count once.
-			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) GROUP BY bucket, p.visit_id";
+			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY bucket, p.visit_id";
 			$purchasesWhere = $this->where($from, $to, 0, false);
 			$purchases = "SELECT {$orderBucket} bucket, s.visit_id FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$purchasesWhere} GROUP BY bucket, s.visit_id";
 			$visits = count($bins) === 1 && 'current' === $period ? [array_key_first($bins) => $data['journey']] : array_column($this->query("SELECT c.bucket, COUNT(*) visits, COUNT(b.visit_id) buyers FROM ({$cohort}) c LEFT JOIN ({$purchases}) b ON b.bucket = c.bucket AND b.visit_id = c.visit_id GROUP BY c.bucket"), null, 'bucket');
@@ -586,7 +588,7 @@ final class Report
 		if ($days > 366 && 'daily' === $interval) { $interval = 'weekly'; }
 		if ($days > 2562) { $interval = 'monthly'; }
 		$key = 'slimstat_ec_' . md5(wp_json_encode([
-			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, $rankings, 10, $this->converted, $this->statuses, $this->orderScope, \wp_slimstat::pro_is_installed(), $this->expanded, $this->more, $this->ranking,
+			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, $rankings, 11, $this->converted, $this->statuses, $this->orderScope, \wp_slimstat::pro_is_installed(), $this->expanded, $this->more, $this->ranking,
 		]));
 		$signature = [get_option('slimstat_ecommerce_generation', ''), $state, \wp_slimstat::$settings['auto_purge'] ?? 420];
 		$cached = get_transient($key);

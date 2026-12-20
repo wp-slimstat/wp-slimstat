@@ -34,12 +34,27 @@ class Tracker
 		if ( ! \wp_slimstat::$is_programmatic_tracking
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Strict fixed-token comparison only; never stored or rendered.
 			&& ( 'HEAD' === ( $_SERVER['REQUEST_METHOD'] ?? '' )
+				|| self::isBackgroundRequest()
 				|| ( doing_action( 'template_redirect' ) && ( is_robots() || is_favicon() ) ) ) ) {
 			return false;
 		}
 
         return Processor::process();
     }
+
+	/** Automatic server tracking observes document navigation, not asset/API fetches. */
+	private static function isBackgroundRequest(): bool
+	{
+		if (defined('REST_REQUEST') && REST_REQUEST) { return true; }
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Type-checked and compared only; these request values are never stored or rendered here.
+		$destination = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
+		if (is_string($destination) && '' !== $destination
+			&& !in_array(strtolower($destination), ['document', 'iframe', 'frame'], true)
+			&& !Processor::is_prefetch()) { return true; }
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- A read-only path classification; no SQL, output or storage sink.
+		$resource = $_SERVER['REQUEST_URI'] ?? '';
+		return is_string($resource) && Utils::isNonPageResource($resource);
+	}
 
     public static function update_content_type($_status = 301, $_location = '')
     {

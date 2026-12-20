@@ -7,6 +7,14 @@ use SlimStat\Utils\Query;
 
 class Utils
 {
+	/** Shared PHP/SQL pattern: request paths only, plus the explicit REST query route. */
+	public const NON_PAGE_RESOURCE_REGEX = '^[^?#]*[.](avif|bmp|css|eot|gif|ico|jpe?g|js|mjs|map|mp3|mp4|ogg|ogv|otf|pdf|png|svg|ttf|wav|webm|webp|woff2?|zip)([?#]|$)|^([^?#]*/)?(undefined)?wc/store/v[0-9]+(/|[?#]|$)|[?&]rest_route=/wc/store/v[0-9]+(/|&|$)';
+
+	public static function isNonPageResource(string $resource): bool
+	{
+		return 1 === preg_match('~' . self::NON_PAGE_RESOURCE_REGEX . '~i', rawurldecode($resource));
+	}
+
 	/**
 	 * How often an unchanged diagnostic refreshes its stored timestamp, in seconds.
 	 *

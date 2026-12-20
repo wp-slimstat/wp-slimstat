@@ -1154,7 +1154,8 @@ final class Schema
      */
     private static function columnSql(string $column, string $definition): string
     {
-        return sprintf('%s %s', $column, $definition);
+        // RETURNING is reserved by MariaDB; fresh and additive schemas need the same quoting.
+        return sprintf('%s %s', 'returning' === $column ? '`returning`' : $column, $definition);
     }
 
     /**

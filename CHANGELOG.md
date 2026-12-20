@@ -1,6 +1,8 @@
 = 6.1.6 - Unreleased =
 
+* Keep background assets and WooCommerce Store API requests out of automatic server pageviews. Exclude 404s and previously recorded background requests from commerce eligibility, conversion denominators and order journeys without deleting analytics history (#469, #470).
 * WooCommerce Store overview: four focused metrics, a shared trend, compact revenue drivers and secondary reports loaded on demand. Country, category and new/returning customer breakdowns distinguish unknown history from observed results.
+* Compatibility: preserve retention and deleted-order cleanup while the Store schema upgrade is pending; quote the returning-customer column for fresh and upgraded MariaDB installations.
 * Store accuracy and setup: show missing tracking coverage and excluded orders, reconcile net sales with discounts/refunds/tax/shipping, import the newest 90 days first and retry failed orders. Upgrades preserve existing privacy choices and erased order associations.
 * Connect sales to acquisition, country and entry-page reports; add reusable store report boxes to Overview. Pro adds comparisons, historical currency conversion, private saved views, configurable boxes and customer cohorts with the companion update.
 * Load the fingerprint library only for eligible full tracking; anonymous and blocked visits do not download it.

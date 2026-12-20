@@ -78,7 +78,24 @@ try {
         $anchor = $insert(['resource'=>'/review-before', 'dt'=>$before, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
         $insert(['resource'=>'/review-ambiguous-after', 'dt'=>$after, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
         $db->update(Integration::table(), ['stat_id'=>$anchor], ['order_id'=>$order->get_id(), 'item_id'=>0]);
-        if (in_array($scenario, ['shared-browser', 'anonymous-prior-day'], true)) {
+        if ('background-requests' === $scenario) {
+            foreach ([
+                ['/uploads/woocommerce-placeholder.png', '404'],
+                ['/uploads/theme-ogimage.JPG?ver=1', '404'],
+                ['/checkout/order-received/123/undefinedwc/store/v1/cart/', 'page'],
+                ['/wp-json/wc/store/v1/cart', 'page'],
+                ['/missing-document/', '404'],
+            ] as [$resource, $type]) {
+                $insert(['resource'=>$resource, 'content_type'=>$type, 'notes'=>'[ec:eligible]', 'dt'=>$before-10, 'visit_id'=>985003, 'browser_type'=>0]);
+            }
+            $insert(['resource'=>'/undefined/', 'content_type'=>'page', 'dt'=>$after, 'visit_id'=>985003, 'browser_type'=>0]);
+            $html = $render(OrderJourney::class, $order);
+            foreach (['/uploads/', 'wc/store/v1/', '/missing-document/'] as $noise) {
+                $assert(false === strpos($html, $noise), 'Stored background rows must not appear in the journey: ' . $noise);
+            }
+            $assert(false !== strpos($html, '/review-before') && false !== strpos($html, '/undefined/'), 'Real pages and legacy unmarked history remain visible');
+            $assert(false !== strpos($html, '1 recorded visit.'), 'Filtered journey summary retains the verified visit');
+        } elseif (in_array($scenario, ['shared-browser', 'anonymous-prior-day'], true)) {
             $unrelated = 'anonymous-prior-day' === $scenario ? $before-DAY_IN_SECONDS : $before-10;
             $insert(['resource'=>'/review-unrelated-private-page', 'dt'=>$unrelated, 'visit_id'=>985004, 'fingerprint'=>$fp, 'browser_type'=>0]);
             $html = $render(OrderJourney::class, $order);

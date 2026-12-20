@@ -358,6 +358,12 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         }
     }
 
+    public function testReturningDimensionIsQuotedForMariaDbOnFreshAndUpgradedInstalls(): void
+    {
+        $this->assertStringContainsString('`returning` TINYINT', Schema::createTableSql('slim_ecommerce', 'wp_', 'utf8mb4_unicode_ci'));
+        $this->assertStringContainsString('ADD COLUMN `returning` TINYINT', Schema::addColumnSql('slim_ecommerce', 'returning', 'wp_'));
+    }
+
     public function testCreationOrderSatisfiesEveryDeclaredDependency(): void
     {
         $created = [];

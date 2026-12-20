@@ -24,6 +24,14 @@ try {
     $old = $state; $old['version'] = 1; update_option(Integration::STATE, $old);
     $check(!Integration::ready(), 'old version requests upgrade');
     $before = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
+    $existing = null;
+    foreach ($before as $row) {
+        if (0 === (int) $row['kind'] && wc_get_order($row['order_id'])) { $existing = (int) $row['order_id']; break; }
+    }
+    $check(null !== $existing, 'upgrade fixture contains a real retained order');
+    $retained = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A);
+    Integration::sync($existing);
+    $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'sync preserves existing orders until additive upgrade finishes');
     $lock = OptionClaim::acquire('slimstat_ec_import', 60);
     try { Integration::setup(); throw new LogicException('Concurrent setup unexpectedly ran'); }
     catch (RuntimeException $error) { $check(false !== strpos($error->getMessage(), 'already running'), 'setup lock blocks concurrent import'); }
