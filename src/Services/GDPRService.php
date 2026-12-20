@@ -317,12 +317,14 @@ JS
 		return self::buttonHtml() . sprintf(
 			'<div id="slimstat-gdpr-banner" class="slimstat-gdpr-banner%s" hidden>
 				<div class="slimstat-gdpr-content">
-					<div class="slimstat-gdpr-message">%s</div>
+					<div class="slimstat-gdpr-message">%s <strong class="slimstat-gdpr-choice" role="status" data-accepted="%s" data-denied="%s"></strong></div>
 					<div class="slimstat-gdpr-buttons">%s%s</div>
 				</div>
 			</div>',
-            $classes,
+			$classes,
 			wp_kses_post($message),
+			esc_attr(__('You previously accepted analytics cookies.', 'wp-slimstat')),
+			esc_attr(__('You previously declined analytics cookies.', 'wp-slimstat')),
 			$denyButton,
 			$acceptButton
 		);

@@ -2803,10 +2803,17 @@ if (!window.requestIdleCallback) {
 
             bannerInitialized = true;
             var returnFocus = null;
+            var cookieName = params.gdpr_cookie_name || "slimstat_gdpr_consent";
             function showBanner(trigger) {
                 // A close scheduled by the previous decision must not shut a banner that was reopened meanwhile.
                 clearTimeout(closeTimer);
                 returnFocus = trigger || null;
+                // Keep cached markup visitor-independent and read the latest choice on every reopen.
+                var saved = banner.querySelector(".slimstat-gdpr-choice");
+                if (saved) {
+                    var current = getCookieStrict(cookieName);
+                    saved.textContent = current === "accepted" || current === "denied" ? saved.getAttribute("data-" + current) : "";
+                }
                 banner.hidden = false;
                 banner.classList.remove("hiding");
                 banner.classList.add("show");
@@ -2821,7 +2828,7 @@ if (!window.requestIdleCallback) {
                 document.querySelectorAll(".slimstat-privacy-settings").forEach(function (button) { button.setAttribute("aria-expanded", "false"); });
                 if (returnFocus) returnFocus.focus();
             });
-            var choice = getCookieStrict(params.gdpr_cookie_name || "slimstat_gdpr_consent");
+            var choice = getCookieStrict(cookieName);
             if (choice !== "accepted" && choice !== "denied") setTimeout(function () { showBanner(null); }, 50);
 
             var buttons = banner.querySelectorAll("[data-consent]");
