@@ -13,6 +13,13 @@ test.beforeEach(async ({ page }) => {
   await expect(page).toHaveURL(/\/wp-admin\//);
 });
 
+test('Save cannot accept a click before the filter handler is available', async ({ page }) => {
+  // Keep the footer script out of the way so this also exercises a slow first load.
+  await page.route('**/admin/assets/js/admin.js?*', route => route.abort());
+  await page.goto('/wp-admin/admin.php?page=slimforms&fs[addon_form]=equals%20cf7%3A'+fixture.form);
+  await expect(page.locator('#slimstat-save-filter')).toBeDisabled();
+});
+
 test('Native form navigation, segments, refresh, AI copy and export agree', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/wp-admin/admin.php?page=slimforms');

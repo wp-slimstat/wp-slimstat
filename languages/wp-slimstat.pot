@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-20T03:07:31+00:00\n"
+"POT-Creation-Date: 2026-12-20T03:27:48+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -5573,8 +5573,8 @@ msgstr ""
 
 #: admin/view/partials/utm-builder.php:20
 #: src/Reports/AcquisitionReport.php:379
-#: admin/assets/js/admin.js:1993
-#: admin/assets/js/admin.js:1997
+#: admin/assets/js/admin.js:1996
+#: admin/assets/js/admin.js:2000
 #: admin/assets/js/ai-analysis.js:75
 #: admin/assets/js/ai-analysis.js:160
 #: admin/assets/js/country-cities.js:18
@@ -7614,11 +7614,11 @@ msgstr ""
 msgid "Remove filter for"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3083
+#: admin/view/wp-slimstat-reports.php:3087
 msgid "Save"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3087
+#: admin/view/wp-slimstat-reports.php:3092
 msgid "Reset All"
 msgstr ""
 

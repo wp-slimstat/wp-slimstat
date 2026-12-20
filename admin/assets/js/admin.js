@@ -1693,6 +1693,9 @@ jQuery(function () {
         });
     });
 
+    // Both actions depend on the handlers above, even when the report renders first.
+    jQuery("#slimstat-save-filter, #slimstat-load-saved-filters").prop("disabled", false);
+
     // Delete saved filters
     jQuery(document).on("click", ".slimstat-delete-filter", function (e) {
         e.preventDefault();
