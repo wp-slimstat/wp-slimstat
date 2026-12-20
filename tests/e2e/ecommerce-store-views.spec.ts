@@ -32,8 +32,9 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await page.goto('/wp-admin/admin.php?' + scope);
     const dashboard = page.locator('[data-ecommerce]');
     await expect(dashboard.locator('[data-metric=net]')).toContainText('115.00');
-    await dashboard.locator('.ss-ec-more > summary').click();
-    await dashboard.locator('.ss-ec-comparison-report > summary').click();
+    await dashboard.getByRole('link', { name: 'Compare two groups', exact: true }).click();
+    await expect(dashboard.locator('.ss-ec-comparison-report')).toBeFocused();
+    await expect(dashboard.locator('.ss-ec-comparison-report')).toHaveAttribute('open', '');
     await dashboard.getByRole('button', { name: 'UK vs US', exact: true }).click();
     const comparison = dashboard.locator('[data-ec-comparison] > table').first();
     await expect(comparison).toContainText('65.00');

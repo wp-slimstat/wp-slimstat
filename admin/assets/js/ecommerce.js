@@ -255,6 +255,7 @@
             const active = document.activeElement;
             const focusInterval = active && active.matches('[data-interval]');
             const focusRefresh = active && active.matches('.ss-ec .refresh');
+            const focusDisclosure = active?.matches('details[id]') ? active.id : null;
             const focusRank = active?.matches('[data-rank-metric],[data-sort]') ? { dimension: active.closest('[data-dimension]').dataset.dimension, selector: active.matches('[data-sort]') ? '[data-sort]' : '[data-rank-metric]' } : null;
             const focusExpanded = active?.matches('[data-expand]') ? active.closest('[data-dimension]').dataset.dimension : null;
             const manual = Boolean(root());
@@ -288,6 +289,7 @@
                     announce(__('Reports refreshed', 'wp-slimstat'), manual);
                     if (focusInterval) root().querySelector('[data-interval]')?.focus();
                     if (focusRefresh) root().querySelector('.refresh')?.focus();
+                    if (focusDisclosure) { const detail = document.getElementById(focusDisclosure); if (detail) { detail.tabIndex = -1; detail.focus({ preventScroll: true }); detail.scrollIntoView({ block: 'center' }); } }
                     if (focusRank) root().querySelector('[data-dimension="' + focusRank.dimension + '"] ' + focusRank.selector)?.focus();
                     if (focusExpanded) root().querySelector('[data-dimension="' + focusExpanded + '"] [data-expand]')?.focus();
                 })
@@ -325,7 +327,7 @@
         }
         if (target.matches('a[href^="#"]:not(.refresh)')) {
             const destination = document.querySelector(target.getAttribute('href'));
-            if (destination) { event.preventDefault(); if (destination.tagName === 'DETAILS') destination.open = true; destination.tabIndex = -1; destination.focus(); destination.scrollIntoView({ block: 'center' }); }
+            if (destination) { event.preventDefault(); if (destination.tagName === 'DETAILS') destination.open = true; for (let parent = destination.parentElement; parent && root()?.contains(parent); parent = parent.parentElement) { if (parent.tagName === 'DETAILS') parent.open = true; } destination.tabIndex = -1; destination.focus(); destination.scrollIntoView({ block: 'center' }); }
         }
         if (target.matches('[data-ec-preset]')) { state.segments = JSON.parse(target.dataset.ecPreset); window.SlimStatEcommerce.refresh(); }
         if (target.matches('[data-ec-export]')) announce(__('CSV download requested for the current report and filters.', 'wp-slimstat'), true);
