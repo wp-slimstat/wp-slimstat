@@ -131,6 +131,48 @@ test.describe('release announcement', () => {
       expect(denied.status()).toBe(403); expect(await meta(author,DISMISS)).toBeNull();
     } finally { await context.close(); }
   });
+  test('feature highlights open the usable workflow and record their placement', async ({ page }) => {
+    await simulateUpdate(page);
+    for (const setting of ['add_dashboard_widgets', 'dashboard_summary', 'editor_insights', 'order_insights']) await setSlimstatOption(page, setting, 'on');
+    const hidden = await meta(admin, 'metaboxhidden_dashboard');
+    try {
+      await meta(admin, 'metaboxhidden_dashboard', null);
+      await page.goto(PAGES[0]);
+      const links = notice(page).locator('.slimstat-release-feature-link');
+      await expect(links).toHaveCount(3);
+      const expectedOrder = runWordPressFixture(`<?php
+        wp_set_current_user(${admin});
+        echo \\SlimStat\\Ecommerce\\Integration::available()
+          ? (\\Automattic\\WooCommerce\\Utilities\\OrderUtil::custom_orders_table_usage_is_enabled() ? 'wc-orders' : 'shop_order') : 'guide';
+      `).trim();
+      const destinations = await links.evaluateAll(items => items.map(el => ({ href: (el as HTMLAnchorElement).href, feature: (el as HTMLElement).dataset.promotionContent })));
+      expect(destinations.find(x=>x.feature==='dashboard-home')!.href).toMatch(/index\.php#slimstat_dashboard_insights$/);
+      expect(destinations.find(x=>x.feature==='post-editor')!.href).toMatch(/\/edit\.php$/);
+      expect(destinations.find(x=>x.feature==='order-journey')!.href).toContain(expectedOrder === 'guide' ? '#ss-pro-order-journey' : expectedOrder);
+      if (expectedOrder !== 'guide') {
+        const original = runWordPressFixture(`<?php echo get_option('woocommerce_custom_orders_table_enabled', 'no');`).trim();
+        try {
+          for (const [mode, path] of [['yes', 'admin.php?page=wc-orders'], ['no', 'edit.php?post_type=shop_order']]) {
+            runWordPressFixture(`<?php update_option('woocommerce_custom_orders_table_enabled', '${mode}');`);
+            await page.goto(PAGES[0]);
+            await expect(notice(page).locator('a[data-promotion-content="order-journey"]')).toHaveAttribute('href', new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+          }
+        } finally { runWordPressFixture(`<?php update_option('woocommerce_custom_orders_table_enabled', '${original}');`); }
+      }
+      for (const { href, feature } of destinations) {
+        await page.goto(PAGES[0]);
+        await page.evaluate(() => { (window as any).featureClicks=[]; document.addEventListener('slimstat:promotion', (event:any) => (window as any).featureClicks.push(event.detail)); document.querySelectorAll('.slimstat-release-feature-link').forEach(el=>el.addEventListener('click',event=>event.preventDefault())); });
+        await notice(page).locator(`a[data-promotion-content="${feature}"]`).click();
+        expect(await page.evaluate(feature => (window as any).featureClicks.some((event:any)=>event.event==='click' && event.content===feature && event.campaign==='release-6-1-5'), feature)).toBe(true);
+        await page.goto('about:blank');
+        const response = await page.goto(href);
+        expect(response?.status()).toBe(200);
+        if (feature === 'dashboard-home') await expect(page.locator('#slimstat_dashboard_insights')).toBeVisible();
+        if (feature === 'post-editor') await expect(page.locator('#posts-filter')).toBeVisible();
+        if (feature === 'order-journey' && expectedOrder === 'guide') await expect(page.locator('#ss-pro-order-journey')).toBeVisible();
+      }
+    } finally { await meta(admin, 'metaboxhidden_dashboard', hidden); }
+  });
   test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
     await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');

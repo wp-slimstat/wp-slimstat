@@ -15,6 +15,7 @@ class ReleaseNoticeTest extends IntegrationTestCase
         parent::setUp();
         if (!defined('DAY_IN_SECONDS')) { define('DAY_IN_SECONDS', 86400); }
         Functions\when('get_current_user_id')->alias(fn() => $this->user);
+        Functions\when('get_user_option')->alias(fn($key) => $this->meta[$this->user][$key] ?? false);
         Functions\when('get_user_meta')->alias(fn($id, $key) => $this->meta[$id][$key] ?? '');
         Functions\when('add_user_meta')->alias(function ($id, $key, $value) { if (!isset($this->meta[$id][$key])) { $this->meta[$id][$key] = $value; } return true; });
         Functions\when('update_user_meta')->alias(function ($id, $key, $value) { $this->meta[$id][$key] = $value; return true; });
@@ -58,6 +59,34 @@ class ReleaseNoticeTest extends IntegrationTestCase
         $this->assertStringNotContainsString('SlimStat 6 is here', $html);
         $this->assertSame('', $this->render(false, false, true, 'bar'));
         $this->assertContains('slimstat-promotions', $this->scripts);
+    }
+    public function test_feature_highlights_link_to_workflows_with_attribution(): void
+    {
+        foreach ([false, true] as $pro) {
+            $html = $this->render($pro, false, false);
+            $this->assertSame(3, substr_count($html, 'class="slimstat-release-feature-link"'));
+            $this->assertStringContainsString('index.php#slimstat_dashboard_insights', $html);
+            $this->assertStringContainsString('href="https://example.test/wp-admin/edit.php"', $html);
+            $this->assertStringContainsString('#ss-pro-order-journey', $html);
+            foreach (['post-editor', 'dashboard-home', 'order-journey'] as $placement) {
+                $this->assertStringContainsString('data-promotion-content="' . $placement . '"', $html);
+            }
+        }
+    }
+    public function test_disabled_hidden_and_unavailable_features_link_to_their_guide(): void
+    {
+        \wp_slimstat::$settings['dashboard_summary'] = 'off';
+        \wp_slimstat::$settings['editor_insights'] = 'off';
+        $html = $this->render(false, false, false);
+        $this->assertStringContainsString('#ss-pro-dashboard-home', $html);
+        $this->assertStringContainsString('#ss-pro-post-editor', $html);
+        $this->assertStringNotContainsString('index.php#slimstat_dashboard_insights', $html);
+        \wp_slimstat::$settings['dashboard_summary'] = 'on';
+        $this->meta[1]['metaboxhidden_dashboard'] = ['slimstat_dashboard_insights'];
+        $this->assertStringContainsString('#ss-pro-dashboard-home', $this->render());
+        \wp_slimstat::$settings['editor_insights'] = 'on';
+        Functions\when('current_user_can')->alias(fn($cap) => 'edit_posts' !== $cap);
+        $this->assertStringContainsString('edit.php?post_type=page', $this->render());
     }
     public function test_customers_get_discovery_or_recovery_instead_of_a_purchase_pitch(): void
     {
