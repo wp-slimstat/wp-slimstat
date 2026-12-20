@@ -167,10 +167,17 @@ test.describe('author report privacy boundaries', () => {
     expect(chart.data.data.datasets.v1.reduce((sum: number, value: number) => sum + value, 0)).toBe(1);
 
     const security = await adminbarNonce(page);
-    const filtersResponse = await page.request.post(`${BASE_URL}/wp-admin/admin-ajax.php`, {
-      form: { action: 'slimstat_get_filter_options', security, dimension: 'resource' },
-    });
-    expect(await filtersResponse.json()).toEqual({ success: true, data: ['/author-own'] });
+    const resources = async () => {
+      const response = await page.request.post(`${BASE_URL}/wp-admin/admin-ajax.php`, {
+        form: { action: 'slimstat_get_filter_options', security, dimension: 'resource' },
+      });
+      return response.json();
+    };
+    // Fresh installs mask URLs. Verify that boundary and the author scope independently.
+    await setSlimstatOptions({ mask_personal_data: 'on' });
+    expect(await resources()).toEqual({ success: true, data: [] });
+    await setSlimstatOptions({ mask_personal_data: 'off' });
+    expect(await resources()).toEqual({ success: true, data: ['/author-own'] });
 
     const adminbarResponse = await page.request.post(`${BASE_URL}/wp-admin/admin-ajax.php`, {
       form: { action: 'slimstat_get_adminbar_stats', security },
