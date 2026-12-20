@@ -242,12 +242,13 @@ test.describe('release announcement', () => {
       expect(await notice(page).boundingBox()).toEqual(before);
     }
   });
-  test('release text and outlined discovery action retain readable contrast', async ({ page }) => {
+  test('release text and discovery links retain readable contrast', async ({ page }) => {
     await simulateUpdate(page); await page.goto(PAGES[0]);
-    const primary = notice(page).locator('.slimstat-release-primary');
-    for (const state of ['rest', 'hover', 'focus']) {
-      if (state === 'hover') await primary.hover();
-      if (state === 'focus') { await page.mouse.move(0, 0); await primary.focus(); }
+    for (const link of await notice(page).getByRole('link').all()) for (const state of ['rest', 'hover', 'focus']) {
+      await page.mouse.move(0, 0);
+      await link.evaluate(el => (el as HTMLElement).blur());
+      if (state === 'hover') await link.hover();
+      if (state === 'focus') await link.focus();
       const ratios = await notice(page).evaluate(root => {
         const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
         const context = canvas.getContext('2d', { willReadFrequently: true })!;
@@ -288,6 +289,7 @@ test.describe('release announcement', () => {
       const title = (await page.locator('.wrap h1').first().boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(title.y+title.height);
       await expect(notice(page).getByText('WooCommerce', { exact: true })).toBeVisible();
+      for (const badge of await notice(page).locator('.slimstat-release-badge').all()) await expect(badge).toBeVisible();
       const button = notice(page).getByRole('button'); const bounds = (await button.boundingBox())!;
       expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44);
       for (const control of [button, ...await notice(page).getByRole('link').all()]) {

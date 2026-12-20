@@ -2934,7 +2934,7 @@ class wp_slimstat_admin
             . '<ul class="slimstat-release-features">';
         foreach ($features as [$title, $edition, $detail, $icon, $feature]) {
             $html .= '<li><a class="slimstat-release-feature-link" href="' . esc_url($destinations[$feature]) . '" data-promotion-campaign="' . esc_attr($campaign) . '" data-promotion-content="' . esc_attr($feature) . '"><span class="slimstat-release-icon dashicons dashicons-' . esc_attr($icon) . '" aria-hidden="true"></span>'
-                . '<span><span class="slimstat-release-feature-title">' . esc_html($title)
+                . '<span><span class="slimstat-release-feature-title"><span class="slimstat-release-feature-label">' . esc_html($title) . '</span>'
                 . ('' !== $edition ? ' <span class="slimstat-release-badge">' . esc_html($edition) . '</span>' : '')
                 . '</span><span class="slimstat-release-note">' . esc_html($detail) . '</span></span></a></li>';
         }
