@@ -2904,9 +2904,9 @@ class wp_slimstat_admin
             $destinations['dashboard-home'] = admin_url('index.php#slimstat_dashboard_insights');
         }
         if ('on' === (wp_slimstat::$settings['editor_insights'] ?? 'on')) {
-            if (current_user_can('edit_posts')) {
+            if (current_user_can('edit_posts') && !\SlimStat\Tracker\Utils::isBlacklisted('post', wp_slimstat::$settings['ignore_content_types'] ?? '')) {
                 $destinations['post-editor'] = admin_url('edit.php');
-            } elseif (current_user_can('edit_pages')) {
+            } elseif (current_user_can('edit_pages') && !\SlimStat\Tracker\Utils::isBlacklisted('page', wp_slimstat::$settings['ignore_content_types'] ?? '')) {
                 $destinations['post-editor'] = admin_url('edit.php?post_type=page');
             }
         }
