@@ -13,7 +13,7 @@
 .rtl .wrap-slimstat>.notice.slimstat-notice>p{text-align:right}
 .wrap-slimstat>.notice.slimstat-notice .notice-dismiss{inset-inline:auto 2px;top:2px;width:44px;height:44px;padding:12px}
 /* A compact release update in the normal WordPress notice flow. */
-.notice.slimstat-release-notice{--ss-release-muted:#626571;--ss-release-tint:#fff0f2;position:relative;max-width:1240px;min-height:132px;box-sizing:border-box;padding:16px 20px;padding-inline-end:52px;border:1px solid #e3e3e9;border-color:oklch(91% .008 270);border-radius:8px;background:#fffefe;background:oklch(99.8% .002 10);color:#20212e;color:oklch(25% .025 270);box-shadow:none;overflow-wrap:anywhere}
+.notice.slimstat-release-notice{--ss-release-muted:#626571;--ss-release-tint:#fff0f2;position:relative;min-height:132px;box-sizing:border-box;padding:16px 20px;padding-inline-end:52px;border:1px solid #e3e3e9;border-color:oklch(91% .008 270);border-radius:8px;background:#fffefe;background:oklch(99.8% .002 10);color:#20212e;color:oklch(25% .025 270);box-shadow:none;overflow-wrap:anywhere}
 @supports(color:oklch(50% .1 12)){.notice.slimstat-release-notice{--ss-release-muted:oklch(46% .014 270);--ss-release-tint:oklch(96% .022 15)}}
 .slimstat-release-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading primary" "features secondary";align-items:center;gap:8px 24px}
 .slimstat-release-heading{grid-area:heading;display:flex;align-items:center;gap:12px;min-width:0}

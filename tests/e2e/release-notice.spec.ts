@@ -229,7 +229,7 @@ test.describe('release announcement', () => {
   });
   test('responsive, RTL and reduced-motion layouts retain all content and accessible controls', async ({ page }, info) => {
     await simulateUpdate(page);
-    for (const at of PAGES) for (const width of [1440,1280,1024,820,728,640,390,320]) for (const rtl of [false,true]) {
+    for (const at of PAGES) for (const width of [1920,1600,1440,1280,1024,820,728,640,390,320]) for (const rtl of [false,true]) {
       await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
       await page.goto(at);
       if (rtl) await page.evaluate(()=>{ document.documentElement.dir='rtl'; document.body.classList.add('rtl'); });
@@ -239,6 +239,9 @@ test.describe('release announcement', () => {
       if (width === 1440 && !rtl) await page.screenshot({path:info.outputPath(`release-${at.includes('plugins') ? 'plugins' : 'dashboard'}-full.png`), fullPage:true});
       if (width >= 1024) expect(box.height).toBeLessThanOrEqual(150);
       expect(box.width).toBeLessThanOrEqual(width);
+      const wrapper = (await page.locator('#wpbody-content > .wrap').boundingBox())!;
+      expect(Math.abs(box.x - wrapper.x), 'banner aligns with wrapper start').toBeLessThanOrEqual(1);
+      expect(Math.abs(box.x + box.width - wrapper.x - wrapper.width), 'banner aligns with wrapper end').toBeLessThanOrEqual(1);
       expect(await notice(page).evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
       const title = (await page.locator('.wrap h1').first().boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(title.y+title.height);
