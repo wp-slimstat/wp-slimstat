@@ -29,6 +29,7 @@ class ReleaseNoticeTest extends IntegrationTestCase
         Functions\when('current_user_can')->alias(fn() => $this->capability);
         \wp_slimstat::$settings['notice_latest_news'] = 'on';
         \wp_slimstat::$settings['display_notifications'] = 'on';
+        \wp_slimstat::$settings['ignore_content_types'] = [];
         $this->optionStore['slimstat_release_notice_since'] = ['version' => SLIMSTAT_ANALYTICS_VERSION, 'since' => time()];
         \Patchwork\redefine('SlimStat\\Utils\\ProLinks::activation', static fn() => '');
     }
@@ -87,6 +88,18 @@ class ReleaseNoticeTest extends IntegrationTestCase
         \wp_slimstat::$settings['editor_insights'] = 'on';
         Functions\when('current_user_can')->alias(fn($cap) => 'edit_posts' !== $cap);
         $this->assertStringContainsString('edit.php?post_type=page', $this->render());
+    }
+    public function test_editor_links_respect_content_type_exclusions(): void
+    {
+        foreach ([false, true] as $pro) {
+            foreach ([[['post'], 'edit.php?post_type=page'], [['page'], 'edit.php"'], [['post', 'page'], '#ss-pro-post-editor'], [['p*'], '#ss-pro-post-editor']] as [$excluded, $destination]) {
+                \wp_slimstat::$settings['ignore_content_types'] = $excluded;
+                $this->assertStringContainsString($destination, $this->render($pro));
+            }
+        }
+        \wp_slimstat::$settings['ignore_content_types'] = ['post'];
+        Functions\when('current_user_can')->alias(fn($cap) => 'edit_pages' !== $cap);
+        $this->assertStringContainsString('#ss-pro-post-editor', $this->render());
     }
     public function test_customers_get_discovery_or_recovery_instead_of_a_purchase_pitch(): void
     {

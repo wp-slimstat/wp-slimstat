@@ -173,6 +173,20 @@ test.describe('release announcement', () => {
       }
     } finally { await meta(admin, 'metaboxhidden_dashboard', hidden); }
   });
+  test('editor discovery respects tracked content types', async ({ page }) => {
+    await simulateUpdate(page);
+    await setSlimstatOption(page, 'editor_insights', 'on');
+    const original = JSON.parse(runWordPressFixture(`<?php echo json_encode(wp_slimstat::$settings['ignore_content_types'] ?? '');`).trim());
+    try {
+      for (const [excluded, destination] of [['post', /edit\.php\?post_type=page$/], ['page', /\/edit\.php$/], ['post, page', /#ss-pro-post-editor$/], ['p*', /#ss-pro-post-editor$/], ['', /\/edit\.php$/]] as const) {
+        await setSlimstatOption(page, 'ignore_content_types', excluded);
+        for (const at of PAGES) {
+          await page.goto(at);
+          await expect(notice(page).locator('a[data-promotion-content="post-editor"]')).toHaveAttribute('href', destination);
+        }
+      }
+    } finally { await setSlimstatOption(page, 'ignore_content_types', original); }
+  });
   test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
     await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');
