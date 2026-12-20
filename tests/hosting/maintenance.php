@@ -90,8 +90,13 @@ try {
     $db->query("CREATE TABLE hc_heatmap_options LIKE `{$sourceDatabase}`.{$sourcePrefix}options");
     $db->query("CREATE TABLE hc_heatmap_slim_stats LIKE `{$sourceDatabase}`.{$sourcePrefix}slim_stats");
     $db->query(\SlimStat\Schema\Schema::createTableSql('slim_heatmap', 'hc_heatmap_', 'utf8mb4_unicode_ci'));
+    if (false === $db->query(\SlimStat\Schema\Schema::createTableSql('slim_heatmap_elements', 'hc_heatmap_', 'utf8mb4_unicode_ci'))) {
+        throw new RuntimeException($db->last_error);
+    }
     $db->query('ALTER TABLE hc_heatmap_slim_heatmap DROP FOREIGN KEY fk_hc_heatmap_slim_heatmap_id');
     wp_cache_flush();
+    // Real sites have autoloaded core options; without one WordPress caches every option, including leases.
+    update_option('blogname', 'Maintenance fixture', true);
     wp_slimstat::$settings = array_merge($originalSettings, ['auto_purge' => 30, 'heatmap_capture' => 'off']);
     update_option(\SlimStat\Heatmap\Store::STATE, ['schema' => \SlimStat\Heatmap\Store::SCHEMA], false);
     $old = wp_slimstat::now() - 40 * DAY_IN_SECONDS;
@@ -104,7 +109,15 @@ try {
             throw new RuntimeException($db->last_error);
         }
     }
-    $db->query($db->prepare("INSERT INTO hc_heatmap_slim_heatmap (id,kind,seq,page,dt) VALUES (100002,0,0,UNHEX('0000000000000001'),%d)", wp_slimstat::now()));
+    $db->query($db->prepare("INSERT INTO hc_heatmap_slim_heatmap (id,kind,seq,page,sel,dt) VALUES (100002,0,0,UNHEX('0000000000000001'),UNHEX('000000000000ffff'),%d)", wp_slimstat::now()));
+    for ($selector = 1; $selector <= 501; ++$selector) {
+        if (false === $db->insert('hc_heatmap_slim_heatmap_elements', ['sel' => hex2bin(sprintf('%016x', $selector)), 'selector' => '#expired-' . $selector, 'label' => 'Expired label'])) {
+            throw new RuntimeException($db->last_error);
+        }
+    }
+    if (false === $db->insert('hc_heatmap_slim_heatmap_elements', ['sel' => hex2bin('000000000000ffff'), 'selector' => '#retained', 'label' => 'Retained label'])) {
+        throw new RuntimeException($db->last_error);
+    }
     $checks = [];
     // Query this table specifically: an earlier case deliberately has an events FK.
     $checks['no_foreign_keys'] = 0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA = %s AND TABLE_NAME = 'hc_heatmap_slim_heatmap' AND REFERENCED_TABLE_NAME IS NOT NULL", $database));
@@ -128,11 +141,13 @@ try {
     }
     update_option(\SlimStat\Heatmap\Store::PURGE_CLAIM, (time() - 1) . ':expired-worker', false);
     $counts = [];
+    $labelCounts = [];
     $pending = [];
     for ($job = 0; $job < 4; ++$job) {
         wp_clear_scheduled_hook(\SlimStat\Heatmap\Store::PURGE_HOOK);
         \SlimStat\Heatmap\Store::purge();
         $counts[] = (int) $db->get_var('SELECT COUNT(*) FROM hc_heatmap_slim_heatmap');
+        $labelCounts[] = (int) $db->get_var('SELECT COUNT(*) FROM hc_heatmap_slim_heatmap_elements');
         $pending[] = (bool) get_option(\SlimStat\Heatmap\Store::PURGE_PENDING, false);
         $checks['job_' . $job . '_schedule'] = (bool) wp_next_scheduled(\SlimStat\Heatmap\Store::PURGE_HOOK) === ($job < 2);
         $checks['job_' . $job . '_claim_released'] = false === get_option(\SlimStat\Heatmap\Store::PURGE_CLAIM, false);
@@ -140,10 +155,12 @@ try {
     $checks['bounded_convergence'] = [50002, 2, 1, 1] === $counts;
     $checks['backlog_visibility'] = [true, true, false, false] === $pending;
     $checks['recent_survives'] = ['100002'] === $db->get_col('SELECT id FROM hc_heatmap_slim_heatmap');
+    $checks['labels_bounded_convergence'] = [2, 1, 1, 1] === $labelCounts;
+    $checks['referenced_label_survives'] = ['Retained label'] === $db->get_col('SELECT label FROM hc_heatmap_slim_heatmap_elements');
     foreach ($checks as $name => $passed) {
         if (!$passed) { $failures[] = 'heatmap/' . $name; }
     }
-    $results['heatmap'] = ['checks' => $checks, 'remaining_per_job' => $counts];
+    $results['heatmap'] = ['checks' => $checks, 'remaining_per_job' => $counts, 'labels_per_job' => $labelCounts];
 } finally {
     $GLOBALS['wpdb'] = wp_slimstat::$wpdb = $sourceDb;
     wp_slimstat::$settings = $originalSettings;

@@ -1,4 +1,5 @@
 <?php
+require dirname(__DIR__) . '/src/Ecommerce/Report.php';
 /**
  * limit_results / start_from must leave parse_filters() as integers.
  *

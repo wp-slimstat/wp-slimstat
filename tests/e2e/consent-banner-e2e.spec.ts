@@ -96,6 +96,7 @@ test.describe('AC-CON-001/002: WP Consent API Accept/Reject Flows', () => {
     installOptionMutator();
 
     // Configure SlimStat to use WP Consent API
+    await setSlimstatOption(page, 'javascript_mode', 'on');
     await setSlimstatOption(page, 'consent_integration', 'wp_consent_api');
     await setSlimstatOption(page, 'consent_level_integration', 'statistics');
     await setSlimstatOption(page, 'gdpr_enabled', 'on');
@@ -115,24 +116,24 @@ test.describe('AC-CON-001/002: WP Consent API Accept/Reject Flows', () => {
     const marker = `e2e-consent-accept-${Date.now()}`;
     const testUrl = `${BASE_URL}/?e2e_marker=${marker}`;
 
-    // Anonymous context with allow cookie set
-    const { trackingRequests, cleanup } = await withAnonymousContext(page, testUrl, [
+    // An active CMP owns the decision and may replace a manually seeded API cookie.
+    const visitor = await withAnonymousContext(page, testUrl, cookieLawInfoActive ? undefined : [
       { name: 'wp_consent_statistics', value: 'allow', domain: COOKIE_DOMAIN, path: '/' },
     ]);
 
     try {
-      // With consent granted, tracking should work either via JS (client-side request)
-      // or via server-side tracking (DB row). Check both paths.
-      if (trackingRequests.length === 0) {
-        // Server-side tracking may have created the row without JS
+      if (cookieLawInfoActive) {
+        await visitor.page.getByRole('button', { name: 'Accept All', exact: true }).click();
+      }
+      await expect.poll(async () => {
         const [rows] = await db.execute(
           'SELECT id FROM wp_slim_stats WHERE resource LIKE ? ORDER BY id DESC LIMIT 1',
           [`%${marker}%`],
         ) as any;
-        expect(rows.length, 'Tracking should occur via JS or server-side after consent granted').toBeGreaterThan(0);
-      }
+        return rows.length;
+      }, { message: 'An accepted visitor must create a stored pageview' }).toBeGreaterThan(0);
     } finally {
-      await cleanup();
+      await visitor.cleanup();
     }
   });
 
@@ -262,6 +263,34 @@ test.describe('AC-CNS-004: CookieYes (cookie-law-info) Accept/Reject Flows', () 
         return Number(rows[0].n);
       }).toBe(1);
     } finally { await ctx.cleanup(); }
+  });
+
+  test('an active consent provider warns administrators when SlimStat consent checks are off (#465)', async ({ page }) => {
+    await setSlimstatOption(page, 'gdpr_enabled', 'off');
+    await setSlimstatOption(page, 'is_tracking', 'on');
+    await setSlimstatOption(page, 'privacy_review_notice', 'no');
+    const [meta]: any = await db.execute("SELECT umeta_id, meta_value FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+    await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+    const [before]: any = await db.execute("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
+    const notice = page.locator('[data-notice-key="privacy-review"]');
+    try {
+      await page.goto(`${BASE_URL}/wp-admin/index.php`);
+      await expect(notice).toContainText('records visits without checking consent');
+      await expect(notice.getByRole('link', { name: 'Review privacy settings' })).toHaveAttribute('href', /page=slimconfig&tab=9$/);
+      await notice.getByRole('button', { name: 'Dismiss this notice.' }).click();
+      await expect(notice).toHaveCount(0);
+      await page.reload();
+      await expect(notice).toHaveCount(0);
+      const [after]: any = await db.execute("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
+      expect(after[0].option_value).toBe(before[0].option_value);
+      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+      await setSlimstatOption(page, 'gdpr_enabled', 'on');
+      await page.reload();
+      await expect(notice).toHaveCount(0);
+    } finally {
+      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+      if (meta.length) await db.execute("INSERT INTO wp_usermeta (umeta_id, user_id, meta_key, meta_value) VALUES (?, 1, 'slimstat_notice_dismissals_1', ?)", [meta[0].umeta_id, meta[0].meta_value]);
+    }
   });
 
   test('CookieYes: rejecting analytics blocks tracking and database writes', async ({ page }) => {

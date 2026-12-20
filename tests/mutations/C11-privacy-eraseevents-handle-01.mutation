@@ -6,10 +6,10 @@ rationale: External privacy requests must not touch core lookalike tables.
 ---
 --- a/src/Services/Privacy/DataEraser.php
 +++ b/src/Services/Privacy/DataEraser.php
-@@ -82,7 +82,7 @@
- 	 */
- 	public static function eraseEvents($email_address, $page = 1)
- 	{
+@@ -120,7 +120,7 @@
+ 		if (!is_string($email_address) || !is_email($email_address)) {
+ 			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+ 		}
 -		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 +		$db = $GLOBALS['wpdb'];
  		$prefix = $GLOBALS['wpdb']->prefix;

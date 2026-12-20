@@ -46,7 +46,7 @@ test.afterAll(async () => {
   if (errors.length) throw new AggregateError(errors, 'Order fixture cleanup failed');
 });
 
-for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst', 'shared-browser', 'anonymous-prior-day']) {
+for (const scenario of ['case', 'clock', 'erasure', 'erasure-final', 'reassociation', 'dst', 'shared-browser', 'anonymous-prior-day', 'background-requests']) {
   test(`release review: ${scenario} @woocommerce`, () => {
     expect(runWordPressFixture(`<?php
 $scenario = '${scenario}';

@@ -1,0 +1,1339 @@
+{
+  "date": "2026-12-18",
+  "free_head": "e251ea67a5d4ccc081224d0378d70e2580177fe4",
+  "pro_head": "92f7bd7e8c38ffc9d7345bd8023bf3067bdd1f39",
+  "wordpress": "7.2",
+  "php": "8.2.36",
+  "wp_consent_api": "2.1.0",
+  "wp_super_cache": "3.1.7",
+  "counts": {
+    "pass": 9,
+    "integration-gap": 10,
+    "external-setup-unverified": 14,
+    "conditional-pass": 1,
+    "not-a-consent-banner": 2,
+    "notice-only-unqualified": 1,
+    "outside-free-local-scope": 9
+  },
+  "targets": [
+    {
+      "name": "CookieYes (CookieYes Ltd)",
+      "slug": "cookie-law-info",
+      "partner": "PP-01 sent 17 Dec",
+      "version": "3.6.0",
+      "package_sha256": "070a743f05315bf6a1a26938eee51655d6f2a86f355b2afa156e5294b64bcd32",
+      "status": "pass",
+      "detail": "Local banner; analytics consent; retain the floating preferences control.",
+      "evidence": [
+        "runs/cookie-law-info/cached-banner-flow.json",
+        "runs/cookie-law-info/paired-bypass-cache-complete.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Complianz (Really Simple Plugins)",
+      "slug": "complianz-gdpr",
+      "partner": "held: same group as Burst",
+      "version": "7.5.9",
+      "package_sha256": "94df004d8de3cbdfeed523cf28a091ad9ce3690e2f7fa75b937ed1dd6b92ccc9",
+      "status": "pass",
+      "detail": "Free wizard: EU as the worldwide rule; statistics need consent; enable banner and manage-consent control.",
+      "evidence": [
+        "runs/complianz-gdpr/configured-cache-final2.json",
+        "runs/complianz-gdpr/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Cookie Notice & Compliance (Hu-manity.co)",
+      "slug": "cookie-notice",
+      "partner": "PP-04 form to do",
+      "version": "3.1.24",
+      "package_sha256": "fd074be86d9397932246e5d7127b8def620573fc36834b2ec08c0d7d144f930a",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/cookie-notice/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "CookieAdmin (Softaculous)",
+      "slug": "cookieadmin",
+      "partner": "PP-10 sent 17 Dec",
+      "version": "1.2.8",
+      "package_sha256": "c27e37586a84ed7547a25c617ebd042839517d3df9fb48c6a586d7e199979f58",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/cookieadmin/default-accept.json"
+      ]
+    },
+    {
+      "name": "GDPR Cookie Compliance (Moove Agency)",
+      "slug": "gdpr-cookie-compliance",
+      "partner": "PP-05 sent 17 Dec",
+      "version": "5.3.2",
+      "package_sha256": "34c6fd58e1b44927949c6e28608ed55a48f954126259d1cf305fa3b8e62042d3",
+      "status": "pass",
+      "detail": "Enable Analytics, reject and floating settings controls; Analytics disabled on first visit. Withdrawal tested by switching Analytics off and saving.",
+      "evidence": [
+        "runs/gdpr-cookie-compliance/configured-cache-complete.json",
+        "runs/gdpr-cookie-compliance/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "WPConsent (Awesome Motive)",
+      "slug": "wpconsent-cookies-banner-privacy-suite",
+      "partner": "no outreach (MonsterInsights group)",
+      "version": "1.2.2",
+      "package_sha256": "653c4df88ab170eccbbe1a6c434558cdcc5ad88267172de968f363a0a61c515d",
+      "status": "pass",
+      "detail": "Enable banner; default consent denied; register SlimStat under Statistics with slimstat_tracking_code; add [wpconsent_preferences_button]. Withdrawal tested using the Statistics switch.",
+      "evidence": [
+        "runs/wpconsent-cookies-banner-privacy-suite/configured-cache-final3.json",
+        "runs/wpconsent-cookies-banner-privacy-suite/paired-bypass-cache-complete.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "iubenda (iubenda)",
+      "slug": "iubenda-cookie-law-solution",
+      "partner": "PP-06 form to do",
+      "version": "3.13.8",
+      "package_sha256": "56a5774e85f73c75d2377b963e84f32f7dd8620b4d882b7f6afe726d81a4d58b",
+      "status": "external-setup-unverified",
+      "detail": "Needs configured iubenda site/policy/banner settings; no connected banner supplied.",
+      "evidence": [
+        "runs/iubenda-cookie-law-solution/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Real Cookie Banner (devowl.io)",
+      "slug": "real-cookie-banner",
+      "partner": "devowl form waits for owner",
+      "version": "5.5.0",
+      "package_sha256": "ef2d547ecdd7da73fcf6366a445e64df26d830c1e2df39bef82034b4db82b091",
+      "status": "conditional-pass",
+      "detail": "Conditional: free custom SlimStat Statistics service, explicit opt-in/opt-out WP Consent API callbacks and [rcb-consent type=\"change\" tag=\"button\" text=\"Cookie Settings\"]. Not automatic integration.",
+      "evidence": [
+        "runs/real-cookie-banner/custom-service-bridge-cache-flow.json",
+        "runs/real-cookie-banner/paired-bypass-cache-complete.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Cookiebot (Usercentrics)",
+      "slug": "cookiebot",
+      "partner": "PP-02 form to do",
+      "version": "4.8.2",
+      "package_sha256": "a7877ed95a7753063d9b011eb26903efa7bad0280c6dcc316980e77592966f65",
+      "status": "external-setup-unverified",
+      "detail": "Needs a configured Cookiebot account/domain group. A free plugin or free account is not a tested banner.",
+      "evidence": [
+        "runs/cookiebot/initial-browser.json"
+      ]
+    },
+    {
+      "name": "SureCookie (Brainstorm Force)",
+      "slug": "surecookie",
+      "partner": "PP-03 sent 17 Dec",
+      "version": "1.9.0",
+      "package_sha256": "8352f8f76e7c13ecfb48598e026af23f8b24ea6b570c18da0efba64af0b8eae0",
+      "status": "pass",
+      "detail": "Add [surecookie_reconsent_button] so a saved choice can be changed.",
+      "evidence": [
+        "runs/surecookie/configured-cache-flow.json",
+        "runs/surecookie/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Termly (Termly Inc.)",
+      "slug": "uk-cookie-consent",
+      "partner": "PP-08 form to do",
+      "version": "3.3.1",
+      "package_sha256": "f25568e4f77a27b29f90d6337220e3d221114e5c7775fce651d5b8faef7f13f6",
+      "status": "external-setup-unverified",
+      "detail": "Termly 3.x requires account/API-key connection and an enabled site banner.",
+      "evidence": [
+        "runs/uk-cookie-consent/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Cookiez (Elementor)",
+      "slug": "cookiez",
+      "partner": "PP-11 route not found",
+      "version": "0.0.13",
+      "package_sha256": "1c6ee7fb17689d005c3d51af96c0f4706ce41b26ae1ce973ba1f10c174cd1e23",
+      "status": "external-setup-unverified",
+      "detail": "Banner execution requires an active Elementor account connection; no license/account flags were bypassed.",
+      "evidence": [
+        "runs/cookiez/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Beautiful Cookie Consent Banner (Nikel)",
+      "slug": "beautiful-and-responsive-cookie-consent",
+      "partner": "PP-12 check maker first",
+      "version": "4.11.0",
+      "package_sha256": "8d9733b6798bb4f5e47d6941851048476f48c1d978347b3e131dda1fba419eda",
+      "status": "pass",
+      "detail": "Enable the banner, choose opt-in and map its allowed choice to WP Consent API Statistics; add [cc_show_cookie_banner_nsc_bar].",
+      "evidence": [
+        "runs/beautiful-and-responsive-cookie-consent/configured-cache-final2.json",
+        "runs/beautiful-and-responsive-cookie-consent/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Pressidium Cookie Consent (Pressidium)",
+      "slug": "pressidium-cookie-consent",
+      "partner": "held: declined hosting",
+      "version": "1.9.2",
+      "package_sha256": "8d382cb2f269b3ca2dbdde80aa18e4d5db863accbdf75f52a3e9adb58b44c732",
+      "status": "pass",
+      "detail": "Use the Analytics category. Add a visible button with data-cc=\"c-settings\" to reopen preferences.",
+      "evidence": [
+        "runs/pressidium-cookie-consent/configured-cache-final.json",
+        "runs/pressidium-cookie-consent/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Cookie Script (Objectis)",
+      "slug": "cookie-script-com",
+      "partner": "PP-13 form to do",
+      "version": "1.4.4",
+      "package_sha256": "ac29e810bd52a72f521107673988020faaca8027f19d541158932bf031d919a8",
+      "status": "external-setup-unverified",
+      "detail": "Account-free mode exists, but this package obtains banner code through a remote scan. The local loopback site cannot be scanned externally; no hosted test domain was published.",
+      "evidence": [
+        "runs/cookie-script-com/initial-browser.json"
+      ]
+    },
+    {
+      "name": "WP Legal Pages (WPEKA)",
+      "slug": "wplegalpages",
+      "partner": "PP-19 form to do",
+      "version": "3.8.5",
+      "package_sha256": "f4313b86b3d4509a27b0639bd7d125efce4ca92c6d1ebb5a9379b08bc26d7616",
+      "status": "not-a-consent-banner",
+      "detail": "Current package generates or synchronizes legal pages. Use a separate CMP; WPLP Cookie Consent is tested separately.",
+      "evidence": [
+        "runs/wplegalpages/initial-browser.json"
+      ]
+    },
+    {
+      "name": "WP DSGVO Tools (shapepress)",
+      "slug": "shapepress-dsgvo",
+      "partner": "no route that invites partners",
+      "version": "3.1.40",
+      "package_sha256": "3ff107090320b24406d0b6bda12f9af7f340f318805e1f22f83d00f01518e0eb",
+      "status": "notice-only-unqualified",
+      "detail": "Free notice/acknowledgment inspected. No optional SlimStat analytics service or WP Consent API bridge configured; not a qualified consent source.",
+      "evidence": [
+        "runs/shapepress-dsgvo/informational-acknowledgment.json"
+      ]
+    },
+    {
+      "name": "WF Cookie Consent",
+      "slug": "wf-cookie-consent",
+      "partner": "-",
+      "version": "1.3",
+      "package_sha256": "1c19bea47b9e931a3b5a59fc05b2e37c8043a72b06e3d2afb40cbd1f994b81ff",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/wf-cookie-consent/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "Cookie Bar",
+      "slug": "cookie-bar",
+      "partner": "-",
+      "version": "2.3",
+      "package_sha256": "1f77c0626961e6f24064517efb2a9735cd1aac948a3fc36dd5a1022e240bbebc",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/cookie-bar/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "GDPR (Trew Knowledge)",
+      "slug": "gdpr",
+      "partner": "-",
+      "version": "2.1.2",
+      "package_sha256": "2d352f9bc10116626ba0b7e6c5bba28f25cd6fc2bf622c6fc0782cafe245c41d",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/gdpr/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "WPLP Cookie Consent (WPEKA)",
+      "slug": "gdpr-cookie-consent",
+      "partner": "PP-19 form to do",
+      "version": "4.5.2",
+      "package_sha256": "f5481e846d13279af3560c119d457d89dfa09ab8aa53982f4cdde4e3ba885067",
+      "status": "pass",
+      "detail": "WPLP banner with its Cookie Settings/show-again control enabled.",
+      "evidence": [
+        "runs/gdpr-cookie-consent/configured-cache-final.json",
+        "runs/gdpr-cookie-consent/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 3,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "Axeptio",
+      "slug": "axeptio-sdk-integration",
+      "partner": "route not found",
+      "version": "2.6.5",
+      "package_sha256": "7153661767ed4e574d28f334938d3949755e75dae890387afaa9ba5e80ac4d0f",
+      "status": "external-setup-unverified",
+      "detail": "Needs a published Axeptio project/client ID and banner configuration.",
+      "evidence": [
+        "runs/axeptio-sdk-integration/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Termageddon + Usercentrics",
+      "slug": "termageddon-usercentrics",
+      "partner": "route not found",
+      "version": "1.14.6",
+      "package_sha256": "e5934ce922e9f56fa69a68e2026a4e82223076e6949aaf52fad72b8daf5a8162",
+      "status": "external-setup-unverified",
+      "detail": "Needs Usercentrics SettingsID from the configured Termageddon integration.",
+      "evidence": [
+        "runs/termageddon-usercentrics/initial-browser.json"
+      ]
+    },
+    {
+      "name": "My Agile Privacy (Formula Agile)",
+      "slug": "myagileprivacy",
+      "partner": "PP-30 sent 17 Dec",
+      "version": "3.4.1",
+      "package_sha256": "f4cd382c5b5eb7682a80934f245d64540edd15ffbc7e8cfca3d300bf7304c4ee",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/myagileprivacy/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "Simple GDPR Cookie Compliance (themebeez)",
+      "slug": "simple-gdpr-cookie-compliance",
+      "partner": "PP-31 sent 17 Dec",
+      "version": "2.0.2",
+      "package_sha256": "43540994be87b722a0308c6b162c688268da6036beca6244482c5569d8d32934",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/simple-gdpr-cookie-compliance/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "Cookie Notice and Consent Banner",
+      "slug": "cookie-notice-and-consent-banner",
+      "partner": "-",
+      "version": "1.8.1",
+      "package_sha256": "1fb796404d7b794e67ead283ce9e76bab78b0a85e8e11cac576a35309f21993c",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/cookie-notice-and-consent-banner/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "Lightweight Cookie Notice (DAEXT)",
+      "slug": "lightweight-cookie-notice-free",
+      "partner": "PP-32 route not found",
+      "version": "1.23",
+      "package_sha256": "bb52fd40e611ca06fb5af7621d6607c97a3765f5e8712e368b2e75ec34bf3135",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/lightweight-cookie-notice-free/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "consentmanager (iubenda group)",
+      "slug": "consent-manager",
+      "partner": "PP-21 via iubenda",
+      "version": "3.1.2",
+      "package_sha256": "86d184643e3664cb2df37b7b9d5bc3756916785f878c40402e4a6e208d9bd9cd",
+      "status": "external-setup-unverified",
+      "detail": "Needs configured consentmanager CMP Code-ID.",
+      "evidence": [
+        "runs/consent-manager/initial-browser.json"
+      ]
+    },
+    {
+      "name": "CCM19 (Papoo Software & Media)",
+      "slug": "ccm19-integration",
+      "partner": "PP-22 partner page to do",
+      "version": "1.1.11",
+      "package_sha256": "7333e658ee653947e0591fdcb2debf1414f88fe14d40257f3b1463ce09e05f07",
+      "status": "external-setup-unverified",
+      "detail": "Needs dashboard embed code from a configured CCM19 account, including its available free account.",
+      "evidence": [
+        "runs/ccm19-integration/initial-browser.json"
+      ]
+    },
+    {
+      "name": "UniConsent (Transfon)",
+      "slug": "uniconsent-cmp",
+      "partner": "PP-28 sent 17 Dec",
+      "version": "1.8.0",
+      "package_sha256": "09e0c90d7b52523f998ffacf1637bd45b1e35ed161628d25315e9c81a21376b8",
+      "status": "pass",
+      "detail": "Account-free Cookie categories mode; worldwide banner and privacy-settings control. Loads vendor-hosted SDK; no account or paid package used.",
+      "evidence": [
+        "runs/uniconsent-cmp/account-free-cache-flow.json",
+        "runs/uniconsent-cmp/paired-bypass-cache-flow.json"
+      ],
+      "paired_assertions": {
+        "beforeDenied": true,
+        "acceptTracks": true,
+        "returningAcceptTracks": true,
+        "withdrawStops": true,
+        "returningDenyStops": true,
+        "freshRejectStops": true,
+        "realCacheHit": true,
+        "noDatabaseErrors": true,
+        "licensedProCapture": true,
+        "heatmapAcceptCaptured": true,
+        "heatmapWithdrawStops": true
+      },
+      "paired_stages": [
+        {
+          "stage": "before",
+          "pageviews": 0,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "accepted",
+          "pageviews": 1,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 0,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-accepted",
+          "pageviews": 2,
+          "pii_allowed": true,
+          "tracking_cookie": true,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "withdrawn",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "returning-denied",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        },
+        {
+          "stage": "fresh-rejected",
+          "pageviews": 2,
+          "pii_allowed": false,
+          "tracking_cookie": false,
+          "heatmap_rows": 2,
+          "pro_license": "valid",
+          "transport": "adblock_bypass"
+        }
+      ],
+      "real_cache_hit": true
+    },
+    {
+      "name": "CookieHub (CookieHub ehf)",
+      "slug": "cookiehub",
+      "partner": "PP-14 sent 17 Dec",
+      "version": "1.2.5",
+      "package_sha256": "63195f4a84912fa8ba91412e56a2d809ab1bc9a2e050aef4ff7a247618d20fde",
+      "status": "external-setup-unverified",
+      "detail": "Needs a configured domain code from CookieHub.",
+      "evidence": [
+        "runs/cookiehub/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Cookie Control (Civic UK)",
+      "slug": "civic-cookie-control-8",
+      "partner": "PP-29 sent 17 Dec",
+      "version": "1.56",
+      "package_sha256": "3c5147358bdf9d091dd8d96e7ad945fdb3470065a553f6f119809a3f74dbb75b",
+      "status": "external-setup-unverified",
+      "detail": "Even the free edition needs an API key registered for the test host.",
+      "evidence": [
+        "runs/civic-cookie-control-8/initial-browser.json"
+      ]
+    },
+    {
+      "name": "GetTerms (GetTerms)",
+      "slug": "getterms-cookie-consent-policies",
+      "partner": "PP-27 form to do",
+      "version": "1.7",
+      "package_sha256": "7d8aaa2c3c2beda6fa9896446ffccae22ac959dcc53d4a945acbd54247fa8a9a",
+      "status": "external-setup-unverified",
+      "detail": "Needs an account token and configured compliance pack; current package does not require WP Consent API by default.",
+      "evidence": [
+        "runs/getterms-cookie-consent-policies/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Cookie Information",
+      "slug": "cookie-information-consent-solution",
+      "partner": "PP-17 form to do",
+      "version": "2.2.3",
+      "package_sha256": "7214a5b5f28544d6a0541c40c25b9a315c0e9b62ce8e9452de43e744589a4195",
+      "status": "external-setup-unverified",
+      "detail": "Needs account/domain configuration; a time-limited trial is not a qualified permanently free setup.",
+      "evidence": [
+        "runs/cookie-information-consent-solution/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Consent Collector JP (YP Support)",
+      "slug": "consent-collector-jp",
+      "partner": "PP-33 form to do",
+      "version": "1.0.4",
+      "package_sha256": "badda9b69aa1d75c11dfe311d0c18fc9076199b26fba02cafaa65b248bd0eb81",
+      "status": "integration-gap",
+      "detail": "Native acceptance does not publish a usable statistics grant; strict SlimStat remains blocked. See issue #466.",
+      "evidence": [
+        "runs/consent-collector-jp/native-grant-check.json"
+      ]
+    },
+    {
+      "name": "Cookie Optimizer (Medipartner)",
+      "slug": "cookie-optimizer",
+      "partner": "PP-34 route not found",
+      "version": "1.0.19",
+      "package_sha256": "01f588c516070e5086f4ecc0d478d2b90dc742296273edf629a086fbd03eb2ff",
+      "status": "external-setup-unverified",
+      "detail": "Needs first activation key validation before the banner is enabled. No activation-key checks were bypassed.",
+      "evidence": [
+        "runs/cookie-optimizer/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Borlabs Cookie (Borlabs, DE)",
+      "slug": null,
+      "partner": "no route that invites partners",
+      "status": "outside-free-local-scope",
+      "detail": "Paid Borlabs package required."
+    },
+    {
+      "name": "eRecht24 Consent Manager (eRecht24, DE)",
+      "slug": "erecht24",
+      "partner": "PP-07 check route",
+      "version": "4.1.3",
+      "package_sha256": "8a54898ff6b6d6fbcfbc17880851bd9b589d26c4e9a1c9a11b0aef3845cad918",
+      "status": "not-a-consent-banner",
+      "detail": "Current eRecht24 package supplies legal texts; this does not qualify eRecht24 Consent Manager.",
+      "evidence": [
+        "runs/erecht24/initial-browser.json"
+      ]
+    },
+    {
+      "name": "Usercentrics Web CMP (Usercentrics, DE)",
+      "slug": null,
+      "partner": "PP-02 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "CookieFirst (Digital Data Solutions, NL)",
+      "slug": null,
+      "partner": "PP-15 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "Osano (US)",
+      "slug": null,
+      "partner": "PP-24 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "Didomi (FR)",
+      "slug": null,
+      "partner": "PP-25 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "Secure Privacy (DK)",
+      "slug": null,
+      "partner": "PP-16 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "Clym (US)",
+      "slug": null,
+      "partner": "PP-26 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "Seers (UK)",
+      "slug": null,
+      "partner": "PP-18 sent 17 Dec",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    },
+    {
+      "name": "webtru (DataSign, JP)",
+      "slug": null,
+      "partner": "PP-35 form to do",
+      "status": "outside-free-local-scope",
+      "detail": "Separately configured hosted script; not a downloadable free local banner in this run."
+    }
+  ],
+  "limits": [
+    "Only each recorded version and configuration is qualified.",
+    "All successful flows used actual native free-banner controls; no fake CMP grant was injected.",
+    "Pro used the repository synthetic CI license fixture in a disposable local site, not a management-panel change.",
+    "Heatmap assertions used trusted clicks followed by an explicit pagehide event, matching existing E2E tests. Immediate navigation did not reliably flush a small pending batch; this run does not qualify unload delivery reliability.",
+    "Account-dependent, paid and separate hosted scripts remain unverified.",
+    "No legal-compliance certification or claim of compatibility with all plugins."
+  ],
+  "upgrade": {
+    "baseline": "6.1.4",
+    "candidate": "6.1.5",
+    "preserved": {
+      "gdpr_enabled": {
+        "before": "on",
+        "after": "on",
+        "pass": true
+      },
+      "consent_integration": {
+        "before": "wp_consent_api",
+        "after": "wp_consent_api",
+        "pass": true
+      },
+      "use_slimstat_banner": {
+        "before": "off",
+        "after": "off",
+        "pass": true
+      },
+      "anonymize_ip": {
+        "before": "on",
+        "after": "on",
+        "pass": true
+      },
+      "anonymous_tracking": {
+        "before": "off",
+        "after": "off",
+        "pass": true
+      },
+      "set_tracker_cookie": {
+        "before": "on",
+        "after": "on",
+        "pass": true
+      },
+      "do_not_track": {
+        "before": "on",
+        "after": "on",
+        "pass": true
+      },
+      "auto_purge": {
+        "before": "91",
+        "after": "91",
+        "pass": true
+      },
+      "javascript_mode": {
+        "before": "on",
+        "after": "on",
+        "pass": true
+      }
+    },
+    "strict_default": "off"
+  },
+  "browser_signals": [
+    {
+      "signal": "gpc",
+      "pass": true,
+      "decision": {
+        "allowed": false,
+        "mode": "blocked",
+        "reason": "dnt"
+      }
+    },
+    {
+      "signal": "dnt",
+      "pass": true,
+      "decision": {
+        "allowed": false,
+        "mode": "blocked",
+        "reason": "dnt"
+      }
+    }
+  ],
+  "server_signals": [
+    {
+      "case": "no-choice",
+      "pageviews": 0,
+      "pass": true
+    },
+    {
+      "case": "accepted",
+      "pageviews": 1,
+      "pass": true
+    },
+    {
+      "case": "gpc",
+      "pageviews": 0,
+      "pass": true
+    },
+    {
+      "case": "dnt",
+      "pageviews": 0,
+      "pass": true
+    }
+  ]
+}

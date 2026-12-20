@@ -172,7 +172,6 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
     const button = this;
     const box = button.closest("[data-ecommerce], .ss-hm, .postbox");
     const body = box.matches(".postbox") ? SlimStatReportBody(box.id)[0] : box;
-    const rows = SlimStatReportRows(body);
     const label = button.innerHTML;
     // Busy, not disabled: a disabled button drops keyboard focus, and the toast's Close returns it here.
     if (button.getAttribute("aria-disabled") === "true") return;
@@ -198,6 +197,7 @@ jQuery(document).on("click", "button.slimstat-ai-prompt", async function (e) {
         }
         return;
     }
+    const rows = SlimStatReportRows(body);
     if (!rows.length) return show(__("No data to copy", "wp-slimstat"));
 
     // Visitor text cannot open or close a section of the prompt.
@@ -1490,9 +1490,12 @@ jQuery(function () {
     // Expose for use by other scripts (e.g., goals-funnels.js)
     window.SlimStatGetFiltersForAjax = getFiltersForAjax;
 
+    let pendingFilterOptions;
     // Handle dimension change to load filter options dynamically
     jQuery("#slimstat-filter-name").on("change", function () {
         var dimension = jQuery(this).val();
+        // An older traffic request must never replace a newer dimension's choices.
+        if (pendingFilterOptions) pendingFilterOptions.abort();
 
         // Destroy existing searchable select FIRST before doing anything
         if (searchableSelectInstance) {
@@ -1507,6 +1510,22 @@ jQuery(function () {
             return;
         }
 
+        const store = this.selectedOptions[0]?.hasAttribute('data-store-filter');
+        const operator = document.getElementById('slimstat-filter-operator');
+        if (operator && (store || operator.hasAttribute('data-store-filter'))) {
+            operator.toggleAttribute('data-store-filter', store);
+            for (const option of operator.options) {
+                option.disabled = store && option.value !== 'equals' && !(option.value === 'is_empty' && dimension !== 'addon_ecommerce_currency');
+            }
+            if (store) operator.value = 'equals';
+            jQuery(operator).trigger('change');
+        }
+        if (store) {
+            searchableSelectInstance = new SlimStatSearchableSelect($textInput[0]);
+            searchableSelectInstance.setOptions(window.SlimStatEcommerce.filterOptions(dimension));
+            return;
+        }
+
         // Show loading state
         $textInput.attr("placeholder", __("Loading options...", "wp-slimstat")).attr("name", "v");
 
@@ -1514,7 +1533,7 @@ jQuery(function () {
         var timeRangeData = getTimeRangeForAjax();
 
         // Fetch options via AJAX
-        jQuery.ajax({
+        pendingFilterOptions = jQuery.ajax({
             method: "POST",
             url: ajaxurl,
             data: {
@@ -1714,7 +1733,15 @@ jQuery(function () {
     }
 
     jQuery('#slimstat-filters-form').on('submit', function () {
-        this.action = SlimStatFilterUrl(this.action, this).href;
+        const target = SlimStatFilterUrl(this.action, this);
+        if (target.searchParams.get('page') === 'slimview7') {
+            const current = new URLSearchParams(location.search);
+            for (const key of ['ec_compare', 'ec_view']) {
+                if (current.has(key)) target.searchParams.set(key, current.get(key));
+                else target.searchParams.delete(key);
+            }
+        }
+        this.action = target.href;
     });
 
     jQuery(document).on("click", ".slimstat-filter-link, #toplevel_page_slimview1 a, #wp-admin-bar-slimstat-header li a:not([target='_blank'])", function (e) {

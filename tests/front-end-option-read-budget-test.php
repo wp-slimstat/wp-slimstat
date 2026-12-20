@@ -40,7 +40,8 @@ foreach (['erasers', 'exporters'] as $method) {
 
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/src/Ecommerce/Integration.php'));
 preg_match_all('/update_option\(self::STATE,\s*\$state,\s*([^)]*)\)/', $source, $writes);
-budget_check(count($writes[1]) >= 3 && [] === array_diff($writes[1], ['true']), 'every Ecommerce state write autoloads the small state');
+budget_check(count($writes[1]) >= 2 && [] === array_diff($writes[1], ['true']), 'every Ecommerce state write autoloads the small state');
+budget_check(false !== strpos($source, "OptionClaim::compareAndSwap(self::STATE, \$raw, maybe_serialize(\$next), 'yes')"), 'concurrent Ecommerce state updates invalidate the autoload cache');
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/admin/config/index.php'));
 budget_check(false === strpos($source, "update_option('slimstat_permalink_structure_updated'"), 'settings no longer writes a per-request rewrite flag');
 budget_check(false !== strpos($source, "delete_option('rewrite_rules')"), 'tracking-method changes invalidate rewrite rules for the next init');
@@ -49,4 +50,5 @@ $invalidate_position = strpos($source, "delete_option('rewrite_rules')");
 budget_check(false !== $save_position && false !== $invalidate_position && $save_position < $invalidate_position, 'settings are persisted before rewrite rules are invalidated');
 $bootstrap = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/wp-slimstat.php'));
 budget_check(false === strpos($bootstrap, 'Integration::ready()'), 'plugin entry point defers Ecommerce readiness to callbacks');
+budget_check(false === strpos($bootstrap, 'IPHashProvider::generateDailySalt('), 'only tracking that needs a hash may initialize or rotate the daily salt');
 exit($failures ? 1 : 0);

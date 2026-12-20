@@ -226,7 +226,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
+                if (\SlimStat\Ecommerce\Report::isFilter($safe_name) || 0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -253,7 +253,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
+            if (\SlimStat\Ecommerce\Report::isFilter($field) || 0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -429,8 +429,12 @@ class wp_slimstat_db
     /**
      * Translates user-friendly operators into SQL conditions
      */
-    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '')
+    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false)
     {
+        // Selected filters (including charts) cannot probe identity. Saved goal/funnel
+        // criteria are server-owned aggregate definitions, not viewer-supplied filters.
+        if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !\SlimStat\Reports\ReportPrivacy::canFilter($_dimension)) { return '1=0'; }
+        // Preserve the selected filter for display/serialization; deny personal probes in SQL.
         // Keep extension columns (including Pro's user_login), but reject SQL syntax.
         if (!is_string($_dimension) || !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_dimension)
             || !is_string($_slim_stats_table_alias) || ('' !== $_slim_stats_table_alias && !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_slim_stats_table_alias))) {
@@ -897,7 +901,7 @@ class wp_slimstat_db
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
                         // These values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
+                        if (!\SlimStat\Ecommerce\Report::isFilter($a_filter[1]) && 0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {
@@ -1534,7 +1538,7 @@ class wp_slimstat_db
         $results[5]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::now() - 1800), false));
 
         $results[6]['metric'] = __('Today', 'wp-slimstat');
-        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
+        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt >= ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
 
         $results[7]['metric'] = __('Yesterday', 'wp-slimstat');
         $results[7]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt BETWEEN ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))) . ' AND ' . (wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))), false));
@@ -2318,7 +2322,7 @@ class wp_slimstat_db
             }
         }
 
-        return self::get_single_where_clause($dimension, $operator, $value, $alias);
+        return self::get_single_where_clause($dimension, $operator, $value, $alias, true);
     }
 
     /**
@@ -2736,7 +2740,7 @@ class wp_slimstat_db
         $range = $start . ':' . (int) floor($end / self::CACHE_RANGE_BUCKET_SECONDS);
 
         return 'slimstat_' . $prefix . '_' . ('' === $scope ? '' : $scope . '_')
-            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver);
+            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver . '|masked=' . (int) ('on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && \SlimStat\Reports\ReportPrivacy::enabled()));
     }
 
     /**

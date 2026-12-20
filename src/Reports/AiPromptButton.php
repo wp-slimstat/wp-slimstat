@@ -52,10 +52,10 @@ final class AiPromptButton
         $standalone = in_array($reportId, ['slim_p10_01', 'slimheatmap'], true) ? ' button' : '';
         $privacy = 'slimheatmap' === $reportId ? ' data-personal-filters="' . esc_attr(implode(',', self::ONE_VISITOR_FILTERS)) . '"' : '';
         $native = (bool) apply_filters('slimstat_native_ai_available', false);
-        // The badge marks a paid feature, so it stays whether or not this site is licensed.
+        // Licensed customers already have this action; avoid repeating an upgrade badge.
         $analyze = esc_attr__('Analyze this report with AI', 'wp-slimstat');
         $analysis = $native || current_user_can('manage_options')
-            ? '<button type="button" class="slimstat-ai-analyze noslimstat' . $standalone . '" title="' . $analyze . '" aria-description="' . $analyze . '" data-report="' . esc_attr($reportId) . '"><span aria-hidden="true">✨</span> ' . esc_html__('AI Analysis', 'wp-slimstat') . ' <span class="slimstat-ai-pro-badge">' . esc_html__('Pro', 'wp-slimstat') . '</span></button>'
+            ? '<button type="button" class="slimstat-ai-analyze noslimstat' . $standalone . '" title="' . $analyze . '" aria-description="' . $analyze . '" data-report="' . esc_attr($reportId) . '"><span aria-hidden="true">✨</span> ' . esc_html__('AI Analysis', 'wp-slimstat') . ($pro ? '' : ' <span class="slimstat-ai-pro-badge">' . esc_html__('Pro', 'wp-slimstat') . '</span>') . '</button>'
             : '';
         return '<button type="button" class="slimstat-ai-prompt noslimstat' . $standalone . '" title="' . $help . '" aria-description="' . $help . '" data-report="' . esc_attr($reportId) . '" data-title="' . esc_attr(wp_strip_all_tags($report['title'] ?? '')) . '" data-about="' . esc_attr($about) . '"' . $privacy . '>' . $label . '</button>' . $analysis;
     }

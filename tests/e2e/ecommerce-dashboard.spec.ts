@@ -62,10 +62,10 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     await expect(dashboard.locator('[data-metric=orders]')).toHaveText('4');
     await expect(dashboard.locator('[data-metric=aov]')).toContainText('28.75');
     await expect(dashboard.locator('[data-metric=rate]')).toHaveText('0.83%');
-    await expect(dashboard).toContainText('2 of 4 orders in this report linked');
+    await expect(dashboard).toContainText('Historical links and sales totals still work.');
     } else {
       for (const metric of ['orders','aov','rate']) {
-        await expect(dashboard.locator(`[data-metric=${metric}]`)).toHaveText('••••Available with Pro');
+        await expect(dashboard.locator(`[data-metric=${metric}]`)).toHaveText('Available with Pro');
       }
       const series = JSON.parse(await dashboard.locator('[data-series]').getAttribute('data-series') || '{}');
       for (const period of ['current','previous']) for (const point of series[period]) {
@@ -81,7 +81,7 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     await expect(dashboard.locator('[data-dimension=source]')).toBeVisible();
     const sourcePanel = dashboard.getByRole('tabpanel', { name: 'Sources', exact: true });
     if (full) {
-    await sourcePanel.getByRole('button', { name: 'Full report' }).click();
+    await sourcePanel.getByRole('button', { name: 'See all' }).click();
     await expect(sourcePanel.locator('[data-expand]')).toHaveAttribute('aria-expanded', 'true');
     await expect(sourcePanel.getByRole('table')).toHaveCount(0);
     await sourcePanel.getByRole('button', { name: 'Reverse sort order' }).click();
@@ -90,7 +90,7 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     await sourcePanel.getByLabel('Sort these results').selectOption('orders');
     await expect(sourcePanel.locator('[data-rank-metric]')).toHaveValue('orders');
     await page.keyboard.press('Escape');
-    await expect(sourcePanel.getByRole('button', { name: 'Full report' })).toBeFocused();
+    await expect(sourcePanel.getByRole('button', { name: 'See all' })).toBeFocused();
     await expect(sourcePanel.getByRole('table')).not.toBeVisible();
     await dashboard.locator('[data-chart-metric=orders]').click();
     await expect(dashboard.locator('[data-chart-metric=orders]')).toHaveAttribute('aria-pressed', 'true');
@@ -100,7 +100,7 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     await expect(dashboard.locator('[data-chart-table] tr').first()).toContainText('1');
     } else {
       await expect(sourcePanel.locator('.ss-ec-rankings > li')).toHaveCount(2);
-      await expect(sourcePanel.getByRole('button', { name: 'Full report' })).toHaveCount(0);
+      await expect(sourcePanel.getByRole('button', { name: 'See all' })).toHaveCount(0);
       await sourcePanel.getByRole('button', { name: 'Reverse sort order' }).click();
       await dashboard.locator('[data-chart-metric=orders]').click();
       await expect(dashboard.locator('[data-chart-metric=net]')).toHaveAttribute('aria-pressed','true');
@@ -139,7 +139,7 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     await page.goto(`/wp-admin/admin.php?${params}`);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.locator('[data-metric=net]')).toContainText('65.00');
-    await expect(dashboard.locator('[data-metric=orders]')).toHaveText(full ? '2' : '••••Available with Pro');
+    await expect(dashboard.locator('[data-metric=orders]')).toHaveText(full ? '2' : 'Available with Pro');
     await page.locator('#slimstat-save-filter').click();
     await expect(page.locator('#slimstat-save-filter')).toHaveText(/Saved|Already saved/);
     const unfiltered = new URLSearchParams(params); unfiltered.delete('fs[utm_source]');
@@ -159,23 +159,23 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     });
     expect(savedDates).toEqual([day.toISOString().slice(0, 10), day.toISOString().slice(0, 10)]);
     await page.locator('.slimstat-date-range-btn').click();
-    await Promise.all([
-      page.waitForEvent('domcontentloaded'),
-      page.evaluate(() => {
-        const picker = (window as any).jQuery('.slimstat-date-range-input').data('daterangepicker');
-        picker.setEndDate(picker.endDate.clone().add(1, 'day')); picker.chosenLabel = 'Custom range'; picker.clickApply();
-      }),
-    ]);
+    const picker = page.locator('.slimstat-daterangepicker:visible');
+    const end = picker.getByLabel('End date', { exact: true });
+    const tomorrow = new Date(day.getTime() + 86400000).toISOString().slice(0, 10);
+    await end.fill(tomorrow);
+    await end.press('Tab');
+    await picker.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(page.locator('.slimstat-date-range-input')).toHaveAttribute('data-end', tomorrow);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.locator('[data-metric=net]')).toContainText('65.00');
     await expect(page.locator('#slimstat-current-filters')).toContainText('google');
-    await expect(dashboard).toContainText('Traffic filters are active');
+    await expect(dashboard).toContainText('This traffic filter leaves out');
     params.delete('fs[utm_source]');
     params.set('fs[addon_ecommerce_currency]', 'equals EUR');
     await page.goto(`/wp-admin/admin.php?${params}`);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.locator('[data-metric=net]')).toContainText('200.00');
-    await expect(dashboard.locator('[data-metric=orders]')).toHaveText(full ? '1' : '••••Available with Pro');
+    await expect(dashboard.locator('[data-metric=orders]')).toHaveText(full ? '1' : 'Available with Pro');
     params.set('fs[addon_unsupported]', 'equals test');
     await page.goto(`/wp-admin/admin.php?${params}`);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
@@ -242,20 +242,18 @@ test('Ecommerce explains incomplete, empty and loading states and keeps the newe
     // Import finished, one order failed: say so and offer Retry, but the totals stand.
     runWordPressFixture("<?php $state=get_option('slimstat_ecommerce_state'); $state['complete']=true; $state['error']=true; $state['failed_order']=4242; update_option('slimstat_ecommerce_state',$state,false);");
     await dashboard.getByRole('link', { name: 'Refresh Ecommerce reports' }).click();
-    await expect(page.locator('#ss-ec-quality > summary')).toContainText(full ? 'Order 4242 could not be imported' : 'Synchronization needs attention');
+    await expect(page.locator('#ss-ec-quality > summary')).toContainText('Order 4242 could not be imported');
     await expect(page.locator('#ss-ec-quality > summary')).not.toContainText('provisional');
     await expect(dashboard.getByText('Complete synchronization first', { exact: true })).toHaveCount(0);
     await page.locator('#ss-ec-quality > summary').click();
-    await expect(page.locator('#ss-ec-quality')).toContainText(full ? 'Order 4242 could not be synchronized' : 'Net sales is provisional');
+    await expect(page.locator('#ss-ec-quality')).toContainText('Retry the import');
     await expect(dashboard.getByRole('button', { name: 'Retry import' })).toBeVisible();
     await page.keyboard.press('Escape');
     // Import still running (and failing): figures are provisional until it completes.
     runWordPressFixture("<?php $state=get_option('slimstat_ecommerce_state'); $state['complete']=false; $state['imported']=17; update_option('slimstat_ecommerce_state',$state,false);");
     await dashboard.getByRole('link', { name: 'Refresh Ecommerce reports' }).click();
-    await expect(page.locator('#ss-ec-quality > summary')).toContainText('figures are provisional');
-    if (full) await expect(dashboard.getByText('Complete synchronization first', { exact: true })).toBeVisible();
-    if (full) await dashboard.getByRole('link', { name: 'Review synchronization' }).click();
-    else await page.locator('#ss-ec-quality > summary').click();
+    await expect(page.locator('#ss-ec-quality')).toContainText(/Importing|still importing/);
+    await page.locator('#ss-ec-quality > summary').click();
     await expect(dashboard.getByRole('button', { name: 'Retry import' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('#ss-ec-quality')).not.toHaveAttribute('open');
@@ -264,11 +262,10 @@ test('Ecommerce explains incomplete, empty and loading states and keeps the newe
     params.set('from', emptyDay); params.set('to', emptyDay);
     await page.goto(`/wp-admin/admin.php?${params}`);
     await expect(dashboard.locator('[data-metric=net]')).toContainText('0.00');
-    await expect(dashboard.getByText('Journey data is not available yet', { exact: true })).toHaveCount(full ? 1 : 0);
+    if (full) { await page.locator('#ss-ec-more > summary').click(); await expect(dashboard.getByText('Journey data is not available yet', { exact: true })).toBeVisible(); }
     await dashboard.locator('[data-chart-metric=rate]').click();
-    // A retained day without visits plots at zero; only expired history leaves the chart empty.
-    await expect(dashboard.locator('[data-chart-empty]')).toBeHidden();
-    expect(await dashboard.locator('canvas').evaluate(canvas => (window as any).Chart.getChart(canvas).data.datasets[0].data.every((v: unknown) => v === 0))).toBe(true);
+    // Without an observed denominator, conversion is unavailable, including in the chart.
+    if (full) { await expect(dashboard.locator('[data-chart-empty]')).toBeVisible(); expect(await dashboard.locator('canvas').first().evaluate(canvas => (window as any).Chart.getChart(canvas).data.datasets[0].data.every((v: unknown) => v === null))).toBe(true); }
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   } finally {
@@ -290,17 +287,20 @@ test('Ecommerce Free is useful alone and WooCommerce deactivation is safe @wooco
     const day = new Date(fixture('seed').start * 1000).toISOString().slice(0, 10);
     runWordPressFixture("<?php deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php');");
     await page.goto(`/wp-admin/admin.php?${new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day })}`);
-    await expect(page.locator('.ss-ec-report')).toHaveCount(3, { timeout: 30_000 });
+    await expect(page.locator('.ss-ec-report')).toHaveCount(6, { timeout: 30_000 });
+    const copyResponse = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
     await page.locator('[data-ec-view=summary] button.slimstat-ai-prompt').click();
+    const copiedResult = await (await copyResponse).json();
+    expect(copiedResult.code, JSON.stringify(copiedResult)).toBeUndefined();
     await expect(page.locator('[data-ec-view=summary] button.slimstat-ai-prompt')).toContainText('Copied');
     const prompt = await page.evaluate(() => (window as any).__copied as string);
     const rows = JSON.parse(prompt.match(/<data>\n([\s\S]*?)\n<\/data>/)![1]);
     expect(Number(rows[0].net)).toBe(115);
     expect(prompt).not.toMatch(/"orders":|"aov":|••••|Illustrative preview/);
     await expect(page.locator('[data-ecommerce]').getByRole('link', { name: 'Export CSV', exact: true })).toHaveCount(0);
-    // Each tab still shows Export, and it opens the Pro page instead of downloading.
+    // Free keeps one upgrade action; it does not repeat it beside every table.
     const upsells = page.locator('[data-ecommerce] [data-ec-export]');
-    await expect(upsells).toHaveCount(3);
+    await expect(upsells).toHaveCount(0);
     for (const upsell of await upsells.all()) await expect(upsell).toHaveAttribute('href', /admin\.php\?page=slimpro&.*utm_campaign=export.*#ss-pro-share$/);
     runWordPressFixture("<?php deactivate_plugins('woocommerce/woocommerce.php');");
     await page.goto('/wp-admin/admin.php?page=slimview7');
@@ -332,12 +332,12 @@ test('Ecommerce setup is visible, protected and repeatable in the native report 
   runWordPressFixture("<?php update_option('slimstat_ec_setup_test_backup', get_option('slimstat_ecommerce_state', []), false); delete_option('slimstat_ecommerce_state');");
   try {
     await page.goto('/wp-admin/admin.php?page=slimview7');
-    await expect(page.getByRole('button', { name: 'Set up Ecommerce', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start store reports', exact: true })).toBeVisible();
     const denied = await page.request.post('/wp-admin/admin-post.php', { form: { action: 'slimstat_ecommerce_setup' } });
     expect(denied.status()).toBe(403);
-    await page.getByRole('button', { name: 'Set up Ecommerce', exact: true }).click();
+    await page.getByRole('button', { name: 'Start store reports', exact: true }).click();
     await expect(page.locator('[data-metric=net]')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('#ss-ec-quality > summary')).toContainText('Importing your orders');
+    await expect(page.locator('#ss-ec-quality > summary')).toContainText('Importing the newest 90 days first');
     await expect(page.locator('#ss-ec-quality > summary')).toBeVisible();
     await page.locator('#ss-ec-definitions > summary').click();
     await expect(page.getByRole('button', { name: 'Rebuild reports', exact: true })).toBeVisible();
@@ -380,13 +380,13 @@ echo $wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES
     // A conversion that silently did nothing would make this test pass for the wrong reason.
     expect(engine('MyISAM')).toBe('MyISAM');
     await page.goto('/wp-admin/admin.php?page=slimview7');
-    await page.getByRole('button', { name: 'Set up Ecommerce', exact: true }).click();
+    await page.getByRole('button', { name: 'Start store reports', exact: true }).click();
     const dashboard = page.locator('[data-ecommerce]');
     const full = (await getProState(page)).pro_activated;
     await expect(dashboard.getByRole('alert')).toContainText('Setup did not finish', { timeout: 30_000 });
     await expect(dashboard.getByRole('alert')).toContainText('InnoDB');
     await expect(dashboard.getByRole('button', { name: 'Try setup again', exact: true })).toBeVisible();
-    await expect(dashboard.getByRole('button', { name: 'Set up Ecommerce', exact: true })).toHaveCount(0);
+    await expect(dashboard.getByRole('button', { name: 'Start store reports', exact: true })).toHaveCount(0);
 
     expect(engine('InnoDB')).toBe('InnoDB');
     expect(foreignKeys()).toBe(keysBefore);
@@ -406,7 +406,7 @@ test('Ecommerce rebuild that cannot start says why on a ready store @woocommerce
   runWordPressFixture("<?php update_option('slimstat_ec_rebuild_test_backup', get_option('slimstat_ecommerce_state', []), false); delete_option('slimstat_ecommerce_state');");
   try {
     await page.goto('/wp-admin/admin.php?page=slimview7');
-    await page.getByRole('button', { name: 'Set up Ecommerce', exact: true }).click();
+    await page.getByRole('button', { name: 'Start store reports', exact: true }).click();
     await expect(page.locator('[data-metric=net]')).toBeVisible({ timeout: 30_000 });
 
     // Another import holds the claim, so setup() refuses before touching the projection.
@@ -442,7 +442,7 @@ test('Ecommerce uses the native date control and preserves filters through keybo
   await picker.locator('.ranges li').filter({hasText:yesterday}).click();
   await expect(page.locator('.slimstat-date-range-btn')).toContainText(yesterday);
   await expect(page.locator('#slimstat-current-filters')).toContainText('google');
-  await expect(page.locator('[data-ecommerce]')).toContainText('Traffic filters are active');
+  await expect(page.locator('[data-ecommerce]')).toContainText('This traffic filter leaves out');
   for (const width of [1440,390]) {
     await page.setViewportSize({width,height:900}); await page.locator('.slimstat-date-range-btn').click();
     await expect(picker).toBeVisible();
@@ -452,8 +452,7 @@ test('Ecommerce uses the native date control and preserves filters through keybo
   }
 });
 
-test('every Ecommerce AI action copies its own authorized context @woocommerce', async ({ page }, info) => {
-  test.setTimeout(120_000);
+test('Ecommerce AI actions copy the authorized summary and individual report contexts @woocommerce', async ({ page }, info) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } },
   }));
@@ -462,35 +461,42 @@ test('every Ecommerce AI action copies its own authorized context @woocommerce',
     const seed = fixture('seed');
     const day = new Date(seed.start * 1000).toISOString().slice(0, 10);
     await page.goto('/wp-admin/admin.php?' + new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day, 'fs[addon_ecommerce_currency]': 'equals USD' }));
-    const full = (await getProState(page)).pro_activated;
-    const views = ['summary', 'trend', 'channel', 'source', 'product', ...(full ? ['campaign', 'coupon', 'device', 'customer', 'landing', 'journey'] : [])];
-    const tabs: Record<string, string> = { channel: 'Channels', source: 'Sources', campaign: 'Campaigns', product: 'Products', coupon: 'Coupons', device: 'Devices', customer: 'Customer segments', landing: 'Landing pages' };
-    await expect(page.locator('[data-ec-view]')).toHaveCount(views.length);
-    let previous = '';
-    for (const view of views) {
-      if (tabs[view] && view !== 'landing' && (full || view !== 'product')) await page.getByRole('tab', { name: tabs[view], exact: true }).click();
-      const actions = page.locator(`[data-ec-view=${view}]`);
-      const copy = actions.locator('.slimstat-ai-prompt');
-      const response = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
-      await copy.click();
-      const result = await (await response).json();
-      expect(result.code, JSON.stringify(result)).toBeUndefined();
-      await expect(copy).toContainText('Copied');
-      const prompt = await page.evaluate(() => (window as any).__copied as string);
-      expect(prompt).toBe(result.prompt);
-      expect(prompt).toContain('"currency":"USD"');
-      expect(prompt).not.toBe(previous);
-      expect(prompt).not.toMatch(/@example|customer_email|billing_email/);
-      expect(result.context.title).toContain(tabs[view] || ({ summary: 'Store summary', trend: 'Store performance', journey: 'Purchase journey' } as Record<string, string>)[view]);
-      expect(result.context.rows_included).toBeLessThanOrEqual(20);
-      previous = prompt;
-      // The native action passes the identical context to its shared modal.
-      const copiedContext = await copy.evaluate(node => (window as any).SlimStatAiContext(node));
-      const nativeContext = await actions.locator('.slimstat-ai-analyze').evaluate(node => (window as any).SlimStatAiContext(node));
-      expect(nativeContext).toEqual(copiedContext);
-      expect(nativeContext.ecommerce.view).toBe(view);
+    for (const view of ['summary', 'trend', 'channel', 'product']) {
+      const group = page.locator(`[data-ec-view="${view}"]`);
+      await expect(group.locator('.slimstat-ai-prompt')).toBeVisible();
+      await expect(group.locator('.slimstat-ai-analyze')).toBeVisible();
     }
-    await page.screenshot({ path: info.outputPath('ecommerce-ai-actions.png'), fullPage: true });
+    const actions = page.locator('[data-ec-view=summary]');
+    const copy = actions.locator('.slimstat-ai-prompt');
+    const response = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
+    await copy.click();
+    const result = await (await response).json();
+    expect(result.code, JSON.stringify(result)).toBeUndefined();
+    await expect(copy).toContainText('Copied');
+    const prompt = await page.evaluate(() => (window as any).__copied as string);
+    expect(prompt).toBe(result.prompt);
+    expect(prompt).toContain('"currency":"USD"');
+    expect(prompt).toContain('"dimension":"channel"');
+    expect(prompt).toContain('"dimension":"product"');
+    expect(prompt).not.toMatch(/@example|customer_email|billing_email/);
+    expect(result.context.title).toContain('Store summary');
+    expect(result.context.rows_included).toBeLessThanOrEqual(20);
+    const copiedContext = await copy.evaluate(node => (window as any).SlimStatAiContext(node));
+    const nativeContext = await actions.locator('.slimstat-ai-analyze').evaluate(node => (window as any).SlimStatAiContext(node));
+    expect(nativeContext).toEqual(copiedContext);
+    expect(nativeContext.ecommerce.view).toBe('summary');
+    for (const [view, title] of [['trend', 'Store performance'], ['channel', 'Channels'], ['product', 'Products']]) {
+      const group = page.locator(`[data-ec-view="${view}"]`);
+      const context = await group.locator('.slimstat-ai-analyze').evaluate(node => (window as any).SlimStatAiContext(node));
+      expect(context.ecommerce.view).toBe(view);
+      const pending = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
+      await group.locator('.slimstat-ai-prompt').click();
+      const scoped = await (await pending).json();
+      expect(scoped.code, JSON.stringify(scoped)).toBeUndefined();
+      expect(scoped.context.title).toContain(title);
+      expect(scoped.prompt).not.toMatch(/@example|customer_email|billing_email/);
+    }
+    await page.screenshot({ path: info.outputPath('ecommerce-ai-action.png'), fullPage: true });
   } finally { fixture('cleanup'); await closeDb(); }
 });
 
@@ -518,7 +524,7 @@ test('Ecommerce copy retries preserve other feedback, sample full trends and omi
     await page.route(url => decodeURIComponent(url.href).includes('/slimstat/v1/ai/prompt'), route => failCopy
       ? route.fulfill({ status: 503, json: { code: 'test_copy_failure', message: 'Synthetic copy preparation failure' } })
       : route.continue());
-    const copy = page.locator('[data-ec-view=trend] .slimstat-ai-prompt');
+    const copy = page.locator('[data-ec-view=summary] .slimstat-ai-prompt');
     await copy.click();
     const feedback = page.locator('.ss-ec-copy-feedback');
     await expect(feedback).toHaveText('Synthetic copy preparation failure');
@@ -532,12 +538,17 @@ test('Ecommerce copy retries preserve other feedback, sample full trends and omi
     await expect(feedback).toBeHidden();
     await expect(feedback).toHaveText('');
     await expect(page.locator('.ss-ec-feedback')).toHaveText('Unrelated report status');
-    const rows = JSON.parse(result.prompt.split('<data>\n')[1].split('\n</data>')[0]);
+    const trend = await copy.evaluate(async node => {
+      const context = (window as any).SlimStatAiContext(node);
+      context.ecommerce.view = 'trend';
+      return (window as any).wp.apiFetch({ path: '/slimstat/v1/ai/prompt', method: 'POST', data: context });
+    });
+    const rows = JSON.parse(trend.prompt.split('<data>\n')[1].split('\n</data>')[0]);
     const current = rows.filter((row: any) => row.period === 'current');
     expect(rows.length).toBeLessThanOrEqual(20);
     expect(current[0].from.slice(0, 10)).toBe(from);
     expect(current[current.length - 1].from.slice(0, 10)).toBe(to);
-    expect(result.context.sampling).toContain('sampled evenly');
+    expect(trend.context.sampling).toContain('sampled evenly');
     const previous = rows.filter((row: any) => row.period === 'previous');
     if (previous.length) {
       expect(previous.length).toBe(current.length);
@@ -547,15 +558,64 @@ test('Ecommerce copy retries preserve other feedback, sample full trends and omi
     await expect(copy).toBeEnabled();
     await page.evaluate(() => Object.assign((window as any).SlimStatAdminParams.ai, { native: true, route: '/slimstat/v1/ai' }));
     await page.route(url => decodeURIComponent(url.href).includes('/slimstat/v1/ai/status'), route => route.fulfill({ json: { enabled: false, saved: null } }));
-    await page.locator('[data-ec-view=trend] .slimstat-ai-analyze').click();
+    await page.locator('[data-ec-view=summary] .slimstat-ai-analyze').click();
     await expect(page.getByRole('dialog')).toContainText('AI analysis is disabled');
-    await page.locator('[data-ec-view=trend]').evaluate(node => node.replaceWith(node.cloneNode(true)));
+    await page.locator('[data-ec-view=summary]').evaluate(node => node.replaceWith(node.cloneNode(true)));
     const fallbackResponse = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
     await page.getByRole('dialog').getByRole('button', { name: 'Copy Prompt Instead' }).click();
-    expect((await (await fallbackResponse).json()).context.title).toContain('Store performance');
+    expect((await (await fallbackResponse).json()).context.title).toContain('Store summary');
     params.set('fs[ip]', 'equals 8.8.8.8');
     await page.goto('/wp-admin/admin.php?' + params);
     await expect(page.locator('[data-ecommerce]')).toBeVisible();
     await expect(page.locator('.ss-ec-ai')).toHaveCount(0);
+  } finally { fixture('cleanup'); await closeDb(); }
+});
+
+test('Store filters apply and clear through the native bar without losing the date or comparison @woocommerce', async ({ page }) => {
+  fixture('cleanup');
+  try {
+    const day = new Date(fixture('seed').start * 1000).toISOString().slice(0, 10);
+    await page.goto('/wp-admin/admin.php?' + new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day }));
+    const net = page.locator('[data-ecommerce] [data-metric=net]');
+    await expect(net).toContainText('115.00');
+    const full = (await getProState(page)).pro_activated;
+    const comparison = page.locator('[data-ec-comparison] > table').first();
+    if (full) {
+      await page.getByRole('link', { name: 'Compare two groups', exact: true }).click();
+      const form = page.locator('[data-ec-segments]');
+      await form.locator('[name=dimension]').selectOption('channel');
+      await form.locator('[name=a]').selectOption('paid_search');
+      await form.locator('[name=b]').selectOption('email');
+      await form.getByRole('button', { name: 'Compare', exact: true }).click();
+      await expect(comparison).toContainText('50.00');
+    }
+    const bar = page.locator('#slimstat-filters-form');
+    await expect(bar.locator('option[value=addon_ecommerce_channel]')).toHaveCount(1);
+    await bar.locator('#slimstat-filter-name').selectOption('addon_ecommerce_channel');
+    await expect(bar.locator('#slimstat-filter-operator')).toHaveValue('equals');
+    await bar.locator('.slimstat-select-display').click();
+    await bar.locator('.slimstat-option-label').filter({ hasText: /paid search/i }).click();
+    await bar.getByRole('button', { name: 'Apply' }).click();
+    await expect(net).toContainText('65.00');
+    await expect(page.locator('[data-start][data-end]').first()).toHaveAttribute('data-start', day);
+    if (full) {
+      await expect(comparison).toContainText('65.00');
+      await expect(comparison).not.toContainText('50.00');
+    }
+    await page.locator('#slimstat-current-filters .slimstat-font-cancel').first().click();
+    await expect(net).toContainText('115.00');
+    if (full) await expect(comparison).toContainText('50.00');
+    await page.locator('.slimstat-date-range-btn').click();
+    await page.locator('.daterangepicker:visible .ranges li').filter({ hasText: /^Yesterday$/ }).click();
+    await expect(page.locator('.slimstat-date-range-btn')).toContainText('Yesterday');
+    await expect(net).not.toContainText('115.00');
+    if (full) {
+      await expect(comparison).toBeVisible();
+      await page.locator('[data-ec-clear-comparison]').click();
+      await expect(comparison).toHaveCount(0);
+      await page.reload();
+      await expect(net).toBeVisible();
+      await expect(comparison).toHaveCount(0);
+    }
   } finally { fixture('cleanup'); await closeDb(); }
 });

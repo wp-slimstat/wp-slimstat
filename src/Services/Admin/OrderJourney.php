@@ -145,7 +145,7 @@ final class OrderJourney {
 		$history = static function ( string $select ) use ( $table, $anchor, $identity, $start, $end, $association_sql, $ambiguous ): Query {
 			$query = Query::select( $select )->from( $table )->where( $identity, '=', $anchor[ $identity ] )
 				->where( 'visit_id', '>', 0 )->where( 'dt', '>=', $start )->where( 'dt', '<=', $end )
-				->whereRaw( \wp_slimstat::report_scope()['humans'] )->whereRaw( $association_sql );
+				->whereRaw( \wp_slimstat::report_scope()['humans'] )->whereRaw( Integration::pageviewScope() )->whereRaw( $association_sql );
 			foreach ( $ambiguous as $interval ) { $query->whereRaw( $interval ); }
 			return $query;
 		};

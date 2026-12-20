@@ -34,12 +34,27 @@ class Tracker
 		if ( ! \wp_slimstat::$is_programmatic_tracking
 			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Strict fixed-token comparison only; never stored or rendered.
 			&& ( 'HEAD' === ( $_SERVER['REQUEST_METHOD'] ?? '' )
+				|| self::isBackgroundRequest()
 				|| ( doing_action( 'template_redirect' ) && ( is_robots() || is_favicon() ) ) ) ) {
 			return false;
 		}
 
         return Processor::process();
     }
+
+	/** Automatic server tracking observes document navigation, not asset/API fetches. */
+	private static function isBackgroundRequest(): bool
+	{
+		if (defined('REST_REQUEST') && REST_REQUEST) { return true; }
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Type-checked and compared only; these request values are never stored or rendered here.
+		$destination = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
+		if (is_string($destination) && '' !== $destination
+			&& !in_array(strtolower($destination), ['document', 'iframe', 'frame'], true)
+			&& !Processor::is_prefetch()) { return true; }
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- A read-only path classification; no SQL, output or storage sink.
+		$resource = $_SERVER['REQUEST_URI'] ?? '';
+		return is_string($resource) && Utils::isNonPageResource($resource);
+	}
 
     public static function update_content_type($_status = 301, $_location = '')
     {
@@ -216,90 +231,7 @@ class Tracker
 
     public static function _get_content_info()
     {
-        $content_info = ['content_type' => ''];
-
-        if (is_404()) {
-            $content_info['content_type'] = '404';
-        } elseif (is_single()) {
-            if (($post_type = get_post_type()) != 'post') {
-                $post_type = 'cpt:' . $post_type;
-            }
-
-            $content_info['content_type'] = $post_type;
-            $category_ids                 = [];
-            foreach (get_object_taxonomies($GLOBALS['post']) as $a_taxonomy) {
-                $terms = get_the_terms($GLOBALS['post']->ID, $a_taxonomy);
-                if (is_array($terms)) {
-                    foreach ($terms as $a_term) {
-                        $category_ids[] = $a_term->term_id;
-                    }
-
-                    $content_info['category'] = implode(',', $category_ids);
-                }
-            }
-
-            $content_info['content_id'] = $GLOBALS['post']->ID;
-        } elseif (is_page()) {
-            $content_info['content_type'] = 'page';
-            $content_info['content_id']   = $GLOBALS['post']->ID;
-        } elseif (is_attachment()) {
-            $content_info['content_type'] = 'cpt:attachment';
-        } elseif (is_singular()) {
-            $content_info['content_type'] = 'singular';
-        } elseif (is_post_type_archive()) {
-            $content_info['content_type'] = 'post_type_archive';
-        } elseif (is_tag()) {
-            $content_info['content_type'] = 'tag';
-            $list_tags                    = get_the_tags();
-            if (is_array($list_tags)) {
-                $tag_info = array_pop($list_tags);
-                if (!empty($tag_info)) {
-                    $content_info['category'] = $tag_info->term_id;
-                }
-            }
-        } elseif (is_tax()) {
-            $content_info['content_type'] = 'taxonomy';
-        } elseif (is_category()) {
-            $content_info['content_type'] = 'category';
-            $list_categories              = get_the_category();
-            if (is_array($list_categories)) {
-                $cat_info = array_pop($list_categories);
-                if (!empty($cat_info)) {
-                    $content_info['category'] = $cat_info->term_id;
-                }
-            }
-        } elseif (is_date()) {
-            $content_info['content_type'] = 'date';
-        } elseif (is_author()) {
-            $content_info['content_type'] = 'author';
-        } elseif (is_archive()) {
-            $content_info['content_type'] = 'archive';
-        } elseif (is_search()) {
-            $content_info['content_type'] = 'search';
-        } elseif (is_feed()) {
-            $content_info['content_type'] = 'feed';
-        } elseif (is_home() || is_front_page()) {
-            $content_info['content_type'] = 'home';
-        } elseif (!empty($GLOBALS['pagenow']) && 'wp-login.php' == $GLOBALS['pagenow']) {
-            $content_info['content_type'] = 'login';
-        } elseif (!empty($GLOBALS['pagenow']) && 'wp-register.php' == $GLOBALS['pagenow']) {
-            $content_info['content_type'] = 'registration';
-        } elseif (is_admin() && (!defined('DOING_AJAX') || !DOING_AJAX)) {
-            $content_info['content_type'] = 'admin';
-        }
-
-        if (is_paged()) {
-            $content_info['content_type'] .= ':paged';
-        }
-
-        if (is_singular()) {
-            $author = get_the_author_meta('user_login', $GLOBALS['post']->post_author);
-            if (!empty($author)) {
-                $content_info['author'] = $author;
-            }
-        }
-
-        return $content_info;
+        return Utils::getContentInfo();
     }
 
     public static function _get_client_info($_data_js = [], $_stat = [])

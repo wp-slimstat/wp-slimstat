@@ -23,6 +23,22 @@ for (const [choice, mode] of [[null, 'anonymous'], [false, 'anonymous'], [true, 
 }
 console.log('PASS: unknown/denied banner consent stays anonymous; accepted consent allows PII');
 
+scope.detectWPConsentAPI = () => consent;
+for (const integration of ['', 'slimstat_banner', 'wp_consent_api']) {
+    for (const choice of [null, false, true]) {
+        consent = choice;
+        const strict = {...settings, consent_strict: 'on', set_tracker_cookie: 'off',
+            anonymize_ip: 'on', consent_integration: integration,
+            use_slimstat_banner: integration === 'slimstat_banner' ? 'on' : 'off'};
+        const result = scope.slimstatConsentAllowed(strict, {});
+        const granted = integration !== '' && choice === true;
+        assert.equal(result.allowed, granted, `strict ${integration}:${choice}`);
+        assert.equal(result.mode, granted ? 'full' : 'blocked');
+    }
+}
+console.log('PASS: strict consent blocks limited counts with missing, unknown or denied consent');
+
+
 let upgradeState = 'done';
 scope.markConsentUpgradeDone = success => { upgradeState = success ? 'done' : ''; };
 scope.hasConsentUpgradeSucceeded = () => upgradeState === 'done';
@@ -76,6 +92,25 @@ scope.resetPageviewFlags();
 assert.equal(sent, 1, 'completion must deliver exactly one queued grant');
 assert.equal(scope.pendingConsentUpgrade, null);
 console.log('PASS: consent granted during an in-flight pageview is delivered once after completion');
+// Exercise every actual WP Consent API grant listener while preparation is locked.
+for (const name of ['wp_consent_type_defined', 'wp_listen_for_consent_change', 'wp_consent_change', 'legacy-helper']) {
+    const marker = name === 'legacy-helper' ? '    if (typeof window.wp_listen_for_consent_change === "function")' : `    document.addEventListener("${name}"`;
+    const listenerStart = source.indexOf(marker);
+    const listenerEnd = name === 'legacy-helper' ? source.indexOf('    // Listen for consent type definitions', listenerStart) : source.indexOf('\n    });', listenerStart) + '\n    });'.length;
+    let grant;
+    scope.document = {addEventListener: (event, fn) => { grant = fn; }};
+    scope.window = {sendingSlimStatPageview: true, wp_has_consent: () => true, wp_listen_for_consent_change: fn => { grant = fn; }};
+    scope.pendingConsentUpgrade = null;
+    vm.runInContext(source.slice(listenerStart, listenerEnd), scope);
+    const before = sent;
+    grant(name === 'legacy-helper' ? 'statistics' : {detail: {statistics: 'allow', category: 'statistics', consent: 'allow'}});
+    assert.notEqual(scope.pendingConsentUpgrade, null, `${name} grant must survive the preparation lock`);
+    assert.equal(sent, before, `${name} must wait for the active preparation`);
+    scope.resetPageviewFlags();
+    assert.equal(sent, before + 1, `${name} delivers exactly one queued grant`);
+}
+console.log('PASS: all four WP Consent API grant listeners queue during locked preparation');
+
 
 const beaconDeclaration = source.match(/var useBeacon = ([^;]+); \/\/ creation and consent upgrades/);
 assert(beaconDeclaration, 'pageview beacon decision must be present');
@@ -180,6 +215,9 @@ for (const type of [undefined, '', 'optin', 'optout']) {
         assert.equal(scope.detectWPConsentAPI('statistics'), choice === 'allow' || (type === 'optout' && choice === ''), `type=${type}, choice=${choice}`);
         assert.equal(scope.window.wp_consent_type, type, 'temporary consent type must be restored');
         assert.equal(Object.hasOwn(scope.window, 'wp_consent_type'), type !== undefined);
+        assert.equal(scope.detectWPConsentAPI('statistics', true), choice === 'allow', `strict type=${type}, choice=${choice}`);
+        assert.equal(scope.window.wp_consent_type, type, 'strict checks must also restore the CMP type');
+        assert.equal(Object.hasOwn(scope.window, 'wp_consent_type'), type !== undefined);
     }
 }
 console.log('PASS: WP Consent API categories respect denial and unset types without changing CMP state');
@@ -228,7 +266,7 @@ console.log('PASS: prerender activation starts tracking once; unused prerenders 
 const queueStart = source.lastIndexOf('    function loadOfflineQueue()');
 const queueEnd = source.indexOf('    function currentSlimStatParams()', queueStart);
 let storedQueue = JSON.stringify([{p:'expired',t:Date.now()-1800001},{p:'current',t:Date.now()}, {p:'no-timestamp'}]);
-const ttlScope = vm.createContext({OFFLINE_KEY:'test',OFFLINE_MAX_AGE:1800000,localStorage:{getItem:()=>storedQueue,setItem:(k,v)=>{storedQueue=v;}}});
+const ttlScope = vm.createContext({SlimStat:{consent:{checkAllowed:()=>({mode:'full'})}},currentSlimStatParams:()=>({}),OFFLINE_KEY:'test',OFFLINE_MAX_AGE:1800000,localStorage:{getItem:()=>storedQueue,setItem:(k,v)=>{storedQueue=v;}}});
 vm.runInContext(source.slice(queueStart,queueEnd),ttlScope);
 assert.equal(ttlScope.loadOfflineQueue().length,1);
 assert.equal(JSON.parse(storedQueue)[0].p,'current');
@@ -239,3 +277,247 @@ assert.equal(offline[0].t,originalTime,'failed replay must not renew its expiry'
 sessionPending=[{p:'expired-session',t:Date.now()-1800001}]; scope.restoreOfflineReplays();
 assert.equal(sessionPending.length,0); assert(!offline.some(item=>item.p==='expired-session'));
 console.log('PASS: 30-minute expiry prunes shared and session queues and survives retries');
+
+// Exercise the real withdrawal cleanup and a retry created before that withdrawal.
+const changeStart = source.indexOf('    function maybeEmitConsentChange(');
+const changeEnd = source.indexOf('\n    function ', changeStart + 1);
+const removed = [];
+const revokeScope = {consentGeneration: 0, pendingInteractions: ['private-click'], lastConsentSnapshot: 'true|full|cmp_allowed',
+    localStorage: {removeItem: key => removed.push(key)}, sessionStorage: {removeItem: key => removed.push(key)},
+    OFFLINE_REPLAY_KEY: 'slimstat_offline_replay', PENDING_SESSION_KEY: 'slimstat_pending_session',
+    currentSlimStatParams: () => ({}), slimstatConsentAllowed: () => ({allowed: true, mode: 'full'})};
+vm.createContext(revokeScope);
+vm.runInContext(source.slice(changeStart, changeEnd), revokeScope);
+revokeScope.maybeEmitConsentChange({allowed: false, mode: 'blocked', reason: 'cmp_denied'});
+assert.equal(revokeScope.consentGeneration, 1);
+assert.equal(revokeScope.pendingInteractions.length, 0);
+assert.deepEqual(removed.sort(), ['slimstat_offline_queue', 'slimstat_offline_replay', 'slimstat_pending_session'].sort());
+// A cached document cannot run template_redirect or see the HttpOnly cookie.
+const store = new Map(), withdrawals = [];
+let hour = 1;
+const cached = {...revokeScope, lastConsentSnapshot: null,
+    currentSlimStatParams: () => ({consent_integration: 'wp_consent_api', set_tracker_cookie: 'on', baseurl: '/blog/', resturl: '/wp-json/'}),
+    localStorage: {getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k)},
+    window: {}, Date: {now: () => hour * 3600000},
+    XMLHttpRequest: class {
+        open() {}
+        setRequestHeader() {}
+        send(body) { this.payload = JSON.parse(body); withdrawals.push(this); }
+        respond(status, body) { this.status = status; this.responseText = body; this.onload(); }
+    }};
+const sendStart = source.indexOf('    function sendConsentChangeToServer(');
+vm.runInNewContext(source.slice(sendStart, changeEnd), cached);
+const deny = () => cached.maybeEmitConsentChange({allowed: false, mode: 'blocked', reason: 'cmp_denied'});
+const denyOnLoad = () => { cached.lastConsentSnapshot = null; deny(); };
+const grant = () => cached.maybeEmitConsentChange({allowed: true, mode: 'full', reason: 'cmp_allowed'});
+deny();
+assert.equal(withdrawals.length, 0, 'a first-visit denial must stay silent');
+grant();
+deny(); // The CMP may reload immediately and block SlimStat on the next cached document.
+assert.equal(withdrawals.length, 1, 'pagehide withdrawal starts cleanup before the CMP reloads');
+assert.equal(withdrawals[0].payload.source, 'wp_consent_api');
+assert.equal(withdrawals[0].payload.parsed.statistics, 'deny');
+assert.equal(withdrawals[0].payload.pageview_id, undefined);
+withdrawals[0].respond(503, '{}');
+denyOnLoad();
+assert.equal(withdrawals.length, 2, 'retry a failed withdrawal on the next cached page');
+withdrawals[1].respond(200, '<html>cached error</html>');
+denyOnLoad();
+assert.equal(withdrawals.length, 2, 'a persistent outage must not cause a POST on every page');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 3);
+grant();
+withdrawals[2].respond(200, '{"ok":true}');
+denyOnLoad();
+assert.equal(withdrawals.length, 4, 'a late acknowledgement must not erase a later grant');
+withdrawals[3].respond(200, '{"ok":true}');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 4, 'stop after confirmed cleanup');
+grant();
+deny();
+withdrawals[4].respond(200, '{"ok":false}');
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'retry an unconfirmed same-page withdrawal');
+withdrawals[5].respond(200, '{"ok":true}');
+hour++;
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'successful retry clears the marker beyond the throttle window');
+cached.localStorage.getItem = () => { throw new Error('Storage disabled'); };
+denyOnLoad();
+assert.equal(withdrawals.length, 6, 'storage unavailable on first denial');
+cached.sendConsentChangeToServer('wp_consent_api', {statistics: 'deny'}, '123');
+assert.equal(withdrawals.length, 7, 'storage restrictions must not block an explicit withdrawal');
+console.log('PASS: cached withdrawals retry after failure, throttle outages and respect later grants');
+const processStart = source.indexOf('    function processQueueItem(');
+const processEnd = source.indexOf('\n    function ', processStart + 1);
+// processQueueItem asks the shared payloadBlocked() guard, so load it beside it.
+const blockedStart = source.indexOf('    function payloadBlocked(');
+const processSource = source.slice(blockedStart, source.indexOf('\n    function ', blockedStart + 1)) + source.slice(processStart, processEnd);
+vm.runInContext(processSource, revokeScope);
+let staleRejected = false;
+revokeScope.processQueueItem({consentGeneration: 0, payload: 'id=old&no=private'}, result => { staleRejected = result.rejected; });
+assert.equal(staleRejected, true, 'a later grant cannot revive a retry from before withdrawal');
+console.log('PASS: withdrawal clears pending/device data and rejects delayed retries after re-consent');
+
+scope.navigator = {globalPrivacyControl: true};
+assert.equal(scope.slimstatConsentAllowed({...settings, gdpr_enabled: 'off', respect_dnt: 'on'}, {}).allowed, false);
+console.log('PASS: Global Privacy Control blocks tracking even with consent mode disabled');
+
+// Deterministic races against the actual pageview preparation and transport code.
+async function preparationAndTransportRaces() {
+    const pageStart = source.indexOf('    function sendPageview(');
+    const pageEnd = source.indexOf('\n    // -------------------------- Consent Management', pageStart);
+    const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+    for (const phase of ['idle', 'library', 'load', 'get', 'unchanged', 'anonymous']) {
+        let mode = phase === 'anonymous' ? 'anonymous' : 'full';
+        let idleRun, resolveLibrary, resolveLoad, resolveGet, gets = 0, loads = 0;
+        const payloads = [], fingerprints = [];
+        const params = {id: null, set_tracker_cookie: 'on'};
+        const env = vm.createContext({
+            consentGeneration: 0, pageviewInProgress: false, inflightPageview: false,
+            pendingConsentUpgrade: null, lastPageviewPayload: '', lastPageviewSentAt: 0,
+            extractSlimStatParams() {}, currentSlimStatParams: () => params,
+            slimstatConsentAllowed: () => {
+                // The initial anonymous decision itself advances the generation.
+                if (phase === 'anonymous') env.consentGeneration = 1;
+                return {allowed: true, mode};
+            },
+            window: {requestIdleCallback: fn => { idleRun = fn; }},
+            SlimStat: {empty: value => !value}, isEmpty: value => !value,
+            buildPageviewBase: (p, allow) => 'action=slimtrack&res=page' + (allow ? '&sid=old-private-session' : ''),
+            buildSlimStatData: () => '&fh=' + (fingerprints.at(-1)?.visitorId || ''),
+            initFingerprintHash: value => fingerprints.push(value),
+            sendToServer: (payload, beacon, opts) => { payloads.push(payload); opts.onComplete(true); },
+            setTimeout: fn => fn(), clearSessionState() {}, PENDING_SESSION_KEY: 'pending',
+            loadFingerprintLibrary: () => new Promise(resolve => { resolveLibrary = resolve; }),
+        });
+        vm.runInContext(source.slice(pageStart, pageEnd), env);
+        env.sendPageview();
+        const revoke = () => { env.consentGeneration++; mode = 'anonymous'; };
+        if (phase === 'idle') revoke();
+        idleRun();
+        if (phase !== 'idle' && phase !== 'anonymous') {
+            if (phase === 'library') revoke();
+            resolveLibrary({load: () => { loads++; return new Promise(resolve => { resolveLoad = resolve; }); }});
+            await settle();
+        }
+        if (!['idle', 'anonymous', 'library'].includes(phase)) {
+            if (phase === 'load') revoke();
+            resolveLoad({get: () => { gets++; return new Promise(resolve => { resolveGet = resolve; }); }});
+            await settle();
+            if (phase !== 'load') {
+                if (phase === 'get') { revoke(); mode = 'full'; } // revoke then grant again
+                resolveGet({visitorId: 'old-private-fingerprint', components: {}});
+                await settle();
+            }
+        }
+        if (['idle', 'library', 'load', 'get'].includes(phase)) {
+            assert.equal(payloads.length, 0, `${phase}: no stale identity is sent`);
+            assert.equal(fingerprints.length, 0, `${phase}: no stale fingerprint is persisted`);
+            if (['idle', 'library'].includes(phase)) assert.equal(loads, 0, `${phase}: no fingerprint initialization starts`);
+            if (phase !== 'get') assert.equal(gets, 0, `${phase}: no fingerprint collection starts`);
+        } else {
+            assert.equal(payloads.length, 1, `${phase}: ordinary pageview still works`);
+            assert.equal(payloads[0].includes('sid='), phase === 'unchanged');
+        }
+        assert.equal(env.window.sendingSlimStatPageview, false, `${phase}: pageview lock released`);
+    }
+    for (const response of [{status: 500, body: ''}, {status: 403, body: ''}, {status: 200, body: '-101'}, {status: 200, body: '77.signed'}]) {
+        const requests = [], results = [];
+        const params = {id: '12.signed', ajaxurl_rest: '/rest', ajaxurl_ajax: '/ajax', is_logged_in: '1'};
+        const env = vm.createContext({
+            consentGeneration: 0, currentSlimStatParams: () => params,
+            slimstatConsentAllowed: () => ({allowed: true, mode: 'full'}),
+            shouldValidateIdWithXHR: () => false, isEmpty: value => !value,
+            buildTransportOrder: () => ['rest_pretty', 'ajax'],
+            XMLHttpRequest: function () { requests.push(this); this.open = () => {}; this.setRequestHeader = () => {}; this.send = () => {}; },
+            rememberTransportFailure() {}, rememberTransportSuccess() {},
+        });
+        vm.runInContext(processSource, env);
+        env.processQueueItem({consentGeneration: 0, payload: 'action=slimtrack&id=12.signed&fh=private', useBeacon: false}, result => results.push(result));
+        assert.equal(requests.length, 1);
+        env.consentGeneration++; // a withdrawal followed by a new grant
+        Object.assign(requests[0], {readyState: 4, status: response.status, responseText: response.body});
+        requests[0].onreadystatechange();
+        requests[0].onreadystatechange();
+        assert.equal(requests.length, 1, 'stale response cannot cause failover or stale-ID replay');
+        assert.equal(results.length, 1, 'stale completion delivered once');
+        assert.equal(results[0].rejected, true);
+        assert.equal(params.id, '12.signed', 'stale success cannot restore an identifier');
+    }
+    console.log('PASS: idle/fingerprint races, anonymous initial counts, revoked transport failover/recovery and stale success are covered');
+}
+preparationAndTransportRaces().catch(error => { console.error(error); process.exitCode = 1; });
+
+const setupSource = fs.readFileSync(`${__dirname}/e2e/helpers/setup.ts`, 'utf8');
+const configStart = setupSource.indexOf('function activePhpConfig(');
+const configEnd = setupSource.indexOf('\nexport function', configStart);
+const configScope = vm.createContext({});
+vm.runInContext(setupSource.slice(configStart, configEnd).replace('content: string): string', 'content)'), configScope);
+const cronPattern = /\bdefine\s*\(\s*['"]DISABLE_WP_CRON['"]\s*,\s*true\s*\)/i;
+for (const comment of ["// define('DISABLE_WP_CRON', true);", "# define('DISABLE_WP_CRON', true);", "/* define('DISABLE_WP_CRON', true); */"]) {
+    assert.equal(cronPattern.test(configScope.activePhpConfig(comment)), false, 'commented cron definition is inactive');
+}
+assert.equal(cronPattern.test(configScope.activePhpConfig("define( 'DISABLE_WP_CRON', true );")), true);
+assert.equal(configScope.activePhpConfig("define('URL', 'https://example.test/#path');"), "define('URL', 'https://example.test/#path');");
+console.log('PASS: wp-config cron detection ignores comments and preserves quoted URL values');
+
+// A CMP can suppress the analytics REST URL after withdrawal (FAZ returns an empty 200).
+async function blockedWithdrawalFallback() {
+    const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+    for (const transport of ['fetch', 'xhr']) {
+        for (const failure of ['empty', 'http', 'network']) {
+            const requests = [], values = new Map([['slimstat_consent_cleanup:/', '1']]);
+            let mode = 'blocked';
+            const env = vm.createContext({
+                currentSlimStatParams: () => ({resturl:'/wp-json/', ajaxurl_ajax:'/blog/wp-admin/admin-ajax.php'}),
+                slimstatConsentAllowed: () => ({mode}),
+                localStorage: {getItem:k=>values.get(k), setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k)},
+                Date, window: {},
+                XMLHttpRequest: class {
+                    open(method, url) { this.url=url; }
+                    setRequestHeader() {}
+                    send(body) { this.body=body; requests.push(this); }
+                    respond(status, text) { this.status=status;this.responseText=text;this.onload(); }
+                },
+            });
+            if (transport === 'fetch') {
+                env.fetch = env.window.fetch = (url, options) => {
+                    if (url.endsWith('admin-ajax.php')) return new Promise(resolve => requests.push({url, body:options.body, keepalive:options.keepalive, respond:(status,text)=>resolve({ok:status===200,json:()=>Promise.resolve(JSON.parse(text))})}));
+                    return failure === 'network' ? Promise.reject(new Error('blocked')) : Promise.resolve({ok:failure!=='http', json:()=>Promise.reject(new Error('empty response'))});
+                };
+            }
+            vm.runInContext(source.slice(sendStart, source.indexOf('    function emitConsentEvent(',sendStart)), env);
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'deny'}, '123.private');
+            if (transport === 'xhr') {
+                if (failure === 'network') requests[0].onerror(); else requests[0].respond(failure==='http'?503:200,'');
+            }
+            await settle();
+            const fallback = requests.at(-1);
+            assert.equal(fallback?.url, '/blog/wp-admin/admin-ajax.php', `${transport}/${failure} must reach deletion-only AJAX`);
+            assert.equal(fallback.body, 'action=slimstat_consent_revoked', 'cleanup never carries analytics or a grant');
+            if (transport === 'fetch') assert.equal(fallback.keepalive, true, 'cleanup survives a CMP reload');
+            fallback.respond(200, '{"success":true}');
+            await settle();
+            assert.equal(values.size, 0, 'acknowledged deletion clears the retry marker');
+            mode = 'full';
+            const previous = requests.length;
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'allow'}, '123.private');
+            if (transport === 'xhr') requests.at(-1).respond(503,'');
+            await settle();
+            assert.equal(requests.length, previous+(transport==='xhr'?1:0), 'failed grants cannot call revocation fallback');
+            mode = 'blocked';
+            const beforeRegrant = requests.length;
+            env.sendConsentChangeToServer('wp_consent_api', {statistics:'deny'}, null);
+            mode = 'full';
+            if (transport === 'xhr') requests.at(-1).respond(503,'');
+            await settle();
+            assert.equal(requests.length, beforeRegrant+(transport==='xhr'?1:0), 'a later grant cancels an unstarted cleanup fallback');
+
+        }
+    }
+    console.log('PASS: blocked/empty/error REST withdrawals fall back only to deletion-only AJAX');
+}
+blockedWithdrawalFallback().catch(error => { console.error(error); process.exitCode = 1; });
