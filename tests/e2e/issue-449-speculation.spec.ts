@@ -123,7 +123,11 @@ echo wp_json_encode($results);
 });
 
 test('commerce attribution preserves document identity, upgrade rows and concurrent callbacks @compat', async () => {
-  const result = JSON.parse(runWordPressFixture(`<?php
+  const [savedState] = await getPool().execute(
+    "SELECT option_value, autoload FROM wp_options WHERE option_name = 'slimstat_ecommerce_state'"
+  ) as any;
+  try {
+    const result = JSON.parse(runWordPressFixture(`<?php
 if (DB_NAME !== 'tests-wordpress') throw new RuntimeException('Disposable tests-wordpress required');
 if (!function_exists('wc_get_page_id')) { function wc_get_page_id($page) { return 9; } }
 $marker = 'prefetch-identity-' . uniqid();
@@ -139,11 +143,12 @@ $settings = array_merge(wp_slimstat::$settings, [
 ]);
 $cases = ['plain_product','plain_checkout','plain_wrong_document','same_document','localized_pending','localized_eligible',
   'legacy_product','legacy_checkout','legacy_unused','legacy_invalid_cookie','legacy_excluded','legacy_expired','legacy_wrong_query',
-  'race_activated','race_deleted','race_resource_changed','race_unmarked','race_newer_page','race_still_pending','race_consent_withdrawn'];
+  'race_activated','race_newer_same_document','race_write_failure','race_deleted','race_resource_changed','race_unmarked','race_newer_page','race_still_pending','race_consent_withdrawn'];
 $results = []; $ids = [];
 try {
  foreach (['on','off'] as $ignore) foreach ($cases as $case) {
   $db->delete($table, ['user_agent'=>$marker]);
+  $caseStart=count($ids);
   wp_slimstat::$settings = array_merge($settings, ['ignore_prefetch'=>$ignore]);
   foreach (['HTTP_SEC_PURPOSE','HTTP_PURPOSE','HTTP_X_MOZ','HTTP_X_PURPOSE'] as $header) unset($_SERVER[$header]);
   $_SERVER = array_merge($_SERVER, ['HTTP_USER_AGENT'=>'Mozilla/5.0', 'REMOTE_ADDR'=>'192.0.2.1', 'REQUEST_METHOD'=>'POST']);
@@ -174,9 +179,10 @@ try {
   if ($case==='legacy_excluded') wp_slimstat::$settings['ignore_resources']='/*';
   $updates=0;
   $race=null;
-  $race=static function ($sql) use (&$race,&$updates,&$ids,$case,$db,$table,$id,$row) {
+  $race=static function ($sql) use (&$race,&$updates,&$ids,$case,$db,$table,$id,$row,$resource) {
     if (strpos($sql,"UPDATE {$table} SET notes = CONCAT(notes,")!==0) return $sql;
     $updates++; remove_filter('query',$race);
+    if ($case==='race_write_failure') return "UPDATE {$table} SET missing_activation_marker=1 WHERE id={$id}";
     if ($case==='race_still_pending') return "UPDATE {$table} SET notes=notes WHERE id={$id}";
     if ($case==='race_deleted') $db->delete($table,['id'=>$id]);
     elseif ($case==='race_unmarked') $db->update($table,['notes'=>'[pre:yes]'],['id'=>$id]);
@@ -185,8 +191,8 @@ try {
       if ($case==='race_resource_changed') $values['resource']='/other/';
       if (false===$db->update($table,$values,['id'=>$id])) throw new RuntimeException($db->last_error);
       if ($case==='race_consent_withdrawn') { wp_slimstat::$settings['gdpr_enabled']='on'; wp_slimstat::$settings['use_slimstat_banner']='on'; }
-      if ($case==='race_newer_page') {
-        $other=$row; $other['dt']++; $other['resource']='/other/'; $other['notes']='[ec:eligible]';
+      if (in_array($case,['race_newer_page','race_newer_same_document'],true)) {
+        $other=$row; $other['dt']++; $other['resource']=$case==='race_newer_page'?'/other/':$resource; $other['notes']='[ec:eligible]';
         if (false===$db->insert($table,$other)) throw new RuntimeException($db->last_error);
         $ids[]=(int)$db->insert_id;
       }
@@ -194,14 +200,24 @@ try {
     return $sql;
   };
   if (strpos($case,'race_')===0) add_filter('query',$race);
-  try { \\SlimStat\\Ecommerce\\Integration::cart('fixture',42); } finally { remove_filter('query',$race); }
-  $accepted=in_array($case,['plain_product','plain_checkout','same_document','localized_pending','localized_eligible','legacy_product','legacy_checkout','race_activated'],true);
+  if ($case==='race_write_failure') {
+    $state=get_option(\\SlimStat\\Ecommerce\\Integration::STATE,[]); unset($state['error']);
+    update_option(\\SlimStat\\Ecommerce\\Integration::STATE,$state,false);
+  }
+  $suppressed=$db->suppress_errors();
+  try { \\SlimStat\\Ecommerce\\Integration::cart('fixture',42); }
+  finally { remove_filter('query',$race); $db->suppress_errors($suppressed); }
+  $accepted=in_array($case,['plain_product','plain_checkout','same_document','localized_pending','localized_eligible','legacy_product','legacy_checkout','race_activated','race_newer_same_document'],true);
   $expected=$accepted?($case==='same_document'?$ordinary:$id):0;
-  $eventIds=array_map('intval',$db->get_col($db->prepare("SELECT id FROM {$events} WHERE id IN (%d,%d) AND event_description='ecommerce_add_to_cart'",$id,$ordinary)));
+  if ($case==='race_newer_same_document') $expected=(int)end($ids);
+  // Include every row created by this case, even a concurrent or subsequently deleted row.
+  $caseIds=implode(',',array_map('intval',array_slice($ids,$caseStart)));
+  $eventIds=array_map('intval',$db->get_col("SELECT id FROM {$events} WHERE id IN ({$caseIds}) AND event_description='ecommerce_add_to_cart' ORDER BY id"));
   $notes=$db->get_var($db->prepare("SELECT notes FROM {$table} WHERE id=%d",$id));
   $results[]=['case'=>$case,'ignore'=>$ignore,'events'=>$eventIds,'expected'=>$expected?[$expected]:[],
     'stage'=>$accepted && $case!=='same_document' ? strpos((string)$notes,'[ec:'.($checkout?'checkout':'product').']')!==false : true,
-    'preference'=>$case!=='same_document'||$notes===$before,'race_once'=>strpos($case,'race_')!==0||$updates===1];
+    'failure_reported'=>$case!=='race_write_failure'||!empty(get_option(\\SlimStat\\Ecommerce\\Integration::STATE)['error']),
+    'preference'=>!in_array($case,['same_document','race_write_failure'],true)||$notes===$before,'race_once'=>strpos($case,'race_')!==0||$updates===1];
  }
 } finally {
  if ($ids) $db->query("DELETE FROM {$events} WHERE id IN (".implode(',',array_map('intval',$ids)).")");
@@ -209,13 +225,24 @@ try {
 }
 echo wp_json_encode($results);
 `));
-  expect(result).toHaveLength(40);
-  for (const row of result) {
-    const label = `${row.case} ignore_prefetch=${row.ignore}`;
-    expect.soft(row.events, label).toEqual(row.expected);
-    expect.soft(row.stage, label).toBe(true);
-    expect.soft(row.preference, label).toBe(true);
-    expect.soft(row.race_once, label).toBe(true);
+    expect(result).toHaveLength(44);
+    for (const row of result) {
+      const label = `${row.case} ignore_prefetch=${row.ignore}`;
+      expect.soft(row.events, label).toEqual(row.expected);
+      expect.soft(row.failure_reported, label).toBe(true);
+      expect.soft(row.stage, label).toBe(true);
+      expect.soft(row.preference, label).toBe(true);
+      expect.soft(row.race_once, label).toBe(true);
+    }
+  } finally {
+    if (savedState.length) {
+      await getPool().execute(
+        "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('slimstat_ecommerce_state', ?, ?) ON DUPLICATE KEY UPDATE option_value = VALUES(option_value), autoload = VALUES(autoload)",
+        [savedState[0].option_value, savedState[0].autoload]
+      );
+    } else {
+      await getPool().execute("DELETE FROM wp_options WHERE option_name = 'slimstat_ecommerce_state'");
+    }
   }
 });
 
