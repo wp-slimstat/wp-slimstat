@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-20T07:34:29+00:00\n"
+"POT-Creation-Date: 2026-12-20T08:27:11+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1561,6 +1561,10 @@ msgid "The \"SlimStat Analytics - Custom DB\" addon is active but uses your Word
 msgstr ""
 
 #: admin/index.php:2882
+msgid "Explore your new insights"
+msgstr ""
+
+#: admin/index.php:2882
 msgid "Explore What's New"
 msgstr ""
 
@@ -1580,15 +1584,15 @@ msgid "Activate Pro"
 msgstr ""
 
 #: admin/index.php:2891
-msgid "Page Trends"
+msgid "28-day trends"
 msgstr ""
 
 #: admin/index.php:2892
-msgid "Live Activity"
+msgid "Live activity"
 msgstr ""
 
 #: admin/index.php:2893
-msgid "Time to Order"
+msgid "Time to order"
 msgstr ""
 
 #: admin/index.php:2893
@@ -1598,15 +1602,15 @@ msgid "WooCommerce"
 msgstr ""
 
 #: admin/index.php:2895
-msgid "Dashboard Summary"
+msgid "Today’s traffic"
 msgstr ""
 
 #: admin/index.php:2896
-msgid "Page Insights"
+msgid "Page performance"
 msgstr ""
 
 #: admin/index.php:2897
-msgid "Order Insights"
+msgid "Order visits"
 msgstr ""
 
 #. translators: %s: the installed SlimStat version.
@@ -1616,7 +1620,11 @@ msgid "What's New in SlimStat %s"
 msgstr ""
 
 #: admin/index.php:2903
-msgid "Better insights, right where you work."
+msgid "Spot trends. Follow live activity."
+msgstr ""
+
+#: admin/index.php:2903
+msgid "Your traffic, right where you work."
 msgstr ""
 
 #: admin/index.php:2913

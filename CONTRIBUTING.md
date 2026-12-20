@@ -115,7 +115,7 @@ For the full release workflow, run `/release-wp-slimstat`.
 ### Release banner acceptance
 
 Before every release, review the Dashboard/Plugins announcement against the new
-changelog. Keep the compact white announcement with a subtle SlimStat accent,
+changelog. Keep the compact, lightly rose-tinted announcement with a subtle SlimStat accent,
 a version line, one benefit-led headline and up to three inline highlights.
 Use a discovery-first action and a quieter Pro link; avoid cards, large buttons
 and descriptive paragraphs. Target 100–150px on desktop, with natural wrapping

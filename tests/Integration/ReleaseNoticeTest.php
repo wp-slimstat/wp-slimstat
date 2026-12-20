@@ -45,12 +45,12 @@ class ReleaseNoticeTest extends IntegrationTestCase
     public function test_release_copy_and_links_distinguish_new_pro_features_from_free(): void
     {
         $html = $this->render();
-        foreach (["What's New in SlimStat 6.1.5", 'Better insights, right where you work.', 'Dashboard Summary', 'Page Insights', 'Order Insights', 'WooCommerce', "Explore What's New", 'Discover Pro', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-5"'] as $copy) {
+        foreach (["What's New in SlimStat 6.1.5", 'Your traffic, right where you work.', 'Today’s traffic', 'Page performance', 'Order visits', 'WooCommerce', "Explore What's New", 'Discover Pro', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-5"'] as $copy) {
             $this->assertStringContainsString($copy, $html);
         }
         $this->assertStringNotContainsString('class="slimstat-release-feature"', $html);
         $this->assertSame(0, substr_count($html, 'class="slimstat-release-badge"'));
-        $this->assertStringNotContainsString('Page Trends', $html);
+        $this->assertStringNotContainsString('28-day trends', $html);
         $this->assertStringContainsString('#ss-pro-new-insights', $html);
         $this->assertStringContainsString('https://wp-slimstat.com/pricing/?utm_source=wp-slimstat', $html);
         $this->assertStringContainsString('utm_campaign=release-6-1-5', $html);
@@ -62,18 +62,18 @@ class ReleaseNoticeTest extends IntegrationTestCase
     public function test_customers_get_discovery_or_recovery_instead_of_a_purchase_pitch(): void
     {
         $html = $this->render(true);
-        foreach (['Page Trends', 'Live Activity', 'Time to Order', 'WooCommerce'] as $copy) {
+        foreach (['Spot trends. Follow live activity.', 'Explore your new insights', '28-day trends', 'Live activity', 'Time to order', 'WooCommerce'] as $copy) {
             $this->assertStringContainsString($copy, $html);
         }
         $this->assertSame(3, substr_count($html, 'class="slimstat-release-badge"'));
-        $this->assertStringNotContainsString('Dashboard Summary', $html);
+        $this->assertStringNotContainsString('Today’s traffic', $html);
         $this->assertStringContainsString('Manage your Pro account', $html);
         $this->assertStringNotContainsString('Discover Pro', $html);
         \Patchwork\redefine('SlimStat\\Services\\ProLicense::action', static fn() => ['Activate license', 'https://example.test/wp-admin/admin.php?page=slimconfig&tab=8', false]);
         $locked = $this->render();
         $this->assertStringContainsString('Activate license', $locked);
-        $this->assertStringContainsString('Dashboard Summary', $locked);
-        $this->assertStringNotContainsString('Page Trends', $locked);
+        $this->assertStringContainsString('Today’s traffic', $locked);
+        $this->assertStringNotContainsString('28-day trends', $locked);
         $this->assertStringContainsString("Explore What's New", $locked);
         $this->assertStringContainsString('page=slimconfig', $locked);
         $this->assertStringNotContainsString('Discover Pro', $locked);
