@@ -26,6 +26,7 @@
 .ss-ec-heading, .ss-ec-toolbar, .ss-ec-chart figcaption, .ss-ec-card-heading, .ss-ec-rank-heading, .ss-ec-report-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ss-ec-heading { justify-content: flex-end; margin-bottom: 16px; }
 .ss-ec-refresh-line { flex-shrink: 0; font-size: 12px; color: var(--ss-text-muted); }
+.ss-ec-refresh-line a { text-decoration: underline; }
 .ss-ec-toolbar { justify-content: flex-start; flex-wrap: wrap; color: var(--ss-text-muted); font-size: 12px; margin: 12px 0; }
 .ss-ec-toolbar > a { margin-inline-start: auto; }
 .ss-ec-compare { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ss-text-muted); }
