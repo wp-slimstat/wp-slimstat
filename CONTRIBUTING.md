@@ -115,14 +115,19 @@ For the full release workflow, run `/release-wp-slimstat`.
 ### Release banner acceptance
 
 Before every release, review the Dashboard/Plugins announcement against the new
-changelog. Keep the approved red/pink three-card composition and select up to
-three verified user-facing benefits, favoring new or substantially improved
-features. Existing high-value Pro features may fill unused slots; never label
-an existing feature as new. Preserve accurate Free/Pro labels and prerequisites.
+changelog. Keep the compact white announcement with a subtle SlimStat accent,
+a version line, one benefit-led headline and up to three inline highlights.
+Use a discovery-first action and a quieter Pro link; avoid cards, large buttons
+and descriptive paragraphs. Target 100–150px on desktop, with natural wrapping
+on smaller screens. Favor new or substantially improved features. Existing
+high-value Pro features may fill unused slots; never label an existing feature
+as new. Lead with features available to the current edition: Free users should
+learn what they can use now, while licensed Pro users see their added detail.
+Preserve accurate Free/Pro labels and prerequisites.
 Update `wp_slimstat_admin::RELEASE_NOTICE_VERSION` only after reviewing the copy;
 the source gate fails if it differs from the plugin version.
 
-Verify the plans and customer destinations and their campaign parameters.
+Verify the discovery, plans and customer destinations and their campaign parameters.
 Licensed customers get discovery; inactive/locked customers get activation or
 recovery. Re-run `ReleaseNoticeTest` and `release-notice.spec.ts`: successful
 saved update, 14-day expiry, no timer writes on render, user/site/version dismissal,
