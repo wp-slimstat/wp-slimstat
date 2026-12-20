@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { fixtureScript } from './helpers';
+import { acceptAnalytics, fixtureScript } from './helpers';
 const fixture = JSON.parse(readFileSync(process.env.FORMS_QA_FIXTURE!, 'utf8'));
 async function purchase(mode: string, args: string[] = []) {
   const out=await fixtureScript('tests/forms/purchase.php',[mode,...args]);
@@ -13,7 +13,7 @@ if(process.env.FORMS_QA_PRO==='1') test('Confirmed form to real WooCommerce chec
   try {
     const store=await purchase('seed');
     await page.goto('/?page_id='+fixture.page);
-    await page.waitForFunction(()=>!!(window as any).SlimStatParams?.id);
+    await acceptAnalytics(page);
     const id=parseInt(await page.evaluate(()=>(window as any).SlimStatParams.id),10);
     await page.locator('[name="your-name"]').fill('Purchase QA');
     await page.locator('[name="your-email"]').fill(store.email);

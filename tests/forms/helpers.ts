@@ -1,3 +1,4 @@
+import { expect, type Page } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { resolve } from 'node:path';
@@ -13,4 +14,11 @@ export async function snapshot(key: string, id: number) {
   const line = stdout.split('\n').find(line=>line.startsWith('FORMS_QA_JSON:'));
   if (!line) throw new Error('The isolated database reader returned no result.');
   return JSON.parse(line.slice('FORMS_QA_JSON:'.length));
+}
+
+export async function acceptAnalytics(page: Page) {
+  const context = page.locator('input[name="_slimstat_context"]').first();
+  await expect(context).toHaveCount(0);
+  await page.locator('.slimstat-gdpr-accept').click();
+  await expect(context).toHaveValue(/^[1-9][0-9]*\.[a-f0-9]{64}$/);
 }

@@ -2,6 +2,7 @@
 /** Provision public builder fixtures only in a disposable database. @license GPL-2.0-or-later */
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! preg_match( '/^test_form_analytics_/', DB_NAME ) ) { throw new RuntimeException( 'Use a disposable Form Analytics site.' ); }
 wp_set_current_user( 1 );
+require __DIR__ . '/consent.php';
 if ( ! \SlimStat\Forms\Store::setup() ) { throw new RuntimeException( 'Form Analytics schema setup failed.' ); }
 $form = WPCF7_ContactForm::get_template();
 $form->set_title( 'Ask about a project' );

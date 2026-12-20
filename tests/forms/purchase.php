@@ -7,19 +7,11 @@ define('SLIMSTAT_E2E_TESTING', true);
 $fixture_mode = $mode;
 $fixture_run = 'forms-purchase-qa';
 if ('seed' === $mode) {
-    update_option('slimstat_forms_qa_previous_settings', wp_slimstat::$settings, false);
-    wp_slimstat::$settings['set_tracker_cookie']='on';
-    wp_slimstat::update_option('set_tracker_cookie','on');
     SlimStat\Ecommerce\Integration::setup();
     SlimStat\Ecommerce\Integration::import();
 }
 if ('confirm' !== $mode) {
     ob_start(); require dirname(__DIR__).'/e2e/helpers/woocommerce-store.php'; $json=ob_get_clean();
-    if ('cleanup' === $mode) {
-        $previous=get_option('slimstat_forms_qa_previous_settings',[]);
-        if (isset($previous['set_tracker_cookie'])) wp_slimstat::update_option('set_tracker_cookie',$previous['set_tracker_cookie']);
-        delete_option('slimstat_forms_qa_previous_settings');
-    }
     echo 'FORMS_PURCHASE_JSON:'.$json."\n";
     return;
 }

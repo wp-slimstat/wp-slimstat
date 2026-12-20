@@ -1,13 +1,13 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { fixtureScript, snapshot } from './helpers';
+import { acceptAnalytics, fixtureScript, snapshot } from './helpers';
 const fixture = JSON.parse(readFileSync(process.env.FORMS_QA_FIXTURE!, 'utf8'));
 for (const [mode, bit] of [['spam',16], ['failed',32]] as const) {
   test('CF7 '+mode+' never becomes a successful submission', async ({page})=>{
     await fixtureScript('tests/forms/outcome-mode.php', [mode]);
     try {
       await page.goto('/?page_id='+fixture.page);
-      await page.waitForFunction(()=>!!(window as any).SlimStatParams?.id);
+      await acceptAnalytics(page);
       const id=parseInt(await page.evaluate(()=>(window as any).SlimStatParams.id),10);
       await page.locator('[name="your-name"]').fill('Outcome QA');
       await page.locator('[name="your-email"]').fill('qa@example.com');

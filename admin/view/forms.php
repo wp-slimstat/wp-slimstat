@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! Report::canView() ) {
 	return; }
 // This template requires the display state prepared by Report::view().
-if ( ! isset( $tab, $base, $active, $ready, $enabled, $tracking, $saved, $form, $days, $failed, $selection_error ) ) {
+if ( ! isset( $tab, $base, $active, $ready, $enabled, $tracking, $missing_source, $saved, $form, $days, $failed, $selection_error ) ) {
 	return; }
 ?>
 <?php if ( 'setup' === $tab ) : ?>
@@ -52,10 +52,17 @@ else :
 	<?php endif; ?>
 	<?php if ( ! $enabled || ! $tracking ) : ?>
 		<div class="ss-forms-state" role="status"><strong><?php esc_html_e( 'New form activity is paused', 'wp-slimstat' ); ?></strong><p><?php esc_html_e( 'Your saved reports are still available. Resume tracking when you are ready to collect new activity.', 'wp-slimstat' ); ?> <a href="<?php echo esc_url( $tracking ? add_query_arg( 'tab', 'setup', $base ) : admin_url( 'admin.php?page=slimconfig' ) ); ?>"><?php esc_html_e( 'Review tracking settings', 'wp-slimstat' ); ?></a></p></div>
+	<?php elseif ( $missing_source ) : ?>
+		<div class="ss-forms-state" role="status">
+			<strong><?php esc_html_e( 'Form Analytics needs a consent source', 'wp-slimstat' ); ?></strong>
+			<p><?php esc_html_e( 'Your forms still work. To record form activity, connect a consent banner and test it as a visitor.', 'wp-slimstat' ); ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=slimconfig&tab=9' ) ); ?>"><?php esc_html_e( 'Review privacy settings', 'wp-slimstat' ); ?></a>
+			</p>
+		</div>
 	<?php endif; ?>
 	<?php if ( 'setup' === $tab ) : ?>
 		<section aria-labelledby="ss-forms-setup">
-			<h2 id="ss-forms-setup"><?php echo esc_html( $ready && $enabled && $tracking ? __( 'Ready to collect form activity', 'wp-slimstat' ) : __( 'Set up form tracking', 'wp-slimstat' ) ); ?></h2>
+			<h2 id="ss-forms-setup"><?php echo esc_html( $ready && $active && $enabled && $tracking && ! $missing_source ? __( 'Ready to collect form activity', 'wp-slimstat' ) : __( 'Set up form tracking', 'wp-slimstat' ) ); ?></h2>
 			<p><?php esc_html_e( 'Supported forms connect automatically. You do not need API keys, tracking code, or field mapping.', 'wp-slimstat' ); ?></p>
 			<form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post" class="ss-forms-setting">
 				<input type="hidden" name="action" value="slimstat_forms_toggle" /><?php wp_nonce_field( 'slimstat_forms_toggle' ); ?>
@@ -82,7 +89,7 @@ else :
 		</section>
 		<section aria-labelledby="ss-forms-privacy"><h2 id="ss-forms-privacy"><?php esc_html_e( 'Your existing privacy settings apply', 'wp-slimstat' ); ?></h2>
 			<p><?php esc_html_e( 'SlimStat records form activity, never the answers people enter. It follows your consent requirements, tracking exclusions, and data retention settings. Activity without the required consent is not included.', 'wp-slimstat' ); ?></p>
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=slimconfig' ) ); ?>"><?php esc_html_e( 'Review SlimStat privacy and retention settings', 'wp-slimstat' ); ?></a>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=slimconfig&tab=9' ) ); ?>"><?php esc_html_e( 'Review SlimStat privacy and retention settings', 'wp-slimstat' ); ?></a>
 		</section>
 		<details><summary><?php esc_html_e( 'Why is my form missing?', 'wp-slimstat' ); ?></summary><ol><li><?php esc_html_e( 'Confirm that your form plugin is listed above and the form is published.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'Open the form page in a private browser window. Give analytics consent if your site asks for it.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'Bring the form into view, then refresh this report after about 30 seconds. Visits excluded by your SlimStat settings will not appear.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'If you recently enabled tracking, clear your page cache so visitors receive the updated form.', 'wp-slimstat' ); ?></li></ol></details>
 	<?php endif; ?>

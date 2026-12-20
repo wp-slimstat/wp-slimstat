@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-20T02:43:01+00:00\n"
+"POT-Creation-Date: 2026-12-20T02:54:10+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -3364,164 +3364,178 @@ msgstr ""
 msgid "Review tracking settings"
 msgstr ""
 
-#: admin/view/forms.php:58
-msgid "Ready to collect form activity"
+#: admin/view/forms.php:57
+msgid "Form Analytics needs a consent source"
 msgstr ""
 
 #: admin/view/forms.php:58
-msgid "Set up form tracking"
+msgid "Your forms still work. To record form activity, connect a consent banner and test it as a visitor."
 msgstr ""
 
 #: admin/view/forms.php:59
+#: wp-slimstat.php:608
+#: wp-slimstat.php:629
+msgid "Review privacy settings"
+msgstr ""
+
+#: admin/view/forms.php:65
+msgid "Ready to collect form activity"
+msgstr ""
+
+#: admin/view/forms.php:65
+msgid "Set up form tracking"
+msgstr ""
+
+#: admin/view/forms.php:66
 msgid "Supported forms connect automatically. You do not need API keys, tracking code, or field mapping."
 msgstr ""
 
-#: admin/view/forms.php:62
+#: admin/view/forms.php:69
 msgid "Collect form activity"
 msgstr ""
 
-#: admin/view/forms.php:63
+#: admin/view/forms.php:70
 msgid "Turning this off pauses new activity. It does not delete saved reports or change how your forms work."
 msgstr ""
 
-#: admin/view/forms.php:64
+#: admin/view/forms.php:71
 msgid "Save setting"
 msgstr ""
 
-#: admin/view/forms.php:67
+#: admin/view/forms.php:74
 msgid "Available integrations"
 msgstr ""
 
-#: admin/view/forms.php:68
+#: admin/view/forms.php:75
 msgid "All supported integrations are included in Free. A form appears in Reports after SlimStat records its first tracked visit."
 msgstr ""
 
-#: admin/view/forms.php:76
+#: admin/view/forms.php:83
 msgid "Plugin detected"
 msgstr ""
 
-#: admin/view/forms.php:80
+#: admin/view/forms.php:87
 msgid "No supported form plugin is active. Activate a supported form plugin, publish a form, then return here."
 msgstr ""
 
-#: admin/view/forms.php:80
+#: admin/view/forms.php:87
 msgid "Manage form plugins"
 msgstr ""
 
-#: admin/view/forms.php:81
+#: admin/view/forms.php:88
 msgid "Which plugins can connect?"
 msgstr ""
 
-#: admin/view/forms.php:81
+#: admin/view/forms.php:88
 msgid "An available integration is not proof of a successful submission. SlimStat records completion only when the form plugin confirms it."
 msgstr ""
 
-#: admin/view/forms.php:83
+#: admin/view/forms.php:90
 msgid "Your existing privacy settings apply"
 msgstr ""
 
-#: admin/view/forms.php:84
+#: admin/view/forms.php:91
 msgid "SlimStat records form activity, never the answers people enter. It follows your consent requirements, tracking exclusions, and data retention settings. Activity without the required consent is not included."
 msgstr ""
 
-#: admin/view/forms.php:85
+#: admin/view/forms.php:92
 msgid "Review SlimStat privacy and retention settings"
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:94
 msgid "Why is my form missing?"
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:94
 msgid "Confirm that your form plugin is listed above and the form is published."
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:94
 msgid "Open the form page in a private browser window. Give analytics consent if your site asks for it."
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:94
 msgid "Bring the form into view, then refresh this report after about 30 seconds. Visits excluded by your SlimStat settings will not appear."
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:94
 msgid "If you recently enabled tracking, clear your page cache so visitors receive the updated form."
 msgstr ""
 
-#: admin/view/forms.php:90
+#: admin/view/forms.php:97
 msgid "Form tracking is not ready yet"
 msgstr ""
 
-#: admin/view/forms.php:90
+#: admin/view/forms.php:97
 msgid "SlimStat could not prepare storage for form activity. Your forms still work. Retry setup; if this continues, ask your host to check database permissions and SlimStat migration settings."
 msgstr ""
 
-#: admin/view/forms.php:90
+#: admin/view/forms.php:97
 msgid "Retry form tracking setup"
 msgstr ""
 
-#: admin/view/forms.php:95
+#: admin/view/forms.php:102
 msgid "← All forms"
 msgstr ""
 
-#: admin/view/forms.php:97
+#: admin/view/forms.php:104
 msgid "Adjust your report selection"
 msgstr ""
 
-#: admin/view/forms.php:99
+#: admin/view/forms.php:106
 msgid "This report could not load"
 msgstr ""
 
-#: admin/view/forms.php:99
+#: admin/view/forms.php:106
 msgid "The database did not return form activity. Refresh this page. If the problem continues, ask your host to check the analytics database connection."
 msgstr ""
 
-#: admin/view/forms.php:101
+#: admin/view/forms.php:108
 msgid "Your next form visit starts the story"
 msgstr ""
 
-#: admin/view/forms.php:101
+#: admin/view/forms.php:108
 msgid "No form activity is available for this period. Once visitors see a supported form, you can follow their progress here."
 msgstr ""
 
-#: admin/view/forms.php:101
+#: admin/view/forms.php:108
 msgid "Check setup and privacy"
 msgstr ""
 
-#: admin/view/forms.php:104
+#: admin/view/forms.php:111
 msgid "Which forms get completed?"
 msgstr ""
 
-#: admin/view/forms.php:104
+#: admin/view/forms.php:111
 msgid "Choose a form to see where visitors stop and what to check next."
 msgstr ""
 
-#: admin/view/forms.php:104
+#: admin/view/forms.php:111
 msgid "Confirmed by your form plugins"
 msgstr ""
 
 #. translators: %s: Number of visits that completed a form.
-#: admin/view/forms.php:108
+#: admin/view/forms.php:115
 #, php-format
 msgid "%s completed"
 msgstr ""
 
-#: admin/view/forms.php:112
+#: admin/view/forms.php:119
 msgid "All recorded forms"
 msgstr ""
 
-#: admin/view/forms.php:113
+#: admin/view/forms.php:120
 msgid "Each form is counted once per tracked visit. Completed means the form plugin confirmed success; it does not mean a qualified lead or a sale."
 msgstr ""
 
-#: admin/view/forms.php:114
+#: admin/view/forms.php:121
 #: src/Forms/Integration.php:15
 #: src/Forms/Store.php:410
 msgid "Form"
 msgstr ""
 
-#: admin/view/forms.php:114
-#: admin/view/forms.php:135
+#: admin/view/forms.php:121
+#: admin/view/forms.php:142
 #: admin/view/partials/forms-detail.php:23
 #: admin/view/partials/forms-detail.php:61
 #: admin/view/partials/forms-detail.php:66
@@ -3532,16 +3546,16 @@ msgstr ""
 msgid "Seen"
 msgstr ""
 
-#: admin/view/forms.php:114
-#: admin/view/forms.php:135
+#: admin/view/forms.php:121
+#: admin/view/forms.php:142
 #: admin/view/partials/forms-detail.php:24
 #: admin/view/partials/forms-trend.php:36
 #: src/Forms/Store.php:437
 msgid "Started"
 msgstr ""
 
-#: admin/view/forms.php:114
-#: admin/view/forms.php:135
+#: admin/view/forms.php:121
+#: admin/view/forms.php:142
 #: admin/view/partials/forms-detail.php:25
 #: admin/view/partials/forms-trend.php:15
 #: admin/view/partials/forms-trend.php:31
@@ -3551,8 +3565,8 @@ msgstr ""
 msgid "Completed"
 msgstr ""
 
-#: admin/view/forms.php:114
-#: admin/view/forms.php:135
+#: admin/view/forms.php:121
+#: admin/view/forms.php:142
 #: admin/view/partials/forms-detail.php:29
 #: admin/view/partials/forms-detail.php:61
 #: admin/view/partials/forms-detail.php:66
@@ -3560,31 +3574,31 @@ msgstr ""
 msgid "Completion rate"
 msgstr ""
 
-#: admin/view/forms.php:129
+#: admin/view/forms.php:136
 msgid "Showing the 100 most active forms in this period."
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "How to read these numbers"
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "Tracked visits in which the form came into view. Loading the page alone does not count."
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "Tracked visits in which someone focused or changed a form field. Password and payment fields are excluded."
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "Tracked visits with a successful submission confirmed by the form plugin. Repeated submissions during the same visit count once."
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "Of the visits that saw the form, the percentage that also completed it. Confirmations with no observed view are excluded from this percentage."
 msgstr ""
 
-#: admin/view/forms.php:135
+#: admin/view/forms.php:142
 msgid "Consent choices, blockers, missing visit context, and unsupported submission paths can reduce coverage. Counts can differ from entries saved by your form plugin. Recent activity can take about 30 seconds to appear."
 msgstr ""
 
@@ -12825,11 +12839,6 @@ msgstr ""
 
 #: wp-slimstat.php:603
 msgid "WP Consent API is available, but SlimStat records visits without checking consent. In Privacy & GDPR, enable Require visitor consent, select WP Consent API and configure your consent banner. Enable Wait for consent before any analytics if no counts should be recorded before a choice."
-msgstr ""
-
-#: wp-slimstat.php:608
-#: wp-slimstat.php:629
-msgid "Review privacy settings"
 msgstr ""
 
 #: wp-slimstat.php:627

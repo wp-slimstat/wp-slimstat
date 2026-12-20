@@ -1,5 +1,6 @@
 /** Real WordPress setup and report UX. Uses an explicitly provisioned disposable site. */
 import { test, expect } from '@playwright/test';
+import { acceptAnalytics, fixtureScript } from './helpers';
 import { readFileSync } from 'node:fs';
 const fixture = JSON.parse(readFileSync(process.env.FORMS_QA_FIXTURE!, 'utf8'));
 const password = process.env.FORMS_QA_PASSWORD_FILE ? readFileSync(process.env.FORMS_QA_PASSWORD_FILE, 'utf8').trim() : process.env.FORMS_QA_PASSWORD!;
@@ -27,7 +28,7 @@ test('A real AJAX success produces a confirmed completion without collecting ans
   page.on('request',r=>{if((r.postData()||'').includes('&fa=')) batches.push(r.postData()!);});
   await page.goto('/?page_id='+fixture.page);
   await expect(page.locator('[data-slimstat-form]')).toHaveCount(1);
-  await page.waitForFunction(()=>!!(window as any).SlimStatParams?.id);
+  await acceptAnalytics(page);
   await page.locator('input[name="your-name"]').fill('QA PRIVATE_NAME');
   await page.locator('input[name="your-email"]').fill('qa@example.test');
   await page.locator('textarea[name="your-message"]').fill('PRIVATE_SENTINEL_NEVER_ANALYTICS');
@@ -79,4 +80,40 @@ test('Reports and setup fit mobile and RTL layouts with keyboard-accessible expl
       await page.keyboard.press('Enter');
     }
   }
+});
+
+test('Setup directs an owner to Privacy when there is no consent source', async ({page}) => {
+  await login(page);
+  try {
+    await fixtureScript('tests/forms/consent.php', ['off']);
+    await page.goto('/wp-admin/admin.php?page=slimforms&tab=setup');
+    await expect(page.locator('#ss-forms-setup')).toHaveText('Set up form tracking');
+    await expect(page.locator('.ss-forms-state a[href*="slimconfig&tab=9"]')).toBeVisible();
+  } finally {
+    await fixtureScript('tests/forms/consent.php', ['on']);
+  }
+  await page.reload();
+  await expect(page.locator('#ss-forms-setup')).toHaveText('Ready to collect form activity');
+});
+
+test('Withdrawing consent removes the form context and still lets the visitor submit', async ({page}) => {
+  await page.goto('/?page_id='+fixture.page);
+  await acceptAnalytics(page);
+  await page.locator('.slimstat-privacy-settings').first().click();
+  await page.locator('.slimstat-gdpr-deny').click();
+  const context = page.locator('input[name="_slimstat_context"]');
+  await expect(context).toHaveCount(0);
+  const batches: string[] = [];
+  page.on('request', request => {
+    const body = request.postData() || '';
+    if (new URLSearchParams(body).has('fa')) batches.push(body);
+  });
+  await page.locator('[name="your-name"]').fill('Private visitor');
+  await page.locator('[name="your-email"]').fill('qa@example.test');
+  await page.locator('input[type=submit]').click();
+  await expect(page.locator('.wpcf7-form')).toHaveAttribute('data-status', 'sent');
+  await page.reload();
+  await expect(page.locator('[data-slimstat-form]')).toHaveCount(1);
+  await expect(context).toHaveCount(0);
+  expect(batches).toEqual([]);
 });

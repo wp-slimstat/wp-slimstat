@@ -1,7 +1,7 @@
 /** Actual builder submissions reconciled against the isolated analytics database. */
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { snapshot } from './helpers';
+import { acceptAnalytics, snapshot } from './helpers';
 const fixtures = JSON.parse(readFileSync(process.env.FORMS_QA_BUILDERS!, 'utf8'));
 for (const [builder, fixture] of Object.entries(fixtures) as [string, {form:number,page:number}][]) {
   test(builder+': validation, real success, deduplication and value privacy', async ({page}, testInfo) => {
@@ -12,7 +12,7 @@ for (const [builder, fixture] of Object.entries(fixtures) as [string, {form:numb
     page.on('request',request=>{const body=request.postData()||'';if(body.includes('&fa='))batches.push(body);if(body.startsWith('action=slimtrack'))interactions.push(body);});
     await page.goto('/?page_id='+fixture.page);
     await expect(page.locator('[data-slimstat-form]')).toHaveCount(1);
-    await page.waitForFunction(()=>!!(window as any).SlimStatParams?.id);
+    await acceptAnalytics(page);
     const id = parseInt(await page.evaluate(()=>(window as any).SlimStatParams.id),10);
     const key = builder+':'+fixture.form;
     const form = page.locator('form').first();

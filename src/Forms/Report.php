@@ -254,6 +254,9 @@ final class Report {
 		$ready           = Store::ready();
 		$enabled         = Store::enabled();
 		$tracking        = 'on' === ( \wp_slimstat::$settings['is_tracking'] ?? 'on' );
+		// Form activity needs full consent even when limited pageview counts are allowed.
+		$missing_source  = 'on' === ( \wp_slimstat::$settings['gdpr_enabled'] ?? 'off' )
+			&& ! \SlimStat\Utils\Consent::hasConsentSource();
 		$report          = null;
 		$failed          = false;
 		$selection_error = '';
