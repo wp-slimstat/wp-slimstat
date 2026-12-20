@@ -8,11 +8,11 @@ final class Widgets
     public static function register(array $reports): array
     {
         if (!Integration::available() || !Integration::ready()) { return $reports; }
-        $reports['slim_ec_net'] = self::definition(__('Store net sales', 'wp-slimstat'), 'summary', 'net', ['slimview2']);
+        $reports['slim_p10_store_net'] = self::definition(__('Store net sales', 'wp-slimstat'), 'summary', 'net', ['slimview2']);
         if (\wp_slimstat::pro_is_installed()) {
             foreach (['summary', 'channel', 'product', 'country', 'category', 'returning', 'journey'] as $dimension) {
-                $reports['slim_ec_' . $dimension] = self::definition(self::dimensions()[$dimension], $dimension, 'net', ['inactive']);
-                if ('summary' === $dimension) { $reports['slim_ec_' . $dimension]['callback_args']['all_kpis'] = true; }
+                $reports['slim_p10_store_' . $dimension] = self::definition(self::dimensions()[$dimension], $dimension, 'net', ['inactive']);
+                if ('summary' === $dimension) { $reports['slim_p10_store_' . $dimension]['callback_args']['all_kpis'] = true; }
             }
         }
         return $reports;

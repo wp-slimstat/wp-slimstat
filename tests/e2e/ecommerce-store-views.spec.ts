@@ -9,6 +9,7 @@ const fixture = (mode: string) => JSON.parse(runWordPressFixture(`<?php\n$fixtur
 
 test('merchant compares countries, saves the decision and builds a scoped Overview box @woocommerce', async ({ page }, info) => {
   test.setTimeout(120_000);
+  page.setDefaultTimeout(15_000);
   await requireProBooted(page);
   fixture('cleanup');
   runWordPressFixture(`<?php
@@ -62,7 +63,7 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await expect(page).toHaveURL(/page=slimview2/);
     const overview = new URLSearchParams(scope); overview.set('page', 'slimview2');
     await page.goto('/wp-admin/admin.php?' + overview);
-    const box = page.locator('[id^=slim_ec_view_]').filter({ hasText: /QA UK product\s*sales/ });
+    const box = page.locator('[id^=slim_p10_view_]').filter({ hasText: /QA UK product\s*sales/ });
     await box.scrollIntoViewIfNeeded();
     await expect(box).toContainText('60.00');
     await expect(box).not.toContainText('65.00'); // Product subtotal excludes the order's fee.

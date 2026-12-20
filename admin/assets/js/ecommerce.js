@@ -265,9 +265,26 @@
                     if (token !== serial) return;
                     const wrapper = document.createElement('div'); wrapper.innerHTML = response;
                     if (!wrapper.querySelector('[data-ecommerce]')) { failedRefresh(inside); return; }
+                    // Capture at response time: a merchant may open or edit a form while data loads.
+                    const disclosures = ['[data-ec-saved]', '[data-ec-saved] details', '.ss-ec-comparison-report', '.ss-ec-cohorts'];
+                    const open = disclosures.filter(selector => root()?.querySelector(selector)?.open);
+                    const drafts = [...(root()?.querySelectorAll('form[data-ec-save]') || [])].map(form => ({
+                        fields: [...form.elements].filter(field => field.name).map(field => [field.name, field.value]),
+                        focus: form.contains(document.activeElement) ? document.activeElement.name : null,
+                    }));
                     root()?.querySelectorAll('canvas').forEach(canvas => window.Chart?.getChart(canvas)?.destroy());
                     chart = null;
                     inside.replaceChildren(...wrapper.childNodes); init();
+                    open.forEach(selector => { const detail = root().querySelector(selector); if (detail) detail.open = true; });
+                    root().querySelectorAll('form[data-ec-save]').forEach((form, index) => {
+                        const draft = drafts[index]; if (!draft) return;
+                        draft.fields.forEach(([name, value]) => {
+                            const field = form.elements.namedItem(name); if (!field) return;
+                            field.value = value;
+                            if (name === 'dimension' || name === 'filter_dimension') field.dispatchEvent(new Event('change', { bubbles: true }));
+                        });
+                        if (draft.focus) form.elements.namedItem(draft.focus)?.focus();
+                    });
                     announce(__('Reports refreshed', 'wp-slimstat'), manual);
                     if (focusInterval) root().querySelector('[data-interval]')?.focus();
                     if (focusRefresh) root().querySelector('.refresh')?.focus();
