@@ -75,7 +75,7 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 		$comparisonEligible = $pro ? min((int) $previous['orders'], (int) $current['orders']) >= 20 : !empty($data['comparison_eligible']);
 		$delta = static function ($value, $before) use ($retained, $provisional, $comparisonEligible) {
 			if (!$retained || $provisional) { return __('Comparison incomplete', 'wp-slimstat'); }
-			if (!$comparisonEligible) { return __('Needs 20+ orders in each period', 'wp-slimstat'); }
+			if (!$comparisonEligible) { return __('Comparison needs 20+ orders in each period', 'wp-slimstat'); }
 			if ((float) $before <= 0) { return __('No positive comparison baseline', 'wp-slimstat'); }
 			$change = 100 * ((float) $value - (float) $before) / (float) $before;
 			return ($change > 0 ? '+' : '') . number_format_i18n($change, 1) . '%';
