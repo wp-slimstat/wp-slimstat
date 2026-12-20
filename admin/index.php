@@ -3741,7 +3741,7 @@ class wp_slimstat_admin
                                 break;
                             }
                             // Preserve literal URL/attribution values through the filter grammar.
-                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
+                            $is_literal    = \SlimStat\Ecommerce\Report::isFilter($a_filter_label) || 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
                             $raw_value     = (string) $a_filter_details[1];
                             $encoded_value = htmlentities($is_literal ? $raw_value : str_replace('\\', '', $raw_value), ENT_QUOTES, 'UTF-8');
                             $filter_html[]    = self::saved_filter_display_html($a_filter_label, $a_filter_details[0], $encoded_value);
@@ -3789,7 +3789,7 @@ class wp_slimstat_admin
             return false;
         }
 
-        $is_literal = 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
+        $is_literal = \SlimStat\Ecommerce\Report::isFilter($label) || 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
         $value = $is_literal ? (string) $details[1] : urldecode(str_replace('\\', '', (string) $details[1]));
         // The filter grammar cannot preserve line breaks or non-literal separators.
         if (false !== strpbrk($value, "\r\n") || (!$is_literal && false !== strpos($value, '&&&'))) {
@@ -3822,7 +3822,7 @@ class wp_slimstat_admin
      */
     private static function saved_filter_display_html($label, $operator, $encoded_value)
     {
-        $column_name   = strtolower((string) (wp_slimstat_db::$all_columns_names[$label][0] ?? '') ?: $label);
+        $column_name   = strtolower((string) (wp_slimstat_db::$all_columns_names[$label][0] ?? \SlimStat\Ecommerce\Report::filterNames()[$label][0] ?? '') ?: $label);
         $operator_name = wp_slimstat_db::$operator_names[$operator];
 
         return esc_html($column_name) . ' ' . esc_html($operator_name) . ' ' . esc_html($encoded_value);

@@ -26,7 +26,9 @@ test('More reports loads secondary dimensions and preserves the selected tab @wo
     await expect(dashboard.getByRole('tabpanel', { name: 'Customer segments', exact: true })).toBeVisible();
     await expect(coupons).toBeVisible();
     await expect(coupons).toContainText('fixture-spring');
-    await expect(dashboard.locator('.ss-ec-ai')).toHaveCount(1);
+    for (const view of ['customer', 'coupon', 'journey']) {
+      await expect(dashboard.locator(`[data-ec-view="${view}"] .slimstat-ai-prompt`)).toBeVisible();
+    }
     await expect(dashboard.getByRole('link', { name: 'Check your update license' })).toHaveCount(0);
   } finally { fixture('cleanup'); await closeDb(); }
 });

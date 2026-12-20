@@ -15,10 +15,11 @@ $ai = static function (string $view, string $title): void {
     if (!is_admin()) { return; }
     $html = \SlimStat\Reports\AiPromptButton::html('slim_p10_01', ['title' => $title], wp_slimstat_db::$filters_normalized['columns'] ?? [], wp_slimstat::pro_is_installed());
     if ('' === $html) { return; }
-    echo '<details class="ss-ec-ai" data-ec-view="' . esc_attr($view) . '"><summary>' . esc_html__('Ask AI about this page', 'wp-slimstat') . '</summary><div>';
+    $label = 'summary' === $view ? __('Ask AI about this page', 'wp-slimstat') : $title;
+    echo '<div class="ss-ec-ai" role="group" aria-label="' . esc_attr($label) . '" data-ec-view="' . esc_attr($view) . '">';
     // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Shared action renderer escapes attributes and labels.
     echo $html;
-    echo '</div></details>';
+    echo '</div>';
 };
 
 $setup = static function ($label, bool $retry = false, bool $preferences = false) {
@@ -62,6 +63,7 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 		<div class="ss-ec-state" role="alert"><h2><?php esc_html_e('This report needs attention', 'wp-slimstat'); ?></h2><p><?php echo esc_html($error); ?></p><?php $setup(__('Rebuild reports', 'wp-slimstat')); ?></div>
 	<?php elseif (is_array($data)) :
         $pro = wp_slimstat::pro_is_installed();
+        $filterNames = Report::filterNames();
         $defaults = array_fill_keys(['orders', 'matched', 'wc_attributed', 'product_net', 'refund'], 0);
         $current = $data['current'] + $defaults; $previous = $data['previous'] + $defaults;
         $journey = $data['journey'] ?? array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0);
@@ -105,7 +107,7 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
             <?php do_action('slimstat_ecommerce_toolbar', $data); ?>
             <?php $ai('summary', __('Store summary', 'wp-slimstat')); ?>
 			<span><?php esc_html_e('Order creation date', 'wp-slimstat'); ?></span>
-			<details class="ss-ec-currency"><summary><?php echo esc_html(sprintf(/* translators: %s: currency code, e.g. USD */ __('Currency: %s', 'wp-slimstat'), $currency . (!empty($data['converted']) ? ' · ' . __('converted', 'wp-slimstat') : ''))); ?></summary><div><?php foreach ($data['currencies'] as $row) : ?><a class="slimstat-filter-link" href="<?php echo esc_url(wp_slimstat_reports::fs_url(Report::CURRENCY_FILTER . ' equals ' . rawurlencode($row['currency']))); ?>" <?php if (empty($data['converted']) && $currency === $row['currency']) { echo 'aria-current="true"'; } ?>><?php echo esc_html($row['currency']); ?></a><?php endforeach; ?><?php if ($pro) : ?><a class="slimstat-filter-link" href="<?php echo esc_url(wp_slimstat_reports::fs_url(Report::CURRENCY_FILTER . ' equals ' . Report::CONVERTED)); ?>" <?php if (!empty($data['converted'])) { echo 'aria-current="true"'; } ?>><?php esc_html_e('All currencies (converted)', 'wp-slimstat'); ?></a><?php endif; ?></div></details>
+			<details class="ss-ec-currency" data-ec-filter="addon_ecommerce_currency" data-ec-label="<?php echo esc_attr($filterNames[Report::CURRENCY_FILTER][0]); ?>"><summary><?php echo esc_html(sprintf(/* translators: %s: currency code, e.g. USD */ __('Currency: %s', 'wp-slimstat'), $currency . (!empty($data['converted']) ? ' · ' . __('converted', 'wp-slimstat') : ''))); ?></summary><div><?php foreach ($data['currencies'] as $row) : ?><a class="slimstat-filter-link" href="<?php echo esc_url(wp_slimstat_reports::fs_url(Report::CURRENCY_FILTER . ' equals ' . rawurlencode($row['currency']))); ?>" <?php if (empty($data['converted']) && $currency === $row['currency']) { echo 'aria-current="true"'; } ?>><?php echo esc_html($row['currency']); ?></a><?php endforeach; ?><?php if ($pro) : ?><a class="slimstat-filter-link" href="<?php echo esc_url(wp_slimstat_reports::fs_url(Report::CURRENCY_FILTER . ' equals ' . Report::CONVERTED)); ?>" <?php if (!empty($data['converted'])) { echo 'aria-current="true"'; } ?>><?php esc_html_e('All currencies (converted)', 'wp-slimstat'); ?></a><?php endif; ?></div></details>
 			<label class="ss-ec-compare"><input type="checkbox" data-compare checked> <?php esc_html_e('Compare previous period', 'wp-slimstat'); ?></label>
 			<a href="#ss-ec-definitions" class="noslimstat"><?php esc_html_e('Metric definitions', 'wp-slimstat'); ?></a>
 		</div>
@@ -137,8 +139,8 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 				<?php if ($failed) { $setup(__('Retry import', 'wp-slimstat'), !empty($state['failed_order']) && empty($state['failed_overflow'])); } ?></div>
 			</details><?php endif; ?>
 			<figure class="ss-ec-chart" id="ss-ec-chart">
-
 				<figcaption><div><strong data-chart-title><?php esc_html_e('Net sales', 'wp-slimstat'); ?></strong><span class="ss-ec-chart-unit"><?php echo esc_html($currency); ?></span></div><label><span class="screen-reader-text"><?php esc_html_e('Chart interval', 'wp-slimstat'); ?></span><select data-interval><?php foreach (['daily' => __('Daily', 'wp-slimstat'), 'weekly' => __('Weekly', 'wp-slimstat'), 'monthly' => __('Monthly', 'wp-slimstat')] as $key => $label) : ?><option value="<?php echo esc_attr($key); ?>" <?php selected($key, $series['interval']); ?> <?php disabled(('daily' === $key && $data['range'][1] - $data['range'][0] > 366 * DAY_IN_SECONDS) || ('weekly' === $key && $data['range'][1] - $data['range'][0] > 2562 * DAY_IN_SECONDS)); ?>><?php echo esc_html($label); ?></option><?php endforeach; ?></select></label></figcaption>
+                <?php $ai('trend', __('Store performance', 'wp-slimstat')); ?>
 				<p class="ss-ec-chart-description" data-chart-description><?php echo esc_html($metrics['net'][3]); ?></p>
 				<div class="ss-ec-canvas"><canvas aria-label="<?php esc_attr_e('Selected metric over time. Use the exact values table below for all dates and comparisons.', 'wp-slimstat'); ?>" role="img"></canvas><p data-chart-empty hidden><?php esc_html_e('Not enough observations to draw this trend. Try a wider interval or review tracking coverage.', 'wp-slimstat'); ?></p></div>
 				<div class="ss-ec-chart-footer"><span class="ss-ec-legend-current"><?php esc_html_e('Selected period', 'wp-slimstat'); ?></span><span class="ss-ec-legend-previous" data-comparison-content><?php esc_html_e('Previous period', 'wp-slimstat'); ?></span><details class="ss-ec-exact"><summary><?php esc_html_e('View exact values', 'wp-slimstat'); ?></summary><div class="ss-ec-scroll" tabindex="0" role="region" aria-label="<?php esc_attr_e('Chart values and comparisons', 'wp-slimstat'); ?>"><table><thead><tr><th scope="col"><?php esc_html_e('Interval (site time)', 'wp-slimstat'); ?></th><th scope="col" data-value-heading><?php esc_html_e('Net sales', 'wp-slimstat'); ?></th><th scope="col" data-comparison-content><?php esc_html_e('Previous interval', 'wp-slimstat'); ?></th><th scope="col" data-comparison-content><?php esc_html_e('Previous value', 'wp-slimstat'); ?></th></tr></thead><tbody data-chart-table><?php foreach ($series['current'] as $index => $point) : ?><tr><th scope="row"><?php echo esc_html($point['label']); ?></th><td><?php echo esc_html($point['formatted']['net']); ?></td><td><?php echo esc_html($series['previous'][$index]['label']); ?></td><td><?php echo esc_html($series['previous'][$index]['formatted']['net']); ?></td></tr><?php endforeach; ?></tbody></table></div></details></div>
@@ -169,8 +171,8 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 					$measure = $isCoupon ? 'discount' : 'net'; $shown = 0;
 					$ceiling = $rows ? max(array_map(static function ($row) use ($measure) { return abs((float) $row[$measure]); }, $rows)) : 0;
 					?>
-					<div class="ss-ec-report" id="ss-ec-panel-<?php echo esc_attr($dimension); ?>" role="tabpanel" aria-labelledby="ss-ec-tab-<?php echo esc_attr($dimension); ?>" tabindex="0" data-dimension="<?php echo esc_attr($dimension); ?>" data-result-limit="<?php echo esc_attr((string) ($data['group_limits'][$dimension] ?? 1000)); ?>" data-page-size="<?php echo esc_attr((string) max(1, (int) wp_slimstat::$settings['rows_to_show'])); ?>" <?php if ($index) { echo 'hidden'; } ?>>
-
+					<div class="ss-ec-report" data-ec-filter="addon_ecommerce_<?php echo esc_attr($dimension); ?>" data-ec-label="<?php echo esc_attr($filterNames['addon_ecommerce_' . $dimension][0]); ?>" id="ss-ec-panel-<?php echo esc_attr($dimension); ?>" role="tabpanel" aria-labelledby="ss-ec-tab-<?php echo esc_attr($dimension); ?>" tabindex="0" data-dimension="<?php echo esc_attr($dimension); ?>" data-result-limit="<?php echo esc_attr((string) ($data['group_limits'][$dimension] ?? 1000)); ?>" data-page-size="<?php echo esc_attr((string) max(1, (int) wp_slimstat::$settings['rows_to_show'])); ?>" <?php if ($index) { echo 'hidden'; } ?>>
+                        <?php $ai($dimension, $titles[$dimension]); ?>
                         <?php do_action('slimstat_ecommerce_group_actions', $dimension, $data);  // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pro_export_link() escapes its URL and strings. ?>
 						<div class="ss-ec-rank-heading"><span><?php echo esc_html($isCoupon ? __('Top by discounts', 'wp-slimstat') : __('Top by net sales', 'wp-slimstat')); ?></span><label><span class="screen-reader-text"><?php esc_html_e('Sort these results', 'wp-slimstat'); ?></span><select data-rank-metric><option value="<?php echo esc_attr($measure); ?>"><?php echo esc_html($isCoupon ? __('Discounts', 'wp-slimstat') : __('Net sales', 'wp-slimstat')); ?></option><?php if ($pro) : ?><option value="orders"><?php esc_html_e('Orders', 'wp-slimstat'); ?></option><?php endif; ?></select><button type="button" class="ss-ec-icon-button" data-sort aria-label="<?php esc_attr_e('Reverse sort order', 'wp-slimstat'); ?>" aria-pressed="false"><span class="dashicons dashicons-arrow-down-alt" aria-hidden="true"></span></button></label></div>
 						<?php if (!$rows) : ?><div class="ss-ec-report-empty"><strong><?php echo esc_html(!empty($data['group_errors'][$dimension]) ? __('This report could not load. Refresh to retry.', 'wp-slimstat') : __('No results for this view', 'wp-slimstat')); ?></strong><?php if ($data['filtered']) : ?><p><?php esc_html_e('Try a different period or remove a filter to explore more activity.', 'wp-slimstat'); ?></p><?php endif; ?></div><?php else : ?>
@@ -202,6 +204,7 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 		<?php do_action('slimstat_ecommerce_more_reports', $data); ?>
 		<?php if ($pro) : ?>
 		<section class="ss-ec-journey" id="ss-ec-journey"><div class="ss-ec-section-heading"><h2><?php esc_html_e('Purchase journey', 'wp-slimstat'); ?></h2><p><?php echo esc_html(sprintf(/* translators: 1: eligible visit count, 2: start date, 3: end date. */ __('Observed in %1$s eligible visits · %2$s to %3$s', 'wp-slimstat'), number_format_i18n($journey['visits']), Report::date('M j, Y', $data['range'][0]), Report::date('M j, Y', $data['range'][1]))); ?></p></div>
+            <?php $ai('journey', __('Purchase journey', 'wp-slimstat')); ?>
 			<?php if (!$journey['visits'] || !array_sum([$journey['products'], $journey['carts'], $journey['checkouts'], $journey['buyers']])) : ?>
 				<div class="ss-ec-journey-empty"><span class="dashicons dashicons-chart-line" aria-hidden="true"></span><div><h3><?php esc_html_e('Journey data is not available yet', 'wp-slimstat'); ?></h3><p><?php esc_html_e('No shopping steps were observed in eligible tracked visits in this period. Order history cannot reconstruct these steps or prove abandonment.', 'wp-slimstat'); ?></p><a href="<?php echo esc_url(admin_url('admin.php?page=slimconfig')); ?>"><?php esc_html_e('Review tracking settings', 'wp-slimstat'); ?></a></div></div>
 			<?php else : $prior = null; ?>

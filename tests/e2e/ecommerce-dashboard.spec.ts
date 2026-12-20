@@ -45,7 +45,6 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     const dashboard = page.locator('[data-ecommerce]');
     const full = (await getProState(page)).pro_activated;
     await expect(dashboard.locator('[data-metric=net]')).toContainText('115.00', { timeout: 30_000 });
-    await dashboard.locator('[data-ec-view=summary] > summary').click();
     const copy = dashboard.locator('[data-ec-view=summary] button.slimstat-ai-prompt');
     await expect(copy).toBeVisible();
     await copy.click();
@@ -112,7 +111,6 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     }
     await page.getByLabel('Compare previous period').uncheck();
     await expect(dashboard.locator('[data-chart-table] tr').first().locator('td')).toHaveCount(1);
-    await dashboard.locator('[data-ec-view=summary] > summary').click();
     await copy.click();
     await expect(copy).toContainText('Copied');
     prompt = await page.evaluate(() => (window as any).__copied as string);
@@ -161,13 +159,13 @@ test('Ecommerce reconciles known WC data, shared filters, refresh and responsive
     });
     expect(savedDates).toEqual([day.toISOString().slice(0, 10), day.toISOString().slice(0, 10)]);
     await page.locator('.slimstat-date-range-btn').click();
-    await Promise.all([
-      page.waitForEvent('domcontentloaded'),
-      page.evaluate(() => {
-        const picker = (window as any).jQuery('.slimstat-date-range-input').data('daterangepicker');
-        picker.setEndDate(picker.endDate.clone().add(1, 'day')); picker.chosenLabel = 'Custom range'; picker.clickApply();
-      }),
-    ]);
+    const picker = page.locator('.slimstat-daterangepicker:visible');
+    const end = picker.getByLabel('End date', { exact: true });
+    const tomorrow = new Date(day.getTime() + 86400000).toISOString().slice(0, 10);
+    await end.fill(tomorrow);
+    await end.press('Tab');
+    await picker.getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(page.locator('.slimstat-date-range-input')).toHaveAttribute('data-end', tomorrow);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.locator('[data-metric=net]')).toContainText('65.00');
     await expect(page.locator('#slimstat-current-filters')).toContainText('google');
@@ -290,7 +288,6 @@ test('Ecommerce Free is useful alone and WooCommerce deactivation is safe @wooco
     runWordPressFixture("<?php deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php');");
     await page.goto(`/wp-admin/admin.php?${new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day })}`);
     await expect(page.locator('.ss-ec-report')).toHaveCount(6, { timeout: 30_000 });
-    await page.locator('[data-ec-view=summary] > summary').click();
     const copyResponse = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
     await page.locator('[data-ec-view=summary] button.slimstat-ai-prompt').click();
     const copiedResult = await (await copyResponse).json();
@@ -455,7 +452,7 @@ test('Ecommerce uses the native date control and preserves filters through keybo
   }
 });
 
-test('one Ecommerce AI action copies the authorized page context @woocommerce', async ({ page }, info) => {
+test('Ecommerce AI actions copy the authorized summary and individual report contexts @woocommerce', async ({ page }, info) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
     configurable: true, value: { writeText: async (text: string) => { (window as any).__copied = text; } },
   }));
@@ -464,9 +461,12 @@ test('one Ecommerce AI action copies the authorized page context @woocommerce', 
     const seed = fixture('seed');
     const day = new Date(seed.start * 1000).toISOString().slice(0, 10);
     await page.goto('/wp-admin/admin.php?' + new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day, 'fs[addon_ecommerce_currency]': 'equals USD' }));
-    await expect(page.locator('[data-ec-view]')).toHaveCount(1);
+    for (const view of ['summary', 'trend', 'channel', 'product']) {
+      const group = page.locator(`[data-ec-view="${view}"]`);
+      await expect(group.locator('.slimstat-ai-prompt')).toBeVisible();
+      await expect(group.locator('.slimstat-ai-analyze')).toBeVisible();
+    }
     const actions = page.locator('[data-ec-view=summary]');
-    await actions.locator('summary').click();
     const copy = actions.locator('.slimstat-ai-prompt');
     const response = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
     await copy.click();
@@ -485,6 +485,17 @@ test('one Ecommerce AI action copies the authorized page context @woocommerce', 
     const nativeContext = await actions.locator('.slimstat-ai-analyze').evaluate(node => (window as any).SlimStatAiContext(node));
     expect(nativeContext).toEqual(copiedContext);
     expect(nativeContext.ecommerce.view).toBe('summary');
+    for (const [view, title] of [['trend', 'Store performance'], ['channel', 'Channels'], ['product', 'Products']]) {
+      const group = page.locator(`[data-ec-view="${view}"]`);
+      const context = await group.locator('.slimstat-ai-analyze').evaluate(node => (window as any).SlimStatAiContext(node));
+      expect(context.ecommerce.view).toBe(view);
+      const pending = page.waitForResponse(r => decodeURIComponent(r.url()).includes('/slimstat/v1/ai/prompt'));
+      await group.locator('.slimstat-ai-prompt').click();
+      const scoped = await (await pending).json();
+      expect(scoped.code, JSON.stringify(scoped)).toBeUndefined();
+      expect(scoped.context.title).toContain(title);
+      expect(scoped.prompt).not.toMatch(/@example|customer_email|billing_email/);
+    }
     await page.screenshot({ path: info.outputPath('ecommerce-ai-action.png'), fullPage: true });
   } finally { fixture('cleanup'); await closeDb(); }
 });
@@ -513,7 +524,6 @@ test('Ecommerce copy retries preserve other feedback, sample full trends and omi
     await page.route(url => decodeURIComponent(url.href).includes('/slimstat/v1/ai/prompt'), route => failCopy
       ? route.fulfill({ status: 503, json: { code: 'test_copy_failure', message: 'Synthetic copy preparation failure' } })
       : route.continue());
-    await page.locator('[data-ec-view=summary] > summary').click();
     const copy = page.locator('[data-ec-view=summary] .slimstat-ai-prompt');
     await copy.click();
     const feedback = page.locator('.ss-ec-copy-feedback');
@@ -558,5 +568,54 @@ test('Ecommerce copy retries preserve other feedback, sample full trends and omi
     await page.goto('/wp-admin/admin.php?' + params);
     await expect(page.locator('[data-ecommerce]')).toBeVisible();
     await expect(page.locator('.ss-ec-ai')).toHaveCount(0);
+  } finally { fixture('cleanup'); await closeDb(); }
+});
+
+test('Store filters apply and clear through the native bar without losing the date or comparison @woocommerce', async ({ page }) => {
+  fixture('cleanup');
+  try {
+    const day = new Date(fixture('seed').start * 1000).toISOString().slice(0, 10);
+    await page.goto('/wp-admin/admin.php?' + new URLSearchParams({ page: 'slimview7', type: 'custom', from: day, to: day }));
+    const net = page.locator('[data-ecommerce] [data-metric=net]');
+    await expect(net).toContainText('115.00');
+    const full = (await getProState(page)).pro_activated;
+    const comparison = page.locator('[data-ec-comparison] > table').first();
+    if (full) {
+      await page.getByRole('link', { name: 'Compare two groups', exact: true }).click();
+      const form = page.locator('[data-ec-segments]');
+      await form.locator('[name=dimension]').selectOption('channel');
+      await form.locator('[name=a]').selectOption('paid_search');
+      await form.locator('[name=b]').selectOption('email');
+      await form.getByRole('button', { name: 'Compare', exact: true }).click();
+      await expect(comparison).toContainText('50.00');
+    }
+    const bar = page.locator('#slimstat-filters-form');
+    await expect(bar.locator('option[value=addon_ecommerce_channel]')).toHaveCount(1);
+    await bar.locator('#slimstat-filter-name').selectOption('addon_ecommerce_channel');
+    await expect(bar.locator('#slimstat-filter-operator')).toHaveValue('equals');
+    await bar.locator('.slimstat-select-display').click();
+    await bar.locator('.slimstat-option-label').filter({ hasText: /paid search/i }).click();
+    await bar.getByRole('button', { name: 'Apply' }).click();
+    await expect(net).toContainText('65.00');
+    await expect(page.locator('[data-start][data-end]').first()).toHaveAttribute('data-start', day);
+    if (full) {
+      await expect(comparison).toContainText('65.00');
+      await expect(comparison).not.toContainText('50.00');
+    }
+    await page.locator('#slimstat-current-filters .slimstat-font-cancel').first().click();
+    await expect(net).toContainText('115.00');
+    if (full) await expect(comparison).toContainText('50.00');
+    await page.locator('.slimstat-date-range-btn').click();
+    await page.locator('.daterangepicker:visible .ranges li').filter({ hasText: /^Yesterday$/ }).click();
+    await expect(page.locator('.slimstat-date-range-btn')).toContainText('Yesterday');
+    await expect(net).not.toContainText('115.00');
+    if (full) {
+      await expect(comparison).toBeVisible();
+      await page.locator('[data-ec-clear-comparison]').click();
+      await expect(comparison).toHaveCount(0);
+      await page.reload();
+      await expect(net).toBeVisible();
+      await expect(comparison).toHaveCount(0);
+    }
   } finally { fixture('cleanup'); await closeDb(); }
 });

@@ -18,6 +18,7 @@ final class AiReport {
 
 	public const MAX_ROWS = 20;
 
+	private const STORE_PRIMARY = ['summary', 'trend', 'channel', 'source', 'product', 'category', 'country', 'returning'];
 	private const SUMMARY_READERS = array( 'get_overview_summary', 'get_visitors_summary', 'get_traffic_sources_summary', 'get_visits_duration', 'get_your_blog' );
 	private const NUMBERS         = array( 'counthits', 'total', 'uniques', 'cr', 'pct', 'visitors', 'dropoff', 'step_order', 'clicks', 'pageviews', 'desktop', 'tablet', 'mobile', 'dead', 'rage', 'scroll', 'addon_hm_clicks', 'addon_hm_pageviews', 'addon_hm_dead', 'addon_hm_rage', 'addon_hm_scroll' );
 
@@ -57,7 +58,7 @@ final class AiReport {
 		if (!in_array($ecommerce['view'], array('summary', 'trend', 'journey', 'channel', 'source', 'campaign', 'product', 'coupon', 'device', 'customer', 'landing', 'country', 'returning', 'category'), true)
 			|| !in_array($ecommerce['metric'], array('net', 'orders', 'aov', 'rate', 'discount'), true)
 			|| !is_bool($ecommerce['compare']) || !is_bool($ecommerce['ascending'])
-			|| ('slim_p10_01' === $id && !\wp_slimstat::pro_is_installed() && (!in_array($ecommerce['view'], array('summary', 'trend', 'channel', 'source', 'product'), true) || 'net' !== $ecommerce['metric']))) {
+			|| ('slim_p10_01' === $id && !\wp_slimstat::pro_is_installed() && (!in_array($ecommerce['view'], self::STORE_PRIMARY, true) || 'net' !== $ecommerce['metric']))) {
 			return self::invalid();
 		}
 		$metrics = in_array($ecommerce['view'], array('summary', 'trend'), true) ? array('net', 'orders', 'aov', 'rate')
@@ -162,7 +163,7 @@ final class AiReport {
 	private static function ecommerce(array $context): array {
 		$selection = $context['ecommerce'];
 		$reader = new Ecommerce();
-		$reader = $reader->overview([$selection['view']], !in_array($selection['view'], ['summary', 'trend', 'channel', 'source', 'product', 'category', 'country', 'returning'], true));
+		$reader = $reader->overview([$selection['view']], !in_array($selection['view'], self::STORE_PRIMARY, true), [$selection['view'] => $selection]);
 		$data = $reader->data($context['gran']) + $reader->context();
 		$view = $selection['view'];
 		$metric = $selection['metric'];

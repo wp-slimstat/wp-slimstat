@@ -179,8 +179,8 @@
 
 .ss-ec .ss-ec-locked-chart{display:flex;align-items:end;gap:5px;height:24px;filter:blur(3px);opacity:.45;pointer-events:none}.ss-ec .ss-ec-locked-chart i{background:#72aee6;height:60%;flex:1}.ss-ec .ss-ec-locked-chart i:nth-child(2n){height:90%}.ss-ec .ss-ec-rank-value{font-size:12px}
 
-.ss-ec .ss-ec-ai { display: block; margin-block: 12px; }
-.ss-ec .ss-ec-ai .button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; height: auto; white-space: nowrap; }
+.ss-ec .ss-ec-ai { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 8px; }
+.ss-ec .ss-ec-ai .button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; max-width: 100%; height: auto; white-space: normal; }
 
 /* The Store overview keeps secondary reports and technical definitions inline. */
 .ss-ec-more { margin-block: 24px; }
@@ -199,9 +199,6 @@
     .ss-ec .ss-ec-rank-value { white-space: normal; overflow-wrap: anywhere; }
 }
 
-.ss-ec-ai > summary { cursor: pointer; color: var(--ss-info-fg); padding: 8px; }
-.ss-ec-ai { position: relative; }
-.ss-ec-ai > div { width: max-content; max-width: min(400px, calc(100vw - 48px)); flex-wrap: wrap; inset-inline-start: 0; top: 100%; position: absolute; z-index: 20; display: flex; gap: 8px; padding: 12px; background: var(--ss-surface); border: 1px solid var(--ss-border); border-radius: var(--ss-radius-sm); box-shadow: var(--ss-shadow-raised); }
 .ss-ec-reconciliation { font-variant-numeric: tabular-nums; }
 
 .ss-ec-comparison-report { margin-block: 20px; }

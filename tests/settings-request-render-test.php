@@ -33,6 +33,8 @@ function wp_json_encode($data, $flags = 0) { return json_encode($data, $flags); 
 function wp_specialchars_decode($text, $quote = ENT_NOQUOTES) { return htmlspecialchars_decode($text, $quote); }
 function wp_add_inline_script($handle, $data, $position = 'after') { $GLOBALS['inline_scripts'][] = $data; }
 require_once __DIR__ . '/../src/Services/SettingsStatus.php';
+require_once __DIR__ . '/../src/Ecommerce/Report.php';
+require_once __DIR__ . '/../src/Ecommerce/Widgets.php';
 eval('namespace SlimStat\\Utils; class Consent { public static function hasConsentSource() { return false; } }');
 class wp_slimstat {
     public static $wpdb;
@@ -340,7 +342,8 @@ $filter = ['resource' => ['contains', '<tag> & "literal"'], 'content_id' => ['eq
 $_POST = ['filter_array' => addslashes(json_encode($filter))];
 eval($validation);
 check($new_filter === $filter, 'valid saved filter values changed during JSON parsing');
-$addon_filter = ['addon_ecommerce_currency' => ['equals', 'USD']];
+check('sales by source equals +' === SlimstatAdminRenderProbe::saved_filter_display_html('addon_ecommerce_source', 'equals', '+'), 'saved Store filter lost its human-readable label');
+$addon_filter = ['addon_ecommerce_currency' => ['equals', 'USD'], 'addon_ecommerce_source' => ['equals', '+']];
 $_POST = ['filter_array' => json_encode($addon_filter)];
 eval($validation);
 check($new_filter === $addon_filter, 'machine-safe add-on filter rejected');

@@ -195,12 +195,42 @@
     window.addEventListener('hashchange', () => { reportHashHandled = false; openLinkedReport(); });
     function init() {
         const dashboard = root(); if (!dashboard) return;
+        // Offer only dimensions with authorized drilldowns, including lazily loaded reports.
+        const menu = document.getElementById('slimstat-filter-name');
+        if (menu && window.SlimStatAdmin.get_current_tab() === 'slimview7') {
+            let group = menu.querySelector('optgroup[data-store-filters]');
+            dashboard.querySelectorAll('[data-ec-filter]').forEach(panel => {
+                const key = panel.dataset.ecFilter;
+                if (!panel.querySelector('a.slimstat-filter-link') || menu.querySelector('option[value="' + key + '"]')) return;
+                if (!group) {
+                    group = document.createElement('optgroup');
+                    group.setAttribute('data-store-filters', '');
+                    group.label = __('Ecommerce', 'wp-slimstat');
+                    menu.insertBefore(group, menu.options[1] || null);
+                }
+                const option = new Option(panel.dataset.ecLabel, key);
+                option.setAttribute('data-store-filter', '');
+                group.append(option);
+            });
+        }
         const saved = dashboard.querySelector('[data-ec-saved]');
         if (saved && !state.segments) { const initial = JSON.parse(saved.dataset.initial); state.segments = Object.keys(initial.segments || {}).length ? initial.segments : null; state.cohorts = initial.cohorts || state.cohorts; }
         // A saved comparison already includes the secondary data in this response.
         // Set the state before opening the disclosure, so its toggle cannot refresh away a form.
-        if (dashboard.querySelector('[data-ec-comparison]')) state.more = true;
-        if (state.more) dashboard.querySelector('#ss-ec-more').open = true;
+        if (dashboard.querySelector('[data-ec-comparison]')) {
+            state.more = true;
+            // Keep comparisons through the native date picker and filter form. Never serialize labels.
+            const url = new URL(location.href);
+            if (state.segments && url.searchParams.get('page') === 'slimview7') {
+                const { dimension, a, b } = state.segments;
+                if ([a, b].every(value => /^[a-z0-9_-]{0,64}$/i.test(value))) {
+                    url.searchParams.set('ec_compare', [dimension, a, b].join(':'));
+                    history.replaceState(history.state, '', url);
+                }
+            }
+        }
+        const more = dashboard.querySelector('#ss-ec-more');
+        if (state.more && more) more.open = true;
         const updated = dashboard.querySelector('.ss-ec-updated'); if (updated) updated.dataset.at = Date.now();
         const interval = dashboard.querySelector('[data-interval]'); if (interval) state.interval = interval.value;
         dashboard.querySelectorAll('.ss-ec-card').forEach(card => {
@@ -243,6 +273,18 @@
         announce(__('Could not refresh. Any displayed figures are from the previous response. Retry to get current data.', 'wp-slimstat'));
     }
     window.SlimStatEcommerce = {
+        // Use the report's exact values and labels without another order query.
+        filterOptions: function (dimension) {
+            const panel = root()?.querySelector('[data-ec-filter="' + CSS.escape(dimension) + '"]');
+            const options = [];
+            panel?.querySelectorAll('a.slimstat-filter-link').forEach(link => {
+                const expression = new URL(link.href).searchParams.get('fs[' + dimension + ']');
+                if (!expression?.startsWith('equals ')) return;
+                const label = link.closest('li')?.querySelector('.ss-ec-rank-name')?.firstChild?.textContent || link.textContent;
+                options.push({ value: expression.slice(7), label: label.trim() });
+            });
+            return options;
+        },
         refresh: function () {
             const payload = { action: 'slimstat_load_report', security: $('#meta-box-order-nonce').val(), page: window.SlimStatAdmin.get_current_tab(), report_id: 'slim_p10_01', ecommerce_interval: state.interval };
             $('#slimstat-filters-form .slimstat-post-filter').each(function () { payload[this.name] = this.value; });
@@ -252,7 +294,9 @@
             payload.ecommerce_more = state.more || state.segments || state.cohorts ? '1' : '0';
             if (state.segments) payload.ecommerce_segments = state.segments;
             if (state.cohorts) payload.ecommerce_cohorts = '1';
-            const view = new URLSearchParams(location.search).get('ec_view');
+            const params = new URLSearchParams(location.search);
+            const view = params.get('ec_view');
+            if (!state.segments && params.has('ec_compare')) payload.ecommerce_compare = params.get('ec_compare');
             if (view) payload.ecommerce_view = view;
             const key = JSON.stringify(payload);
             if (request && key === requestKey) return request.then(function () {}, function () {});
@@ -261,6 +305,7 @@
             requestKey = key;
             const inside = document.querySelector('#slim_p10_01 .inside');
             const active = document.activeElement;
+            const focusComparison = active?.closest('[data-ec-segments], [data-ec-preset]');
             const focusInterval = active && active.matches('[data-interval]');
             const focusRefresh = active && active.matches('.ss-ec .refresh');
             const focusDisclosure = active?.matches('details[id]') ? active.id : null;
@@ -295,6 +340,7 @@
                         if (draft.focus) form.elements.namedItem(draft.focus)?.focus();
                     });
                     announce(__('Reports refreshed', 'wp-slimstat'), manual);
+                    if (focusComparison) root().querySelector('[data-ec-segments] button[type=submit]')?.focus({ preventScroll: true });
                     if (focusInterval) root().querySelector('[data-interval]')?.focus();
                     if (focusRefresh) root().querySelector('.refresh')?.focus();
                     if (focusDisclosure) { const detail = document.getElementById(focusDisclosure); if (detail) { detail.tabIndex = -1; detail.focus({ preventScroll: true }); detail.scrollIntoView({ block: 'center' }); } }
@@ -338,6 +384,14 @@
             if (destination) { event.preventDefault(); if (destination.tagName === 'DETAILS') destination.open = true; for (let parent = destination.parentElement; parent && root()?.contains(parent); parent = parent.parentElement) { if (parent.tagName === 'DETAILS') parent.open = true; } destination.tabIndex = -1; destination.focus(); destination.scrollIntoView({ block: 'center' }); }
         }
         if (target.matches('[data-ec-preset]')) { state.segments = JSON.parse(target.dataset.ecPreset); window.SlimStatEcommerce.refresh(); }
+        if (target.matches('[data-ec-clear-comparison]')) {
+            state.segments = null;
+            const url = new URL(location.href);
+            url.searchParams.delete('ec_compare');
+            url.searchParams.delete('ec_view');
+            history.replaceState(history.state, '', url);
+            window.SlimStatEcommerce.refresh();
+        }
         if (target.matches('[data-ec-export]')) announce(__('CSV download requested for the current report and filters.', 'wp-slimstat'), true);
     });
     document.addEventListener('change', event => {
