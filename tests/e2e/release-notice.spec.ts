@@ -70,12 +70,13 @@ test.describe('release announcement', () => {
     for (const url of PAGES) {
       await page.goto(url);
       await expect(notice(page)).toHaveCount(1);
-      await expect(notice(page)).toContainText(licensed ? 'Spot trends. Follow live activity.' : 'Your traffic, right where you work.');
+      await expect(notice(page)).toContainText(licensed ? 'Deeper insights, right where you work.' : 'Your stats, right where you work.');
       await expect(notice(page).locator('.slimstat-release-features li')).toHaveCount(3);
       await expect(notice(page).locator('.slimstat-release-feature')).toHaveCount(0);
       await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(licensed ? 3 : 0);
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? '28-day trends' : 'Today’s traffic');
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Time to order' : 'Order visits');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? '28 days of traffic' : 'Today’s traffic');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Last 30 minutes' : 'Post editor');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Time to order' : 'Order insights');
       await expect(notice(page)).toContainText('WooCommerce');
       expect(runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim()).toBe(original);
     }
@@ -133,7 +134,7 @@ test.describe('release announcement', () => {
   test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
     await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');
-    await expect(primary).toHaveText(pro.pro_booted && pro.pro_license === 'valid' ? /Explore your new insights/ : /Explore What's New/);
+    await expect(primary).toHaveText(pro.pro_booted && pro.pro_license === 'valid' ? /Explore your Pro features/ : /Explore what's new/);
     await expect(primary).toHaveAttribute('href',/page=slimpro.*utm_campaign=release-6-1-5.*#ss-pro-new-insights/);
     const secondary = notice(page).locator('.slimstat-release-secondary');
     if (pro.pro_booted && pro.pro_license === 'valid') {
@@ -157,7 +158,7 @@ test.describe('release announcement', () => {
       await expect(notice(page).locator('.slimstat-release-secondary')).toHaveText(/Open License settings/);
       await expect(notice(page).locator('.slimstat-release-features')).toContainText('Today’s traffic');
       await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(0);
-      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Explore What's New/);
+      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Explore what's new/);
       await expect(notice(page).getByRole('link',{name:'Discover Pro'})).toHaveCount(0);
     } finally { await setProLicense(page,'valid'); }
   });
@@ -199,7 +200,7 @@ test.describe('release announcement', () => {
       expect(await notice(page).boundingBox()).toEqual(before);
     }
   });
-  test('rose surfaces retain readable text and action contrast', async ({ page }) => {
+  test('release text and outlined discovery action retain readable contrast', async ({ page }) => {
     await simulateUpdate(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');
     for (const state of ['rest', 'hover', 'focus']) {
@@ -215,7 +216,7 @@ test.describe('release announcement', () => {
         const luminance = (rgb: number[]) => rgb.slice(0, 3).map(n => {
           const c = n / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
         }).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
-        return Array.from(root.querySelectorAll('h2, .slimstat-release-kicker, li > span:not([aria-hidden]), a, button')).map(el => {
+        return Array.from(root.querySelectorAll('h2, .slimstat-release-kicker, .slimstat-release-feature-title, .slimstat-release-badge, .slimstat-release-note, a, button')).filter(el => (el as HTMLElement).offsetHeight > 0).map(el => {
           let surface: Element | null = el;
           while (surface && rgba(getComputedStyle(surface).backgroundColor)[3] === 0) surface = surface.parentElement;
           const foreground = luminance(rgba(getComputedStyle(el).color));
@@ -235,7 +236,8 @@ test.describe('release announcement', () => {
       const box = (await notice(page).boundingBox())!;
       await info.attach(`release-size-${at.includes('plugins') ? 'plugins' : 'dashboard'}-${width}-${rtl ? 'rtl' : 'ltr'}`, { body: JSON.stringify(box), contentType: 'application/json' });
       await notice(page).screenshot({path:info.outputPath(`release-${at.includes('plugins') ? 'plugins' : 'dashboard'}-${width}-${rtl?'rtl':'ltr'}.png`)});
-      if (width >= 1024) expect(box.height).toBeLessThanOrEqual(width >= 1280 ? 116 : 150);
+      if (width === 1440 && !rtl) await page.screenshot({path:info.outputPath(`release-${at.includes('plugins') ? 'plugins' : 'dashboard'}-full.png`), fullPage:true});
+      if (width >= 1024) expect(box.height).toBeLessThanOrEqual(150);
       expect(box.width).toBeLessThanOrEqual(width);
       expect(await notice(page).evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
       const title = (await page.locator('.wrap h1').first().boundingBox())!;

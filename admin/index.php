@@ -2887,7 +2887,7 @@ class wp_slimstat_admin
         $stamp = hash('sha256', SLIMSTAT_ANALYTICS_VERSION);
         $recovery = \SlimStat\Services\ProLicense::action();
         $activation = \SlimStat\Utils\ProLinks::activation();
-        $primary = [$is_pro ? __('Explore your new insights', 'wp-slimstat') : __("Explore What's New", 'wp-slimstat'), \SlimStat\Utils\ProLinks::url($campaign, 'feature-discovery', true, 'ss-pro-new-insights')];
+        $primary = [$is_pro ? __('Explore your Pro features', 'wp-slimstat') : __("Explore what's new", 'wp-slimstat'), \SlimStat\Utils\ProLinks::url($campaign, 'feature-discovery', true, 'ss-pro-new-insights')];
         $secondary = [__('Discover Pro', 'wp-slimstat'), \SlimStat\Utils\ProLinks::url($campaign, 'plans')];
         if ($is_pro) {
             $secondary = [__('Manage your Pro account', 'wp-slimstat'), \SlimStat\Utils\ProLinks::tag(\SlimStat\Services\ProLicense::ACCOUNT, $campaign, 'customer-account')];
@@ -2896,25 +2896,26 @@ class wp_slimstat_admin
         }
         // Lead with the features available in this edition; the overview explains both tiers.
         $features = $is_pro ? [
-            [__('28-day trends', 'wp-slimstat'), __('Pro', 'wp-slimstat'), ''],
-            [__('Live activity', 'wp-slimstat'), __('Pro', 'wp-slimstat'), ''],
-            [__('Time to order', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('WooCommerce', 'wp-slimstat')],
+            [__('Page trends', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('28 days of traffic', 'wp-slimstat'), 'chart-line'],
+            [__('Live activity', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('Last 30 minutes', 'wp-slimstat'), 'chart-area'],
+            [__('Time to order', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('WooCommerce', 'wp-slimstat'), 'clock'],
         ] : [
-            [__('Today’s traffic', 'wp-slimstat'), '', ''],
-            [__('Page performance', 'wp-slimstat'), '', ''],
-            [__('Order visits', 'wp-slimstat'), '', __('WooCommerce', 'wp-slimstat')],
+            [__('Today’s traffic', 'wp-slimstat'), '', __('Dashboard', 'wp-slimstat'), 'chart-line'],
+            [__('Page insights', 'wp-slimstat'), '', __('Post editor', 'wp-slimstat'), 'chart-area'],
+            [__('Order insights', 'wp-slimstat'), '', __('WooCommerce', 'wp-slimstat'), 'clock'],
         ];
         self::enqueue_promotions();
         $html = '<div id="slimstat-notice-latest-news" class="notice slimstat-release-notice" role="region" aria-labelledby="slimstat-release-title" data-promotion-campaign="' . esc_attr($campaign) . '" data-promotion-content="release-banner" data-notice-key="' . esc_attr($campaign) . '" data-notice-stamp="' . esc_attr($stamp) . '" data-notice-nonce="' . esc_attr(wp_create_nonce('slimstat_dismiss_notice|' . $campaign . '|' . $stamp . '|0')) . '" data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '">';
-        /* translators: %s: the installed SlimStat version. */
-        $html .= '<p class="slimstat-release-kicker"><span aria-hidden="true">&#10024;</span> ' . esc_html(sprintf(__("What's New in SlimStat %s", 'wp-slimstat'), SLIMSTAT_ANALYTICS_VERSION)) . '</p>'
-            . '<h2 id="slimstat-release-title">' . esc_html($is_pro ? __('Spot trends. Follow live activity.', 'wp-slimstat') : __('Your traffic, right where you work.', 'wp-slimstat')) . '</h2>'
-            . '<div class="slimstat-release-row"><ul class="slimstat-release-features">';
-        foreach ($features as $index => [$title, $edition, $requirement]) {
-            $html .= '<li>' . ($index ? '<span class="slimstat-release-separator" aria-hidden="true">&middot;</span>' : '')
-                . '<span>' . esc_html($title) . '</span>'
+        $html .= '<div class="slimstat-release-row"><div class="slimstat-release-heading"><span class="slimstat-release-mark" aria-hidden="true"><span class="dashicons dashicons-chart-line"></span></span><div>'
+            /* translators: %s: the installed SlimStat version. */
+            . '<p class="slimstat-release-kicker">' . esc_html(sprintf(__('New with SlimStat %s', 'wp-slimstat'), SLIMSTAT_ANALYTICS_VERSION)) . '</p>'
+            . '<h2 id="slimstat-release-title">' . esc_html($is_pro ? __('Deeper insights, right where you work.', 'wp-slimstat') : __('Your stats, right where you work.', 'wp-slimstat')) . '</h2></div></div>'
+            . '<ul class="slimstat-release-features">';
+        foreach ($features as [$title, $edition, $detail, $icon]) {
+            $html .= '<li><span class="slimstat-release-icon dashicons dashicons-' . esc_attr($icon) . '" aria-hidden="true"></span>'
+                . '<span><span class="slimstat-release-feature-title">' . esc_html($title)
                 . ('' !== $edition ? ' <span class="slimstat-release-badge">' . esc_html($edition) . '</span>' : '')
-                . ('' !== $requirement ? ' <span class="slimstat-release-note">' . esc_html($requirement) . '</span>' : '') . '</li>';
+                . '</span><span class="slimstat-release-note">' . esc_html($detail) . '</span></span></li>';
         }
         $html .= '</ul><div class="slimstat-release-actions"><a class="slimstat-release-primary" href="' . esc_url($primary[1]) . '">' . esc_html($primary[0]) . '<span aria-hidden="true"> &rarr;</span></a>'
             . '<a class="slimstat-release-secondary" href="' . esc_url($secondary[1]) . '">' . esc_html($secondary[0]) . '</a></div></div>'
