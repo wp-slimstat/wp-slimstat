@@ -45,11 +45,13 @@ class ReleaseNoticeTest extends IntegrationTestCase
     public function test_release_copy_and_links_distinguish_new_pro_features_from_free(): void
     {
         $html = $this->render();
-        foreach (['Deeper insights, right where you work', 'Page trends', 'Live activity chart', 'Time to order', '28 days', '30 minutes', 'verified checkout visits', 'Requires WooCommerce', 'Free', 'active SlimStat Pro license', 'See Pro plans', 'Already have Pro?', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-5"'] as $copy) {
+        foreach (["What's New in SlimStat 6.1.5", 'Your traffic, right where you work.', 'Today’s traffic', 'Page performance', 'Order visits', 'WooCommerce', "Explore What's New", 'Discover Pro', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-5"'] as $copy) {
             $this->assertStringContainsString($copy, $html);
         }
-        $this->assertSame(3, substr_count($html, 'class="slimstat-release-feature"'));
-        $this->assertSame(3, substr_count($html, 'class="slimstat-release-badge"'));
+        $this->assertStringNotContainsString('class="slimstat-release-feature"', $html);
+        $this->assertSame(0, substr_count($html, 'class="slimstat-release-badge"'));
+        $this->assertStringNotContainsString('28-day trends', $html);
+        $this->assertStringContainsString('#ss-pro-new-insights', $html);
         $this->assertStringContainsString('https://wp-slimstat.com/pricing/?utm_source=wp-slimstat', $html);
         $this->assertStringContainsString('utm_campaign=release-6-1-5', $html);
         $this->assertStringNotContainsString('full path', $html);
@@ -60,21 +62,29 @@ class ReleaseNoticeTest extends IntegrationTestCase
     public function test_customers_get_discovery_or_recovery_instead_of_a_purchase_pitch(): void
     {
         $html = $this->render(true);
-        $this->assertStringContainsString('Explore your Pro features', $html);
-        $this->assertStringNotContainsString('See Pro plans', $html);
+        foreach (['Spot trends. Follow live activity.', 'Explore your new insights', '28-day trends', 'Live activity', 'Time to order', 'WooCommerce'] as $copy) {
+            $this->assertStringContainsString($copy, $html);
+        }
+        $this->assertSame(3, substr_count($html, 'class="slimstat-release-badge"'));
+        $this->assertStringNotContainsString('Today’s traffic', $html);
+        $this->assertStringContainsString('Manage your Pro account', $html);
+        $this->assertStringNotContainsString('Discover Pro', $html);
         \Patchwork\redefine('SlimStat\\Services\\ProLicense::action', static fn() => ['Activate license', 'https://example.test/wp-admin/admin.php?page=slimconfig&tab=8', false]);
         $locked = $this->render();
         $this->assertStringContainsString('Activate license', $locked);
-        $this->assertStringContainsString('Complete Pro setup', $locked);
-        $this->assertStringNotContainsString('See Pro plans', $locked);
+        $this->assertStringContainsString('Today’s traffic', $locked);
+        $this->assertStringNotContainsString('28-day trends', $locked);
+        $this->assertStringContainsString("Explore What's New", $locked);
+        $this->assertStringContainsString('page=slimconfig', $locked);
+        $this->assertStringNotContainsString('Discover Pro', $locked);
     }
     public function test_inactive_pro_gets_activation_and_woocommerce_requirement_stays_visible(): void
     {
         \Patchwork\redefine('SlimStat\\Utils\\ProLinks::activation', static fn() => 'https://example.test/wp-admin/plugins.php');
         $html = $this->render(false, false, false);
         $this->assertStringContainsString('Activate Pro', $html);
-        $this->assertStringContainsString('Requires WooCommerce', $html);
-        $this->assertStringNotContainsString('See Pro plans', $html);
+        $this->assertStringContainsString('WooCommerce', $html);
+        $this->assertStringNotContainsString('Discover Pro', $html);
     }
     public function test_render_never_starts_or_extends_the_update_window(): void
     {

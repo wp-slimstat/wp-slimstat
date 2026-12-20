@@ -63,15 +63,20 @@ test.describe('release announcement', () => {
     await page.goto('/wp-admin/edit.php');
     const original = runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim();
     const state = JSON.parse(original);
+    const pro = await getProState(page);
+    const licensed = pro.pro_booted && pro.pro_license === 'valid';
     expect(state.version).toBe('6.1.5');
     expect(Math.abs(state.since - Math.floor(Date.now()/1000))).toBeLessThan(30);
     for (const url of PAGES) {
       await page.goto(url);
       await expect(notice(page)).toHaveCount(1);
-      await expect(notice(page)).toContainText('Deeper insights, right where you work');
-      await expect(notice(page).locator('.slimstat-release-feature')).toHaveCount(3);
-      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(3);
-      await expect(notice(page)).toContainText('Requires WooCommerce');
+      await expect(notice(page)).toContainText(licensed ? 'Spot trends. Follow live activity.' : 'Your traffic, right where you work.');
+      await expect(notice(page).locator('.slimstat-release-features li')).toHaveCount(3);
+      await expect(notice(page).locator('.slimstat-release-feature')).toHaveCount(0);
+      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(licensed ? 3 : 0);
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? '28-day trends' : 'Today’s traffic');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Time to order' : 'Order visits');
+      await expect(notice(page)).toContainText('WooCommerce');
       expect(runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim()).toBe(original);
     }
     for (const url of ['/wp-admin/edit.php','/wp-admin/admin.php?page=slimview2']) {
@@ -128,25 +133,32 @@ test.describe('release announcement', () => {
   test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
     await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');
+    await expect(primary).toHaveText(pro.pro_booted && pro.pro_license === 'valid' ? /Explore your new insights/ : /Explore What's New/);
+    await expect(primary).toHaveAttribute('href',/page=slimpro.*utm_campaign=release-6-1-5.*#ss-pro-new-insights/);
+    const secondary = notice(page).locator('.slimstat-release-secondary');
     if (pro.pro_booted && pro.pro_license === 'valid') {
-      await expect(primary).toHaveText(/Explore your Pro features/);
-      await expect(primary).toHaveAttribute('href',/page=slimpro.*utm_campaign=release-6-1-5.*#ss-pro-post-editor/);
+      await expect(secondary).toHaveText('Manage your Pro account');
+      await expect(secondary).toHaveAttribute('href',/^https:\/\/my.wp-slimstat.com\/account\/.*utm_campaign=release-6-1-5/);
     } else {
-      await expect(primary).toHaveText(/See Pro plans/);
-      const link = new URL((await primary.getAttribute('href'))!);
+      await expect(secondary).toHaveText('Discover Pro');
+      const link = new URL((await secondary.getAttribute('href'))!);
       expect(link.origin+link.pathname).toBe('https://wp-slimstat.com/pricing/');
       expect(link.searchParams.get('utm_campaign')).toBe('release-6-1-5');
       expect(link.searchParams.get('utm_source')).toBe('wp-slimstat');
     }
-    await expect(notice(page).locator('.slimstat-release-secondary')).toHaveAttribute('href',/^https:\/\/my.wp-slimstat.com\/account\/.*utm_campaign=release-6-1-5/);
+    await primary.click();
+    await expect(page.locator('#ss-pro-new-insights')).toBeVisible();
+    await expect(page.locator('#ss-pro-new-insights')).toContainText('Start with useful stats in Free.');
   });
   test('locked Pro recovers its license without a second purchase prompt', async ({ page }) => {
     await requireProBooted(page); await simulateUpdate(page);
     try {
       await setProLicense(page,'invalid'); await page.goto(PAGES[0]);
-      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Open License settings/);
-      await expect(notice(page)).toContainText('Complete Pro setup');
-      await expect(notice(page).getByRole('link',{name:'See Pro plans'})).toHaveCount(0);
+      await expect(notice(page).locator('.slimstat-release-secondary')).toHaveText(/Open License settings/);
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText('Today’s traffic');
+      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(0);
+      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Explore What's New/);
+      await expect(notice(page).getByRole('link',{name:'Discover Pro'})).toHaveCount(0);
     } finally { await setProLicense(page,'valid'); }
   });
   test('local measurements record banner impressions, clicks and successful dismissals', async ({ page }) => {
@@ -156,33 +168,88 @@ test.describe('release announcement', () => {
     await notice(page).scrollIntoViewIfNeeded();
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await expect.poll(() => page.evaluate(() => (window as any).releaseEvents.some((e: any) => e.event==='impression' && e.content==='release-banner'))).toBe(true);
-    await notice(page).locator('.slimstat-release-primary').evaluate(el => { el.addEventListener('click',e=>e.preventDefault(),{once:true}); (el as HTMLElement).click(); });
+    for (const link of await notice(page).locator('.slimstat-release-actions a').all()) {
+      await link.evaluate(el => { el.addEventListener('click',e=>e.preventDefault(),{once:true}); (el as HTMLElement).click(); });
+    }
     await notice(page).getByRole('button').click(); await expect(notice(page)).toHaveCount(0);
     const events = await page.evaluate(() => (window as any).releaseEvents);
-    expect(events.some((e: any)=>e.event==='click')).toBe(true);
+    expect(events.filter((e: any)=>e.event==='click')).toHaveLength(2);
     expect(events.some((e: any)=>e.event==='dismiss' && e.content==='release-banner' && e.release==='6.1.5')).toBe(true);
+  });
+  test('discovery feedback follows user interaction and respects reduced motion', async ({ page }) => {
+    await simulateUpdate(page);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    for (const rtl of [false, true]) for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+      await page.emulateMedia({ reducedMotion });
+      await page.mouse.move(0, 0);
+      await page.goto(PAGES[0]);
+      if (rtl) await page.evaluate(() => { document.documentElement.dir = 'rtl'; document.body.classList.add('rtl'); });
+      const primary = notice(page).locator('.slimstat-release-primary');
+      const arrow = primary.locator('span');
+      const resting = await arrow.evaluate(el => getComputedStyle(el).transform);
+      const before = await notice(page).boundingBox();
+      await primary.hover();
+      await primary.focus();
+      if (reducedMotion === 'reduce') {
+        expect(await arrow.evaluate(el => getComputedStyle(el).transform)).toBe(resting);
+        expect(await arrow.evaluate(el => getComputedStyle(el).transitionDuration)).toBe('0s');
+      } else {
+        await expect.poll(() => arrow.evaluate(el => new DOMMatrixReadOnly(getComputedStyle(el).transform).m41)).toBe(rtl ? -3 : 3);
+      }
+      expect(await notice(page).boundingBox()).toEqual(before);
+    }
+  });
+  test('rose surfaces retain readable text and action contrast', async ({ page }) => {
+    await simulateUpdate(page); await page.goto(PAGES[0]);
+    const primary = notice(page).locator('.slimstat-release-primary');
+    for (const state of ['rest', 'hover', 'focus']) {
+      if (state === 'hover') await primary.hover();
+      if (state === 'focus') { await page.mouse.move(0, 0); await primary.focus(); }
+      const ratios = await notice(page).evaluate(root => {
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
+        const context = canvas.getContext('2d', { willReadFrequently: true })!;
+        const rgba = (color: string) => {
+          context.clearRect(0, 0, 1, 1); context.fillStyle = color; context.fillRect(0, 0, 1, 1);
+          return Array.from(context.getImageData(0, 0, 1, 1).data);
+        };
+        const luminance = (rgb: number[]) => rgb.slice(0, 3).map(n => {
+          const c = n / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+        }).reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
+        return Array.from(root.querySelectorAll('h2, .slimstat-release-kicker, li > span:not([aria-hidden]), a, button')).map(el => {
+          let surface: Element | null = el;
+          while (surface && rgba(getComputedStyle(surface).backgroundColor)[3] === 0) surface = surface.parentElement;
+          const foreground = luminance(rgba(getComputedStyle(el).color));
+          const background = luminance(rgba(getComputedStyle(surface!).backgroundColor));
+          return { text: el.textContent, ratio: (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05) };
+        });
+      });
+      for (const { text, ratio } of ratios) expect(ratio, `${state}: ${text}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
   test('responsive, RTL and reduced-motion layouts retain all content and accessible controls', async ({ page }, info) => {
     await simulateUpdate(page);
-    for (const width of [1440,820,728,640,390,320]) for (const rtl of [false,true]) {
+    for (const at of PAGES) for (const width of [1440,1280,1024,820,728,640,390,320]) for (const rtl of [false,true]) {
       await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
-      await page.goto(PAGES[0]);
+      await page.goto(at);
       if (rtl) await page.evaluate(()=>{ document.documentElement.dir='rtl'; document.body.classList.add('rtl'); });
       const box = (await notice(page).boundingBox())!;
+      await info.attach(`release-size-${at.includes('plugins') ? 'plugins' : 'dashboard'}-${width}-${rtl ? 'rtl' : 'ltr'}`, { body: JSON.stringify(box), contentType: 'application/json' });
+      await notice(page).screenshot({path:info.outputPath(`release-${at.includes('plugins') ? 'plugins' : 'dashboard'}-${width}-${rtl?'rtl':'ltr'}.png`)});
+      if (width >= 1024) expect(box.height).toBeLessThanOrEqual(width >= 1280 ? 116 : 150);
       expect(box.width).toBeLessThanOrEqual(width);
       expect(await notice(page).evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-      const rows = await notice(page).locator('.slimstat-release-feature').evaluateAll(cards => cards.map(card => card.getBoundingClientRect().y));
-      if (width > 640) expect(new Set(rows).size).toBe(1);
-      else expect(new Set(rows).size).toBe(3);
       const title = (await page.locator('.wrap h1').first().boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(title.y+title.height);
-      await expect(notice(page).getByText('Requires WooCommerce')).toBeVisible();
+      await expect(notice(page).getByText('WooCommerce', { exact: true })).toBeVisible();
       const button = notice(page).getByRole('button'); const bounds = (await button.boundingBox())!;
       expect(bounds.width).toBeGreaterThanOrEqual(44); expect(bounds.height).toBeGreaterThanOrEqual(44);
-      await button.focus(); await expect(button).toBeFocused();
-      expect(await button.evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');
-      await notice(page).screenshot({path:info.outputPath(`release-${width}-${rtl?'rtl':'ltr'}.png`)});
-      if (width === 1440 && !rtl) await info.attach('release-banner-markup', {body:await notice(page).evaluate(el => {
+      for (const control of [button, ...await notice(page).getByRole('link').all()]) {
+        const target = (await control.boundingBox())!;
+        expect(target.height).toBeGreaterThanOrEqual(44);
+        await control.focus(); await expect(control).toBeFocused();
+        expect(await control.evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');
+      }
+      if (at === PAGES[0] && width === 1440 && !rtl) await info.attach('release-banner-markup', {body:await notice(page).evaluate(el => {
         const copy = el.cloneNode(true) as HTMLElement;
         for (const attr of Array.from(copy.attributes)) if (attr.name.startsWith('data-')) copy.removeAttribute(attr.name);
         return copy.outerHTML;
