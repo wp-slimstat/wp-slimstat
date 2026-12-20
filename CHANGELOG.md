@@ -1,5 +1,7 @@
 = 6.1.6 - Unreleased =
 
+* Privacy tools describe their actual scope: active-record deletion keeps archives, and IP cleanup clears selected identity fields rather than claiming complete erasure. Incomplete related-data cleanup correctly asks for another run, even before pageview fields change. Saved settings and tracking behavior are unchanged.
+
 * Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
 
 * Consent withdrawal removes the tracking cookie when a banner immediately reloads a cached page or blocks the analytics REST endpoint. The fallback can only revoke consent; it cannot send pageviews or grant permission.
