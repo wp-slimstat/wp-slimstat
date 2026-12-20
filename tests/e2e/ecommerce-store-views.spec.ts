@@ -40,7 +40,8 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await expect(comparison).toContainText('65.00');
     await expect(comparison).toContainText('50.00');
     await expect(comparison).not.toContainText('Conversion');
-    await dashboard.locator('[data-ec-saved] > summary').click();
+    await dashboard.getByRole('link', { name: 'Save comparison', exact: true }).click();
+    await expect(dashboard.locator('[data-ec-saved]')).toBeFocused();
     await dashboard.getByLabel('View name', { exact: true }).fill('QA UK and US');
     await dashboard.getByRole('button', { name: 'Save current view', exact: true }).click();
     await expect(page).toHaveURL(/ec_view=[a-f0-9]{32}/);
