@@ -1,3 +1,27 @@
+= 6.1.6 - Unreleased =
+
+* Privacy: check stored live and archived pageviews from Privacy & GDPR. The optional scan runs in small batches, can pause and resume, and shows counts without exposing visitor values. It does not change settings, tracking or stored records; its scope and limits are shown with the results.
+* Privacy requests: reject empty and invalid email subjects before reading or erasing pageviews, events, heatmaps or Ecommerce associations. Valid WordPress export and erasure requests keep their existing behavior.
+
+* Privacy tools describe their actual scope: active-record deletion keeps archives, and IP cleanup clears selected identity fields rather than claiming complete erasure. Incomplete related-data cleanup correctly asks for another run, even before pageview fields change. Saved settings and tracking behavior are unchanged.
+
+* Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
+
+* Consent withdrawal removes the tracking cookie when a banner immediately reloads a cached page or blocks the analytics REST endpoint. The fallback can only revoke consent; it cannot send pageviews or grant permission.
+
+* Defer the toolbar refresh script on supported WordPress versions. Clarify Free privacy controls and Pro benefits in settings, and shorten the plugin description so privacy disclosures are not truncated.
+* Privacy setup: guide new and updating sites through consent, a banner and retention. Reducing collection no longer dismisses the review reminder. Add a visitor test checklist, keyboard-friendly setup links and a separate personal-data request section.
+* Privacy: add optional consent-only counting for Free and Pro, preserve upgrade choices, and clarify consent verification, historical archives and privacy-policy guidance.
+* Consent setup: warn administrators when WP Consent API is available but SlimStat consent checks are off. Strict consent also waits for an explicit grant when the provider uses opt-out. No saved choice is changed automatically.
+
+* Settings are grouped by goal. A new Privacy & GDPR tab holds consent, visitor identifiers and data retention, with a plain summary of what the saved settings do and a review reminder you can dismiss; expert options move to a new Advanced tab. Search finds any setting, a save bar shows unsaved changes, and old links to a moved setting still open it. Every saved setting keeps its value.
+* Notices are quieter. The SlimStat 6 release card no longer shows on the Dashboard and Plugins screens (it stays in the SlimStat header), the locked-license banner is one line outside License settings, and the privacy review is information, not a warning. A missing consent source still shows its own warning until it is fixed.
+* Translations: 99 reworded settings strings (tab names, labels and help text) show in English until translators update them.
+* Privacy and security: consent gates identifiers, fingerprints and queued events on every request; withdrawal stays available and no longer enriches earlier anonymous history. Sensitive URL parameters and guest comment identities are excluded.
+* Fix: Historical chart buckets retain all views across database timezone and daylight-saving changes.
+* New installations use privacy-focused defaults. Existing settings are preserved; administrators can set archive retention and mask personal data for report viewers. Global Privacy Control is honored alongside Do Not Track, and report avatars are off by default.
+* Privacy exports include additional stored fields; erasure clears heatmap labels and related caches. Tracker diagnostics store error categories without visitor values.
+
 = 6.1.5 - 2026-12-17 =
 
 **New**

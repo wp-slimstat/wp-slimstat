@@ -7,6 +7,7 @@ define('HOUR_IN_SECONDS', 3600);
 if (!defined('ARRAY_A')) { define('ARRAY_A', 'ARRAY_A'); }
 function get_option($key, $default = false) { return $GLOBALS['options'][$key] ?? $default; }
 function update_option($key, $value, $autoload = null) { $GLOBALS['options'][$key] = $value; }
+function do_action($hook, ...$args) {}
 function apply_filters($hook, $value) { return $value; }
 function wp_next_scheduled($hook) { return $GLOBALS['purge_followup'] ?? false; }
 function wp_schedule_single_event($when, $hook) { $GLOBALS['purge_followup'] = $when; ++$GLOBALS['purge_scheduled']; }
@@ -61,7 +62,7 @@ class_alias(PurgeHealthBatch::class, 'SlimStat\\Utils\\PurgeArchive');
 
 $source = file_get_contents(dirname(__DIR__) . '/wp-slimstat.php');
 $methods = '';
-foreach (['wp_slimstat_purge', 'purge_is_stale', 'bump_data_version'] as $method) {
+foreach (['purge_expired_archives', 'wp_slimstat_purge', 'purge_is_stale', 'bump_data_version', 'get_degradations'] as $method) {
     $methods .= 'public static function ' . $method . '(){' . str_replace('microtime(true)', '$GLOBALS["purge_clock"]', slimstat_function_body($source, $method)) . '}';
 }
 eval('class wp_slimstat {
@@ -71,6 +72,9 @@ eval('class wp_slimstat {
     const LAST_PURGE_OK_OPTION = "slimstat_last_purge_ok";
     const PURGE_INTERVAL = 43200;
     const DEGRADATION_OPERATIONAL = "operational";
+    const DEGRADATION_OPTION = "slimstat_degradations";
+    const DEGRADATION_TTL = 10800;
+    const DEGRADATION_TRACKING = "tracking";
     public static function now(){ return 1000000; }
     public static function update_option($key, $value, $autoload = false){ $GLOBALS["options"][$key] = $value; }
     public static function record_degradation(...$args){ self::$failures[] = $args; }
@@ -128,3 +132,23 @@ foreach (['empty', 'first-empty', 'disabled', 'first-probe-error', 'second-probe
     }
     echo "PASS $case\n";
 }
+
+// Another failure can persist the derived purge warning along with its own record.
+// A later successful cleanup must heal that warning without hiding other failures.
+$GLOBALS['options'] = [
+    wp_slimstat::LAST_PURGE_OK_OPTION => 1,
+    wp_slimstat::DEGRADATION_OPTION => [
+        'purge (no successful run)' => ['time' => time(), 'message' => 'previously stale', 'severity' => 'operational'],
+        'browscap' => ['time' => time(), 'message' => 'still unavailable', 'severity' => 'load'],
+    ],
+];
+wp_slimstat::$settings = ['auto_purge' => 420, 'archive_retention_days' => 0];
+verify(isset(wp_slimstat::get_degradations()['purge (no successful run)']), 'A genuinely overdue purge remains visible');
+$GLOBALS['options'][wp_slimstat::LAST_PURGE_OK_OPTION] = wp_slimstat::now();
+$healthy = wp_slimstat::get_degradations();
+verify(!isset($healthy['purge (no successful run)']), 'Successful retention must immediately clear a persisted overdue warning');
+verify(isset($healthy['browscap']), 'Retention recovery must not hide an unrelated failure');
+$GLOBALS['options'][wp_slimstat::LAST_PURGE_OK_OPTION] = 1;
+wp_slimstat::$settings['auto_purge'] = 0;
+verify(!isset(wp_slimstat::get_degradations()['purge (no successful run)']), 'Disabled retention must not report a persisted overdue warning');
+echo "PASS retention notice recovery\n";

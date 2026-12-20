@@ -1597,7 +1597,7 @@ class wp_slimstat_reports
 
                     case 'id':
                     case 'ip':
-                        if ('on' == wp_slimstat::$settings['convert_ip_addresses']) {
+                        if (!\SlimStat\Reports\ReportPrivacy::enabled() && 'on' == wp_slimstat::$settings['convert_ip_addresses']) {
                             $element_value = wp_slimstat::gethostbyaddr($results[$i]['ip']);
                         } else {
                             $element_value = $results[$i]['ip'];
@@ -1702,11 +1702,15 @@ class wp_slimstat_reports
                         break;
 
                     case 'username':
+                        if (\SlimStat\Reports\ReportPrivacy::enabled()) {
+                            $element_value = esc_html($results[$i]['username'] ?? '');
+                            break;
+                        }
                         if (isset($results[$i]['username']) && '' !== $results[$i]['username']) {
                             $element_custom_value = get_user_by('login', $results[$i]['username']);
                             if ($element_custom_value) {
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($element_custom_value->ID)) . "' class=\"slimstat-author-link\" title='" . esc_attr($element_custom_value->user_login) . "'>";
-                                $element_value .= get_avatar($element_custom_value->ID, 18);
+                                $element_value .= (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($element_custom_value->ID, 18) : '');
                                 $element_value .= esc_html($results[$i]['username']);
                                 $element_value .= '</a>';
                                 // #273: add a direct link to the admin user profile (the link
@@ -1735,7 +1739,7 @@ class wp_slimstat_reports
                             if ($author) {
                                 $author_id     = $author ? $author->ID : 0;
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($author_id)) . "' class=\"slimstat-author-link\" title='" . esc_attr($author->user_login) . "'>";
-                                $element_value .= get_avatar($author_id, 18);
+                                $element_value .= (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($author_id, 18) : '');
                                 $element_value .= esc_html($author ? (empty($author->display_name) ? $author->user_login : $author->display_name) : $author_username);
                                 $element_value .= '</a>';
                                 // #273: additive admin-profile link, capability-guarded.
@@ -1760,7 +1764,7 @@ class wp_slimstat_reports
                         $element_value = esc_html($element_value);
                 }
 
-                if (is_admin()) {
+                if (is_admin() && \SlimStat\Reports\ReportPrivacy::canFilter($_args['columns']) && '' !== trim(wp_strip_all_tags($element_value))) {
                     $column_value         = is_array($results[$i]) && isset($results[$i][$_args['columns']]) ? (string) $results[$i][$_args['columns']] : '';
                     if ('resource' === $_args['columns'] && 'matches' === $_args['filter_op']) {
                         // A selected stored URL must not expand query '+' into a space variant.
@@ -1817,7 +1821,7 @@ class wp_slimstat_reports
                     $element_value = '<a target="_blank" class="slimstat-font-logout" title="' . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . '" href="' . esc_url($element_url) . '"></a> ' . $element_value;
                 }
 
-                if (is_admin() && !empty($results[$i]['ip']) && 'ip' != $_args['columns'] && 'on' != wp_slimstat::$settings['convert_ip_addresses']) {
+                if (is_admin() && \SlimStat\Reports\ReportPrivacy::canFilter('ip') && !empty($results[$i]['ip']) && 'ip' != $_args['columns'] && 'on' != wp_slimstat::$settings['convert_ip_addresses']) {
                     $row_details .= '<br> ' . esc_html__('IP', 'wp-slimstat') . ': <a class="slimstat-filter-link" href="' . esc_url(self::fs_url('ip equals ' . $results[$i]['ip'])) . '">' . esc_html($results[$i]['ip']) . '</a>' . (empty($results[$i]['other_ip']) ? '' : ' / ' . esc_html($results[$i]['other_ip'])) . '<a title="WHOIS: ' . esc_attr($results[$i]['ip']) . '" class="slimstat-font-location-1 whois" href="' . esc_url(wp_slimstat::$settings['ip_lookup_service'] . $results[$i]['ip']) . '"></a>';
                 }
                 if ('' !== $row_details && '0' !== $row_details) {
@@ -1887,7 +1891,7 @@ class wp_slimstat_reports
 
     public static function show_events($_args = [])
     {
-        $all_results = call_user_func($_args['raw'], $_args);
+        $all_results = \SlimStat\Reports\ReportPrivacy::rows(call_user_func($_args['raw'], $_args) ?: []);
 
         $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
             ? 0
@@ -2557,10 +2561,10 @@ class wp_slimstat_reports
 
     public static function show_group_by($_args = [])
     {
-        $all_results = call_user_func($_args['raw'], $_args);
+        $all_results = \SlimStat\Reports\ReportPrivacy::rows(call_user_func($_args['raw'], $_args) ?: [], $_args['column_group'] ?? null);
 
         $results = [];
-        if (is_array($all_results) && count($all_results)) {
+        if (count($all_results)) {
             $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
                 ? 0
                 : self::get_clamped_start(count($all_results), wp_slimstat::$settings['rows_to_show']);
@@ -2603,7 +2607,9 @@ class wp_slimstat_reports
                 $base_url = $parsed['scheme'] . '://' . $parsed['host'] . (isset($parsed['port']) ? ':' . $parsed['port'] : '');
             }
 
-            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . "<a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('resource equals ' . rawurlencode($a_result['resource'] ?? '')) . "'><span dir='auto'>" . self::get_resource_title($a_result['resource']) . '</span></a>';
+            $resource_label = '<span dir="auto">' . self::get_resource_title($a_result['resource']) . '</span>';
+            if (\SlimStat\Reports\ReportPrivacy::canFilter('resource')) { $resource_label = "<a class='slimstat-filter-link' href='" . self::fs_url('resource equals ' . rawurlencode($a_result['resource'] ?? '')) . "'>" . $resource_label . '</a>'; }
+            $a_result['resource'] = "<a class='slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . esc_attr(__('Open this URL in a new window', 'wp-slimstat')) . "' href='" . esc_url(self::get_resource_url($a_result['resource'], $a_result['blog_id'] ?? null)) . "'></a> " . esc_html($base_url) . $resource_label;
 
             $group_markup = [];
             if (!empty($a_result['column_group'])) {
@@ -2612,7 +2618,7 @@ class wp_slimstat_reports
                 foreach ($exploded_group as $a_item) {
                     $user = get_user_by('login', $a_item);
                     if ($user) {
-                        $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . get_avatar($user->ID, 16) . esc_html( $user->display_name ) . '</a>';
+                        $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($user->ID, 16) : '') . esc_html( $user->display_name ) . '</a>';
                     } else {
                         $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . esc_html( $a_item ) . '</a>';
                     }
