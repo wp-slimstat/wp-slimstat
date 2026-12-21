@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-21T06:51:25+00:00\n"
+"POT-Creation-Date: 2026-12-21T06:59:42+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -5502,7 +5502,7 @@ msgid "I want to restore standard storage, including writes and erasures since o
 msgstr ""
 
 #: admin/view/storage-optimization.php:26
-msgid "I have verified the optimized data and a current restorable backup. I understand that removing the recovery copy permanently ends this rollback path."
+msgid "I have verified the current analytics data and a restorable backup. I understand that removing the recovery copy permanently ends this rollback path."
 msgstr ""
 
 #: admin/view/storage-optimization.php:30

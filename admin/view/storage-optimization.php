@@ -23,7 +23,7 @@ $confirmations = [
 	'start' => __( 'I have a current database backup, have verified that it can be restored, and have reviewed the capacity check.', 'wp-slimstat' ),
 	'cancel' => __( 'I want to cancel this operation. Only redundant migration objects may be removed; authoritative analytics data must be preserved.', 'wp-slimstat' ),
 	'rollback' => __( 'I want to restore standard storage, including writes and erasures since optimization. An old backup must not overwrite newer data.', 'wp-slimstat' ),
-	'cleanup' => __( 'I have verified the optimized data and a current restorable backup. I understand that removing the recovery copy permanently ends this rollback path.', 'wp-slimstat' ),
+	'cleanup' => __( 'I have verified the current analytics data and a restorable backup. I understand that removing the recovery copy permanently ends this rollback path.', 'wp-slimstat' ),
 ];
 ?>
 <div class="wrap">
