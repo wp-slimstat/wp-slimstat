@@ -26,3 +26,24 @@ This runner measures allocated files for pageviews and events, verifies compress
 Every pageview column and all event indexes remain available. The resource and fingerprint indexes use short prefixes for lookup. Queries still evaluate the complete stored values. New compact tables retain the country/date covering index. Previously provisioned compact tables remain supported without automatically building this index on update; the existing explicit index action can add it after checking resources. The compact profile omits several other covering indexes and can increase scanned rows and CPU during ingestion and reporting. Explicitly enabling additional indexes can reduce the saving. Restoring the standard code alone will not decompress a table.
 
 Do not apply this generator to an existing installation. For offline rehearsal, restore a consistent snapshot into a separately provisioned database. Preserve IDs, references, sequence state and every intervening update or deletion. Verify all tables in primary-key order. Never route writes to both copies without a reconciliation mechanism. A reverse restore must include all later writes and erasures. No online conversion or automated rollback for this profile is provided.
+
+## Non-empty report coverage
+
+The scale fixture includes logged-in users (including the end of the reporting
+window), outbound links, feeds, missing pages, internal searches, categories,
+tags and downloads. Persian text and IPv6 values exercise those same paths.
+Use the identical generator for both layouts; measurements from older fixtures
+must remain labelled separately.
+
+After capturing `tests/docker/report-answers.php` on each layout with identical
+start/end bounds and application code, require matching populated reports:
+
+```sh
+python3 tests/perf/report-coverage.py baseline-answers.log compact-answers.log
+```
+
+This gate rejects the fifteen previously empty checks, missing inventories,
+report errors and changed answers. `count_exit_pages` remains explicitly
+unsupported: it probes a historical method absent from the current database
+class and is not counted as positive accuracy coverage. Storage checks also
+require positive counts for the fixture's eight underlying report predicates.

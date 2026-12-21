@@ -320,6 +320,73 @@ towb_reset(true);
 towb_repeat(static fn() => Utils::logGeoIpError('database  missing'), 5);
 towb_assert('GeoIP debug still refreshes each second', count(towb_writes_to('slimstat_geoip_error')) === 5);
 
+// Default spam exclusion must not persist a separate option pair for each visitor.
+// Execute the actual guard, stopping before the unrelated geolocation/session pipeline.
+require_once __DIR__ . '/../src/Utils/Query.php';
+if (!defined('MINUTE_IN_SECONDS')) { define('MINUTE_IN_SECONDS', 60); }
+$processor = file_get_contents(__DIR__ . '/../src/Tracker/Processor.php');
+$begin = strpos($processor, '// Keep the spam exclusion');
+$end = false === $begin ? false : strpos($processor, '$stat[\'language\'] =', $begin);
+if (false === $begin || false === $end) { throw new RuntimeException('Cannot locate the live spam exclusion guard'); }
+$guard = substr($processor, $begin, $end - $begin);
+$GLOBALS['_towb_spam_transients'] = $GLOBALS['_towb_spam_cache'] = [];
+$GLOBALS['_towb_spam_writes'] = 0;
+function get_transient($key) { return $GLOBALS['_towb_spam_transients'][$key] ?? false; }
+function set_transient($key, $value, $ttl) {
+    $GLOBALS['_towb_spam_transients'][$key] = $value;
+    $GLOBALS['_towb_spam_writes'] += 2; // WordPress timeout and value options without external caching.
+    return true;
+}
+function wp_cache_get($key, $group = '') { return $GLOBALS['_towb_spam_cache'][$group][$key] ?? false; }
+function wp_cache_set($key, $value, $group = '', $ttl = 0) {
+    towb_assert('spam cache expires within five minutes', $ttl > 0 && $ttl <= 300);
+    $GLOBALS['_towb_spam_cache'][$group][$key] = $value;
+    return true;
+}
+$GLOBALS['wpdb'] = new class {
+    public $comments = 'wp_comments';
+    public $last_error = '';
+    public $reads = 0;
+    private $ip;
+    public function prepare($sql, $ip) { $this->ip = $ip; return $sql; }
+    public function get_var($sql) {
+        ++$this->reads;
+        if ($this->last_error) { return null; }
+        return '192.0.2.9' === $this->ip ? 42 : null;
+    }
+};
+$runSpamGuard = static function (string $originalIpForGeo) use ($guard) {
+    $user = (object) ['ID' => 0];
+    return eval('namespace SlimStat\\Tracker; use SlimStat\\Utils\\Query;' . $guard);
+};
+towb_reset();
+wp_slimstat::$settings += ['ignore_spammers' => 'on', 'secret' => 'synthetic-spam-test-secret'];
+foreach (['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.1'] as $ip) {
+    // WordPress's default object cache does not survive the next request.
+    $GLOBALS['_towb_spam_cache'] = [];
+    towb_assert('ordinary visitor remains eligible', null === $runSpamGuard($ip));
+}
+towb_assert('distinct visitors create no spam transient option rows', 0 === $GLOBALS['_towb_spam_writes']);
+towb_assert('spam exclusion still rejects matching IP', -317 === $runSpamGuard('192.0.2.9'));
+$reads = $GLOBALS['wpdb']->reads;
+towb_assert('same-request cached exclusion still rejects spam', -317 === $runSpamGuard('192.0.2.9'));
+towb_assert('cached spam decision avoids repeated comment lookup', $reads === $GLOBALS['wpdb']->reads);
+// Simulate an existing persistent object cache by retaining its entries between requests.
+$GLOBALS['_towb_spam_cache'] = [];
+$GLOBALS['_towb_spam_transients'] = [];
+$runSpamGuard('192.0.2.1'); $reads = $GLOBALS['wpdb']->reads;
+$runSpamGuard('192.0.2.1');
+towb_assert('persistent cache reuses the bounded decision', $reads === $GLOBALS['wpdb']->reads);
+$GLOBALS['_towb_spam_cache'] = [];
+$GLOBALS['wpdb']->last_error = 'synthetic temporary failure';
+$runSpamGuard('192.0.2.9');
+$GLOBALS['wpdb']->last_error = '';
+towb_assert('database failure cannot cache an allowed spam decision', -317 === $runSpamGuard('192.0.2.9'));
+wp_slimstat::$settings['ignore_spammers'] = 'off';
+$reads = $GLOBALS['wpdb']->reads;
+towb_assert('disabled spam exclusion remains disabled', null === $runSpamGuard('192.0.2.9'));
+towb_assert('disabled spam exclusion performs no comment lookup', $reads === $GLOBALS['wpdb']->reads);
+
 // ─── Report ─────────────────────────────────────────────────────────────────
 if ($failures !== []) {
     fwrite(STDERR, 'FAIL: tracker option write budget (' . count($failures) . " problem(s))\n");

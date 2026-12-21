@@ -206,6 +206,14 @@ $alter_exempt = [
         . 'has in section 1.',
 ];
 
+// These two operations preserve the schema: one copies a verified sequence to an owned
+// clone; the other probes row-format privileges on an empty disposable table. Exempt
+// only the exact statements, so a later column/index ALTER in either file still fails.
+$physical_alters = [
+    'src/StorageOptimization/MySqlGroupDriver.php' => '$this->db->exec(\'ALTER TABLE \' . $this->q($p[$other]) . \' AUTO_INCREMENT=\' . $next);',
+    'src/StorageOptimization/MySqlPrimitives.php' => '$this->db->exec("ALTER TABLE {$a} ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=0");',
+];
+
 // ONE pass, three questions. The first draft walked $own_files twice with byte-identical
 // scaffolding — same skip list, same slimstat_blank_comments() — and that is not merely the
 // ~25 ms: it is two exclusion lists that must agree about which files the column gate covers,
@@ -223,6 +231,14 @@ foreach ($own_files as $file) {
     // Comments blanked, string CONTENTS kept — as in section 1, and for the same reason: both
     // the DDL under test and the call arguments under test ARE string literals.
     $src = slimstat_blank_comments((string) file_get_contents($file), false);
+
+    if (isset($physical_alters[$rel])) {
+        $statement = $physical_alters[$rel];
+        if (substr_count($src, $statement) !== 1) {
+            $failures[] = "{$rel}: reviewed physical ALTER changed; inspect it before updating its exact exemption";
+        }
+        $src = str_replace($statement, '', $src);
+    }
 
     if (!isset($alter_exempt[$rel]) && preg_match_all('/ALTER\s+TABLE/', $src, $hits, PREG_OFFSET_CAPTURE)) {
         foreach ($hits[0] as [, $offset]) {

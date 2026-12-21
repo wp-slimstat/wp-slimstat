@@ -1,5 +1,8 @@
 = 6.1.6 - Unreleased =
 
+* Avoid per-visitor option writes while checking spam exclusions on sites without a persistent object cache.
+* Keep WooCommerce order-deletion cleanup available while an existing Store schema is waiting for its upgrade.
+* Retain the country report covering index when explicitly provisioning new compact tables. Existing installations are not automatically converted.
 * Keep background assets and WooCommerce Store API requests out of automatic server pageviews. Exclude 404s and previously recorded background requests from commerce eligibility, conversion denominators and order journeys without deleting analytics history (#469, #470).
 * WooCommerce Store overview: four focused metrics, a shared trend, compact revenue drivers and secondary reports loaded on demand. Country, category and new/returning customer breakdowns distinguish unknown history from observed results.
 * Compatibility: preserve retention and deleted-order cleanup while the Store schema upgrade is pending; quote the returning-customer column for fresh and upgraded MariaDB installations.

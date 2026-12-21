@@ -1,0 +1,596 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SlimStat\StorageOptimization;
+
+use PDO;
+use RuntimeException;
+/**
+ * Experimental FK-complete group driver. No application hooks instantiate this class.
+ * Requires a dedicated connection, server-derived evidence, and explicit qualification.
+ * Tables are supplied in parent-first order; all incoming/outgoing FK edges must be included.
+ * Preserves all existing indexes: compression alone is not the measured compact index profile.
+ */
+/** @license GPL-2.0-or-later */
+final class MySqlGroupDriver implements MigrationDriver, ConnectionBound
+{
+    private PDO $db;
+    private MySqlPrimitives $sql;
+    private array $tables;
+    private array $compress;
+    private bool $qualified;
+    public function __construct(PDO $db, array $tables, array $compress, bool $qualified = false)
+    {
+        if (!$tables || count($tables) !== count(array_unique($tables)) || count($tables) > 16) {
+            throw new RuntimeException('Invalid table group.');
+        }
+        foreach ($tables as $table) {
+            MySqlPrimitives::identifier($table);
+        }
+        if (array_diff($compress, $tables)) {
+            throw new RuntimeException('Compression table is outside the group.');
+        }
+        $this->db = $db;
+        $this->sql = new MySqlPrimitives($db);
+        $this->tables = $tables;
+        $this->compress = $compress;
+        $this->qualified = $qualified;
+        $db->exec('SET SESSION lock_wait_timeout=2');
+        $db->exec('SET SESSION innodb_lock_wait_timeout=2');
+        $db->exec('SET SESSION innodb_strict_mode=ON');
+    }
+    public function connection(): PDO
+    {
+        return $this->db;
+    }
+    public function preflight(array $evidence): array
+    {
+        $reasons = [];
+        if (!$this->qualified) {
+            $reasons[] = 'Live group migration has not been qualified for this deployment.';
+        }
+        $version = (string) $this->db->query('SELECT VERSION()')->fetchColumn();
+        if (stripos($version, 'mariadb') !== false || version_compare($version, '8.0.13', '<')) {
+            $reasons[] = 'Qualified MySQL >=8.0.13 is required.';
+        }
+        $database = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+        $server = (string) $this->db->query('SELECT @@server_uuid')->fetchColumn();
+        $bytes = 0;
+        try {
+            foreach ($this->tables as $table) {
+                $schema = $this->sql->describe($table);
+                $this->checkSchema($table, $schema);
+                $bytes += (int) $schema['table'][0]['DATA_LENGTH'] + (int) $schema['table'][0]['INDEX_LENGTH'];
+            }
+        } catch (RuntimeException $e) {
+            $reasons[] = $e->getMessage();
+        }
+        // Conservative floor, not a portable peak-space guarantee. Host evidence must reserve
+        // additional undo/redo/temp and growth headroom outside this operation's allocation.
+        $required = max(67108864, $bytes * 3);
+        $reasons = array_merge($reasons, MySqlPrimitives::validateEvidence($evidence, $database, $required, time(), $server));
+        $q = $this->db->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,4)='scm_'");
+        if ((int) $q->fetchColumn() !== 0) {
+            $reasons[] = 'Reserved migration objects already exist; inspect/recover them first.';
+        }
+        if (($evidence['capabilities']['server_id'] ?? null) !== $server || ($evidence['capabilities']['database'] ?? null) !== $database || !is_int($evidence['capabilities']['checked_at'] ?? null) || time() - $evidence['capabilities']['checked_at'] > 300 || $evidence['capabilities']['checked_at'] > time() || ($evidence['capabilities']['passed'] ?? false) !== true) {
+            $reasons[] = 'Fresh actual DDL/trigger/lock/compression probe evidence is required.';
+        }
+        return ['ready' => !$reasons, 'reasons' => $reasons, 'required_bytes' => $required, 'available_bytes' => $evidence['capacity']['available_bytes'] ?? null];
+    }
+    private function checkSchema(string $table, array $s): void
+    {
+        if ($s['table'][0]['ENGINE'] !== 'InnoDB') {
+            throw new RuntimeException('All group tables must use InnoDB.');
+        }
+        $primary = [];
+        foreach ($s['indexes'] as $index) {
+            if ($index['INDEX_NAME'] === 'PRIMARY') {
+                $primary[] = $index['COLUMN_NAME'];
+            } elseif ((int) $index['NON_UNIQUE'] === 0) {
+                throw new RuntimeException('Additional unique keys require separate qualification.');
+            }
+        }
+        if (!$primary) {
+            throw new RuntimeException('Every group table requires a primary key.');
+        }
+        foreach ($s['columns'] as $column) {
+            if ($column['GENERATION_EXPRESSION'] !== '' || strpos($column['EXTRA'], 'GENERATED') !== false) {
+                throw new RuntimeException('Generated columns require separate qualification.');
+            }
+            if (in_array($column['COLUMN_NAME'], $primary, true) && !preg_match('/^(tinyint|smallint|mediumint|int|bigint)(\([0-9]+\))?( unsigned)?$/D', $column['COLUMN_TYPE'])) {
+                throw new RuntimeException('Only integer primary keys are qualified by this driver.');
+            }
+        }
+        $database = (string) $this->db->query('SELECT DATABASE()')->fetchColumn();
+        foreach ($s['incoming'] as $fk) {
+            if ($fk['TABLE_SCHEMA'] !== $database || !in_array($fk['TABLE_NAME'], $this->tables, true)) {
+                throw new RuntimeException('All incoming FK tables must be in the migration group.');
+            }
+        }
+        foreach ($s['foreign_keys'] as $fk) {
+            if ($fk['REFERENCED_TABLE_SCHEMA'] !== $database || !in_array($fk['REFERENCED_TABLE_NAME'], $this->tables, true) || $fk['ORDINAL_POSITION'] != 1 || array_search($fk['REFERENCED_TABLE_NAME'], $this->tables, true) >= array_search($table, $this->tables, true)) {
+                throw new RuntimeException('Only acyclic parent-first, single-column group foreign keys are supported.');
+            }
+        }
+        foreach ($s['foreign_keys'] as $fk) {
+            if ($this->sql->describe($fk['REFERENCED_TABLE_NAME'])['foreign_keys']) {
+                throw new RuntimeException('Foreign-key chains deeper than one parent level require separate qualification.');
+            }
+        }
+        $q = $this->db->prepare('SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE=?');
+        $q->execute([$table]);
+        if ((int) $q->fetchColumn() !== 0) {
+            throw new RuntimeException('Existing triggers require separate qualification.');
+        }
+    }
+    public function step(string $operation, array $cp, int $rowLimit): array
+    {
+        if (!$this->qualified) {
+            throw new RuntimeException('Unqualified driver remains inactive.');
+        }
+        if ($cp) {
+            $this->validatePlan($cp);
+        }
+        if ($operation === 'prepare') {
+            return $this->prepare($cp);
+        }
+        if ($operation === 'cancel' && !$cp) {
+            return ['done' => true, 'checkpoint' => []];
+        }
+        if (!$cp || !isset($cp['plan'], $cp['run'])) {
+            throw new RuntimeException('Missing durable group plan.');
+        }
+        if (($cp['server_id'] ?? null) !== (string) $this->db->query('SELECT @@server_uuid')->fetchColumn() || ($cp['database'] ?? null) !== (string) $this->db->query('SELECT DATABASE()')->fetchColumn()) {
+            throw new RuntimeException('Migration checkpoint belongs to a different server/database.');
+        }
+        switch ($operation) {
+            case 'copy':
+                return $this->scan($cp, $rowLimit, false, 'shadow');
+            case 'verify':
+                return $this->scan($cp, $rowLimit, true, 'shadow');
+            case 'cutover':
+                return $this->swap($cp, false);
+            case 'rollback':
+                if (empty($cp['rollback_verified'])) {
+                    $result = $this->scan($cp, $rowLimit, true, 'backup');
+                    if ($result['done']) {
+                        $result['checkpoint']['rollback_verified'] = true;
+                        $result['done'] = false;
+                    }
+                    return $result;
+                }
+                return $this->swap($cp, true);
+            case 'cancel':
+                return $this->discard($cp, 'shadow');
+            case 'cleanup':
+                $other = empty($cp['cleanup_after_rollback']) ? 'backup' : 'shadow';
+                if (empty($cp['cleanup_verified'])) {
+                    unset($cp['verify_' . $other]);
+                    $cp['verify_' . $other] = $cp['cleanup_progress'] ?? ['table' => 0, 'after' => null];
+                    $result = $this->scan($cp, $rowLimit, true, $other);
+                    $result['checkpoint']['cleanup_progress'] = $result['checkpoint']['verify_' . $other];
+                    if ($result['done']) {
+                        $result['checkpoint']['cleanup_verified'] = true;
+                        $result['done'] = false;
+                    }
+                    return $result;
+                }
+                return $this->discard($cp, $other);
+        }
+        throw new RuntimeException('Unknown group operation.');
+    }
+    private function prepare(array $cp): array
+    {
+        if (!$cp) {
+            $run = bin2hex(random_bytes(6));
+            $plan = [];
+            foreach ($this->tables as $i => $table) {
+                $schema = $this->sql->describe($table);
+                $this->checkSchema($table, $schema);
+                $ddl = $this->db->query('SHOW CREATE TABLE ' . $this->q($table))->fetch(PDO::FETCH_NUM)[1];
+                $plan[$table] = ['shadow' => 'scm_' . $run . '_' . $i . '_s', 'backup' => 'scm_' . $run . '_' . $i . '_b', 'schema' => $schema, 'ddl' => $ddl, 'keys' => $this->keys($schema), 'columns' => array_column($schema['columns'], 'COLUMN_NAME')];
+            }
+            // Return plan without DDL: the engine persists it before the first CREATE.
+            return ['done' => false, 'checkpoint' => ['run' => $run, 'plan' => $plan, 'plan_hash' => $this->planHash($plan), 'created' => 0, 'triggers' => 0, 'completed_rows' => 0, 'server_id' => (string) $this->db->query('SELECT @@server_uuid')->fetchColumn(), 'database' => (string) $this->db->query('SELECT DATABASE()')->fetchColumn()]];
+        }
+        $names = array_keys($cp['plan']);
+        if ($cp['created'] < count($names)) {
+            $table = $names[$cp['created']];
+            $p = $cp['plan'][$table];
+            if (!$this->exists($p['shadow'])) {
+                $this->db->exec($this->shadowDdl($table, $cp));
+            }
+            $this->assertOwner($p['shadow'], $cp['run']);
+            $actual = $this->sql->describe($p['shadow']);
+            if ($actual['columns'] !== $p['schema']['columns'] || $this->keys($actual) !== $p['keys']) {
+                throw new RuntimeException('Shadow column/primary-key mismatch.');
+            }
+            if (in_array($table, $this->compress, true)) {
+                $probe = $this->db->prepare("SELECT ZIP_PAGE_SIZE FROM information_schema.INNODB_TABLESPACES WHERE NAME=CONCAT(DATABASE(),'/',?)");
+                $probe->execute([$p['shadow']]);
+                if ($actual['table'][0]['ROW_FORMAT'] !== 'Compressed' || (int) $probe->fetchColumn() !== 4096) {
+                    throw new RuntimeException('Shadow physical compression does not match the requested layout.');
+                }
+            }
+            $cp['plan'][$table]['target_schema'] = $actual;
+            ++$cp['created'];
+            return ['done' => false, 'checkpoint' => $cp];
+        }
+        if ($cp['triggers'] === 0) {
+            foreach ($cp['plan'] as $name => $p) {
+                $cp['plan'][$name]['target_schema'] = $this->sql->describe($p['shadow']);
+            }
+        }
+        $triggers = $this->triggerPlan($cp);
+        if ($cp['triggers'] < count($triggers)) {
+            [$name, $ddl] = $triggers[$cp['triggers']];
+            $q = $this->db->prepare('SELECT ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME=?');
+            $q->execute([$name]);
+            $existing = $q->fetchColumn();
+            if ($existing === false) {
+                $this->db->exec($ddl);
+            } elseif (strpos($ddl, (string) $existing) === false) {
+                throw new RuntimeException('Migration trigger definition differs.');
+            }
+            ++$cp['triggers'];
+            return ['done' => false, 'checkpoint' => $cp];
+        }
+        return ['done' => true, 'checkpoint' => $cp];
+    }
+    private function shadowDdl(string $table, array $cp): string
+    {
+        $p = $cp['plan'][$table];
+        $ddl = preg_replace('/^CREATE TABLE `[^`]+`/', 'CREATE TABLE ' . $this->q($p['shadow']), $p['ddl']);
+        $ddl = preg_replace('/CONSTRAINT `([^`]+)`/', 'CONSTRAINT `scm_' . $cp['run'] . '_' . $cp['created'] . '_$1`', $ddl);
+        // Constraint identifiers may already approach MySQL's limit.
+        $ddl = preg_replace_callback('/CONSTRAINT `([^`]+)`/', static function (array $m): string {
+            return 'CONSTRAINT `scm_' . substr(hash('sha256', $m[1]), 0, 40) . '`';
+        }, $ddl);
+        foreach ($cp['plan'] as $source => $target) {
+            $ddl = str_replace('REFERENCES ' . $this->q($source) . ' (', 'REFERENCES ' . $this->q($target['shadow']) . ' (', $ddl);
+        }
+        $ddl = preg_replace('/ AUTO_INCREMENT=\d+/', '', $ddl);
+        $split = strrpos($ddl, ') ENGINE=');
+        if ($split === false) {
+            throw new RuntimeException('Unrecognized SHOW CREATE TABLE format.');
+        }
+        $ddl = substr($ddl, 0, $split) . preg_replace("/ COMMENT='(?:[^'\\\\]|\\\\.)*'/", '', substr($ddl, $split));
+        if (in_array($table, $this->compress, true)) {
+            $ddl = preg_replace('/ ROW_FORMAT=\w+| KEY_BLOCK_SIZE=\d+/', '', $ddl);
+            $ddl .= ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4';
+        }
+        return $ddl . " COMMENT='slimcompact:" . $cp['run'] . "'";
+    }
+    private function triggerPlan(array $cp): array
+    {
+        $out = [];
+        foreach (['forward', 'reverse'] as $direction) {
+            foreach ($cp['plan'] as $table => $p) {
+                $from = $direction === 'forward' ? $table : $p['shadow'];
+                $to = $direction === 'forward' ? $p['shadow'] : $p['backup'];
+                foreach (['DELETE', 'UPDATE', 'INSERT'] as $event) {
+                    $name = 'scm_' . $cp['run'] . '_' . count($out);
+                    $body = '';
+                    if ($event !== 'DELETE') {
+                        foreach ($p['schema']['foreign_keys'] as $fk) {
+                            $parent = $fk['REFERENCED_TABLE_NAME'];
+                            $destination = $cp['plan'][$parent][$direction === 'forward' ? 'shadow' : 'backup'];
+                            $cols = implode(',', array_map([$this, 'q'], $cp['plan'][$parent]['columns']));
+                            $body .= 'INSERT IGNORE INTO ' . $this->q($destination) . ' (' . $cols . ') SELECT ' . $cols . ' FROM ' . $this->q($parent) . ' WHERE ' . $this->q($fk['REFERENCED_COLUMN_NAME']) . '=NEW.' . $this->q($fk['COLUMN_NAME']) . '; ';
+                        }
+                    }
+                    $where = implode(' AND ', array_map(function (string $key): string {
+                        return $this->q($key) . '=OLD.' . $this->q($key);
+                    }, $p['keys']));
+                    $columns = implode(',', array_map([$this, 'q'], $p['columns']));
+                    $values = implode(',', array_map(function (string $c): string {
+                        return 'NEW.' . $this->q($c);
+                    }, $p['columns']));
+                    $assign = implode(',', array_map(function (string $c): string {
+                        return $this->q($c) . '=NEW.' . $this->q($c);
+                    }, $p['columns']));
+                    if ($event === 'DELETE') {
+                        $body .= 'DELETE FROM ' . $this->q($to) . ' WHERE ' . $where . ';';
+                    } else {
+                        if ($event === 'UPDATE') {
+                            $body .= 'UPDATE ' . $this->q($to) . ' SET ' . $assign . ' WHERE ' . $where . '; ';
+                        }
+                        $body .= 'INSERT INTO ' . $this->q($to) . ' (' . $columns . ') VALUES (' . $values . ') ON DUPLICATE KEY UPDATE ' . $assign . ';';
+                    }
+                    $ddl = 'CREATE TRIGGER ' . $this->q($name) . ' AFTER ' . $event . ' ON ' . $this->q($from) . ' FOR EACH ROW BEGIN IF EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=' . $this->db->quote($to) . ') THEN ' . $body . ' END IF; END';
+                    $out[] = [$name, $ddl];
+                }
+            }
+        }
+        return $out;
+    }
+    private function scan(array $cp, int $limit, bool $verify, string $other): array
+    {
+        $this->assertCapture($cp);
+        $slot = ($verify ? 'verify_' : 'copy_') . $other;
+        $position = $cp[$slot] ?? ['table' => 0, 'after' => null];
+        $tables = array_keys($cp['plan']);
+        if ($position['table'] >= count($tables)) {
+            return ['done' => true, 'checkpoint' => $cp];
+        }
+        $table = $tables[$position['table']];
+        $p = $cp['plan'][$table];
+        $target = $p[$other];
+        $this->db->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $this->db->beginTransaction();
+        try {
+            $keys = implode(',', array_map([$this, 'q'], $p['keys']));
+            $where = '1=1';
+            if ($position['after'] !== null) {
+                foreach ($position['after'] as $value) {
+                    if (!preg_match('/^-?[0-9]+$/D', (string) $value)) {
+                        throw new RuntimeException('Invalid numeric checkpoint.');
+                    }
+                }
+                $where = '(' . $keys . ') > (' . implode(',', $position['after']) . ')';
+            }
+            $tail = ' WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . max(1, min(250, $limit));
+            $columns = implode(',', array_map([$this, 'q'], $p['columns']));
+            $rows = $this->db->query('SELECT ' . $columns . ' FROM ' . $this->q($table) . $tail . ' FOR UPDATE')->fetchAll(PDO::FETCH_ASSOC);
+            if ($verify) {
+                $otherRows = $this->db->query('SELECT ' . $columns . ' FROM ' . $this->q($target) . $tail . ' FOR UPDATE')->fetchAll(PDO::FETCH_ASSOC);
+                if ($rows !== $otherRows) {
+                    throw new RuntimeException('Exact bidirectional verification failed.');
+                }
+            } else {
+                $columns = implode(',', array_map([$this, 'q'], $p['columns']));
+                $assign = implode(',', array_map(function (string $c): string {
+                    return $this->q($c) . '=VALUES(' . $this->q($c) . ')';
+                }, $p['columns']));
+                // Source row/gap locks prevent stale overwrite; target writes and capture
+                // commit together. Explicit table locks cannot resolve inactive trigger targets.
+                $this->db->exec('INSERT INTO ' . $this->q($target) . ' (' . $columns . ') SELECT ' . $columns . ' FROM ' . $this->q($table) . $tail . ' ON DUPLICATE KEY UPDATE ' . $assign);
+                $cp['completed_rows'] += count($rows);
+            }
+            if (!$rows) {
+                ++$position['table'];
+                $position['after'] = null;
+            } else {
+                $last = end($rows);
+                $position['after'] = array_map(static function (string $key) use ($last) {
+                    return $last[$key];
+                }, $p['keys']);
+            }
+            $cp[$slot] = $position;
+            $this->db->commit();
+            return ['done' => $position['table'] >= count($tables), 'checkpoint' => $cp];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+    private function swap(array $cp, bool $rollback): array
+    {
+        $other = $rollback ? 'backup' : 'shadow';
+        $this->lockGroup($cp, $other);
+        try {
+            $this->assertCapture($cp);
+            foreach ($cp['plan'] as $table => $p) {
+                $actual = $this->sql->describe($table);
+                $target = $this->sql->describe($p[$other]);
+                $original = $rollback ? $p['target_schema'] : $p['schema'];
+                if ($this->logical($actual, $cp) !== $this->logical($original, $cp)) {
+                    throw new RuntimeException('Live schema changed during migration.');
+                }
+                $expected = $rollback ? $p['schema'] : $p['target_schema'];
+                if ($this->logical($target, $cp) !== $this->logical($expected, $cp)) {
+                    throw new RuntimeException('Destination schema changed during migration.');
+                }
+                $next = $actual['table'][0]['AUTO_INCREMENT'];
+                if ($next !== null) {
+                    if (!preg_match('/^[0-9]+$/D', (string) $next)) {
+                        throw new RuntimeException('Unknown sequence state.');
+                    }
+                    $this->db->exec('ALTER TABLE ' . $this->q($p[$other]) . ' AUTO_INCREMENT=' . $next);
+                    $now = $this->sql->describe($p[$other]);
+                    if ((string) $now['table'][0]['AUTO_INCREMENT'] !== (string) $next) {
+                        throw new RuntimeException('Sequence verification failed: expected ' . $next . ', observed ' . ($now['table'][0]['AUTO_INCREMENT'] ?? 'unknown') . '.');
+                    }
+                }
+            }
+            $renames = [];
+            foreach ($cp['plan'] as $table => $p) {
+                $renames[] = $this->q($table) . ' TO ' . $this->q($p[$rollback ? 'shadow' : 'backup']);
+                $renames[] = $this->q($p[$other]) . ' TO ' . $this->q($table);
+            }
+            $this->db->exec('RENAME TABLE ' . implode(',', $renames));
+            return ['done' => true, 'checkpoint' => $cp];
+        } finally {
+            $this->db->exec('UNLOCK TABLES');
+        }
+    }
+    private function discard(array $cp, string $other): array
+    {
+        $locks = [];
+        foreach ($cp['plan'] as $table => $p) {
+            if (!$this->exists($table)) {
+                throw new RuntimeException('Authoritative table is missing; never remove a recovery copy.');
+            }
+            if ($other === 'backup') {
+                $this->assertOwner($table, $cp['run']);
+            }
+            if ($other === 'shadow' && $this->owner($table) === 'slimcompact:' . $cp['run']) {
+                throw new RuntimeException('Cutover already occurred; cancel is unsafe.');
+            }
+            $locks[] = $this->q($table) . ' WRITE';
+            if ($this->exists($p[$other])) {
+                $locks[] = $this->q($p[$other]) . ' WRITE';
+            }
+        }
+        $this->db->exec('LOCK TABLES ' . implode(',', $locks));
+        try {
+            // Remove child recovery copies first. Capture remains attached until its target
+            // is gone, so interruption cannot retain an unmaintained privacy-sensitive copy.
+            foreach (array_reverse($cp['plan'], true) as $p) {
+                if ($this->exists($p[$other])) {
+                    if ($other === 'shadow') {
+                        $this->assertOwner($p[$other], $cp['run']);
+                    }
+                    $this->db->exec('DROP TABLE ' . $this->q($p[$other]));
+                }
+            }
+        } finally {
+            $this->db->exec('UNLOCK TABLES');
+        }
+        // Every remaining capture branch is now inactive; dropping those triggers is retryable.
+        foreach ($this->triggerPlan($cp) as $trigger) {
+            $this->db->exec('DROP TRIGGER IF EXISTS ' . $this->q($trigger[0]));
+        }
+        return ['done' => true, 'checkpoint' => $cp];
+    }
+    public function recover(array $state): array
+    {
+        $cp = $state['checkpoint'];
+        if ($cp) {
+            $this->validatePlan($cp);
+        }
+        if (empty($cp['plan'])) {
+            return ['phase' => $state['phase'], 'checkpoint' => $cp];
+        }
+        if (in_array($state['intent'], ['cutover', 'rollback'], true)) {
+            $active = 0;
+            $original = 0;
+            foreach ($cp['plan'] as $table => $p) {
+                if ($this->owner($table) === 'slimcompact:' . $cp['run'] && $this->exists($p['backup']) && !$this->exists($p['shadow'])) {
+                    ++$active;
+                } elseif ($this->owner($p['shadow']) === 'slimcompact:' . $cp['run'] && $this->exists($table) && !$this->exists($p['backup'])) {
+                    ++$original;
+                }
+            }
+            if ($active === count($cp['plan'])) {
+                return ['phase' => $state['intent'] === 'cutover' ? 'active' : 'rolling_back', 'checkpoint' => $state['intent'] === 'rollback' ? array_diff_key($cp, ['rollback_verified' => true, 'verify_backup' => true]) : $cp];
+            }
+            if ($original === count($cp['plan'])) {
+                return ['phase' => $state['intent'] === 'rollback' ? 'rolled_back' : 'verifying', 'checkpoint' => array_diff_key($cp, ['verify_shadow' => true])];
+            }
+            throw new RuntimeException('Group rename outcome is ambiguous; preserve all objects.');
+        }
+        // A failed capture audit can invalidate any previously verified range.
+        if ($state['intent'] === 'verify') {
+            unset($cp['verify_shadow']);
+        } elseif ($state['intent'] === 'cleanup' && empty($cp['cleanup_verified'])) {
+            unset($cp['cleanup_progress'], $cp['verify_backup'], $cp['verify_shadow']);
+        }
+        // Once cleanup starts dropping tables, keep its physical recovery checkpoint.
+        return ['phase' => $state['phase'], 'checkpoint' => $cp];
+    }
+    private function assertCapture(array $cp): void
+    {
+        $q = $this->db->prepare('SELECT TRIGGER_NAME, EVENT_OBJECT_TABLE, EVENT_MANIPULATION, ACTION_TIMING, ACTION_STATEMENT FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND LEFT(TRIGGER_NAME,17)=?');
+        $q->execute(['scm_' . $cp['run'] . '_']);
+        $actual = [];
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $trigger) {
+            $actual[$trigger['TRIGGER_NAME']] = $trigger;
+        }
+        $expected = $this->triggerPlan($cp);
+        if (count($actual) !== count($expected)) {
+            throw new RuntimeException('Migration capture is incomplete.');
+        }
+        $tables = array_keys($cp['plan']);
+        $active = $this->owner($tables[0]) === 'slimcompact:' . $cp['run'];
+        foreach ($expected as $i => $trigger) {
+            [$name, $ddl] = $trigger;
+            $table = $tables[(int) floor($i / 3) % count($tables)];
+            $forward = $i < count($tables) * 3;
+            $physical = $forward ? $active ? $cp['plan'][$table]['backup'] : $table : ($active ? $table : $cp['plan'][$table]['shadow']);
+            $event = ['DELETE', 'UPDATE', 'INSERT'][$i % 3];
+            $body = explode(' FOR EACH ROW ', $ddl, 2)[1];
+            if (!isset($actual[$name]) || $actual[$name]['EVENT_OBJECT_TABLE'] !== $physical
+                || $actual[$name]['EVENT_MANIPULATION'] !== $event || $actual[$name]['ACTION_TIMING'] !== 'AFTER'
+                || $actual[$name]['ACTION_STATEMENT'] !== $body) {
+                throw new RuntimeException('Migration capture definition changed.');
+            }
+        }
+    }
+    private function planHash(array $plan): string
+    {
+        foreach ($plan as &$table) {
+            unset($table['target_schema']);
+        }
+        unset($table);
+        return hash('sha256', json_encode($plan, JSON_THROW_ON_ERROR));
+    }
+    private function validatePlan(array $cp): void
+    {
+        if (!is_string($cp['run'] ?? null) || !preg_match('/^[a-f0-9]{12}$/D', $cp['run']) || !is_array($cp['plan'] ?? null) || array_keys($cp['plan']) !== $this->tables || !is_string($cp['plan_hash'] ?? null) || $cp['plan_hash'] !== $this->planHash($cp['plan'])) {
+            throw new RuntimeException('Corrupt migration plan; preserve all objects.');
+        }
+        foreach ($this->tables as $i => $name) {
+            $p = $cp['plan'][$name];
+            if ($p['shadow'] !== 'scm_' . $cp['run'] . '_' . $i . '_s' || $p['backup'] !== 'scm_' . $cp['run'] . '_' . $i . '_b') {
+                throw new RuntimeException('Migration object names do not belong to this operation.');
+            }
+        }
+        if (($cp['server_id'] ?? null) !== (string) $this->db->query('SELECT @@server_uuid')->fetchColumn() || ($cp['database'] ?? null) !== (string) $this->db->query('SELECT DATABASE()')->fetchColumn()) {
+            throw new RuntimeException('Migration plan belongs to a different server/database.');
+        }
+    }
+    private function logical(array $schema, array $cp): array
+    {
+        $foreign = [];
+        $incoming = [];
+        $map = [];
+        foreach ($cp['plan'] as $name => $p) {
+            $map[$p['shadow']] = $name;
+            $map[$p['backup']] = $name;
+        }
+        foreach ($schema['foreign_keys'] as $fk) {
+            unset($fk['CONSTRAINT_NAME']);
+            $fk['REFERENCED_TABLE_NAME'] = $map[$fk['REFERENCED_TABLE_NAME']] ?? $fk['REFERENCED_TABLE_NAME'];
+            $foreign[] = json_encode($fk, JSON_THROW_ON_ERROR);
+        }
+        foreach ($schema['incoming'] as $fk) {
+            unset($fk['CONSTRAINT_NAME']);
+            $fk['TABLE_NAME'] = $map[$fk['TABLE_NAME']] ?? $fk['TABLE_NAME'];
+            $incoming[] = json_encode($fk, JSON_THROW_ON_ERROR);
+        }
+        sort($foreign);
+        sort($incoming);
+        return ['columns' => $schema['columns'], 'indexes' => $schema['indexes'], 'foreign' => $foreign, 'incoming' => $incoming, 'physical' => array_intersect_key($schema['table'][0], array_flip(['ENGINE', 'ROW_FORMAT', 'TABLE_COLLATION', 'CREATE_OPTIONS']))];
+    }
+    private function lockGroup(array $cp, string $other): void
+    {
+        $locks = [];
+        foreach ($cp['plan'] as $table => $p) {
+            $locks[] = $this->q($table) . ' WRITE';
+            $locks[] = $this->q($p[$other]) . ' WRITE';
+        }
+        $this->db->exec('LOCK TABLES ' . implode(',', $locks));
+    }
+    private function keys(array $schema): array
+    {
+        return array_column(array_values(array_filter($schema['indexes'], static function (array $i): bool {
+            return $i['INDEX_NAME'] === 'PRIMARY';
+        })), 'COLUMN_NAME');
+    }
+    public function q(string $name): string
+    {
+        return MySqlPrimitives::identifier($name);
+    }
+    private function exists(string $table): bool
+    {
+        return $this->owner($table) !== null;
+    }
+    private function owner(string $table): ?string
+    {
+        $q = $this->db->prepare('SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?');
+        $q->execute([$table]);
+        $comment = $q->fetchColumn();
+        return $comment === false ? null : (string) $comment;
+    }
+    private function assertOwner(string $table, string $run): void
+    {
+        if ($this->owner($table) !== 'slimcompact:' . $run) {
+            throw new RuntimeException('Reserved table ownership is ambiguous.');
+        }
+    }
+}

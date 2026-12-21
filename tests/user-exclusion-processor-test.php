@@ -267,8 +267,14 @@ echo "All {$assertions} assertions passed in " . basename(__FILE__) . "\n";
 // Execute the production spam branch: both outcomes are bounded, privately keyed caches.
 const MINUTE_IN_SECONDS = 60;
 $GLOBALS['spam_cache'] = [];
-function get_transient($key) { return $GLOBALS['spam_cache'][$key] ?? false; }
-function set_transient($key, $value, $ttl) {
+function get_transient($key) { throw new RuntimeException('Spam checks must not use database-backed transients'); }
+function set_transient($key, $value, $ttl) { throw new RuntimeException('Spam checks must not write database-backed transients'); }
+function wp_cache_get($key, $group) {
+    assert_true('slimstat_spam' === $group, 'spam results use their own object-cache group');
+    return $GLOBALS['spam_cache'][$key] ?? false;
+}
+function wp_cache_set($key, $value, $group, $ttl) {
+    assert_true('slimstat_spam' === $group, 'spam results use their own object-cache group');
     assert_true(300 === $ttl && false === strpos($key, '198.51.100.7'), 'spam cache TTL and key privacy');
     $GLOBALS['spam_cache'][$key] = $value;
 }
@@ -290,7 +296,7 @@ foreach ([null, 123] as $match) {
     $db->match = $match; $db->calls = 0; $GLOBALS['spam_cache'] = [];
     for ($i = 0; $i < 3; $i++) { assert_true(($match ? 317 : 1) === \SlimstatPrivacySpam\run('198.51.100.7'), 'cached spam exclusion preserves outcome'); }
     assert_true(1 === $db->calls, 'repeat pageviews perform one spam scan');
-    $GLOBALS['spam_cache'] = []; // WordPress expires the bounded transient.
+    $GLOBALS['spam_cache'] = []; // Expired persistent cache, or the next default-cache request.
     \SlimstatPrivacySpam\run('198.51.100.7');
     assert_true(2 === $db->calls, 'expired result is refreshed');
 }

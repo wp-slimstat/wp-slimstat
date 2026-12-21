@@ -40,6 +40,14 @@ final class Integration
 		add_action('admin_notices', [self::class, 'setupNotice']);
 		add_action('slimstat_ecommerce_sync', [self::class, 'sync']);
 		add_action('slimstat_ecommerce_import', [self::class, 'import']);
+		// Existing projections still need deletion cleanup while an additive upgrade waits.
+		if (self::hasStorage()) {
+			add_action('woocommerce_refund_deleted', static function ($refund, $order) { self::queue($order); }, 20, 2);
+			add_action('woocommerce_before_delete_order', [self::class, 'beforeDelete'], 20, 2);
+			// Legacy refund CRUD deletes a post before its WC deletion hook has the parent.
+			add_action('before_delete_post', [self::class, 'legacyBeforeDelete']);
+			add_action('woocommerce_delete_order', [self::class, 'queue']);
+		}
 		if (!self::ready()) {
 			return;
 		}
@@ -48,11 +56,6 @@ final class Integration
 		}
 		add_action('woocommerce_order_refunded', [self::class, 'queue']);
 		add_action('woocommerce_analytics_update_order_stats', [self::class, 'queue']);
-		add_action('woocommerce_refund_deleted', static function ($refund, $order) { self::queue($order); }, 20, 2);
-		add_action('woocommerce_before_delete_order', [self::class, 'beforeDelete'], 20, 2);
-		// Legacy refund CRUD deletes a post before its WC deletion hook has the parent.
-		add_action('before_delete_post', [self::class, 'legacyBeforeDelete']);
-		add_action('woocommerce_delete_order', [self::class, 'queue']);
 		add_action('woocommerce_trash_order', [self::class, 'queue']);
 		add_action('woocommerce_untrash_order', [self::class, 'queue']);
 		add_action('woocommerce_checkout_order_created', [self::class, 'associate']);

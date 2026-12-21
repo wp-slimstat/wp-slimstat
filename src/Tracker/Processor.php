@@ -361,14 +361,16 @@ class Processor
         // Keep the spam exclusion without importing comment identities into analytics.
         if (empty($user->ID) && 'on' === (\wp_slimstat::$settings['ignore_spammers'] ?? 'off')) {
             $spam_key = 'slimstat_spam_' . hash_hmac('sha256', $originalIpForGeo, \wp_slimstat::$settings['secret']);
-            $spam = get_transient($spam_key);
+            // Request-local unless the site already has a persistent object cache.
+            // Transients would create two wp_options rows for each new visitor IP.
+            $spam = wp_cache_get($spam_key, 'slimstat_spam');
             if (false === $spam) {
                 $match = $GLOBALS['wpdb']->get_var($GLOBALS['wpdb']->prepare(
                     "SELECT comment_ID FROM {$GLOBALS['wpdb']->comments} WHERE comment_author_IP = %s AND comment_approved = 'spam' LIMIT 1",
                     $originalIpForGeo
                 ));
                 $spam = $match ? 'blocked' : 'allowed';
-                if (empty($GLOBALS['wpdb']->last_error)) { set_transient($spam_key, $spam, 5 * MINUTE_IN_SECONDS); }
+                if (empty($GLOBALS['wpdb']->last_error)) { wp_cache_set($spam_key, $spam, 'slimstat_spam', 5 * MINUTE_IN_SECONDS); }
             }
             if ('blocked' === $spam) {
                 Query::setProcessingTimestamp(null);

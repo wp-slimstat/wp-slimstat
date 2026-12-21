@@ -63,6 +63,17 @@ def measure(layout):
                  " (SELECT COUNT(*) FROM wp_slim_events) FROM wp_slim_stats")
     check(list(map(int, counts.split())) == [args.rows, args.rows*4//5, args.rows*3//10],
           "unexpected pageviews, visits or event count")
+    # Exercise report predicates, not just row totals: empty/empty parity proves nothing.
+    coverage = sql("USE fixture; SELECT "
+                   "SUM(outbound_resource IS NOT NULL AND outbound_resource <> ''),"
+                   "SUM(notes LIKE '%user:%' AND username IS NOT NULL),"
+                   "SUM(content_type='feed'),SUM(content_type='404'),"
+                   "SUM(content_type='search' AND searchterms <> ''),"
+                   "SUM(content_type='category' AND category <> ''),"
+                   "SUM(content_type='tag' AND category <> ''),"
+                   "SUM(content_type='download') FROM wp_slim_stats")
+    check(len(coverage.split()) == 8 and all(int(n) > 0 for n in coverage.split()),
+          "fixture leaves reports unexercised")
     unit = "4096" if layout == "compact" else "@@innodb_page_size"
     sizes = sql(f"SELECT table_name,index_name,stat_value*{unit} "
                 "FROM mysql.innodb_index_stats WHERE database_name='fixture' "

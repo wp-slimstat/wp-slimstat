@@ -13,6 +13,10 @@ $exec = static function ($sql) use ($db) { if (false === $db->query($sql)) { thr
 $order = wc_create_order();
 $order->set_status('completed'); $order->set_total('12.00'); $order->save();
 Integration::sync($order->get_id());
+$deletedOrder = wc_create_order();
+$deletedOrder->set_status('completed'); $deletedOrder->set_total('7.00'); $deletedOrder->save();
+$deletedId = $deletedOrder->get_id();
+Integration::sync($deletedId);
 $exec("RENAME TABLE {$table} TO {$backup}");
 try {
     $exec("CREATE TABLE {$table} LIKE {$backup}");
@@ -32,6 +36,28 @@ try {
     $check(!empty($retained), 'upgrade fixture contains a real retained order');
     Integration::sync($existing);
     $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'sync preserves existing orders until additive upgrade finishes');
+    $check((int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d", $deletedId)) > 0, 'deleted-order fixture has a v1 projection');
+    $remainingRows = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id <> %d ORDER BY order_id,item_id", $deletedId), ARRAY_A);
+    // Launch a fresh WordPress request: changing state after boot hides the registration regression.
+    $deleteCode = '$id = ' . (int) $deletedId . '; ' . <<<'PHP'
+if (SlimStat\Ecommerce\Integration::ready()) { throw new RuntimeException('Expected pending upgrade'); }
+$order = wc_get_order($id);
+if (!$order) { throw new RuntimeException('Missing deletion fixture'); }
+$order->delete(true);
+if (wc_get_order($id)) { throw new RuntimeException('WooCommerce permanent deletion failed'); }
+$jobs = as_get_scheduled_actions(['hook' => 'slimstat_ecommerce_sync', 'args' => [$id], 'group' => SlimStat\Ecommerce\Integration::GROUP, 'status' => 'pending'], 'ids');
+if (!$jobs) { throw new RuntimeException('Permanent deletion did not enqueue cleanup'); }
+foreach ($jobs as $job) { ActionScheduler::runner()->process_action($job, 'upgrade-deletion-regression'); }
+echo 'pending-upgrade-deletion-complete';
+PHP;
+    // Remove setup-time jobs so only the deletion request can enqueue this cleanup.
+    as_unschedule_all_actions('slimstat_ecommerce_sync', [$deletedId], Integration::GROUP);
+    $result = WP_CLI::runcommand('eval ' . escapeshellarg($deleteCode), ['launch' => true, 'return' => 'all', 'exit_error' => false]);
+    $check(0 === $result->return_code && false !== strpos($result->stdout, 'pending-upgrade-deletion-complete'), 'fresh pending-v1 boot observes real WooCommerce permanent deletion: ' . $result->stderr);
+    $check(0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d", $deletedId)), 'scheduled deletion removes the old-schema projection');
+    $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'deletion leaves every retained-order field unchanged');
+    $check($remainingRows === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id <> %d ORDER BY order_id,item_id", $deletedId), ARRAY_A), 'deletion preserves all remaining orders unchanged');
+    $before = array_values(array_filter($before, static function ($row) use ($deletedId) { return (int) $row['order_id'] !== $deletedId; }));
     $lock = OptionClaim::acquire('slimstat_ec_import', 60);
     try { Integration::setup(); throw new LogicException('Concurrent setup unexpectedly ran'); }
     catch (RuntimeException $error) { $check(false !== strpos($error->getMessage(), 'already running'), 'setup lock blocks concurrent import'); }
@@ -61,7 +87,12 @@ try {
     $check(!empty(get_option(Integration::STATE)['complete']), 'recent and full historical imports converge');
     echo wp_json_encode(['result' => 'pass', 'checks' => $checks]);
 } finally {
+    // The child request deleted an order still cached in this parent request.
+    wp_cache_flush();
     $exec("DROP TABLE IF EXISTS {$table}"); $exec("RENAME TABLE {$backup} TO {$table}");
     update_option(Integration::STATE, $state, true);
+    $remainingDeletedOrder = wc_get_order($deletedId);
+    if ($remainingDeletedOrder) { $remainingDeletedOrder->delete(true); }
+    Integration::sync($deletedId);
     $id = $order->get_id(); $order->delete(true); Integration::sync($id); Integration::invalidate();
 }
