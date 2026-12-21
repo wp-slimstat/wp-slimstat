@@ -367,6 +367,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertStringContainsString('INDEX idx_compact_fingerprint (fingerprint(6))', $ddl);
         $this->assertStringNotContainsString('INDEX idx_goal_queries ', $ddl);
         $this->assertStringContainsString('INDEX idx_privacy_email ', $ddl);
+        $this->assertStringContainsString('INDEX idx_country_dt (country, dt)', $ddl);
         foreach (Schema::columns('slim_stats') as $column => $type) {
             $this->assertStringContainsString($column . ' ' . $type, $ddl);
         }

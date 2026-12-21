@@ -955,7 +955,9 @@ final class Schema
 
         $indexes = self::wantedIndexes($suffix, $disabledGroups);
         if ($compact && 'slim_stats' === $suffix) {
-            $indexes = array_diff_key($indexes, array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES;
+            // Keep country reports covering; legacy compact tables may still omit this key.
+            $country = ['idx_country_dt' => $indexes['idx_country_dt']];
+            $indexes = array_diff_key($indexes, array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES + $country;
         }
         foreach ($indexes as $name => $columns) {
             if ('slim_stats' === $suffix && isset(self::FALLBACK_INDEXES[$name])) {

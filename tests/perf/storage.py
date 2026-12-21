@@ -67,7 +67,7 @@ def measure(layout):
     sizes = sql(f"SELECT table_name,index_name,stat_value*{unit} "
                 "FROM mysql.innodb_index_stats WHERE database_name='fixture' "
                 "AND stat_name='size' ORDER BY 1,2").splitlines()
-    check(len(sizes) == {"baseline": 20, "candidate": 18, "compact": 12}[layout], "incomplete index statistics")
+    check(len(sizes) == {"baseline": 20, "candidate": 18, "compact": 13}[layout], "incomplete index statistics")
     data = sum(int(line.split()[2]) for line in sizes if line.split()[1] == "PRIMARY")
     total = sum(int(line.split()[2]) for line in sizes)
     checksum = sql("USE fixture; CHECKSUM TABLE wp_slim_stats,wp_slim_events")
