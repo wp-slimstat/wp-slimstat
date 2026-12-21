@@ -11,6 +11,46 @@ python3 tests/perf/storage.py mysql:8.0.46 5000000 --compact
 
 This runner measures allocated files for pageviews and events, verifies compressed page sizes and compares row counts and table checksums. The manual workflow checks the two-file 75% budget at 2M and 5M. It does not qualify a complete installation.
 
+## Release qualification checkpoint: 21 December 2026
+
+**NO-GO for production optimization.** The current fresh-provision compact
+profile meets the storage target but fails the performance requirement. Keep
+normal installations on the standard layout; no automatic conversion is added.
+
+The independent nine-table fixture comparison includes live and archived
+pageviews/events, user agents, metadata, heatmaps/elements and Ecommerce, with
+all tables populated. Field-level ordered digests match on both layouts. The
+candidate is additionally charged 12,369,920 bytes for supporting storage:
+
+| Pageviews | Standard allocated bytes | Compact including allowance | Reduction |
+| --- | ---: | ---: | ---: |
+| 2,000,000 | 1,823,866,880 | 441,630,720 | 75.786% |
+| 5,000,000 | 4,403,363,840 | 999,473,152 | 77.302% |
+
+These are fresh-layout measurements on MySQL 8.0.46, not live-migration,
+retained-rollback-copy or sustained-churn storage claims. The inactive migration
+driver preserves existing indexes and has not established these savings.
+
+Five fresh 100k-pageview/30k-event runs per arm, with two identical standard
+controls, reproduced a median paired compact ingestion time of 3.056 times the
+controls and database CPU of 3.347 times the controls. Control B/A differed by
+3.94% at the median; the compact regression occurred in every run. Exact fixture
+counts, checksums and seven query answers matched. These are batch-ingestion
+measurements, not tracking HTTP latency. Browser, platform and screen queries
+also lose covering indexes; the country index is retained in the current profile.
+
+Restoring three covering indexes improves those query plans but increases write
+cost. Both tested 8 KiB variants still regress ingestion by approximately 60%.
+Transparent page compression preserves the full 2M fixture but saves only 66.942%
+with all tables and supporting storage included. None of these alternatives
+satisfies both mandatory targets. The full evidence, raw logs, reproduction
+scripts and remaining release gates are retained in the workspace qualification
+package under `jaan-to/outputs/dev/production-readiness-20261221/continued/`.
+
+The final integrated compatibility matrix, 60-minute sustained run and two
+full-scale live migration/recovery rehearsals remain unqualified. Small recovery
+tests and historical offline rehearsals cannot replace those gates.
+
 ## Provisioning
 
 1. Select a new, empty test database. Confirm the actual WordPress prefix and collation. Check compression support, free space, backups and the host's DDL limits first.

@@ -7,7 +7,8 @@ use SlimStat\Schema\Schema;
 use SlimStat\StorageOptimization\MySqlGroupDriver;
 use SlimStat\StorageOptimization\MySqlJournal;
 use SlimStat\StorageOptimization\MigrationEngine;
-$db=new PDO('mysql:host=127.0.0.1;port='.getenv('SLIMSTAT_COMPACT_PORT').';dbname='.getenv('SLIMSTAT_COMPACT_DATABASE'),'root','disposable',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+$db=new PDO('mysql:host=127.0.0.1;port='.getenv('SLIMSTAT_COMPACT_PORT').';dbname='.getenv('SLIMSTAT_COMPACT_DATABASE'),'root','disposable',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES=>false]);
+// Match the driver's fetch mode before snapshots; PHP 7.4 otherwise changes numeric PHP types.
 function verifyActual(bool $ok,string $why): void { if (!$ok) { throw new RuntimeException($why); } }
 $prefix='actual_';
 foreach (Schema::creationOrder() as $suffix) { $db->exec(Schema::createTableSql($suffix,$prefix,'utf8mb4_unicode_ci')); }
