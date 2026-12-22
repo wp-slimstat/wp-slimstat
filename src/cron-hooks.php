@@ -39,4 +39,5 @@ return [
     'slimstat_initial_marketing_campaign_fetch',
     'wp_slimstat_update_browscap',
     'slimstat_pro_license_refresh', // \SlimStat\Services\ProLicense::HOOK
+    'slimstat_storage_optimization_continue', // \SlimStat\StorageOptimization\SiteStorage::HOOK
 ];

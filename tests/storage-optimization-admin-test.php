@@ -1,253 +1,393 @@
 <?php
-/** Isolated admin tests: no WordPress bootstrap, database, network or autoloader writes. */
-if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
-define('ABSPATH', '/');
-$GLOBALS['storage_capability'] = true;
-$GLOBALS['storage_nonce'] = true;
-$GLOBALS['storage_hooks'] = [];
-function __($value, $domain = '') { return $value; }
-function esc_html($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
-function esc_attr($value) { return esc_html($value); }
-function esc_url($value) { return esc_html($value); }
-function esc_textarea($value) { return esc_html($value); }
-function esc_html__($value, $domain = '') { return esc_html($value); }
-function esc_html_e($value, $domain = '') { echo esc_html($value); }
-function current_user_can($capability) { return $capability === 'manage_options' && $GLOBALS['storage_capability']; }
-function is_network_admin() { return !empty($GLOBALS['storage_network']); }
-function wp_unslash($value) { return stripslashes($value); }
-function sanitize_key($value) { return preg_replace('/[^a-z0-9_\-]/', '', strtolower($value)); }
-function wp_verify_nonce($nonce, $action) { return $GLOBALS['storage_nonce'] && $nonce === 'valid' && $action === 'slimstat_storage_optimization'; }
-function admin_url($path) { return '/wp-admin/' . $path; }
-function number_format_i18n($number, $decimals = 0) { return number_format($number, $decimals); }
-function size_format($bytes, $decimals = 0) { return number_format($bytes / 1024, $decimals) . ' KB'; }
-function wp_json_encode($value, $flags = 0) { return json_encode($value, $flags); }
-function wp_create_nonce($action) { return $action === 'slimstat_storage_optimization' ? 'valid' : 'wrong-action'; }
-function add_action($name, $callback, $priority = 10) { $GLOBALS['storage_hooks'][$name] = $callback; }
-function add_submenu_page(...$args) { $GLOBALS['storage_menu'] = $args; return 'slimstat_page_slimstat_storage_optimization'; }
-function wp_date($format, $time) { return gmdate($format, $time); }
-function wp_die($message, $title = '', $args = []) { throw new RuntimeException($message); }
-function wp_safe_redirect($url) { $GLOBALS['storage_redirect'] = $url; }
-class wp_slimstat_admin { public static $main_menu_slug = 'slimview2'; }
-
-require dirname(__DIR__) . '/src/StorageOptimization/MigrationDriver.php';
-require dirname(__DIR__) . '/src/StorageOptimization/Journal.php';
-require dirname(__DIR__) . '/src/StorageOptimization/MigrationState.php';
-require dirname(__DIR__) . '/src/StorageOptimization/ConnectionBound.php';
-require dirname(__DIR__) . '/src/StorageOptimization/MigrationEngine.php';
-require dirname(__DIR__) . '/src/Services/Admin/StorageOptimization.php';
-use SlimStat\Services\Admin\StorageOptimization;
-$checks = 0;
-function storage_check($condition, $message) {
-    global $checks;
-    ++$checks;
-    if (!$condition) { fwrite(STDERR, "FAIL: $message\n"); exit(1); }
-}
-function storage_html($controller) {
-    ob_start();
-    try { $controller->renderPage(); return ob_get_contents(); }
-    finally { ob_end_clean(); }
-}
-
-$controller = new StorageOptimization();
-$controller->hooks();
-$controller->registerPage();
-storage_check(isset($GLOBALS['storage_hooks']['admin_menu'], $GLOBALS['storage_hooks']['load-slimstat_page_slimstat_storage_optimization']), 'authenticated screen hooks registered');
-storage_check($GLOBALS['storage_menu'][0] === 'slimview2' && $GLOBALS['storage_menu'][3] === 'manage_options', 'existing SlimStat menu and migration capability reused');
-storage_check(!isset($GLOBALS['storage_hooks']['admin_post_nopriv_slimstat_storage_optimization']), 'no public mutation handler');
-$html = storage_html($controller);
-storage_check(strpos($html, 'Storage optimization') !== false, 'screen renders without engine');
-storage_check(strpos($html, 'Unknown') !== false, 'unknown capacity is not zero');
-storage_check(strpos($html, 'value="start"') === false, 'no start without engine and qualification');
-storage_check(strpos($html, 'slimstat-storage-diagnostics') !== false, 'copyable diagnostics');
-
-$GLOBALS['storage_capability'] = false;
-try { storage_html($controller); storage_check(false, 'unauthorized render must fail'); }
-catch (RuntimeException $error) { storage_check(true, 'unauthorized render blocked'); }
-$GLOBALS['storage_capability'] = true;
-$GLOBALS['storage_network'] = true;
-try { storage_html($controller); storage_check(false, 'network render must fail'); }
-catch (RuntimeException $error) { storage_check(true, 'network screen blocked'); }
-$GLOBALS['storage_network'] = false;
-
-foreach (['standard', 'available', 'checking', 'ready', 'insufficient', 'unsupported', 'copying', 'paused', 'verifying', 'optimized', 'failed-recoverable', 'rollback', 'restored', 'repair'] as $state) {
-    $model = StorageOptimization::presentation(['state' => $state]);
-    storage_check($model['state'] === $state && $model['label'] !== '', "$state has accessible status copy");
-}
-$model = StorageOptimization::presentation(['state' => '<script>secret</script>', 'error' => 'SQL token@example.test', 'completed_rows' => 80, 'total_rows' => 0]);
-storage_check($model['state'] === 'unsupported' && $model['percent'] === null, 'invalid state and denominator fail closed');
-storage_check(strpos($model['diagnostics'], 'secret') === false && strpos($model['diagnostics'], 'SQL') === false, 'diagnostics do not export arbitrary data');
-$model = StorageOptimization::presentation(['state' => 'copying', 'completed_rows' => 3, 'total_rows' => 10]);
-storage_check($model['percent'] === 30, 'progress uses completed rows');
-$model = StorageOptimization::presentation(['state' => 'copying', 'completed_rows' => 11, 'total_rows' => 10]);
-storage_check($model['percent'] === null, 'inconsistent progress does not claim completion');
-$model = StorageOptimization::presentation(['state' => 'copying', 'completed_rows' => -1, 'total_rows' => 'invalid']);
-storage_check($model['percent'] === null, 'invalid counters stay unknown');
-
-final class StorageAdminJournal implements \SlimStat\StorageOptimization\Journal {
-    public $state = [];
-    public $reads = 0;
-    public $writes = 0;
-    public $failRead = false;
-    public function lock(): void {}
-    public function unlock(): void {}
-    public function read(): array { ++$this->reads; if ($this->failRead) { throw new RuntimeException('SELECT private_database.secret'); } return $this->state; }
-    public function write(array $state): void { ++$this->writes; $this->state = $state; }
-}
-final class StorageAdminDriver implements \SlimStat\StorageOptimization\MigrationDriver {
-    public $evidence;
-    public $checks = 0;
-    public $steps = 0;
-    public $ready = true;
-    public $fail = false;
-    public function preflight(array $evidence): array {
-        $this->evidence = $evidence;
-        ++$this->checks;
-        return ['ready' => $this->ready, 'reasons' => ['SELECT visitor@example.test </textarea><script>secret</script>']];
-    }
-    public function step(string $operation, array $checkpoint, int $rowLimit): array {
-        ++$this->steps;
-        if ($this->fail) { throw new RuntimeException('SELECT visitor@example.test <script>secret</script>'); }
-        return ['done' => true, 'checkpoint' => ['raw_private_value' => 'visitor@example.test']];
-    }
-    public function recover(array $state): array { return ['phase' => $state['phase'], 'checkpoint' => []]; }
-}
-$journal = new StorageAdminJournal();
-$driver = new StorageAdminDriver();
-$engine = new \SlimStat\StorageOptimization\MigrationEngine($driver, $journal);
-$evidenceCalls = 0;
-$serverEvidence = static function () use (&$evidenceCalls): array {
-    ++$evidenceCalls;
-    return ['capacity' => ['database' => 'private_db', 'checked_at' => time(), 'available_bytes' => 999], 'backup' => ['database' => 'private_db', 'checked_at' => time(), 'restore_verified' => true, 'reference' => 'private-backup-path']];
-};
-$controller = new StorageOptimization($engine, true, $serverEvidence);
-$request = ['_wpnonce' => 'valid', 'storage_action' => 'start', 'rollback_days' => '30', 'confirm_start' => '1'];
-$GLOBALS['storage_capability'] = false;
-$reads = $journal->reads;
-storage_check($controller->perform($request, 'POST') === 'forbidden' && $journal->reads === $reads && $evidenceCalls === 0, 'authorization precedes reads/evidence/engine');
-$GLOBALS['storage_capability'] = true;
-$GLOBALS['storage_network'] = true;
-storage_check($controller->perform($request, 'POST') === 'forbidden', 'site actions blocked in network admin');
-$GLOBALS['storage_network'] = false;
-$GLOBALS['storage_nonce'] = false;
-storage_check($controller->perform($request, 'POST') === 'invalid_request' && $journal->reads === $reads, 'invalid nonce precedes engine');
-$GLOBALS['storage_nonce'] = true;
-storage_check($controller->perform($request, 'GET') === 'invalid_request', 'GET cannot mutate');
-foreach (['_wpnonce', 'storage_action', 'rollback_days', 'confirm_start'] as $key) {
-    $bad = $request; $bad[$key] = ['1'];
-    storage_check($controller->perform($bad, 'POST') !== 'updated', "array $key rejected without warning");
-}
-foreach (['', '0', '-1', '91', '7.5', '7e1', ' 7', '07'] as $days) {
-    $bad = $request; $bad['rollback_days'] = $days;
-    storage_check($controller->perform($bad, 'POST') === 'invalid_period', "invalid rollback period $days");
-}
-foreach (['status', 'preflight<script>', '__construct', 'delete', 'START'] as $action) {
-    $bad = $request; $bad['storage_action'] = $action;
-    storage_check($controller->perform($bad, 'POST') === 'unavailable', "unknown action $action rejected");
-}
-$bad = $request; unset($bad['confirm_start']);
-storage_check($controller->perform($bad, 'POST') === 'confirmation_required' && $journal->writes === 0, 'start requires explicit backup acknowledgement');
-foreach ([new StorageOptimization($engine), new StorageOptimization($engine, true), new StorageOptimization(null, true, $serverEvidence)] as $disabled) {
-    storage_check($disabled->perform($request, 'POST') === 'unavailable', 'missing qualification dependency fails closed');
-}
-$preflight = $request; $preflight['storage_action'] = 'preflight'; $preflight['confirm_preflight'] = '1';
-$bad = $preflight; unset($bad['confirm_preflight']);
-storage_check($controller->perform($bad, 'POST') === 'confirmation_required', 'probe writes need explicit authorization');
-storage_check($controller->perform($preflight, 'POST') === 'preflight' && $journal->writes === 0, 'explicit preflight leaves journal unchanged');
-$html = storage_html($controller);
-storage_check(strpos($html, 'value="start"') !== false && strpos($html, 'value="30"') !== false, 'successful preflight offers start and preserves chosen rollback days');
-storage_check(strpos($html, 'visitor@example.test') === false && strpos($html, '<script>') === false, 'raw readiness reasons never rendered');
-$driver->ready = false;
-storage_check($controller->perform($request, 'POST') === 'operation_failed' && $journal->writes === 0, 'start rechecks readiness and refuses stale ready screen');
-$driver->ready = true;
-$request['capacity'] = ['available_bytes' => PHP_INT_MAX];
-$request['backup'] = ['restore_verified' => true, 'reference' => 'forged'];
-storage_check($controller->perform($request, 'POST') === 'updated' && $journal->state['phase'] === 'preparing', 'confirmed start invokes actual engine');
-storage_check($driver->evidence['capacity']['available_bytes'] === 999 && $driver->evidence['backup']['reference'] === 'private-backup-path', 'request cannot forge server evidence');
-storage_check($driver->evidence['backup_confirmed'] === true && $journal->state['rollback_days'] === 30, 'acknowledgement and bounded period reach engine');
-storage_check($controller->perform($request, 'POST') === 'unavailable', 'double start refused using fresh journal');
-$base = $journal->state;
-$transition = ['_wpnonce' => 'valid'];
-$matrix = [
-    'preparing' => ['continue', 'pause', 'cancel'], 'copying' => ['continue', 'pause', 'cancel'],
-    'verifying' => ['continue', 'pause', 'cancel'], 'cutting_over' => ['continue'],
-    'paused' => ['resume', 'cancel'], 'rolling_back' => ['continue'],
-    'cancelling' => ['continue'], 'cleaning' => ['continue'],
-    'rolled_back' => ['cleanup'], 'cancelled' => [], 'complete' => [], 'bad-phase<script>' => [],
-];
-foreach ($matrix as $phase => $allowed) {
-    $journal->state = array_merge($base, ['phase' => $phase, 'rollback_until' => time() + 60]);
-    if ($phase === 'paused') { $journal->state['resume_phase'] = 'copying'; }
-    $controller = new StorageOptimization($engine, true, $serverEvidence);
-    $html = storage_html($controller);
-    foreach (['start', 'continue', 'pause', 'resume', 'cancel', 'rollback', 'cleanup', 'repair'] as $action) {
-        storage_check((strpos($html, 'value="' . $action . '"') !== false) === in_array($action, $allowed, true), "$phase offers only legal $action control");
+/** Storage optimization screen: no WordPress, database or network. The engine is real; its driver and journal are not. */
+namespace SlimStat\Migration {
+    final class MigrationService {
+        public static $db;
+        public static $pending = false;
+        public static function analyticsConnection() { return self::$db; }
+        public static function migrationsDisabled() { return false; }
+        public static function manager() { return new class { public function needsMigration() { return MigrationService::$pending; } }; }
     }
 }
-$controller = new StorageOptimization($engine, true, $serverEvidence);
-$journal->state = array_merge($base, ['phase' => 'rolled_back', 'rollback_until' => time() + 60]);
-storage_check($controller->perform($transition + ['storage_action' => 'cleanup', 'confirm_cleanup' => '1'], 'POST') === 'updated', 'restored standard layout offers explicit cleanup');
-$html = storage_html($controller);
-storage_check(strpos($html, 'Removing recovery copy') !== false, 'cleanup has an accurate state label');
-$journal->state['phase'] = 'complete';
-$html = storage_html($controller);
-storage_check(strpos($html, 'Standard storage restored') !== false && strpos($html, '<h2 id="slimstat-storage-status">Optimized storage') === false, 'cleanup after rollback does not claim optimized storage');
-storage_check(strpos($html, 'value="preflight"') !== false, 'completed rollback can check readiness for a new operation');
-storage_check($controller->perform($preflight, 'POST') === 'preflight' && strpos(storage_html($controller), 'value="start"') !== false, 'new preflight enables restart after completed rollback');
-$journal->state = array_merge($base, ['phase' => 'copying', 'checkpoint' => ['completed_rows' => 123], 'rollback_days' => 30]);
-$controller = new StorageOptimization($engine, true, $serverEvidence);
-$html = storage_html($controller);
-storage_check(strpos($html, '123 rows copied') !== false && strpos($html, '<progress') === false, 'actual completed rows display without inventing a total');
-foreach (['cancel', 'rollback', 'cleanup'] as $action) {
-    $journal->state = array_merge($base, ['phase' => $action === 'cancel' ? 'copying' : 'active', 'rollback_until' => time() + ($action === 'cleanup' ? -60 : 60)]);
-    storage_check($controller->perform($transition + ['storage_action' => $action], 'POST') === 'confirmation_required', "$action requires separate acknowledgement");
-    storage_check($controller->perform($transition + ['storage_action' => $action, 'confirm_' . $action => '1'], 'POST') === 'updated', "confirmed $action accepted");
-}
-$journal->state = array_merge($base, ['phase' => 'active', 'rollback_until' => time() - 60]);
-storage_check($controller->perform($transition + ['storage_action' => 'rollback', 'confirm_rollback' => '1'], 'POST') === 'unavailable', 'expired rollback refused');
-$journal->state = array_merge($base, ['phase' => 'active', 'rollback_until' => time() + 60]);
-storage_check($controller->perform($transition + ['storage_action' => 'cleanup', 'confirm_cleanup' => '1'], 'POST') === 'unavailable', 'early cleanup refused');
-$journal->state = array_merge($base, ['phase' => 'copying']);
-$driver->fail = true;
-storage_check($controller->perform($transition + ['storage_action' => 'continue'], 'POST') === 'operation_failed', 'driver failure returns generic result');
-$html = storage_html($controller);
-storage_check(strpos($html, 'value="repair"') !== false && strpos($html, 'value="continue"') === false, 'interrupted intent offers repair only');
-storage_check(strpos($html, 'visitor@example.test') === false && strpos($html, '<script>') === false && strpos($html, 'private-backup-path') === false, 'failure screen leaks no raw error or evidence');
-storage_check($controller->perform($transition + ['storage_action' => 'continue'], 'POST') === 'unavailable', 'retry before repair blocked');
-storage_check($controller->perform($transition + ['storage_action' => 'repair'], 'POST') === 'updated', 'repair inspects interrupted state');
-$driver->fail = false;
-$before = $driver->steps;
-storage_check($controller->perform($transition + ['storage_action' => 'continue'], 'POST') === 'updated' && $driver->steps === $before + 1, 'manual continuation executes exactly one driver step');
-$writes = $journal->writes;
-$controller->hooks(); storage_html($controller); storage_html($controller);
-storage_check($journal->writes === $writes, 'hook registration and status reload do not write the journal');
-$journal->failRead = true;
-$html = storage_html($controller);
-storage_check(strpos($html, 'value="start"') === false && strpos($html, 'value="continue"') === false && strpos($html, 'private_database') === false, 'unreadable journal disables all mutations and hides raw errors');
-storage_check($controller->perform($request, 'POST') === 'operation_failed' && $journal->writes === $writes, 'unreadable journal cannot start a second operation');
-$journal->failRead = false;
 
-// Render the real view for every UI state; inspect native keyboard and labeling contracts.
-foreach (['standard', 'available', 'checking', 'ready', 'insufficient', 'unsupported', 'copying', 'paused', 'verifying', 'optimized', 'failed-recoverable', 'rollback', 'restored', 'repair'] as $state) {
-    $model = StorageOptimization::presentation(['state' => $state, 'completed_rows' => 3, 'total_rows' => 10]);
-    $model += ['actions' => ['preflight', 'start', 'continue', 'pause', 'resume', 'cancel', 'rollback', 'cleanup', 'repair'], 'qualified' => true, 'can_start' => true, 'notice' => 'updated', 'rollback_until' => time(), 'rollback_days' => 7];
-    ob_start(); require dirname(__DIR__) . '/admin/view/storage-optimization.php'; $html = ob_get_clean();
-    $document = new DOMDocument();
-    $previous = libxml_use_internal_errors(true);
-    $document->loadHTML('<?xml encoding="utf-8" ?>' . $html);
-    libxml_clear_errors(); libxml_use_internal_errors($previous);
-    $xpath = new DOMXPath($document);
-    storage_check($xpath->query('//h1')->length === 1 && strpos($html, esc_html($model['label'])) !== false, "$state has a screen title and translated status heading");
-    $ids = [];
-    foreach ($xpath->query('//*[@id]') as $node) { $ids[] = $node->getAttribute('id'); }
-    storage_check(count($ids) === count(array_unique($ids)), "$state contains no duplicate label targets");
-    foreach ($xpath->query('//form') as $form) {
-        storage_check($form->getAttribute('method') === 'post' && $form->getAttribute('action') === StorageOptimization::url(), "$state form uses local POST action");
-        storage_check($xpath->query('.//input[@name="_wpnonce"]', $form)->length === 1, "$state form includes nonce");
+namespace {
+    use SlimStat\Migration\MigrationService;
+    use SlimStat\Services\Admin\StorageOptimization;
+    use SlimStat\StorageOptimization\MigrationDriver;
+    use SlimStat\StorageOptimization\MigrationEngine;
+    use SlimStat\StorageOptimization\MySqlJournal;
+    use SlimStat\StorageOptimization\SiteStorage;
+
+    if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
+    define('ABSPATH', '/');
+    define('SLIMSTAT_ANALYTICS_VERSION', '9.9.9');
+    define('SLIMSTAT_FILE', '/plugin/wp-slimstat.php');
+    define('DAY_IN_SECONDS', 86400);
+    define('MINUTE_IN_SECONDS', 60);
+
+    /** What the page saw, sent and stored. */
+    final class Site {
+        public static $can = true;
+        public static $network = false;
+        public static $hooks = [];
+        public static $menu = [];
+        public static $options = [];
+        public static $scheduled = 0;
+        public static $scripts = [];
+        public static $notices = [];
+        public static $screen = 'slimstat_page_slimview2';
+        public static $writes = 0;
     }
-    storage_check($xpath->query('//input[@type="checkbox" and @required and parent::label]')->length === 5, "$state confirmation inputs are native labeled required controls");
-    storage_check($xpath->query('//textarea[@readonly and @aria-describedby and @dir="ltr"]')->length === 1 && $xpath->query('//label[@for="slimstat-storage-diagnostics"]')->length === 1, "$state diagnostics are keyboard-copyable and labeled");
-    storage_check($xpath->query('//progress[@max="100" and @value="30" and @aria-labelledby]')->length === 1, "$state measured progress has an accessible name");
-    storage_check($xpath->query('//*[@tabindex] | //script')->length === 0, "$state retains native tab order with no required JavaScript");
-}
+    final class Answer extends Exception {
+        public $body;
+        public function __construct($ok, $body, $code) { parent::__construct($ok ? 'ok' : 'error', (int) $code); $this->body = $body; }
+    }
+    function __($value, $domain = '') { return $value; }
+    function esc_html($value) { return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8'); }
+    function esc_attr($value) { return esc_html($value); }
+    function esc_url($value) { return esc_html($value); }
+    function esc_textarea($value) { return esc_html($value); }
+    function esc_html__($value, $domain = '') { return esc_html($value); }
+    function esc_html_e($value, $domain = '') { echo esc_html($value); }
+    function current_user_can($capability) { return $capability === 'manage_options' && Site::$can; }
+    function is_network_admin() { return Site::$network; }
+    function wp_unslash($value) { return stripslashes($value); }
+    function wp_verify_nonce($nonce, $action) { return $nonce === 'valid' && $action === 'slimstat_storage_optimization'; }
+    function check_ajax_referer($action) { if (!wp_verify_nonce($_REQUEST['_ajax_nonce'] ?? '', $action)) { throw new Answer(false, null, 403); } }
+    function wp_send_json_error($body = null, $code = 200) { throw new Answer(false, $body, $code); }
+    function wp_send_json_success($body = null) { throw new Answer(true, $body, 200); }
+    function admin_url($path) { return '/wp-admin/' . $path; }
+    function plugins_url($path, $file) { return '/plugin' . $path; }
+    function wp_enqueue_script($handle, ...$more) { Site::$scripts[$handle] = $more; }
+    function wp_localize_script($handle, $name, $data) { Site::$scripts[$name] = $data; }
+    function number_format_i18n($number, $decimals = 0) { return number_format($number, $decimals); }
+    function size_format($bytes, $decimals = 0) { return number_format($bytes / 1048576, $decimals) . ' MB'; }
+    function wp_create_nonce($action) { return $action === 'slimstat_storage_optimization' ? 'valid' : 'wrong-action'; }
+    function add_action($name, $callback, $priority = 10) { Site::$hooks[$name] = $callback; }
+    function add_submenu_page(...$args) { Site::$menu = $args; return 'slimstat_page_slimstat_storage_optimization'; }
+    function wp_date($format, $time) { return gmdate($format, $time); }
+    function wp_die($message, $title = '', $args = []) { throw new RuntimeException($message, $args['response'] ?? 500); }
+    function get_bloginfo($what) { return '6.9'; }
+    function get_current_screen() { return (object) ['id' => Site::$screen]; }
+    function get_option($name, $default = false) { return Site::$options[$name] ?? (['date_format' => 'Y-m-d', 'time_format' => 'H:i'][$name] ?? $default); }
+    function update_option($name, $value, $autoload = null) { ++Site::$writes; Site::$options[$name] = $value; }
+    function delete_option($name) { ++Site::$writes; unset(Site::$options[$name]); }
+    function wp_next_scheduled($hook) { return Site::$scheduled; }
+    function wp_schedule_single_event($time, $hook) { ++Site::$writes; Site::$scheduled = $time; }
+    function wp_clear_scheduled_hook($hook) { ++Site::$writes; Site::$scheduled = 0; }
+    class wp_slimstat { public static $settings = ['version' => SLIMSTAT_ANALYTICS_VERSION]; }
+    class wp_slimstat_admin {
+        public static $main_menu_slug = 'slimview2';
+        public static function show_dismissible_notice(...$args) { Site::$notices[] = $args; }
+    }
+    /** Only what the page asks the database for. */
+    class wpdb {
+        public $prefix = 'wp_';
+        public $dbhost = 'db.example.test';
+        public $options = 'row_format=DYNAMIC';
+        public $fail = false;
+        public function prepare($sql, ...$args) { return $sql; }
+        public function suppress_errors($suppress = true) { return false; }
+        public function query($sql) { check('SET SESSION information_schema_stats_expiry=0' === $sql, 'the page itself runs no other statement'); }
+        public function parse_db_host($host) { return [$host, null, null, false]; }
+        public function db_server_info() { return '8.0.46'; }
+        public function get_var($sql) {
+            if ($this->fail) { throw new RuntimeException('SELECT secret_table visitor@example.test'); }
+            return false !== strpos($sql, 'CREATE_OPTIONS') ? $this->options : '1048576000';
+        }
+    }
+    $GLOBALS['wpdb'] = MigrationService::$db = new wpdb();
 
-echo "PASS: $checks storage optimization admin assertions\n";
+    $root = dirname(__DIR__) . '/src/';
+    foreach (['Schema/Schema', 'StorageOptimization/ConnectionBound', 'StorageOptimization/MigrationState', 'StorageOptimization/Journal', 'StorageOptimization/MigrationDriver', 'StorageOptimization/MigrationEngine', 'StorageOptimization/MySqlPrimitives', 'StorageOptimization/MySqlJournal', 'StorageOptimization/SiteStorage', 'Services/Admin/StorageOptimization'] as $file) { require $root . $file . '.php'; }
+
+    final class PageJournal implements \SlimStat\StorageOptimization\Journal {
+        public $state = [];
+        public $writes = 0;
+        /** @var Throwable|null */
+        public $error;
+        public function lock(): void {}
+        public function unlock(): void {}
+        public function read(): array { if ($this->error) { throw $this->error; } return $this->state; }
+        public function write(array $state): void { ++$this->writes; $this->state = $state; }
+    }
+    final class PageDriver implements MigrationDriver {
+        public $reasons = [];
+        public $answers = [];
+        public $steps = [];
+        /** @var Throwable|null */
+        public $error;
+        public function preflight(array $answers): array {
+            $this->answers = $answers;
+            $reasons = $this->reasons;
+            if (empty($answers['backup_confirmed'])) { $reasons[] = 'backup'; }
+            if (($answers['space_confirmed'] ?? 0) < 900) { $reasons[] = 'space_unconfirmed'; }
+            return ['ready' => !$reasons, 'reasons' => $reasons, 'required_bytes' => 1000, 'current_bytes' => 5000, 'available_bytes' => $answers['available_bytes'] ?? null];
+        }
+        public function step(string $operation, array $checkpoint, int $rowLimit): array {
+            $this->steps[] = $operation;
+            if ($this->error) { throw $this->error; }
+            return ['done' => false, 'checkpoint' => ['completed_rows' => 40, 'total_rows' => 100] + $checkpoint];
+        }
+        public function recover(array $state): array { return ['phase' => $state['phase'], 'checkpoint' => $state['checkpoint']]; }
+    }
+
+    $checks = 0;
+    function check($ok, $message) {
+        global $checks;
+        ++$checks;
+        if (!$ok) { fwrite(STDERR, "FAIL: $message\n"); exit(1); }
+    }
+    function state($phase, array $more = []) {
+        return $more + ['phase' => $phase, 'checkpoint' => [], 'batch' => 100, 'attempts' => 0, 'rollback_days' => 7, 'intent' => null, 'last_error' => null]
+            + ($phase === 'paused' ? ['resume_phase' => 'copying'] : [])
+            + (in_array($phase, ['active', 'rolling_back', 'rolled_back', 'cleaning', 'complete'], true) ? ['rollback_until' => time() + 86400] : []);
+    }
+    /** A page in one state, as one request sees it. */
+    function page(array $state = []) {
+        global $journal, $driver;
+        $journal = new PageJournal();
+        $journal->state = $state;
+        $driver = new PageDriver();
+        return new StorageOptimization(new SiteStorage(new MigrationEngine($driver, $journal)));
+    }
+    function html($page) {
+        ob_start();
+        try { $page->renderPage(); return ob_get_contents(); }
+        finally { ob_end_clean(); }
+    }
+    function xpath($html) {
+        $dom = new DOMDocument();
+        libxml_use_internal_errors(true);
+        $dom->loadHTML('<?xml encoding="utf-8"?><body>' . $html . '</body>');
+        return new DOMXPath($dom);
+    }
+    /** Actions a person sees, with scripts on or off. */
+    function offered($html) {
+        $out = [];
+        foreach (xpath($html)->query('//form//input[@name="storage_action"]') as $input) { $out[] = $input->getAttribute('value'); }
+        sort($out);
+        return $out;
+    }
+    function ask($action, array $more = []) { return $more + ['storage_action' => $action, '_wpnonce' => 'valid']; }
+    function ajax($page, $nonce = 'valid') {
+        $_REQUEST = ['_ajax_nonce' => $nonce];
+        try { $page->ajaxContinue(); } catch (Answer $answer) { return $answer; }
+        throw new RuntimeException('no answer');
+    }
+    $stuck = ['attempts' => MigrationEngine::ATTEMPTS];
+
+    // ── Registration ──────────────────────────────────────────────────────────
+    $page = page();
+    $page->hooks();
+    $page->registerPage();
+    check(isset(Site::$hooks['admin_menu'], Site::$hooks['load-slimstat_page_slimstat_storage_optimization'], Site::$hooks['wp_ajax_slimstat_storage_continue']), 'screen and its request handlers are registered');
+    check(!preg_grep('/nopriv/', array_keys(Site::$hooks)), 'nothing is registered for visitors');
+    check(Site::$menu[0] === 'slimview2' && Site::$menu[3] === 'manage_options', 'sits in the SlimStat menu for people who manage settings');
+    Site::$can = false; Site::$menu = [];
+    $page->registerPage();
+    check(Site::$menu === [], 'other people do not get the menu entry');
+    Site::$can = true;
+    $_SERVER['REQUEST_METHOD'] = 'GET';
+    $page->handleRequest();
+    check(Site::$scripts['slimstat_storage_optimization'][0] === '/plugin/admin/assets/js/storage-optimization.js' && Site::$scripts['SlimStatStorage']['nonce'] === 'valid', 'the page loads its own script');
+    check(is_file(dirname(__DIR__) . '/admin/assets/js/storage-optimization.js'), 'which exists');
+
+    // ── Who may do it, and how ────────────────────────────────────────────────
+    foreach (['can' => false, 'network' => true] as $what => $value) {
+        $before = Site::$$what;
+        Site::$$what = $value;
+        $page = page(state('copying'));
+        $journal->error = new LogicException('must not be read');
+        try { html($page); check(false, 'page must be refused'); } catch (RuntimeException $error) { check($error->getCode() === 403, "$what: page refused before the state is read"); }
+        check($page->perform(ask('pause'), 'POST') === 'forbidden', "$what: action refused");
+        $answer = ajax($page);
+        check($answer->getMessage() === 'error' && $answer->getCode() === 403, "$what: background work refused");
+        check($driver->steps === [], "$what: nothing ran");
+        Site::$$what = $before;
+    }
+    $page = page(state('copying'));
+    $journal->error = new LogicException('must not be read');
+    foreach ([['x'], '', 'invalid', null] as $nonce) { check($page->perform(['_wpnonce' => $nonce] + ask('pause'), 'POST') === 'invalid_request', 'request without a valid nonce is refused'); }
+    check($page->perform(ask('pause'), 'GET') === 'invalid_request', 'following a link changes nothing');
+    check(ajax($page, 'invalid')->getCode() === 403, 'background work needs the nonce');
+
+    // ── Opening the page only reads ───────────────────────────────────────────
+    $all = ['none' => [], 'paused' => state('paused'), 'active' => state('active'), 'rolled_back' => state('rolled_back'), 'cancelled' => state('cancelled'), 'space' => state('cancelled', ['cancelled_for' => 'space']), 'complete' => state('complete')];
+    foreach (SiteStorage::WORKING as $phase) {
+        $all[$phase] = state($phase);
+        $all[$phase . ' stopped'] = state($phase, $stuck + ['last_error' => 'busy', 'intent' => ['preparing' => 'prepare', 'copying' => 'copy', 'verifying' => 'verify', 'cutting_over' => 'cutover', 'rolling_back' => 'rollback', 'cancelling' => 'cancel', 'cleaning' => 'cleanup'][$phase]]);
+    }
+    $all['expired'] = state('active', ['rollback_until' => time() - 1]);
+    $all['cleaning mismatch'] = ['last_error' => 'mismatch'] + $all['cleaning stopped'];
+    $expected = [
+        'none' => ['check'], 'cancelled' => ['check'], 'space' => ['check'], 'complete' => ['check'],
+        'paused' => ['cancel', 'resume'], 'active' => ['rollback'], 'expired' => ['cleanup', 'rollback'], 'rolled_back' => ['cleanup'],
+        'preparing' => ['cancel', 'continue', 'pause'], 'copying' => ['cancel', 'continue', 'pause'], 'verifying' => ['cancel', 'continue', 'pause'],
+        'cutting_over' => ['continue'], 'rolling_back' => ['cancel', 'continue'], 'cancelling' => ['continue'], 'cleaning' => ['continue'],
+        'preparing stopped' => ['cancel', 'retry'], 'copying stopped' => ['cancel', 'retry'], 'verifying stopped' => ['cancel', 'retry'], 'cutting_over stopped' => ['cancel', 'retry'],
+        'rolling_back stopped' => ['cancel', 'retry'], 'cancelling stopped' => ['retry'], 'cleaning stopped' => ['retry'], 'cleaning mismatch' => ['forceCleanup', 'retry'],
+    ];
+    check(array_diff_key($all, $expected) === [], 'every state is covered');
+    $every = ['check', 'start', 'pause', 'resume', 'retry', 'cancel', 'rollback', 'cleanup', 'forceCleanup', 'continue', 'delete', 'Cancel', '', 'status', '__construct'];
+    foreach ($all as $name => $state) {
+        Site::$writes = 0;
+        $page = page($state);
+        $html = html($page);
+        check(Site::$writes === 0 && $journal->writes === 0 && $driver->steps === [] && $driver->answers === [], "$name: opening the page changes nothing");
+        check(offered($html) === $expected[$name], "$name: offers " . implode(',', offered($html)));
+        $dom = xpath($html);
+        check($dom->query('//h1')->length === 1, "$name: one main heading");
+        $ids = array_map(static function ($node) { return $node->nodeValue; }, iterator_to_array($dom->query('//@id')));
+        check($ids === array_unique($ids), "$name: ids are unique");
+        foreach ($dom->query('//@for | //@aria-labelledby | //@aria-describedby') as $ref) { check(in_array($ref->nodeValue, $ids, true), "$name: label points to an element"); }
+        foreach ($dom->query('//form') as $form) {
+            check($form->getAttribute('method') === 'post' && $dom->query('.//input[@name="_wpnonce" and @value="valid"]', $form)->length === 1, "$name: forms are protected");
+            check($dom->query('.//button[@type="submit"]', $form)->length === 1 && trim($dom->query('.//button', $form)->item(0)->textContent) !== '', "$name: one named button");
+        }
+        foreach ($dom->query('//input[@type="checkbox"]') as $box) { check($box->hasAttribute('required') && $box->parentNode->nodeName === 'label' && trim($box->parentNode->textContent) !== '', "$name: boxes are required and have a label"); }
+        check($dom->query('//*[@tabindex] | //script | //*[@style]')->length === 0, "$name: native controls only");
+        check($dom->query('//textarea[@readonly and @aria-describedby]')->length === 1, "$name: details can be copied");
+        check($dom->query('//progress')->length === ($name === 'paused' || in_array($name, SiteStorage::WORKING, true) ? 1 : 0), "$name: progress only while there is some");
+        check($dom->query('//progress[@data-running]')->length === (in_array($name, SiteStorage::WORKING, true) ? 1 : 0), "$name: the script continues only running work");
+        // The same list is enforced when a request comes in, whatever the page showed.
+        foreach ($every as $action) {
+            if (in_array($action, $expected[$name], true) || ('start' === $action && ['check'] === $expected[$name])) { continue; }
+            $page = page($state);
+            check($page->perform(ask($action, ['confirm_' . $action => '1']), 'POST') === 'unavailable' && $driver->steps === [] && $journal->writes === 0, "$name: refuses '$action'");
+        }
+        foreach (array_intersect(['cancel', 'rollback', 'cleanup', 'forceCleanup'], $expected[$name]) as $action) {
+            check($dom->query('//input[@type="checkbox" and @name="confirm_' . $action . '"]')->length === 1, "$name: '$action' has its own box");
+            foreach ([[], ['confirm_' . $action => ['1']], ['confirm_' . $action => 'on'], ['confirm' => '1']] as $answer) {
+                $page = page($state);
+                check($page->perform(ask($action, $answer), 'POST') === 'confirmation_required' && $journal->writes === 0, "$name: '$action' needs the box");
+            }
+        }
+    }
+    foreach ([['pause'], null, 7] as $action) { check(page(state('copying'))->perform(['storage_action' => $action] + ask(''), 'POST') === 'unavailable', 'other input types are refused'); }
+
+    // ── What the actions do ───────────────────────────────────────────────────
+    foreach ([['copying', 'pause', 'paused'], ['paused', 'resume', 'copying'], ['copying', 'cancel', 'cancelling'], ['active', 'rollback', 'rolling_back'], ['rolled_back', 'cleanup', 'cleaning'], ['expired', 'cleanup', 'cleaning'], ['rolling_back', 'cancel', 'active']] as [$name, $action, $phase]) {
+        $page = page($all[$name]);
+        Site::$options = 'active' === $phase ? [SiteStorage::OPTION => ['phase' => 'active']] : []; // Already announced, so no table is touched here.
+        check($page->perform(ask($action, ['confirm_' . $action => '1']), 'POST') === 'updated', "$name: $action works");
+        check($journal->state['phase'] === $phase && Site::$options[SiteStorage::OPTION]['phase'] === $phase, "$name: $action leads to $phase");
+        check((Site::$scheduled > 0) === in_array($phase, SiteStorage::WORKING, true), "$phase: scheduled only when there is work");
+    }
+    $page = page($all['copying stopped']);
+    check($page->perform(ask('retry'), 'POST') === 'updated' && $journal->state['attempts'] === 0 && $journal->state['intent'] === null, 'trying again starts the count again');
+
+    // ── Check and start ───────────────────────────────────────────────────────
+    $page = page();
+    check($page->perform(ask('check', ['confirm_backup' => '1', 'confirm_space' => '1000', 'available_bytes' => '99999', 'standard' => '1']), 'POST') === 'checked', 'check runs');
+    check($driver->answers === ['standard' => false, 'available_bytes' => null] && $journal->writes === 0, 'a check takes nothing from the request');
+    $html = html($page);
+    check(offered($html) === ['start'] && strpos($html, 'Ready to start') !== false, 'a site that can start gets the form');
+    $dom = xpath($html);
+    check($dom->query('//input[@name="confirm_backup"]')->length === 1 && $dom->query('//input[@name="confirm_space" and @value="1000"]')->length === 1, 'backup and unknown free space are asked');
+    check($dom->query('//input[@name="rollback_days" and @type="number" and @min="1" and @max="90" and @value="7"]')->length === 1, 'the period has a safe default');
+    check(strpos($html, 'cannot measure the free space') !== false && strpos($html, '280.0 MB to 450.0 MB') !== false, 'sizes are explained');
+    foreach (['', '0', '-1', '91', '7.5', '7e1', ' 7', '07', "7\n", ['7'], null] as $days) {
+        $page = page();
+        check($page->perform(ask('start', ['rollback_days' => $days, 'confirm_backup' => '1', 'confirm_space' => '1000']), 'POST') === 'invalid_period' && $journal->writes === 0, 'period refused');
+    }
+    foreach ([[], ['confirm_backup' => '1'], ['confirm_backup' => '1', 'confirm_space' => '899'], ['confirm_backup' => 'yes', 'confirm_space' => '1000'], ['confirm_backup' => '1', 'confirm_space' => '1e9'], ['confirm_backup' => '1', 'confirm_space' => ['1000']]] as $answer) {
+        $page = page();
+        check($page->perform(ask('start', ['rollback_days' => '30'] + $answer), 'POST') === 'confirmation_required' && $journal->writes === 0, 'start needs both boxes');
+        check(xpath(html($page))->query('//input[@name="rollback_days" and @value="30"]')->length === 1, 'and keeps the chosen period');
+    }
+    $page = page();
+    check($page->perform(ask('start', ['rollback_days' => '30', 'confirm_backup' => '1', 'confirm_space' => '1000', 'standard' => '1']), 'POST') === 'updated', 'start works');
+    check($journal->state['phase'] === 'preparing' && $journal->state['rollback_days'] === 30 && $driver->answers['standard'] === false, 'with the chosen period; the direction comes from the database');
+    foreach (['version', 'compression', 'permissions', 'engine', 'structure', 'triggers', 'already', 'leftovers', 'space_low'] as $reason) {
+        $page = page();
+        $driver->reasons = [$reason];
+        $page->perform(ask('check'), 'POST');
+        $html = html($page);
+        check(offered($html) === ['check'] && xpath($html)->query('//ul/li')->length === 1, "$reason: explained, and nothing can start");
+        $page = page();
+        $driver->reasons = [$reason];
+        check($page->perform(ask('start', ['rollback_days' => '7', 'confirm_backup' => '1', 'confirm_space' => '1000']), 'POST') === 'confirmation_required' && $journal->writes === 0, "$reason: a direct request cannot start either");
+    }
+    MigrationService::$pending = true;
+    $page = page();
+    check($page->perform(ask('start', ['rollback_days' => '7', 'confirm_backup' => '1', 'confirm_space' => '1000']), 'POST') === 'confirmation_required' && $journal->writes === 0, 'waiting database updates come first');
+    check(strpos(html($page), 'Migration screen') !== false, 'and the page says where');
+    MigrationService::$pending = false;
+    MigrationService::$db->options = 'row_format=DYNAMIC COMPRESSION="zlib"';
+    $page = page($all['complete']);
+    check(strpos(html($page), 'Smaller layout in use') !== false, 'the page reads the layout from the database');
+    $page->perform(ask('check'), 'POST');
+    check($driver->answers['standard'] === true && strpos(html($page), 'Return to the standard layout') !== false, 'a converted site can go back');
+    MigrationService::$db->options = '';
+
+    // ── Progress ──────────────────────────────────────────────────────────────
+    foreach ([['copying', 40, 0, 20.0], ['verifying', 100, 40, 70.0], ['verifying', 100, 100, 99], ['copying', 300, 0, 50.0], ['cutting_over', 100, 100, 99], ['rolling_back', 100, 40, 40.0], ['cleaning', 100, 40, 40.0], ['cancelling', 40, 0, null], ['preparing', 0, 0, 0]] as [$phase, $copied, $verified, $percent]) {
+        $progress = StorageOptimization::progress(state($phase) + ['completed_rows' => $copied, 'verified_rows' => $verified, 'total_rows' => 100]);
+        check(null === $percent ? null === $progress['percent'] : (float) $progress['percent'] === (float) $percent, "$phase $copied/$verified shows " . var_export($progress['percent'], true));
+        check($progress['running'] && $progress['label'] !== '', "$phase has a name");
+    }
+    check(StorageOptimization::progress(state('copying') + ['completed_rows' => 5, 'total_rows' => 0])['percent'] === 0.0, 'an unknown total is not a finished job');
+    check(StorageOptimization::progress(state('copying') + ['completed_rows' => 1500, 'total_rows' => 1000])['rows'] === '1,500 rows', 'an estimate that was too low is not shown');
+
+    // ── Work done for the open page ───────────────────────────────────────────
+    $page = page(state('copying', ['intent' => 'copy', 'last_error' => 'busy', 'attempts' => 4]));
+    $driver->error = new RuntimeException('Duplicate entry visitor@example.test for key wp_secret', 1062);
+    $answer = ajax($page);
+    check($answer->getMessage() === 'ok' && $answer->body['running'] === false && $driver->steps === ['copy'], 'the page learns when automatic work stops');
+    check(strpos(json_encode($answer->body), 'visitor@') === false, 'without the database error');
+    check(Site::$options[SiteStorage::OPTION]['stopped'] === true && Site::$scheduled === 0, 'and people are told');
+    $page = page(state('copying'));
+    $journal->error = new RuntimeException('SELECT secret');
+    $answer = ajax($page);
+    check($answer->getCode() === 503 && $answer->body === null, 'a dead database is an error the page tries again');
+
+    // ── No raw errors, names or visitor data ──────────────────────────────────
+    foreach ([[MySqlJournal::BUSY, 'busy'], [MySqlJournal::UNSUPPORTED, 'unsupported'], [0, 'failed'], [1045, 'failed']] as [$code, $result]) {
+        $page = page(state('copying'));
+        $journal->error = new RuntimeException("Access denied for user 'secret_user'@'db.example.test' SELECT visitor@example.test </textarea><script>", $code);
+        check($page->perform(ask('pause'), 'POST') === $result, "code $code becomes '$result'");
+        $html = html($page);
+        check(!preg_match('/secret|visitor@|db\.example|<script|SELECT/', $html), "code $code: the page shows none of the error");
+        check(offered($html) === [], "code $code: and offers nothing");
+    }
+    MigrationService::$db->fail = true;
+    check(!preg_match('/secret|visitor@/', html(page(state('copying')))), 'nor when the layout cannot be read');
+    MigrationService::$db->fail = false;
+    $page = page(state('copying', $stuck + ['intent' => 'copy', 'last_error' => '<b>SELECT</b>']));
+    check(strpos(html($page), '<b>SELECT') === false, 'stored words are escaped');
+    $_GET = ['storage_result' => '<script>x</script>'];
+    $page = page();
+    $page->handleRequest();
+    check(strpos(html($page), 'role="status"') === false || strpos(html($page), '<script>x') === false, 'an unknown message is not shown');
+    $_GET = ['storage_result' => ['updated']];
+    $page->handleRequest();
+    check(xpath(html($page))->query('//div[@role="status"]')->length === 0, 'nor another type');
+
+    // ── Reminder ──────────────────────────────────────────────────────────────
+    $remind = static function (?array $open = null, $screen = 'slimstat_page_slimview2') use (&$journal) {
+        Site::$options = null === $open ? [] : [SiteStorage::OPTION => $open + ['until' => time() + 60, 'stopped' => false]];
+        Site::$screen = $screen;
+        Site::$notices = [];
+        Site::$writes = 0;
+        $page = page();
+        $journal->error = new LogicException('a reminder must not open the journal');
+        $page->showReminder();
+        return Site::$notices;
+    };
+    Site::$scheduled = 0;
+    check($remind() === [] && Site::$writes === 0, 'nothing on a normal site');
+    check($remind(['phase' => 'copying', 'stopped' => true])[0][4] === 'error', 'a stop asks for a decision');
+    check($remind(['phase' => 'copying', 'stopped' => true], 'dashboard') === [], 'only on SlimStat screens');
+    check($remind(['phase' => 'copying', 'stopped' => true], 'slimstat_page_slimstat_storage_optimization') === [], 'and not on the page that explains it');
+    check($remind(['phase' => 'active']) === [] && $remind(['phase' => 'paused']) === [], 'nothing while there is nothing to do');
+    check($remind(['phase' => 'active', 'until' => time() - 1])[0][4] === 'info' && count($remind(['phase' => 'rolled_back'])) === 1, 'a copy that can go is mentioned');
+    check(Site::$scheduled === 0, 'reminders schedule nothing');
+    check($remind(['phase' => 'copying']) === [] && Site::$scheduled > 0, 'work that lost its scheduled event gets a new one');
+    $remind(['phase' => 'copying']);
+    check(Site::$writes === 0, 'only once');
+    Site::$can = false;
+    check($remind(['phase' => 'copying', 'stopped' => true]) === [], 'other people see nothing');
+
+    echo "PASS: $checks storage optimization screen checks\n";
+}

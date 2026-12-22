@@ -1,5 +1,6 @@
 <?php
 
+use SlimStat\Schema\Schema;
 use SlimStat\Utils\Query;
 use SlimStat\Utils\NetworkMerge;
 use SlimStat\Components\DateRangeHelper;
@@ -50,11 +51,16 @@ class wp_slimstat_db
     // Useful data for the reports
     public static $pageviews = 0;
 
+    // window_ids() answers, until the next init()
+    private static $window_ids = [];
+
     /*
      * Sets the filters and other structures needed to store the data retrieved from the DB
      */
     public static function init($_filters = '', bool $_use_request = true, bool $_load_data = true)
     {
+        self::$window_ids = [];
+
         // List of supported filters and their user-friendly names
         self::$columns_names = [
             'browser'              => [__('Browser', 'wp-slimstat'), 'varchar'],
@@ -321,6 +327,67 @@ class wp_slimstat_db
         }
 
         return '';
+    }
+
+    /**
+     * The id range that holds a date window, for queries that read columns no date index holds.
+     *
+     * Rows are stored in id order, so this lets the database read only the window's part of the
+     * table. Speed only: callers keep their own dt condition, which still selects the rows.
+     *
+     * @param string   $sql  What the query reads: its columns, conditions and filters.
+     * @param int|null $from First second of the window; the selected dates by default.
+     * @param int|null $to   Last second of the window; the selected dates by default.
+     * @return string A condition on `id`, or '' when a range would not help.
+     */
+    public static function window_ids(string $sql, $from = null, $to = null): string
+    {
+        $from = (int) ($from ?? self::$filters_normalized['utime']['start'] ?? 0);
+        $to   = (int) ($to ?? self::$filters_normalized['utime']['end'] ?? 0);
+        $wide = array_diff(array_keys(Schema::columns('slim_stats')), [
+            'id', 'dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height', 'country',
+        ]);
+        if ($from <= 0 || $to <= 0 || NetworkMerge::isMerging() || !preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql)) {
+            return '';
+        }
+
+        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $key   = $table . '|' . $from . '|' . $to;
+        if (!isset(self::$window_ids[$key])) {
+            self::$window_ids[$key] = '';
+            // Only InnoDB stores rows in id order.
+            if (0 === strcasecmp('InnoDB', Schema::tableEngine(wp_slimstat::$wpdb, $table))) {
+                // The subquery reads two index entries and ends the search when the window is the whole table.
+                $edges = (array) Query::select('MIN(id) AS first_id, MAX(id) AS last_id')->from($table)
+                    ->where('dt', 'BETWEEN', [$from, $to])
+                    ->whereRaw("(SELECT MIN(dt) < {$from} OR MAX(dt) > {$to} FROM {$table})")
+                    ->getRow();
+                if (!empty($edges['first_id'])) {
+                    // Pageviews keep arriving in a window that has not ended.
+                    self::$window_ids[$key] = 'id >= ' . (int) $edges['first_id']
+                        . ($to < wp_slimstat::now() ? ' AND id <= ' . (int) $edges['last_id'] : '');
+                }
+            }
+        }
+
+        return self::$window_ids[$key];
+    }
+
+    /** Add the id range to a built query, when it helps. */
+    private static function limit_to_window(Query $query): void
+    {
+        $ids = self::window_ids($query->getSqlQuery());
+        if ('' !== $ids) {
+            $query->whereRaw($ids);
+        }
+    }
+
+    /** The same for a WHERE clause written as text; $reads names what the query uses besides it. */
+    private static function where_in_window(string $where, string $reads): string
+    {
+        $ids = self::window_ids($reads . ' ' . $where);
+
+        return '' === $ids ? $where : '(' . $where . ') AND ' . $ids;
     }
 
     public static function get_combined_where($_where = '', $_column = '*', $_use_date_filters = true, $_slim_stats_table_alias = '', $where_params = null)
@@ -1132,7 +1199,7 @@ class wp_slimstat_db
      */
     public static function count_bouncing_pages()
     {
-        $where = self::get_combined_where('visit_id > 0 AND content_type <> "404"', 'resource');
+        $where = self::where_in_window(self::get_combined_where('visit_id > 0 AND content_type <> "404"', 'resource'), 'resource');
 
         return intval(self::get_var(
             "
@@ -1201,6 +1268,7 @@ class wp_slimstat_db
         }
 
         if ($_use_date_filters) {
+            self::limit_to_window($query);
             self::maybe_enable_query_cache($query);
         } elseif ('' === $_where) {
             // Preserve the existing all-time cache used by total-count shortcodes and Pro Whois.
@@ -1258,6 +1326,7 @@ class wp_slimstat_db
                 $query->where('dt', 'BETWEEN', [(int) $range['start'], (int) $range['end']]);
             }
             $query->whereRaw(self::get_combined_where('', '*', false));
+            self::limit_to_window($query);
             self::maybe_enable_query_cache($query);
             $row = (array) $query->getRow();
             if (!array_diff_key($counts, $row)) {
@@ -1288,7 +1357,7 @@ class wp_slimstat_db
             ->from("(
                 SELECT {$distinct_column}
                 FROM {$table}
-                WHERE " . self::get_combined_where($_where, $_column) . "
+                WHERE " . self::where_in_window(self::get_combined_where($_where, $_column), $_column . ' ' . $_having) . "
                 GROUP BY " . esc_sql($_column) . "
                 HAVING {$_having}
             ) AS ts1");
@@ -1369,6 +1438,7 @@ class wp_slimstat_db
 
         // Add IS NOT NULL condition
         $query->where($_args['group_by'], 'IS NOT', null);
+        self::limit_to_window($query);
 
         // GROUP BY — P3's per-blog key under a merge, same as get_top. P3 also DISSOLVED
         // M3's hard half: the planned cross-blog recombination (split the concat,
@@ -1767,6 +1837,10 @@ class wp_slimstat_db
             }
         }
 
+        if ($_use_date_filters) {
+            self::limit_to_window($query);
+        }
+
         // GROUP BY
         $query->groupBy($group_by_column);
 
@@ -1906,6 +1980,9 @@ class wp_slimstat_db
         // because `empty()` reads a declared `false` as "not set" and flips it back to true,
         // which is the value a caller would be declaring on purpose.
         $_where = self::get_combined_where($_where, $_column, $_use_date_filters);
+        if ($_use_date_filters) {
+            $_where = self::where_in_window($_where, $_column);
+        }
         $table  = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
 		$subQuerySql = sprintf('SELECT %s, %s(id) as aggrid FROM %s WHERE %s GROUP BY %s', $_column, $_aggr_function, $table, $_where, $_column);
@@ -2074,54 +2151,87 @@ class wp_slimstat_db
         return $results;
     }
 
+    /** Human visits: how many, and how many in each duration bucket. A visit without an end time is in no bucket. */
+    private static function visit_duration_counts(): array
+    {
+        $where   = 'visit_id > 0 AND browser_type <> 1';
+        $seconds = 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt )';
+        $buckets = ['0 AND 30', '31 AND 60', '61 AND 180', '181 AND 300', '301 AND 420', '421 AND 600', '601 AND 4294967295'];
+
+        if (NetworkMerge::isMerging()) {
+            // Only single counts can be added up over the sites of a network.
+            return [
+                (int) self::count_records('visit_id', $where),
+                array_map(static function ($bucket) use ($where, $seconds) {
+                    return self::count_records_having('visit_id', $where, "{$seconds} BETWEEN {$bucket}");
+                }, $buckets),
+            ];
+        }
+
+        $select = 'COUNT(*) AS total';
+        foreach ($buckets as $i => $bucket) {
+            $select .= ", COUNT(CASE WHEN seconds BETWEEN {$bucket} THEN 1 END) AS bucket_{$i}";
+        }
+        $query = Query::select($select)->from(sprintf(
+            '(SELECT %s AS seconds FROM %s WHERE %s GROUP BY visit_id) AS ts1',
+            $seconds,
+            $GLOBALS['wpdb']->prefix . 'slim_stats',
+            self::where_in_window(self::get_combined_where($where, 'visit_id'), $seconds)
+        ));
+        self::maybe_enable_query_cache($query);
+        $row    = array_map('intval', array_values((array) $query->getRow())) + array_fill(0, 8, 0);
+
+        return [$row[0], array_slice($row, 1)];
+    }
+
     public static function get_visits_duration()
     {
-        $total_human_visits = wp_slimstat_db::count_records('visit_id', 'visit_id > 0 AND browser_type <> 1');
+        [$total_human_visits, $visits] = self::visit_duration_counts();
         $results            = [];
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', '	GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30');
+        $count_results             = $visits[0];
         $average_time              = 30 * $count_results;
         $results[0]['metric']      = __('0 - 30 seconds', 'wp-slimstat');
         $results[0]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[0]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[0]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60');
+        $count_results             = $visits[1];
         $average_time             += 60 * $count_results;
         $results[1]['metric']      = __('31 - 60 seconds', 'wp-slimstat');
         $results[1]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[1]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[1]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180');
+        $count_results             = $visits[2];
         $average_time             += 180 * $count_results;
         $results[2]['metric']      = __('1 - 3 minutes', 'wp-slimstat');
         $results[2]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[2]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[2]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300');
+        $count_results             = $visits[3];
         $average_time             += 300 * $count_results;
         $results[3]['metric']      = __('3 - 5 minutes', 'wp-slimstat');
         $results[3]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[3]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[3]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420');
+        $count_results             = $visits[4];
         $average_time             += 420 * $count_results;
         $results[4]['metric']      = __('5 - 7 minutes', 'wp-slimstat');
         $results[4]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[4]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[4]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600');
+        $count_results             = $visits[5];
         $average_time             += 600 * $count_results;
         $results[5]['metric']      = __('7 - 10 minutes', 'wp-slimstat');
         $results[5]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[5]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[5]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600');
+        $count_results             = $visits[6];
         $average_time             += 900 * $count_results;
         $results[6]['metric']      = __('More than 10 minutes', 'wp-slimstat');
         $results[6]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
@@ -2244,7 +2354,8 @@ class wp_slimstat_db
             $results[6]['value']  = empty($results[1]['value']) ? 0 : number_format_i18n($results[5]['value'] / $results[1]['value']);
 
             $results[7]['metric']  = __('Avg Server Latency', 'wp-slimstat');
-            $results[7]['value']   = number_format_i18n(Query::select('AVG(server_latency)')->from($slim_stats_table)->where('server_latency', '!=', 0)->getVar());
+            // Reads every stored pageview, and an all-time average barely moves in a day.
+            $results[7]['value']   = number_format_i18n(Query::select('AVG(server_latency)')->from($slim_stats_table)->where('server_latency', '!=', 0)->allowCaching(true, DAY_IN_SECONDS)->getVar());
             $results[7]['tooltip'] = __('Latency is the amount of time it takes for the host server to receive and process a request for a page object. The amount of latency depends largely on how far away the user is from the server.', 'wp-slimstat');
 
             $results[1]['value'] = number_format_i18n($results[1]['value']);

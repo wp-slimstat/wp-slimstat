@@ -530,6 +530,9 @@ class wp_slimstat
 
         \SlimStat\Heatmap\Store::boot();
 
+        // Scheduled only while a storage conversion that a person started has work left.
+        add_action(\SlimStat\StorageOptimization\SiteStorage::HOOK, [\SlimStat\StorageOptimization\SiteStorage::class, 'cron']);
+
         // WP-Cron has no logged-in user, so its handlers must boot outside the admin library.
         if (self::is_maintenance_request()) {
             new \SlimStat\Services\CronEventManager();
@@ -555,6 +558,9 @@ class wp_slimstat
             // never run on their own — they run only from the Migration page, on an
             // explicit click.
             \SlimStat\Migration\MigrationService::init();
+            if (is_admin() && !\SlimStat\Migration\MigrationService::migrationsDisabled()) {
+                (new \SlimStat\Services\Admin\StorageOptimization(new \SlimStat\StorageOptimization\SiteStorage()))->hooks();
+            }
         }
     }
     // end init

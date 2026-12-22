@@ -1,152 +1,81 @@
-# Experimental optional storage migration
+# Optional storage optimization
 
-These classes are inactive: no registration, hooks, cron, activation/update code or
-normal-request option writes. `MySqlGroupDriver` defaults to unqualified. Do not
-turn its qualification argument on in a production factory on the strength of the
-small tests below. It preserves all existing indexes and compresses selected
-clones to 4 KiB; it does **not** implement the compact index-omission profile or
-claim that profile's storage saving.
+Copies SlimStat's tables into a smaller layout, compares every row, then swaps the names. Tracking
+goes on the whole time. Nothing here runs on activation, on an update or for visitors: a person
+starts it under SlimStat → Storage Optimization. The standard layout stays fully supported, and the
+same steps lead back to it.
 
-## Integration contract
+| Class | Job |
+| --- | --- |
+| `SiteStorage` | Connects the parts to this site: own PDO connection, scheduled event, notice option. |
+| `MigrationEngine` | Phases, retries, pause, cancel, rollback. Saves the state before and after each step. |
+| `MySqlGroupDriver` | One small step at a time: create copies and triggers, copy, compare, swap, remove. |
+| `MySqlJournal` | The saved state (`{prefix}slim_storage_journal`) and the lock that allows one worker. |
+| `MySqlPrimitives` | Reads table definitions and tries out what the server and the account allow. |
+| `Services\Admin\StorageOptimization` | The settings screen. |
 
-Create a dedicated PDO analytics connection lazily on the authenticated admin
-screen. Never reuse the WordPress request connection: the driver sets session
-lock waits, strict InnoDB mode and fresh metadata statistics, and owns transactions
-and temporary table locks. Require the existing administration capability and
-nonce before actions. Parent integration must coordinate other SlimStat schema
-jobs and prevent unrelated DDL, TRUNCATE and table-reset operations while an operation
-is pending; row triggers cannot capture TRUNCATE.
+The two layouts are defined in `Schema\Schema` (`compactTableSql()`, `standardTableSql()`).
 
-Construct `MySqlGroupDriver($pdo, $parentFirstTables, $compressedTables, false)`,
-`MySqlJournal($pdo, $siteSpecificJournalTable)` and
-`MigrationEngine($driver, $journal)`. `ConnectionBound` requires both objects to
-share the exact same dedicated PDO instance. A database-wide advisory mutex
-serializes calls regardless of journal name; the explicitly created
-`slimstat_compact_owner` registry retains ownership between batches until cancel
-or cleanup completes. Include this registry and the journal in storage accounting
-and eventual uninstall handling. A missing/corrupt previous owner journal stops
-a different journal from taking over. All incoming and outgoing foreign-key tables
-must belong to the supplied group, including installed heatmap and ecommerce
-children. The primitive refuses cycles, cross-database FKs, composite foreign
-keys, noninteger primary keys, generated columns, existing triggers and extra
-unique indexes. Foreign-key chains deeper than one parent level are refused; the
-SlimStat pageview-to-events/heatmap/ecommerce group is one level. Composite integer primary keys and unsigned BIGINT values are
-supported. Missing archives must be handled explicitly by the integrating table
-inventory; do not silently create or omit a table with incoming references.
+## What it needs
 
-The actual supported six-table group, in parent-first order, is:
-`{prefix}slim_stats`, `{prefix}slim_stats_archive`, `{prefix}slim_events`,
-`{prefix}slim_events_archive`, `{prefix}slim_heatmap`, `{prefix}slim_ecommerce`.
-Include the last two only when installed; never omit a referencing table found by
-preflight. Compress the first four; heatmap/ecommerce participate to preserve FK
-ownership through rename and retain their original physical layout.
+- MySQL 8.0 or 8.4 with InnoDB, and a file system that supports page compression. MariaDB and
+  MySQL 5.7 keep the standard layout; the check says so.
+- An account that may create, alter and drop tables and triggers. With binary logging on, which is
+  the default in MySQL 8, the server also needs `log_bin_trust_function_creators = 1` or an
+  administrator account. The check tries all this on empty tables of its own.
+- Free disk space for the copy. SlimStat reads it only when the database runs on the same machine.
+  A person always confirms it, and also that a backup exists: a database account can verify neither.
+- No waiting database updates. Those come first.
 
-`slim_user_agents` (binary PK), `slim_meta` (string PK), and
-`slim_heatmap_elements` (binary PK) stay at their original names and are never
-copied, renamed or restored. The current Schema manifest has no FK from these
-three into the moving group. Any new/custom incoming relationship makes preflight
-refuse instead of silently leaving a coupled table behind. Exact fact columns,
-including dictionary IDs, remain unchanged. The tiny actual-manifest test creates
-all nine tables, executes the six-table migration/rollback/cleanup, exercises
-composite heatmap/ecommerce actions, and checks all three untouched tables' rows
-and DDL before/after.
+## Phases
 
-`status()` returns `[]` for a missing journal without creating it. A malformed
-existing journal throws. `start($evidence)` performs preflight and writes the
-first state only after success, creating the journal under a connection-owned
-advisory lock. Start is explicit and is never part of Apply All or an update.
-A cancelled run, or a rolled-back run whose redundant copy was explicitly cleaned,
-can be started again after a fresh preflight.
+`preparing → copying → verifying → cutting_over → active → cleaning → complete`
 
-`continue()` does one bounded step. `pause()`, `resume()`, `cancel()`, `rollback()`,
-`cleanup()` and `repair()` are explicit actions. No cron is necessary. A non-null
-`intent` means interruption and requires `repair()` before other mutations.
-Repair inspects physical rename markers; it does not trust a post-DDL phase flag.
-A failed cutover that left the original group authoritative goes back to full
-verification. Missing/replaced capture is rejected under the final write fence.
-Restoring a trigger alone does not authorize cutover after a capture gap; stale
-rows fail re-verification and the operator can safely cancel.
+`paused`, `cancelling → cancelled` and `rolling_back → rolled_back` are the ways out.
 
-Status fields: `phase`, opaque `checkpoint`, `batch` (adaptive 1–1000; SQL scans
-cap at 250), `rollback_days` (1–90), `intent`, `last_error`, `rollback_until` (Unix
-seconds after cutover), and `resume_phase` only while paused. `completed_rows`
-reports actual processed copy rows, not an estimated percentage. `total_rows` is
-unknown and omitted. Preflight exposes `ready`, `reasons`, `required_bytes`, and
-`available_bytes`; it makes no physical storage saving or completion-time claim.
+- Every step is a short transaction or one table statement, and can be repeated. The open page and
+  a scheduled event both do steps; either is enough. Batches shrink after an error and grow again.
+- Triggers on the live tables carry each change to the copy in the same transaction. The copy never
+  misses an erased visitor, and an error in the trigger also stops the visitor's own statement, so
+  the two sides cannot drift apart.
+- Before the swap every row and value is compared. A difference stops the conversion; the live
+  tables stay as they are. The swap is one `RENAME TABLE` of the whole group.
+- After five failures of one step the work stops, SlimStat's screens show a notice, and a person
+  chooses between trying again and cancelling. Database errors and values never reach the screen.
 
-Phases: preparing → copying → verifying → cutting_over → active. Pause/cancel
-are available before cutting_over. Cancel transitions through cancelling to
-cancelled. Active rollback is available before `rollback_until`, through
-rolling_back to rolled_back. Cleanup is available after the active rollback
-period, or explicitly after rollback, through cleaning to complete. Pausing stops
-copy work; **capture and privacy propagation remain active**. The mirrored copy
-still consumes disk and adds synchronous write cost until cleanup.
+## Old copy, rollback and cleanup
 
-## Evidence acquisition, not form assertions
+After the swap the old tables remain and keep receiving every change, including erasures, so going
+back loses nothing. This costs their disk space and a second write per change. Rollback stays
+possible for as long as the old copy exists. The person chooses 1 to 90 days (7 by default); after
+that the screen offers to remove the copy. **Nothing is ever removed without a click**, and cleanup
+compares both sides once more first.
 
-The form's `backup_confirmed` is consent only. It cannot provide machine evidence.
-The factory must obtain these fields from a trusted host/backup integration:
+If the comparison before cleanup keeps failing, a separate button with its own confirmation removes
+the unused copy anyway. It never touches the tables in use.
 
-- `capacity`: actual `server_id` (`@@server_uuid`), `database`, `checked_at`, and
-  integer `available_bytes` on the database server. Use the host's storage/quota
-  API, or a server-side agent that measures the actual datadir, temp, redo and
-  backup volumes and applies the restrictive quota. WordPress's local free space
-  is not evidence for a remote database. Unknown capacity refuses safely.
-- `backup`: the same identity fields, `checked_at`, `restore_verified: true`, and
-  a `reference` to the actual verified restore. A backup-provider adapter should
-  take a consistent snapshot, restore into its disposable verification target,
-  compare schemas/sequences/rows, and report successful readiness to this screen.
-  A human checkbox or merely finding a dump file is insufficient. No such provider
-  adapter is supplied in this patch; the standard layout remains usable without it.
-- `capabilities`: use `MySqlPrimitives::probe()` on the **same database connection
-  and account**, after capacity/backup checks and explicit preflight authorization.
-  It performs actual create, compression, DML, trigger, lock, rename, alter and drop
-  operations on unique empty probe objects and returns `passed`, server/database
-  identity and `checked_at`. Never copy another account's probe result.
+Uninstalling SlimStat or deleting the site removes the copies and the journal along with the tables.
 
-Evidence is fresh for five minutes and bound to the actual server and database.
-The conservative operation headroom floor is three times the current table/index
-allocation, at least 64 MiB. This is **not** a proved peak bound: the provider must
-reserve additional temp, undo/redo and traffic-growth headroom. There is no
-portable MySQL query for filesystem capacity or a generic verified-backup API.
-An achievable normal workflow therefore needs an actual supported host/backup
-adapter; enabling a Boolean alone cannot close this integration blocker.
+## Rules for other code
 
-## Protocol and recovery
+While a conversion is open (the option `slimstat_storage_operation` exists):
 
-The journal persists a random run ID, owned table names, source schema/DDL and a
-plan integrity digest before DDL. Each empty shadow creation and trigger creation
-is a separate retryable step. DELETE capture is installed before UPDATE and then
-INSERT, so inter-step erasures cannot leave a captured insert behind. Parent-first, FK-complete groups keep their own
-referential actions. A child mutation can seed its not-yet-copied parent. Parent
-DELETE/PK UPDATE propagation causes the shadow's own FK cascade/SET NULL, covering
-changes for which MySQL does not fire child triggers.
+- Never `TRUNCATE` a SlimStat table; triggers do not see it. Use `DELETE`.
+- Do not change columns, keys or triggers of these tables. The next step refuses to go on, and the
+  person has to cancel. **A future database update must check for an open conversion first**, and a
+  release that adds a column has to handle both layouts.
+- A foreign key from a new table into this group must be added to the list in `Schema`.
 
-Forward and reverse triggers select their active branch from reserved target
-existence. A single group rename switches both authoritative tables and capture
-without requiring a subsequent journal write. Copy/verification batches use
-repeatable-read row/gap locks; explicit LOCK TABLES cannot execute baseline DML
-whose inactive trigger branch references a not-yet-existing backup. Exact
-bidirectional row comparisons, columns, keys, FK rules/targets and fresh sequence
-metadata gate the final WRITE-locked group rename. Rollback verifies the continuously
-maintained standard group, including later updates and erasures, before reversing
-that rename. An old standalone backup is never restored over newer data.
+`slim_user_agents`, `slim_meta` and `slim_heatmap_elements` are small and are not converted.
 
-Cleanup drops redundant children before parents while keeping capture attached
-until each destination is gone. It then drops inactive triggers. Cancel never
-drops authoritative tables. Ambiguous ownership, missing authoritative tables,
-schema drift, corrupt state or a failed SQL statement stops the operation.
+## Tests
 
-## Qualification still required
+```sh
+vendor/bin/phpunit --filter MigrationEngineTest        # phases and failures, without a database
+php tests/storage-optimization-admin-test.php          # the screen
+python3 tests/Integration/compact-migration-run.py     # real servers in throwaway containers
+```
 
-The small actual nine-table schema fixture passed. Still run real plugin operations
-with all optional tables and reports;
-restricted accounts/server versions; simultaneous writers, retention and privacy
-jobs; server/process death at every individual DDL boundary; disk exhaustion;
-metadata-lock timeout, deadlock and resource pressure; every supported runtime;
-and large/sustained workloads. Current tests interleave mutations and prove a
-second connection remains fenced after sequence ALTER, but do not constitute a
-sustained concurrent-writer matrix. The exact final compact index/compression
-profile, backup/capacity adapter, trigger overhead, resource bounds, normal
-application schema-job coordination and whole-installation qualification remain
-release blockers. Parent owns bootstrap/autoload/UI integration and release gates.
+The last one covers copying under live traffic, a killed connection, a missing right, a full disk, a
+server without compression, damaged copies and the full trip there and back. Sizes and timings are in
+`tests/perf/compact.md`.

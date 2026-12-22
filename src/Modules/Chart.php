@@ -464,6 +464,13 @@ class Chart
             $rowsQuery->whereRaw($filterWhere);
         }
 
+        $ids = class_exists('\wp_slimstat_db')
+            ? \wp_slimstat_db::window_ids($rowsQuery->getSqlQuery(), self::comparisonEnabled() ? $prevStart : $start, $end)
+            : '';
+        if ('' !== $ids) {
+            $rowsQuery->whereRaw($ids);
+        }
+
         // ONE pass, not two (Run 25's licence): the per-period totals ride the SAME query
         // as the buckets. GROUP BY period FIRST, then the bucket, WITH ROLLUP — each
         // (period, NULL) super-row is that period's total computed over the underlying

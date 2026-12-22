@@ -1,13 +1,13 @@
 <?php
 /**
- * Native WordPress view for optional storage optimization.
+ * Settings screen of the optional storage conversion.
  *
  * @package SlimStat
  * @license GPL-2.0-or-later
  */
 
 /**
- * Display model supplied by StorageOptimization::render() before this include.
+ * Display model supplied by StorageOptimization::renderPage() before this include.
  *
  * @var array $model
  */
@@ -15,108 +15,172 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 use SlimStat\Services\Admin\StorageOptimization;
-$slimstat_storage_notices       = array(
-	'updated'               => __( 'The step was recorded. Review the current status below.', 'wp-slimstat' ),
-	'forbidden'             => __( 'You do not have permission to change storage.', 'wp-slimstat' ),
-	'invalid_request'       => __( 'This request expired or was invalid. Refresh this page and try again.', 'wp-slimstat' ),
-	'unavailable'           => __( 'That action is not available in the current state. Refresh the status.', 'wp-slimstat' ),
-	'confirmation_required' => __( 'The action was not run. Review and explicitly confirm it first.', 'wp-slimstat' ),
-	'invalid_period'        => __( 'Choose a rollback period between 1 and 90 days.', 'wp-slimstat' ),
-	'operation_failed'      => __( 'The operation or status check failed. No raw database details are shown here. Refresh the status and use repair if offered, or share the diagnostics with support.', 'wp-slimstat' ),
+$slimstat_storage_notices = array(
+	'updated'               => array( 'success', __( 'Done.', 'wp-slimstat' ) ),
+	'forbidden'             => array( 'error', __( 'You are not allowed to change this.', 'wp-slimstat' ) ),
+	'invalid_request'       => array( 'error', __( 'This page was open for too long. Nothing was changed. Try again.', 'wp-slimstat' ) ),
+	'unavailable'           => array( 'warning', __( 'That was not possible any more, because the state changed in the meantime. This page shows the current state.', 'wp-slimstat' ) ),
+	'confirmation_required' => array( 'warning', __( 'Nothing was changed. Read the text next to each box and tick it first.', 'wp-slimstat' ) ),
+	'invalid_period'        => array( 'warning', __( 'Nothing was changed. Choose between 1 and 90 days.', 'wp-slimstat' ) ),
+	'busy'                  => array( 'warning', __( 'SlimStat was in the middle of a step. Try again in a few seconds.', 'wp-slimstat' ) ),
+	'unsupported'           => array( 'error', __( 'This is not available on this server. Nothing was changed.', 'wp-slimstat' ) ),
+	'failed'                => array( 'error', __( 'That did not work. Your analytics are safe. This page shows the current state. If it happens again, send the details below to support.', 'wp-slimstat' ) ),
 );
-$slimstat_storage_labels        = array(
-	'preflight' => __( 'Check readiness', 'wp-slimstat' ),
-	'start'     => __( 'Start optional optimization', 'wp-slimstat' ),
-	'continue'  => __( 'Continue one step', 'wp-slimstat' ),
-	'pause'     => __( 'Pause', 'wp-slimstat' ),
-	'resume'    => __( 'Resume', 'wp-slimstat' ),
-	'cancel'    => __( 'Cancel safely', 'wp-slimstat' ),
-	'rollback'  => __( 'Restore standard storage', 'wp-slimstat' ),
-	'cleanup'   => __( 'Remove recovery copy', 'wp-slimstat' ),
-	'repair'    => __( 'Inspect and repair', 'wp-slimstat' ),
+$slimstat_storage_labels  = array(
+	'check'        => $model['compact'] ? __( 'Check if this site can return to the standard layout', 'wp-slimstat' ) : __( 'Check this site', 'wp-slimstat' ),
+	'start'        => $model['compact'] ? __( 'Return to the standard layout', 'wp-slimstat' ) : __( 'Start optimization', 'wp-slimstat' ),
+	'pause'        => __( 'Pause', 'wp-slimstat' ),
+	'resume'       => __( 'Resume', 'wp-slimstat' ),
+	'retry'        => __( 'Try again', 'wp-slimstat' ),
+	'cancel'       => __( 'Cancel', 'wp-slimstat' ),
+	'rollback'     => __( 'Go back to the previous layout', 'wp-slimstat' ),
+	'cleanup'      => __( 'Remove the unused copy', 'wp-slimstat' ),
+	'forceCleanup' => __( 'Remove the unused copy without comparing', 'wp-slimstat' ),
 );
-$slimstat_storage_confirmations = array(
-	'preflight' => __( 'I authorize a readiness check, including temporary database probe objects if required. My verified backup and database capacity evidence must be current.', 'wp-slimstat' ),
-	'start'     => __( 'I have a current database backup, have verified that it can be restored, and have reviewed the capacity check.', 'wp-slimstat' ),
-	'cancel'    => __( 'I want to cancel this operation. Only redundant migration objects may be removed; authoritative analytics data must be preserved.', 'wp-slimstat' ),
-	'rollback'  => __( 'I want to restore standard storage, including writes and erasures since optimization. An old backup must not overwrite newer data.', 'wp-slimstat' ),
-	'cleanup'   => __( 'I have verified the current analytics data and a restorable backup. I understand that removing the recovery copy permanently ends this rollback path.', 'wp-slimstat' ),
+$slimstat_storage_confirm = array(
+	'cancel'       => __( 'Stop, and keep the layout that is in use now. The other copy is removed if it was never finished.', 'wp-slimstat' ),
+	'rollback'     => __( 'Switch back to the previous layout. Newer visits are kept, and erased data stays erased.', 'wp-slimstat' ),
+	'cleanup'      => __( 'Remove the copy that is not in use. After this, going back means converting all data again.', 'wp-slimstat' ),
+	'forceCleanup' => __( 'The two copies are different. I made a backup, and I want to remove the copy that is not in use anyway.', 'wp-slimstat' ),
 );
+$slimstat_storage_check   = $model['check'];
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Storage optimization', 'wp-slimstat' ); ?></h1>
-	<p><?php esc_html_e( 'Compact storage is optional. Keeping standard storage is a valid choice. Optimization is intended to preserve analytics data, reports, retention choices and privacy settings; it is not a request to delete history.', 'wp-slimstat' ); ?></p>
+	<p><?php esc_html_e( 'SlimStat can store the same analytics in much less disk space. This is optional. No visits, reports or settings are removed, and you can go back.', 'wp-slimstat' ); ?></p>
 	<?php if ( isset( $slimstat_storage_notices[ $model['notice'] ] ) ) : ?>
-		<div class="notice notice-info" role="status"><p><?php echo esc_html( $slimstat_storage_notices[ $model['notice'] ] ); ?></p></div>
+		<div class="notice notice-<?php echo esc_attr( $slimstat_storage_notices[ $model['notice'] ][0] ); ?>" role="status"><p><?php echo esc_html( $slimstat_storage_notices[ $model['notice'] ][1] ); ?></p></div>
 	<?php endif; ?>
-	<?php if ( ! $model['qualified'] ) : ?>
-		<div class="notice notice-warning"><p><?php esc_html_e( 'Optimization actions are not enabled for this installation. A qualified migration driver and verified server evidence are required. No migration starts from this screen.', 'wp-slimstat' ); ?></p></div>
-	<?php endif; ?>
-	<section aria-labelledby="slimstat-storage-status">
-		<h2 id="slimstat-storage-status"><?php echo esc_html( $model['label'] ); ?></h2>
-		<p><?php echo esc_html( $model['description'] ); ?></p>
-		<p><?php esc_html_e( 'Do not assume tracking is uninterrupted during a storage operation. Confirm the tracking and maintenance requirements for this installation before starting. Leaving this page does not itself cancel or roll back an operation.', 'wp-slimstat' ); ?></p>
-		<h3 id="slimstat-storage-progress"><?php esc_html_e( 'Copy progress', 'wp-slimstat' ); ?></h3>
-		<?php if ( null !== $model['percent'] ) : ?>
-			<progress max="100" value="<?php echo esc_attr( $model['percent'] ); ?>" aria-labelledby="slimstat-storage-progress"><?php echo esc_html( $model['percent'] ); ?>%</progress>
-			<p><?php /* translators: 1: completed copied rows, 2: total rows, 3: percent copied. */ echo esc_html( sprintf( __( '%1$s of %2$s rows copied (%3$s%%). Verification and switching are separate steps.', 'wp-slimstat' ), number_format_i18n( $model['completed_rows'] ), number_format_i18n( $model['total_rows'] ), number_format_i18n( $model['percent'] ) ) ); ?></p>
-		<?php elseif ( null !== $model['completed_rows'] && null === $model['total_rows'] ) : ?>
-			<p><?php /* translators: %s: completed copied rows. */ echo esc_html( sprintf( __( '%s rows copied. The total and completion time are not yet known.', 'wp-slimstat' ), number_format_i18n( $model['completed_rows'] ) ) ); ?></p>
-		<?php else : ?>
-			<p><?php esc_html_e( 'Unknown. Completed row counts are not available. No percentage or finish time can be estimated.', 'wp-slimstat' ); ?></p>
+
+	<div class="notice inline notice-<?php echo esc_attr( $model['tone'] ); ?>">
+		<h2><?php echo esc_html( $model['title'] ); ?></h2>
+		<?php if ( '' !== $model['text'] ) : ?>
+			<p><?php echo esc_html( $model['text'] ); ?></p>
 		<?php endif; ?>
-		<p><?php esc_html_e( 'You can leave and return to review the saved status. When Continue one step is available, each click performs one bounded step. Repeat until the status changes; no reliable cron or open browser tab is required for manual continuation. After an interrupted request, refresh before retrying and use repair if offered.', 'wp-slimstat' ); ?></p>
-		<p><a class="button" href="<?php echo esc_url( StorageOptimization::url() ); ?>"><?php esc_html_e( 'Refresh status', 'wp-slimstat' ); ?></a></p>
-	</section>
-	<section aria-labelledby="slimstat-storage-capacity">
-		<h2 id="slimstat-storage-capacity"><?php esc_html_e( 'Storage and temporary capacity', 'wp-slimstat' ); ?></h2>
-		<dl>
-			<?php
-			foreach ( array(
-				'source_bytes'             => __( 'Current analytics storage', 'wp-slimstat' ),
-				'estimated_compact_bytes'  => __( 'Estimated compact storage', 'wp-slimstat' ),
-				'required_headroom_bytes'  => __( 'Required additional database capacity', 'wp-slimstat' ),
-				'available_headroom_bytes' => __( 'Verified available database capacity', 'wp-slimstat' ),
-			) as $slimstat_storage_key => $slimstat_storage_label ) :
+		<?php if ( $model['blocked'] ) : ?>
+			<ul class="ul-disc">
+				<?php foreach ( $model['blocked'] as $slimstat_storage_reason ) : ?>
+					<li><?php echo esc_html( $slimstat_storage_reason ); ?></li>
+				<?php endforeach; ?>
+			</ul>
+		<?php endif; ?>
+		<?php if ( $model['progress'] ) : ?>
+			<p id="slimstat-storage-label" aria-live="polite"><?php echo esc_html( $model['progress']['label'] ); ?></p>
+			<p>
+				<progress id="slimstat-storage-progress" class="large-text" max="100" aria-labelledby="slimstat-storage-label"<?php echo null === $model['progress']['percent'] ? '' : ' value="' . esc_attr( $model['progress']['percent'] ) . '"'; ?><?php echo $model['progress']['running'] ? ' data-running="1"' : ''; ?>></progress>
+				<span id="slimstat-storage-rows"><?php echo esc_html( $model['progress']['rows'] ); ?></span>
+				<span id="slimstat-storage-left"></span>
+			</p>
+			<?php if ( $model['progress']['running'] && ! $model['cron'] ) : ?>
+				<p><?php esc_html_e( 'WordPress scheduled tasks are switched off on this site. Unless your host runs them in another way, the work goes on only while this page is open.', 'wp-slimstat' ); ?></p>
+			<?php endif; ?>
+		<?php endif; ?>
+		<?php if ( null !== $model['until'] ) : ?>
+			<p>
+				<?php
+				/* translators: %s: date and time. */
+				echo esc_html( sprintf( 'success' === $model['tone'] && in_array( 'cleanup', $model['actions'], true ) ? __( 'You planned to keep the other copy until %s. It is never removed without you.', 'wp-slimstat' ) : __( 'You can remove the other copy after %s. It is never removed without you.', 'wp-slimstat' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $model['until'] ) ) );
 				?>
-				<dt><strong><?php echo esc_html( $slimstat_storage_label ); ?></strong></dt>
-				<dd><?php echo esc_html( null === $model[ $slimstat_storage_key ] ? __( 'Unknown', 'wp-slimstat' ) : size_format( $model[ $slimstat_storage_key ], 2 ) ); ?></dd>
-			<?php endforeach; ?>
-		</dl>
-		<p><?php esc_html_e( 'Copies, indexes, logs, temporary work and retained recovery data need extra database space. Free space on the web server does not prove capacity on the database server. Unknown capacity is not a passed check. Savings and immediate filesystem space reclamation are not guaranteed.', 'wp-slimstat' ); ?></p>
-		<?php if ( null !== $model['rollback_until'] ) : ?>
-			<p><?php /* translators: %s: localized date and timezone. */ echo esc_html( sprintf( __( 'Rollback deadline: %s. After this deadline, cleanup still requires explicit confirmation.', 'wp-slimstat' ), wp_date( 'Y-m-d H:i T', $model['rollback_until'] ) ) ); ?></p>
+			</p>
 		<?php endif; ?>
-	</section>
+	</div>
+
+	<?php if ( $model['size'] > 0 ) : ?>
+		<h2><?php esc_html_e( 'Disk space', 'wp-slimstat' ); ?></h2>
+		<p>
+			<?php
+			echo esc_html(
+				sprintf(
+					$model['compact']
+						/* translators: %s: size such as 1.2 GB. */
+						? __( 'The database reports %s for SlimStat, but it does not subtract what compression saves. Your host sees the real, smaller size.', 'wp-slimstat' )
+						/* translators: %s: size such as 1.2 GB. */
+						: __( 'SlimStat uses about %s in the database now.', 'wp-slimstat' ),
+					size_format( $model['size'], 1 )
+				)
+			);
+			?>
+			<?php if ( ! $model['compact'] && in_array( 'start', $model['actions'], true ) ) : ?>
+				<?php
+				// ponytail: a fixed range from measured data sets; a sample of the site's own rows would narrow it.
+				/* translators: 1: smallest expected size, 2: largest expected size. */
+				echo esc_html( sprintf( __( 'With the smaller layout, expect about %1$s to %2$s. The real size depends on your data, and very small sites save little or nothing.', 'wp-slimstat' ), size_format( 0.28 * $model['size'], 1 ), size_format( 0.45 * $model['size'], 1 ) ) );
+				?>
+			<?php endif; ?>
+		</p>
+		<?php if ( ! empty( $slimstat_storage_check['required_bytes'] ) ) : ?>
+			<p>
+				<?php
+				/* translators: %s: size such as 1.2 GB. */
+				echo esc_html( sprintf( __( 'Both copies exist until you remove the old one. That needs up to %s of extra disk space.', 'wp-slimstat' ), size_format( $slimstat_storage_check['required_bytes'], 1 ) ) );
+				echo ' ';
+				echo esc_html(
+					null === $slimstat_storage_check['available_bytes']
+						? __( 'SlimStat cannot measure the free space of your database server.', 'wp-slimstat' )
+						/* translators: %s: size such as 1.2 GB. */
+						: sprintf( __( 'Free space on its disk now: %s.', 'wp-slimstat' ), size_format( $slimstat_storage_check['available_bytes'], 1 ) )
+				);
+				?>
+			</p>
+		<?php endif; ?>
+	<?php endif; ?>
+
 	<?php if ( $model['actions'] ) : ?>
-	<section aria-labelledby="slimstat-storage-actions">
-		<h2 id="slimstat-storage-actions"><?php esc_html_e( 'Available actions', 'wp-slimstat' ); ?></h2>
+		<h2><?php esc_html_e( 'What you can do', 'wp-slimstat' ); ?></h2>
+		<?php if ( in_array( 'start', $model['actions'], true ) ) : ?>
+			<ul class="ul-disc">
+				<li><?php esc_html_e( 'SlimStat copies everything in small steps, compares every row, and only then switches. Visits are recorded the whole time.', 'wp-slimstat' ); ?></li>
+				<li><?php esc_html_e( 'Until you remove the old copy, each visit is written twice, which takes slightly longer.', 'wp-slimstat' ); ?></li>
+				<?php if ( ! $model['compact'] ) : ?>
+					<li><?php esc_html_e( 'Before you install an older SlimStat version, return to the standard layout on this page.', 'wp-slimstat' ); ?></li>
+				<?php endif; ?>
+			</ul>
+		<?php endif; ?>
 		<?php foreach ( $model['actions'] as $slimstat_storage_action ) : ?>
 			<?php
-			if ( 'start' === $slimstat_storage_action && ! $model['can_start'] ) {
+			if ( 'continue' === $slimstat_storage_action || ( 'check' === $slimstat_storage_action && in_array( 'start', $model['actions'], true ) ) ) {
 				continue;
 			}
 			?>
 			<form method="post" action="<?php echo esc_url( StorageOptimization::url() ); ?>">
 				<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'slimstat_storage_optimization' ) ); ?>">
 				<input type="hidden" name="storage_action" value="<?php echo esc_attr( $slimstat_storage_action ); ?>">
-				<?php if ( in_array( $slimstat_storage_action, array( 'preflight', 'start' ), true ) ) : ?>
-					<p><label for="slimstat-rollback-days-<?php echo esc_attr( $slimstat_storage_action ); ?>"><?php esc_html_e( 'Keep the recovery copy for this many days after switching', 'wp-slimstat' ); ?></label>
-					<input id="slimstat-rollback-days-<?php echo esc_attr( $slimstat_storage_action ); ?>" name="rollback_days" type="number" min="1" max="90" value="<?php echo esc_attr( $model['rollback_days'] ); ?>" required></p>
-					<p><?php esc_html_e( 'Choose 1–90 days. Keeping a recovery copy uses additional space. Cleanup is never requested automatically by this screen.', 'wp-slimstat' ); ?></p>
+				<?php if ( 'start' === $slimstat_storage_action ) : ?>
+					<p>
+						<label for="slimstat-storage-days"><?php esc_html_e( 'Days you want to keep the old copy after the switch', 'wp-slimstat' ); ?></label>
+						<input id="slimstat-storage-days" name="rollback_days" type="number" class="small-text" min="1" max="90" value="<?php echo esc_attr( $model['days'] ); ?>" required>
+					</p>
+					<p><label><input type="checkbox" name="confirm_backup" value="1" required> <?php esc_html_e( 'I have a current backup of the database and know how to restore it.', 'wp-slimstat' ); ?></label></p>
+					<?php if ( in_array( 'space_unconfirmed', $slimstat_storage_check['reasons'], true ) ) : ?>
+						<p><label><input type="checkbox" name="confirm_space" value="<?php echo esc_attr( $slimstat_storage_check['required_bytes'] ); ?>" required>
+							<?php
+							/* translators: %s: size such as 1.2 GB. */
+							echo esc_html( sprintf( __( 'I asked my host or looked it up: the database server has at least %s free.', 'wp-slimstat' ), size_format( $slimstat_storage_check['required_bytes'], 1 ) ) );
+							?>
+						</label></p>
+					<?php endif; ?>
+				<?php elseif ( isset( $slimstat_storage_confirm[ $slimstat_storage_action ] ) ) : ?>
+					<p><label><input type="checkbox" name="confirm_<?php echo esc_attr( $slimstat_storage_action ); ?>" value="1" required> <?php echo esc_html( $slimstat_storage_confirm[ $slimstat_storage_action ] ); ?></label></p>
 				<?php endif; ?>
-				<?php if ( isset( $slimstat_storage_confirmations[ $slimstat_storage_action ] ) ) : ?>
-					<p><label><input type="checkbox" name="confirm_<?php echo esc_attr( $slimstat_storage_action ); ?>" value="1" required> <?php echo esc_html( $slimstat_storage_confirmations[ $slimstat_storage_action ] ); ?></label></p>
-				<?php endif; ?>
-				<p><button class="button <?php echo 'start' === $slimstat_storage_action ? 'button-primary' : 'button-secondary'; ?>" type="submit"><?php echo esc_html( $slimstat_storage_labels[ $slimstat_storage_action ] ); ?></button></p>
+				<p><button class="button<?php echo in_array( $slimstat_storage_action, array( 'check', 'start', 'resume', 'retry' ), true ) ? ' button-primary' : ''; ?>" type="submit"><?php echo esc_html( $slimstat_storage_labels[ $slimstat_storage_action ] ); ?></button></p>
 			</form>
 		<?php endforeach; ?>
-	</section>
+		<?php if ( in_array( 'continue', $model['actions'], true ) ) : ?>
+			<noscript>
+				<form method="post" action="<?php echo esc_url( StorageOptimization::url() ); ?>">
+					<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'slimstat_storage_optimization' ) ); ?>">
+					<input type="hidden" name="storage_action" value="continue">
+					<p><button class="button button-primary" type="submit"><?php esc_html_e( 'Do the next step', 'wp-slimstat' ); ?></button></p>
+				</form>
+			</noscript>
+		<?php endif; ?>
 	<?php endif; ?>
-	<section aria-labelledby="slimstat-storage-support">
-		<h2 id="slimstat-storage-support"><?php esc_html_e( 'Support diagnostics', 'wp-slimstat' ); ?></h2>
-		<p id="slimstat-storage-copy-help"><?php esc_html_e( 'Select and copy this text for support. It contains only the status and numeric progress fields, without visitor data, database names, backup references, SQL or stack traces.', 'wp-slimstat' ); ?></p>
-		<label class="screen-reader-text" for="slimstat-storage-diagnostics"><?php esc_html_e( 'Storage optimization diagnostics', 'wp-slimstat' ); ?></label>
-		<textarea id="slimstat-storage-diagnostics" class="large-text code" rows="8" readonly aria-describedby="slimstat-storage-copy-help" dir="ltr"><?php echo esc_textarea( $model['diagnostics'] ); ?></textarea>
-	</section>
+
+	<h2><?php esc_html_e( 'Details for support', 'wp-slimstat' ); ?></h2>
+	<p id="slimstat-storage-details-help"><?php esc_html_e( 'Send this text when you ask for help. It contains versions, sizes and the current step. It contains no visitor data, names, addresses or passwords.', 'wp-slimstat' ); ?></p>
+	<p>
+		<label class="screen-reader-text" for="slimstat-storage-details"><?php esc_html_e( 'Details for support', 'wp-slimstat' ); ?></label>
+		<textarea id="slimstat-storage-details" class="large-text code" rows="8" readonly dir="ltr" aria-describedby="slimstat-storage-details-help"><?php echo esc_textarea( $model['details'] ); ?></textarea>
+	</p>
+	<p><button id="slimstat-storage-copy" class="button hide-if-no-js" type="button"><?php esc_html_e( 'Copy details', 'wp-slimstat' ); ?></button> <span id="slimstat-storage-copied" role="status"></span></p>
 </div>

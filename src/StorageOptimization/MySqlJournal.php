@@ -1,6 +1,6 @@
 <?php
 /**
- * MySQL journal, operation mutex and persistent ownership lease.
+ * MySQL journal and operation mutex.
  *
  * @package SlimStat
  * @license GPL-2.0-or-later
@@ -14,6 +14,11 @@ use PDO;
 use RuntimeException;
 /** Dedicated analytics connection, never the shared request connection. */
 final class MySqlJournal implements Journal, ConnectionBound {
+
+	/** Exception code: another request is doing a piece of work right now. */
+	public const BUSY = 3;
+	/** Exception code: this server cannot run a conversion at all. */
+	public const UNSUPPORTED = 4;
 
 	/**
 	 * Dedicated migration database session.
@@ -46,18 +51,29 @@ final class MySqlJournal implements Journal, ConnectionBound {
 	 */
 	private $held = false;
 	/**
+	 * Seconds to wait for the operation lock.
+	 *
+	 * @var int
+	 */
+	private $wait;
+	/**
+	 * The table plan as stored. It is large and hardly changes, so it has its own row.
+	 *
+	 * @var string|null
+	 */
+	private $plan = null;
+	/**
 	 * Bind durable state and the database-wide mutex to one session.
 	 *
 	 * @param PDO    $db Dedicated migration database session.
 	 * @param string $table Table name to inspect or validate.
+	 * @param int    $wait Seconds to wait for another request that holds the lock.
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
-	public function __construct( PDO $db, string $table ) {
-		if ( 'slimstat_compact_owner' === $table ) {
-			throw new RuntimeException( 'The ownership registry cannot also be a journal.' );
-		}
+	public function __construct( PDO $db, string $table, int $wait = 0 ) {
 		$this->db    = $db;
 		$this->name  = $table;
+		$this->wait  = $wait;
 		$this->table = MySqlPrimitives::identifier( $table );
 		$this->lock  = 'slimcompact:' . substr( hash( 'sha256', $db->query( 'SELECT DATABASE()' )->fetchColumn() ), 0, 40 );
 		$db->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
@@ -77,7 +93,7 @@ final class MySqlJournal implements Journal, ConnectionBound {
 		$this->db->exec( "CREATE TABLE {$this->table} (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, state LONGTEXT NOT NULL) ENGINE=InnoDB" );
 	}
 	/**
-	 * Acquire the database-wide migration mutex without waiting.
+	 * Acquire the database-wide migration mutex.
 	 *
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
@@ -85,10 +101,10 @@ final class MySqlJournal implements Journal, ConnectionBound {
 		if ( $this->held ) {
 			throw new RuntimeException( 'Journal lock is not reentrant.' );
 		}
-		$q = $this->db->prepare( 'SELECT GET_LOCK(?, 0)' );
+		$q = $this->db->prepare( 'SELECT GET_LOCK(?, ' . $this->wait . ')' );
 		$q->execute( array( $this->lock ) );
 		if ( '1' !== (string) $q->fetchColumn() ) {
-			throw new RuntimeException( 'Another migration operation is running.' );
+			throw new RuntimeException( 'Another migration operation is running.', self::BUSY );
 		}
 		$this->held = true;
 	}
@@ -114,13 +130,17 @@ final class MySqlJournal implements Journal, ConnectionBound {
 		if ( 0 === (int) $exists->fetchColumn() ) {
 			return array();
 		}
-		$raw = $this->db->query( "SELECT state FROM {$this->table} WHERE id=1" )->fetchColumn();
-		if ( false === $raw ) {
+		$rows       = $this->db->query( "SELECT id,state FROM {$this->table}" )->fetchAll( PDO::FETCH_KEY_PAIR );
+		$this->plan = $rows[2] ?? null;
+		if ( ! isset( $rows[1] ) ) {
 			return array();
 		}
-		$state = json_decode( $raw, true, 64, JSON_THROW_ON_ERROR );
+		$state = json_decode( $rows[1], true, 64, JSON_THROW_ON_ERROR );
 		if ( ! is_array( $state ) ) {
 			throw new RuntimeException( 'Invalid migration journal.' );
+		}
+		if ( isset( $state['checkpoint']['plan_hash'], $rows[2] ) ) {
+			$state['checkpoint']['plan'] = json_decode( $rows[2], true, 64, JSON_THROW_ON_ERROR );
 		}
 		return MigrationState::validate( $state );
 	}
@@ -140,52 +160,20 @@ final class MySqlJournal implements Journal, ConnectionBound {
 		if ( '1' !== (string) $q->fetchColumn() ) {
 			throw new RuntimeException( 'Migration connection lost ownership.' );
 		}
-		$this->claimOwner();
 		$exists = $this->db->prepare( 'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?' );
 		$exists->execute( array( $this->name ) );
 		if ( 0 === (int) $exists->fetchColumn() ) {
 			$this->install();
 		}
-		$q = $this->db->prepare( "INSERT INTO {$this->table} (id,state) VALUES (1,?) ON DUPLICATE KEY UPDATE state=VALUES(state)" );
 		// Invalid state text must fail instead of being normalized by a JSON fallback.
-		$q->execute( array( json_encode( $state, JSON_THROW_ON_ERROR ) ) );
-		if ( in_array( $state['phase'], array( 'cancelled', 'complete' ), true ) ) {
-			$q = $this->db->prepare( 'DELETE FROM slimstat_compact_owner WHERE id=1 AND journal_name=?' );
-			$q->execute( array( $this->name ) );
+		$plan = isset( $state['checkpoint']['plan'] ) ? json_encode( $state['checkpoint']['plan'], JSON_THROW_ON_ERROR ) : $this->plan;
+		unset( $state['checkpoint']['plan'] );
+		$rows = array( json_encode( $state, JSON_THROW_ON_ERROR ) );
+		if ( $plan !== $this->plan ) {
+			$rows[] = $plan;
 		}
-	}
-	/**
-	 * Claim the persistent database lease without adopting an active journal.
-	 *
-	 * @throws RuntimeException When operation safety or required state cannot be verified.
-	 */
-	private function claimOwner(): void {
-		$comment = $this->db->query( "SELECT TABLE_COMMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='slimstat_compact_owner'" )->fetchColumn();
-		if ( false === $comment ) {
-			$this->db->exec( "CREATE TABLE slimstat_compact_owner (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, journal_name VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL) ENGINE=InnoDB COMMENT='slimcompact:owner:v1'" );
-			$comment = 'slimcompact:owner:v1';
-		}
-		if ( 'slimcompact:owner:v1' !== $comment ) {
-			throw new RuntimeException( 'Migration ownership table is not recognized.' );
-		}
-		$owner = $this->db->query( 'SELECT journal_name FROM slimstat_compact_owner WHERE id=1' )->fetchColumn();
-		if ( false !== $owner && $owner !== $this->name ) {
-			$table = MySqlPrimitives::identifier( (string) $owner );
-			// A missing/corrupt previous journal never grants ownership of its physical tables.
-			$raw = $this->db->query( "SELECT state FROM {$table} WHERE id=1" )->fetchColumn();
-			if ( false === $raw ) {
-				throw new RuntimeException( 'Previous migration ownership requires manual recovery.' );
-			}
-			$old = json_decode( $raw, true, 64, JSON_THROW_ON_ERROR );
-			if ( ! is_array( $old ) ) {
-				throw new RuntimeException( 'Previous migration journal is corrupt.' );
-			}
-			MigrationState::validate( $old );
-			if ( ! in_array( $old['phase'], array( 'cancelled', 'complete' ), true ) ) {
-				throw new RuntimeException( 'Another journal owns the database migration; recover or complete it first.' );
-			}
-		}
-		$q = $this->db->prepare( 'INSERT INTO slimstat_compact_owner (id,journal_name) VALUES (1,?) ON DUPLICATE KEY UPDATE journal_name=VALUES(journal_name)' );
-		$q->execute( array( $this->name ) );
+		$q = $this->db->prepare( "INSERT INTO {$this->table} (id,state) VALUES (1,?)" . ( isset( $rows[1] ) ? ',(2,?)' : '' ) . ' ON DUPLICATE KEY UPDATE state=VALUES(state)' );
+		$q->execute( $rows );
+		$this->plan = $plan;
 	}
 }

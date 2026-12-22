@@ -1,77 +1,79 @@
 <?php
 /**
- * Optional storage administration screen and guarded actions.
+ * Settings screen of the optional storage conversion.
  *
  * @package SlimStat
  * @license GPL-2.0-or-later
  */
 
+declare(strict_types=1);
+
 namespace SlimStat\Services\Admin;
 
-use SlimStat\StorageOptimization\MigrationEngine;
+use SlimStat\Migration\MigrationService;
+use SlimStat\StorageOptimization\MySqlJournal;
+use SlimStat\StorageOptimization\SiteStorage;
+use Throwable;
 
-/** An explicit, site-scoped screen; registering it does not inspect or change analytics. */
+/**
+ * Shows the state in plain words and passes on what a person asked for.
+ *
+ * Opening the page only reads. Failures are shown as one of a few fixed sentences, because an
+ * exception message can hold SQL, account names or visitor data.
+ */
 final class StorageOptimization {
+
+	private const ACTION = 'slimstat_storage_optimization';
+	/** Seconds of work in one request of the open page. */
+	private const BURST = 2;
+	/** Actions that need their own ticked box, on the page and here again. */
+	private const CONFIRM = array( 'cancel', 'rollback', 'cleanup', 'forceCleanup' );
+	/** What a person can confirm. Every other finding of the check blocks the start. */
+	private const CONFIRMABLE = array( 'backup', 'space_unconfirmed' );
+
 	/**
-	 * Qualified migration engine, when supplied.
+	 * This site's conversion.
 	 *
-	 * @var MigrationEngine|null
+	 * @var SiteStorage
 	 */
-	private $engine;
+	private $storage;
 	/**
-	 * Whether the integration has verified its engine and evidence provider.
-	 *
-	 * @var bool
-	 */
-	private $qualified;
-	/**
-	 * Server evidence provider; request fields cannot replace its results.
-	 *
-	 * @var callable|null
-	 */
-	private $evidence;
-	/**
-	 * Readiness result for the current request.
+	 * Result of the check made by this request.
 	 *
 	 * @var array|null
 	 */
-	private $preflight;
+	private $check;
 	/**
-	 * Selected rollback availability period in days.
+	 * Days chosen in this request.
 	 *
 	 * @var int
 	 */
-	private $rollback_days = 7;
+	private $days = 7;
 	/**
-	 * Allowlisted status notice key.
+	 * Key of the message to show.
 	 *
 	 * @var string
 	 */
-	private $notice      = '';
-	private const ACTION = 'slimstat_storage_optimization';
+	private $notice = '';
 
 	/**
-	 * Accept qualified server evidence without reading or changing the database.
+	 * Keep the site's conversion. Reads nothing.
 	 *
-	 * @param MigrationEngine|null $engine Qualified migration engine, or null for the informational screen.
-	 * @param bool                 $qualified Whether the deployment has qualified this integration.
-	 * @param callable|null        $evidence Verified server evidence, or its provider for the admin constructor.
+	 * @param SiteStorage $storage This site's conversion.
 	 */
-	public function __construct( ?MigrationEngine $engine = null, bool $qualified = false, ?callable $evidence = null ) {
-		$this->engine    = $engine;
-		$this->qualified = $qualified && null !== $engine && null !== $evidence;
-		$this->evidence  = $evidence;
+	public function __construct( SiteStorage $storage ) {
+		$this->storage = $storage;
 	}
-
 	/**
-	 * Register the site administration menu callback.
+	 * Register the screen, its request handler and the reminder.
 	 */
 	public function hooks(): void {
 		add_action( 'admin_menu', array( $this, 'registerPage' ), 20 );
+		add_action( 'admin_notices', array( $this, 'showReminder' ) );
+		add_action( 'wp_ajax_slimstat_storage_continue', array( $this, 'ajaxContinue' ) );
 	}
-
 	/**
-	 * Add the optional storage screen for authorized site administrators.
+	 * Add the screen for people who may change settings.
 	 */
 	public function registerPage(): void {
 		if ( ! self::allowed() ) {
@@ -81,46 +83,61 @@ final class StorageOptimization {
 		$hook   = add_submenu_page( $parent, __( 'Storage optimization', 'wp-slimstat' ), __( 'Storage optimization', 'wp-slimstat' ), 'manage_options', self::ACTION, array( $this, 'renderPage' ) );
 		add_action( 'load-' . $hook, array( $this, 'handleRequest' ) );
 	}
-
 	/**
-	 * Check the site-scoped administration capability.
+	 * Whether this person may use the screen of this site.
 	 *
-	 * @return bool Whether the requested condition holds.
+	 * @return bool
 	 */
 	private static function allowed(): bool {
 		return current_user_can( 'manage_options' ) && ! is_network_admin();
 	}
-
 	/**
-	 * Return the storage administration screen URL.
+	 * Address of the screen.
 	 *
-	 * @return string Validated or constructed text.
+	 * @return string
 	 */
 	public static function url(): string {
 		return admin_url( 'admin.php?page=' . self::ACTION );
 	}
-
 	/**
-	 * Dispatch one explicit POST operation and prevent accidental resubmission.
+	 * Before the page is printed: load its script, or do what a form asked for.
 	 */
 	public function handleRequest(): void {
+		wp_enqueue_script( self::ACTION, plugins_url( '/admin/assets/js/storage-optimization.js', SLIMSTAT_FILE ), array(), SLIMSTAT_ANALYTICS_VERSION, true );
+		wp_localize_script(
+			self::ACTION,
+			'SlimStatStorage',
+			array(
+				'url'    => admin_url( 'admin-ajax.php' ),
+				'page'   => self::url(),
+				'nonce'  => wp_create_nonce( self::ACTION ),
+				/* translators: %d: number of minutes. */
+				'left'   => __( 'About %d minutes left', 'wp-slimstat' ),
+				'soon'   => __( 'Less than two minutes left', 'wp-slimstat' ),
+				'retry'  => __( 'The site did not answer. Trying again in 10 seconds.', 'wp-slimstat' ),
+				'copied' => __( 'Copied', 'wp-slimstat' ),
+			)
+		);
+		// phpcs:disable WordPress.Security.NonceVerification -- perform() verifies the nonce; the message key is only compared with a fixed list.
 		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			$this->notice = self::input( $_GET, 'storage_result' );
 			return;
 		}
 		$result = $this->perform( $_POST, 'POST' );
-		if ( 'preflight' === $result ) {
+		// phpcs:enable WordPress.Security.NonceVerification
+		if ( null !== $this->check ) {
+			$this->notice = $result;
 			return;
 		}
-		wp_safe_redirect( self::url() . '&storage_result=' . rawurlencode( $result ) );
+		wp_safe_redirect( self::url() . '&storage_result=' . $result );
 		exit;
 	}
-
 	/**
-	 * Validate authorization and journal state before dispatching one operation.
+	 * Do one thing a person asked for.
 	 *
-	 * @param array  $request Untrusted request fields to validate before dispatch.
-	 * @param string $method HTTP method supplied by the request handler.
-	 * @return string Validated or constructed text.
+	 * @param array  $request Fields of the form, not trusted.
+	 * @param string $method  HTTP method.
+	 * @return string Key of the message to show.
 	 */
 	public function perform( array $request, string $method ): string {
 		if ( ! self::allowed() ) {
@@ -130,208 +147,388 @@ final class StorageOptimization {
 			return 'invalid_request';
 		}
 		$action = self::input( $request, 'storage_action' );
-		if ( $action !== sanitize_key( $action ) || ! $this->qualified ) {
-			return 'unavailable';
-		}
 		try {
-			$status = $this->engine->status();
-			if ( ! in_array( $action, $this->actions( $status ), true ) ) {
+			if ( ! in_array( $action, self::actions( $this->storage->status() ), true ) ) {
 				return 'unavailable';
 			}
-			if ( in_array( $action, array( 'preflight', 'start', 'cleanup', 'cancel', 'rollback' ), true ) && '1' !== self::input( $request, 'confirm_' . $action ) ) {
+			if ( in_array( $action, self::CONFIRM, true ) && '1' !== self::input( $request, 'confirm_' . $action ) ) {
 				return 'confirmation_required';
 			}
-			if ( in_array( $action, array( 'preflight', 'start' ), true ) ) {
-				$days = self::input( $request, 'rollback_days' );
-				if ( ! preg_match( '/^(?:[1-9]|[1-8][0-9]|90)$/D', $days ) ) {
-					return 'invalid_period';
-				}
-				$evidence = call_user_func( $this->evidence );
-				if ( ! is_array( $evidence ) ) {
-					return 'unavailable';
-				}
-				$evidence['backup_confirmed'] = '1' === self::input( $request, 'confirm_start' );
-				$evidence['rollback_days']    = (int) $days;
-				if ( 'preflight' === $action ) {
-					$this->preflight     = $this->engine->preflight( $evidence );
-					$this->rollback_days = (int) $days;
-					return 'preflight';
-				}
-				$this->engine->start( $evidence ); // The engine repeats preflight under its operation lock.
+			if ( 'check' === $action || 'start' === $action ) {
+				return $this->begin( $request, 'start' === $action );
+			}
+			if ( 'continue' === $action ) {
+				$this->storage->run( self::BURST );
 			} else {
-				$this->engine->$action();
+				$this->storage->act( $action );
 			}
 			return 'updated';
-		} catch ( \Throwable $error ) {
-			// Engine exceptions may contain SQL, credentials or visitor data.
-			return 'operation_failed';
+		} catch ( Throwable $error ) {
+			return self::failure( $error );
 		}
 	}
-
 	/**
-	 * Read one scalar request value and remove WordPress slashes.
+	 * Check this site and, when asked and possible, start.
 	 *
-	 * @param array  $request Untrusted request fields to validate before dispatch.
-	 * @param string $key Requested field name.
-	 * @return string Validated or constructed text.
+	 * @param array $request Fields of the form, not trusted.
+	 * @param bool  $start   Whether to start when nothing is in the way.
+	 * @return string Key of the message to show.
 	 */
-	private static function input( array $request, string $key ): string {
-		return isset( $request[ $key ] ) && is_string( $request[ $key ] ) ? wp_unslash( $request[ $key ] ) : '';
+	private function begin( array $request, bool $start ): string {
+		$answers = array( 'standard' => $this->storage->compact() ); // The only other layout there is.
+		if ( $start ) {
+			$days = self::input( $request, 'rollback_days' );
+			if ( ! preg_match( '/^(?:[1-9]|[1-8][0-9]|90)$/D', $days ) ) {
+				return 'invalid_period';
+			}
+			$this->days = (int) $days;
+			$space      = self::input( $request, 'confirm_space' );
+			$answers   += array(
+				'rollback_days'    => $this->days,
+				'backup_confirmed' => '1' === self::input( $request, 'confirm_backup' ),
+				'space_confirmed'  => preg_match( '/^[1-9][0-9]{0,14}$/D', $space ) ? (int) $space : 0,
+			);
+		}
+		$this->check = $this->storage->check( $answers );
+		if ( ! $start ) {
+			return 'checked';
+		}
+		if ( true !== $this->check['ready'] ) {
+			return 'confirmation_required';
+		}
+		$this->storage->start( $answers ); // Checks everything again while nobody else can start.
+		$this->check = null;
+		return 'updated';
 	}
-
 	/**
-	 * Determine the actions allowed by the current journal state.
+	 * Do one short piece of work for the open page.
+	 */
+	public function ajaxContinue(): void {
+		if ( ! self::allowed() ) {
+			wp_send_json_error( null, 403 );
+		}
+		check_ajax_referer( self::ACTION );
+		try {
+			$progress = self::progress( $this->storage->run( self::BURST ) );
+		} catch ( Throwable $error ) {
+			wp_send_json_error( null, 503 );
+		}
+		wp_send_json_success( $progress );
+	}
+	/**
+	 * What a person can do in this state.
 	 *
-	 * @param array $status Validated journal state.
-	 * @return array Operation result or validated state.
+	 * @param array $state Engine status.
+	 * @return string[]
 	 */
-	private function actions( array $status ): array {
-		if ( ! $this->qualified ) {
-			return array();
+	private static function actions( array $state ): array {
+		$phase = $state['phase'] ?? 'cancelled';
+		if ( in_array( $phase, array( 'cancelled', 'complete' ), true ) ) {
+			return array( 'check', 'start' );
 		}
-		if ( ! $status ) {
-			return array( 'preflight', 'start' );
+		if ( 'paused' === $phase ) {
+			return array( 'resume', 'cancel' );
 		}
-		if ( ! empty( $status['intent'] ) ) {
-			return array( 'repair' );
+		if ( 'active' === $phase ) {
+			return time() < $state['rollback_until'] ? array( 'rollback' ) : array( 'cleanup', 'rollback' );
 		}
-		switch ( $status['phase'] ?? '' ) {
-			case 'preparing':
-			case 'copying':
-			case 'verifying':
-				return array( 'continue', 'pause', 'cancel' );
-			case 'paused':
-				return array( 'resume', 'cancel' );
-			case 'cutting_over':
-			case 'rolling_back':
-			case 'cancelling':
-			case 'cleaning':
-				return array( 'continue' );
-			case 'rolled_back':
-				return array( 'cleanup' );
-			case 'cancelled':
-				return array( 'preflight', 'start' );
-			case 'complete':
-				return ! empty( $status['checkpoint']['cleanup_after_rollback'] ) ? array( 'preflight', 'start' ) : array();
-			case 'active':
-				$until = self::number( $status['rollback_until'] ?? null );
-				return null === $until ? array() : ( time() < $until ? array( 'rollback' ) : array( 'cleanup' ) );
-			default:
-				return array();
+		if ( 'rolled_back' === $phase ) {
+			return array( 'cleanup' );
 		}
+		$copying = in_array( $phase, array( 'preparing', 'copying', 'verifying' ), true );
+		$actions = $copying || 'rolling_back' === $phase ? array( 'cancel' ) : array();
+		if ( SiteStorage::running( $state ) ) {
+			return array_merge( array( 'continue' ), $copying ? array( 'pause' ) : array(), $actions );
+		}
+		if ( 'cutting_over' === $phase ) {
+			$actions[] = 'cancel';
+		} elseif ( 'cleaning' === $phase && in_array( $state['last_error'], array( 'changed', 'mismatch' ), true ) ) {
+			$actions[] = 'forceCleanup';
+		}
+		return array_merge( array( 'retry' ), $actions );
 	}
-
 	/**
-	 * Render the storage screen without exposing raw engine errors.
+	 * How far the work is, as the page shows it.
+	 *
+	 * @param array $state Engine status.
+	 * @return array Keys running, percent (null when unknown), label, rows.
+	 */
+	public static function progress( array $state ): array {
+		$phase  = $state['phase'] ?? '';
+		$labels = array(
+			'preparing'    => __( 'Preparing the new copy', 'wp-slimstat' ),
+			'copying'      => __( 'Step 1 of 2: copying your analytics', 'wp-slimstat' ),
+			'verifying'    => __( 'Step 2 of 2: comparing every row with the original', 'wp-slimstat' ),
+			'cutting_over' => __( 'Switching to the new copy', 'wp-slimstat' ),
+			'rolling_back' => __( 'Comparing both copies before switching back', 'wp-slimstat' ),
+			'cancelling'   => __( 'Removing the unfinished copy', 'wp-slimstat' ),
+			'cleaning'     => __( 'Comparing both copies before removing the one that is not used', 'wp-slimstat' ),
+		);
+		$phase  = 'paused' === $phase ? $state['resume_phase'] : $phase;
+		$total  = (int) ( $state['total_rows'] ?? 0 ); // An estimate of the database.
+		$rows   = (int) ( $state[ 'copying' === $phase ? 'completed_rows' : 'verified_rows' ] ?? 0 );
+		$part   = $total > 0 ? min( 1, $rows / $total ) : 0;
+		$scale  = array(
+			'preparing'    => 0,
+			'copying'      => 50 * $part,
+			'verifying'    => 50 + 50 * $part,
+			'cutting_over' => 99,
+			'rolling_back' => 100 * $part,
+			'cleaning'     => 100 * $part,
+		);
+		$text   = '';
+		if ( $rows > 0 && in_array( $phase, array( 'copying', 'verifying', 'rolling_back', 'cleaning' ), true ) ) {
+			/* translators: 1: rows done, 2: estimated number of rows. */
+			$text = $rows < $total ? sprintf( __( '%1$s of about %2$s rows', 'wp-slimstat' ), number_format_i18n( $rows ), number_format_i18n( $total ) )
+				/* translators: %s: rows done. */
+				: sprintf( __( '%s rows', 'wp-slimstat' ), number_format_i18n( $rows ) );
+		}
+		return array(
+			'running' => SiteStorage::running( $state ),
+			'percent' => isset( $scale[ $phase ] ) ? min( 99, round( $scale[ $phase ], 2 ) ) : null,
+			'label'   => $labels[ $phase ] ?? '',
+			'rows'    => $text,
+		);
+	}
+	/**
+	 * Print the screen.
 	 */
 	public function renderPage(): void {
 		if ( ! self::allowed() ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'wp-slimstat' ), '', array( 'response' => 403 ) );
 		}
-		$status = array();
+		$state   = array();
+		$compact = false;
+		$size    = 0;
+		$failure = '';
 		try {
-			$status = $this->engine ? $this->engine->status() : array(); } catch ( \Throwable $error ) {
-			$this->notice = 'operation_failed';
-			}
-			$actions = '' === $this->notice ? $this->actions( $status ) : array();
-			$phases  = array(
-				'preparing'    => 'copying',
-				'copying'      => 'copying',
-				'verifying'    => 'verifying',
-				'cutting_over' => 'verifying',
-				'active'       => 'optimized',
-				'complete'     => empty( $status['checkpoint']['cleanup_after_rollback'] ) ? 'optimized' : 'restored',
-				'paused'       => 'paused',
-				'rolling_back' => 'rollback',
-				'rolled_back'  => 'restored',
-				'cancelling'   => 'rollback',
-				'cancelled'    => 'restored',
-				'cleaning'     => 'cleaning',
-			);
-			$state   = $status ? ( $phases[ $status['phase'] ?? '' ] ?? 'unsupported' ) : ( $this->qualified ? 'available' : 'unsupported' );
-			if ( ! empty( $status['intent'] ) ) {
-				$state = 'repair';
-			}
-			if ( ! empty( $status['last_error'] ) || $this->notice ) {
-				$state = 'failed-recoverable';
-			}
-			if ( null !== $this->preflight && in_array( 'preflight', $actions, true ) ) {
-				$state = true === ( $this->preflight['ready'] ?? false ) ? 'ready' : 'unsupported';
-			}
-			$model               = self::presentation(
-				array(
-					'state'                    => $state,
-					'completed_rows'           => $status['completed_rows'] ?? null,
-					'total_rows'               => $status['total_rows'] ?? null,
-					'required_headroom_bytes'  => $this->preflight['required_bytes'] ?? null,
-					'available_headroom_bytes' => $this->preflight['available_bytes'] ?? null,
-				)
-			);
-		$model['actions']        = $actions;
-		$model['qualified']      = $this->qualified;
-		$model['can_start']      = 'ready' === $state;
-		$model['notice']         = $this->notice ? $this->notice : sanitize_key( self::input( $_GET, 'storage_result' ) );
-		$model['rollback_until'] = self::number( $status['rollback_until'] ?? null );
-		$model['rollback_days']  = $status['rollback_days'] ?? $this->rollback_days;
+			$compact = $this->storage->compact();
+			$size    = $this->storage->size();
+			$state   = $this->storage->status();
+		} catch ( Throwable $error ) {
+			$failure = self::failure( $error );
+		}
+		$reasons = $this->check['reasons'] ?? array();
+		$blocked = array_diff( $reasons, self::CONFIRMABLE );
+		$actions = '' === $failure ? self::actions( $state ) : array();
+		if ( null === $this->check || $blocked ) {
+			$actions = array_diff( $actions, array( 'start' ) );
+		}
+		$model            = self::describe( $state, $compact, $failure, $this->check );
+		$model['compact'] = $compact;
+		$model['notice']  = '' !== $failure || ( 'checked' === $this->notice ) ? '' : $this->notice;
+		$model['actions'] = array_values( $actions );
+		$model['progress'] = SiteStorage::running( $state ) || 'paused' === ( $state['phase'] ?? '' ) ? self::progress( $state ) : null;
+		$model['blocked']  = array_values( array_intersect_key( self::reasons(), array_flip( $blocked ) ) );
+		$model['check']    = $this->check;
+		$model['size']     = $size;
+		$model['days']     = $this->days;
+		$model['until']    = in_array( $state['phase'] ?? '', array( 'active', 'rolled_back' ), true ) ? $state['rollback_until'] : null;
+		$model['cron']     = ! ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON );
+		$model['details']  = self::details( $state, $compact, $size, $failure, $reasons );
 		require dirname( __DIR__, 3 ) . '/admin/view/storage-optimization.php';
 	}
-
 	/**
-	 * Build a display model using only allowlisted diagnostic fields.
+	 * The state in one title and a few sentences.
 	 *
-	 * @param array $snapshot Allowlisted metrics and state for presentation.
-	 * @return array Operation result or validated state.
+	 * @param array      $state   Engine status.
+	 * @param bool       $compact Whether the smaller layout is in use now.
+	 * @param string     $failure Key of a failure to read the state, or ''.
+	 * @param array|null $check   Result of the check made by this request.
+	 * @return array Keys title, text and tone.
 	 */
-	public static function presentation( array $snapshot ): array {
-		$states = array(
-			'standard'           => array( __( 'Standard storage', 'wp-slimstat' ), __( 'Your existing storage remains in use. Optimization is optional.', 'wp-slimstat' ) ),
-			'available'          => array( __( 'Optimization available', 'wp-slimstat' ), __( 'Review your backup and run the readiness check before starting.', 'wp-slimstat' ) ),
-			'checking'           => array( __( 'Checking readiness', 'wp-slimstat' ), __( 'Readiness is being checked. No copy progress is available yet.', 'wp-slimstat' ) ),
-			'ready'              => array( __( 'Ready for review', 'wp-slimstat' ), __( 'The readiness check passed. Starting requires your backup confirmation and another server check.', 'wp-slimstat' ) ),
-			'insufficient'       => array( __( 'Insufficient space', 'wp-slimstat' ), __( 'Do not start. Ask your host to provide enough database capacity, then check readiness again.', 'wp-slimstat' ) ),
-			'unsupported'        => array( __( 'Optimization unavailable', 'wp-slimstat' ), __( 'Required safety or server support could not be confirmed. Keep the existing storage and review diagnostics with support.', 'wp-slimstat' ) ),
-			'copying'            => array( __( 'Copying data', 'wp-slimstat' ), __( 'Each continuation performs one bounded step. Copy completion alone does not mean verification or switching is complete.', 'wp-slimstat' ) ),
-			'paused'             => array( __( 'Paused', 'wp-slimstat' ), __( 'The operation is paused. Resume only after resolving the reason for the pause.', 'wp-slimstat' ) ),
-			'verifying'          => array( __( 'Verifying and switching storage', 'wp-slimstat' ), __( 'Data and storage safety must be verified before optimized storage becomes active.', 'wp-slimstat' ) ),
-			'optimized'          => array( __( 'Optimized storage', 'wp-slimstat' ), __( 'Optimized storage is active. Retained recovery data may still use space. Savings depend on this site.', 'wp-slimstat' ) ),
-			'cleaning'           => array( __( 'Removing recovery copy', 'wp-slimstat' ), __( 'Only the verified redundant copy is being removed. Current analytics remain in use.', 'wp-slimstat' ) ),
-			'failed-recoverable' => array( __( 'Operation needs attention', 'wp-slimstat' ), __( 'The operation or status check failed. Preserve all tables, refresh the status, and use repair if offered. Do not start a second copy.', 'wp-slimstat' ) ),
-			'rollback'           => array( __( 'Restoring or cancelling', 'wp-slimstat' ), __( 'Continue the recovery operation until the engine confirms the authoritative storage is safe.', 'wp-slimstat' ) ),
-			'restored'           => array( __( 'Standard storage restored', 'wp-slimstat' ), __( 'The recovery operation completed. Review reports and tracking before making further changes.', 'wp-slimstat' ) ),
-			'repair'             => array( __( 'Repair required', 'wp-slimstat' ), __( 'A step was interrupted. Repair inspects the actual storage before another step can run. If it cannot confirm safety, contact support.', 'wp-slimstat' ) ),
-		);
-		$state  = is_string( $snapshot['state'] ?? null ) && isset( $states[ $snapshot['state'] ] ) ? $snapshot['state'] : 'unsupported';
-		$model  = array(
-			'state'       => $state,
-			'label'       => $states[ $state ][0],
-			'description' => $states[ $state ][1],
-		);
-		foreach ( array( 'completed_rows', 'total_rows', 'source_bytes', 'estimated_compact_bytes', 'required_headroom_bytes', 'available_headroom_bytes' ) as $key ) {
-			$model[ $key ] = self::number( $snapshot[ $key ] ?? null );
+	private static function describe( array $state, bool $compact, string $failure, ?array $check ): array {
+		$layout   = $compact ? __( 'Smaller layout in use', 'wp-slimstat' ) : __( 'Standard layout in use', 'wp-slimstat' );
+		$standard = __( 'The standard layout stays fully supported, so nothing is wrong and there is nothing you need to do.', 'wp-slimstat' );
+		if ( 'unsupported' === $failure ) {
+			return self::status( __( 'Not available on this server', 'wp-slimstat' ), self::reasons()['version'] . ' ' . $standard );
 		}
-		$model['percent'] = null;
-		if ( null !== $model['completed_rows'] && null !== $model['total_rows'] && $model['total_rows'] > 0 && $model['completed_rows'] <= $model['total_rows'] ) {
-			$model['percent'] = (int) floor( 100 * ( $model['completed_rows'] / $model['total_rows'] ) );
+		if ( '' !== $failure ) {
+			return self::status( __( 'The state could not be read', 'wp-slimstat' ), __( 'SlimStat could not read the saved state from the analytics database. Nothing was changed. Reload this page in a few minutes. If this stays, send the details below to support and do not remove any SlimStat table.', 'wp-slimstat' ), 'error' );
 		}
-		$model['diagnostics'] = wp_json_encode(
-			array(
-				'format'         => 1,
-				'state'          => $state,
-				'completed_rows' => $model['completed_rows'],
-				'total_rows'     => $model['total_rows'],
-			),
-			JSON_PRETTY_PRINT
-		);
-		return $model;
+		if ( null !== $check ) {
+			$reasons = array_diff( $check['reasons'], self::CONFIRMABLE );
+			if ( ! $reasons ) {
+				return self::status( __( 'Ready to start', 'wp-slimstat' ), $compact ? __( 'This site can return to the standard layout.', 'wp-slimstat' ) : __( 'This site can use the smaller layout.', 'wp-slimstat' ), 'success' );
+			}
+			if ( array( 'updates' ) === array_values( $reasons ) || array( 'already' ) === array_values( $reasons ) ) {
+				return self::status( $layout, '' );
+			}
+			return in_array( 'space_low', $reasons, true ) && 1 === count( $reasons )
+				? self::status( __( 'Not enough disk space', 'wp-slimstat' ), __( 'Nothing was changed.', 'wp-slimstat' ), 'warning' )
+				: self::status( __( 'Not available on this site', 'wp-slimstat' ), $compact ? '' : $standard );
+		}
+		$phase = $state['phase'] ?? '';
+		if ( SiteStorage::stopped( $state ) ) {
+			return self::status( __( 'Your decision is needed', 'wp-slimstat' ), self::errors()[ $state['last_error'] ] ?? self::errors()['interrupted'], 'error' );
+		}
+		if ( SiteStorage::running( $state ) ) {
+			return self::status(
+				! empty( $state['checkpoint']['standard'] ) ? __( 'Returning to the standard layout', 'wp-slimstat' ) : __( 'Optimization in progress', 'wp-slimstat' ),
+				__( 'SlimStat keeps recording visits, and your reports keep working. You can leave this page and come back: the work goes on with WordPress scheduled tasks. It is fastest while this page is open.', 'wp-slimstat' )
+			);
+		}
+		switch ( $phase ) {
+			case 'paused':
+				return self::status( __( 'Paused', 'wp-slimstat' ), __( 'Your analytics are not affected. New visits are recorded, and what was copied so far is kept up to date. The unfinished copy uses disk space until you resume or cancel.', 'wp-slimstat' ), 'warning' );
+			case 'active':
+				return self::status( $layout, __( 'Every row was compared before the switch. The old copy is kept, so you can still go back without losing newer visits. While it is kept, it uses disk space and recording a visit takes slightly longer.', 'wp-slimstat' ), 'success' );
+			case 'rolled_back':
+				return self::status( __( 'Previous layout restored', 'wp-slimstat' ), __( 'Visits recorded since the first switch were kept, and data erased since then stayed erased. The other copy is not used any more, but it still uses disk space. Remove it when you are ready.', 'wp-slimstat' ), 'success' );
+			case 'cancelled':
+				return self::status(
+					$layout,
+					'space' === ( $state['cancelled_for'] ?? '' )
+						? __( 'The database ran out of disk space during the last run, so SlimStat removed the unfinished copy. Your analytics were not changed. Ask your host for more space before you try again.', 'wp-slimstat' )
+						: __( 'The last run was cancelled and its unfinished copy was removed. Your analytics were not changed.', 'wp-slimstat' ),
+					'space' === ( $state['cancelled_for'] ?? '' ) ? 'warning' : 'info'
+				);
+		}
+		return self::status( $layout, $compact ? __( 'SlimStat stores the same analytics in less disk space.', 'wp-slimstat' ) : __( 'First check whether this site can use the smaller layout. The check creates a few very small empty test tables and removes them again. It does not change your analytics.', 'wp-slimstat' ) );
 	}
-
 	/**
-	 * Accept only a nonnegative integer for display metrics.
+	 * One state for the page.
 	 *
-	 * @param mixed $value Untrusted metric to validate.
-	 * @return int|null Nonnegative integer, or null when unavailable.
+	 * @param string $title Title.
+	 * @param string $text  Explanation.
+	 * @param string $tone  Native notice type.
+	 * @return array
 	 */
-	private static function number( $value ): ?int {
-		return is_int( $value ) && $value >= 0 ? $value : null;
+	private static function status( string $title, string $text, string $tone = 'info' ): array {
+		return array(
+			'title' => $title,
+			'text'  => $text,
+			'tone'  => $tone,
+		);
+	}
+	/**
+	 * Why a check can refuse, in words a site owner can act on or pass on to the host.
+	 *
+	 * @return array Texts by reason.
+	 */
+	private static function reasons(): array {
+		return array(
+			'version'     => __( 'The smaller layout needs MySQL 8.0.13 or newer. MariaDB and older MySQL versions cannot use it.', 'wp-slimstat' ),
+			'compression' => __( 'This database server cannot store compressed tables on its disk.', 'wp-slimstat' ),
+			'permissions' => __( 'The database account of this site may not do everything this needs. Ask your host for the rights CREATE, ALTER, DROP, INDEX, REFERENCES, TRIGGER and LOCK TABLES on this database. When the server keeps a binary log, the host also has to switch on "log_bin_trust_function_creators".', 'wp-slimstat' ),
+			'engine'      => __( 'At least one SlimStat table does not use the InnoDB engine.', 'wp-slimstat' ),
+			'structure'   => __( 'A SlimStat table has columns or keys that SlimStat did not create, so it is left alone.', 'wp-slimstat' ),
+			'triggers'    => __( 'Another plugin or tool added triggers to a SlimStat table.', 'wp-slimstat' ),
+			'already'     => __( 'All SlimStat tables already use this layout.', 'wp-slimstat' ),
+			'leftovers'   => __( 'Tables of an earlier run are still in the database; their names start with "scm_". Send the details below to support before you remove them.', 'wp-slimstat' ),
+			'space_low'   => __( 'The disk of the database does not have enough free space. Ask your host for more space first.', 'wp-slimstat' ),
+			'updates'     => __( 'SlimStat has a database update waiting. Finish it on the Migration screen first, then come back.', 'wp-slimstat' ),
+		);
+	}
+	/**
+	 * Why automatic work stopped, in words a site owner can act on.
+	 *
+	 * @return array Texts by the engine's error word.
+	 */
+	private static function errors(): array {
+		$safe = ' ' . __( 'Your analytics are safe, and SlimStat still records visits.', 'wp-slimstat' );
+		return array(
+			'changed'     => __( 'Something outside this screen changed a SlimStat table while the work was going on.', 'wp-slimstat' ) . $safe,
+			'mismatch'    => __( 'The two copies are not the same, so SlimStat did not go on.', 'wp-slimstat' ) . $safe,
+			'space'       => __( 'The database has no free disk space left. Ask your host for more space, then try again.', 'wp-slimstat' ) . $safe,
+			'permissions' => __( 'The database account of this site lost a right that this needs. Ask your host to give it back, then try again.', 'wp-slimstat' ) . $safe,
+			'busy'        => __( 'The database was too busy several times in a row. Try again at a quieter time.', 'wp-slimstat' ) . $safe,
+			'connection'  => __( 'The connection to the database was lost several times in a row.', 'wp-slimstat' ) . $safe,
+			'interrupted' => __( 'The same step stopped several times in a row.', 'wp-slimstat' ) . $safe,
+		);
+	}
+	/**
+	 * Facts for support. No names, addresses, SQL or visitor data.
+	 *
+	 * @param array    $state   Engine status.
+	 * @param bool     $compact Whether the smaller layout is in use.
+	 * @param int      $size    Bytes the database reports.
+	 * @param string   $failure Key of a failure to read the state, or ''.
+	 * @param string[] $reasons Findings of the check made by this request.
+	 * @return string
+	 */
+	private static function details( array $state, bool $compact, int $size, string $failure, array $reasons ): string {
+		$details = array(
+			'slimstat'       => SLIMSTAT_ANALYTICS_VERSION,
+			'wordpress'      => get_bloginfo( 'version' ),
+			'php'            => PHP_VERSION,
+			'database'       => MigrationService::analyticsConnection()->db_server_info(),
+			'layout'         => $compact ? 'compact' : 'standard',
+			'reported_bytes' => $size,
+			'phase'          => $state['phase'] ?? 'none',
+			'direction'      => $state ? ( empty( $state['checkpoint']['standard'] ) ? 'compact' : 'standard' ) : '',
+			'check'          => implode( ', ', $reasons ),
+			'read_failure'   => $failure,
+			'time_limit'     => ini_get( 'max_execution_time' ),
+			'memory_limit'   => ini_get( 'memory_limit' ),
+			'wp_cron'        => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ? 'off' : 'on',
+		);
+		foreach ( array( 'last_error', 'cancelled_for', 'attempts', 'batch', 'completed_rows', 'verified_rows', 'total_rows', 'rollback_days', 'rollback_until' ) as $key ) {
+			$details[ $key ] = $state[ $key ] ?? '';
+		}
+		$lines = array();
+		foreach ( $details as $key => $value ) {
+			if ( '' !== $value ) {
+				$lines[] = $key . ': ' . $value;
+			}
+		}
+		return implode( "\n", $lines );
+	}
+	/**
+	 * Remind people on SlimStat's screens when something waits for them. Reads one option.
+	 */
+	public function showReminder(): void {
+		$screen = get_current_screen();
+		if ( ! self::allowed() || ! $screen || false === strpos( $screen->id, 'slim' ) || false !== strpos( $screen->id, self::ACTION ) ) {
+			return;
+		}
+		$open = get_option( SiteStorage::OPTION );
+		if ( ! is_array( $open ) ) {
+			return;
+		}
+		$stopped = ! empty( $open['stopped'] );
+		if ( ! $stopped && in_array( $open['phase'], SiteStorage::WORKING, true ) ) {
+			if ( ! wp_next_scheduled( SiteStorage::HOOK ) ) {
+				wp_schedule_single_event( time() + 10, SiteStorage::HOOK ); // The last one was cut off or removed.
+			}
+			return;
+		}
+		if ( $stopped ) {
+			$text = __( 'SlimStat storage optimization stopped and needs your decision. Your analytics are safe.', 'wp-slimstat' );
+		} elseif ( 'rolled_back' === $open['phase'] || ( 'active' === $open['phase'] && time() >= $open['until'] ) ) {
+			$text = __( 'SlimStat still keeps a second copy of your analytics from the storage optimization. You can remove it to free disk space.', 'wp-slimstat' );
+		} else {
+			return;
+		}
+		\wp_slimstat_admin::show_dismissible_notice(
+			'storage',
+			hash( 'sha256', $open['phase'] . '|' . $open['until'] . '|' . (int) $stopped ),
+			esc_html( $text ),
+			array( array( __( 'Open storage optimization', 'wp-slimstat' ), self::url(), false ) ),
+			$stopped ? 'error' : 'info',
+			7 * DAY_IN_SECONDS
+		);
+	}
+	/**
+	 * Read one text field and nothing else.
+	 *
+	 * @param array  $request Fields, not trusted.
+	 * @param string $key     Name of the field.
+	 * @return string
+	 */
+	private static function input( array $request, string $key ): string {
+		return isset( $request[ $key ] ) && is_string( $request[ $key ] ) ? wp_unslash( $request[ $key ] ) : '';
+	}
+	/**
+	 * Turn a failure into the key of a message.
+	 *
+	 * @param Throwable $error Failure.
+	 * @return string
+	 */
+	private static function failure( Throwable $error ): string {
+		return array(
+			MySqlJournal::BUSY        => 'busy',
+			MySqlJournal::UNSUPPORTED => 'unsupported',
+		)[ $error->getCode() ] ?? 'failed';
 	}
 }

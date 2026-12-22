@@ -5,6 +5,7 @@ namespace SlimStat\Heatmap;
 use SlimStat\Migration\MigrationService;
 use SlimStat\Schema\Schema;
 use SlimStat\Schema\SurrogateKey;
+use SlimStat\StorageOptimization\SiteStorage;
 use SlimStat\Tracker\Utils;
 use SlimStat\Utils\Consent;
 use SlimStat\Utils\OptionClaim;
@@ -512,9 +513,11 @@ final class Store
 	public static function deleteAll(): bool
 	{
 		$db = Query::db();
+		// A storage conversion keeps its second copy up to date with triggers, and TRUNCATE skips them.
+		$command = get_option(SiteStorage::OPTION) ? 'DELETE FROM ' : 'TRUNCATE TABLE ';
 		foreach (array_reverse(self::TABLES) as $suffix) {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Table name from the manifest; TRUNCATE of SlimStat's own on-demand table.
-			if (false === $db->query('TRUNCATE TABLE ' . self::table($suffix))) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery,WordPress.DB.DirectDatabaseQuery.SchemaChange -- One of two fixed commands and a table name from the manifest.
+			if (false === $db->query($command . self::table($suffix))) {
 				\wp_slimstat::record_degradation('heatmap delete', $db->last_error, \wp_slimstat::DEGRADATION_OPERATIONAL);
 				return false;
 			}

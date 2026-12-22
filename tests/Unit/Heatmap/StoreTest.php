@@ -493,6 +493,12 @@ class StoreTest extends WpSlimstatTestCase
 		self::assertArrayHasKey(Store::GENERATION, $GLOBALS['slimstat_test_options'], 'cached lists are invalidated');
 
 		$this->queries = [];
+		$GLOBALS['slimstat_test_options']['slimstat_storage_operation'] = ['phase' => 'active'];
+		self::assertTrue(Store::deleteAll());
+		self::assertSame(['DELETE FROM wp_slim_heatmap', 'DELETE FROM wp_slim_heatmap_elements'], $this->heatmapQueries(), 'triggers of a storage conversion must see the erased rows');
+		unset($GLOBALS['slimstat_test_options']['slimstat_storage_operation']);
+
+		$this->queries = [];
 		unset($GLOBALS['slimstat_test_options'][Store::GENERATION]);
 		$this->result = false;
 		self::assertFalse(Store::deleteAll());

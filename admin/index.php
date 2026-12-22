@@ -817,6 +817,9 @@ class wp_slimstat_admin
         // — deleting a subsite would leave its analytics behind forever, on the one code path
         // where nobody looks afterwards. Schema::tables() is already in FK-safe order (children
         // first), which core preserves when it issues the DROPs.
+        foreach (Schema::storageTables($GLOBALS['wpdb'], $GLOBALS['wpdb']->prefix) as $table) {
+            $_tables[$table] = $table;
+        }
         foreach (Schema::tables() as $suffix) {
             $_tables[$suffix] = $GLOBALS['wpdb']->prefix . $suffix;
         }

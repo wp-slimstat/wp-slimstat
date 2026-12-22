@@ -175,44 +175,10 @@ if ($case !== false && $case !== '') {
             }
         }
         public function query($sql) { $this->queries[] = $sql; return 0; }
-    }
-
-    // A $wpdb double that records every query(); also serves as the custom-db
-    // fallback target ($GLOBALS['wpdb']).
-    $GLOBALS['wpdb'] = new class {
-        public $prefix      = 'wp_';
-        public $base_prefix = 'wp_';
-        public $options     = 'wp_options';
-        public $usermeta    = 'wp_usermeta';
-        public $blogs       = 'wp_blogs';
-        public $siteid      = 1;
-        public $queries     = [];
-        public function query($sql) { $this->queries[] = $sql; return 0; }
-        // Both blogs, as a real network returns. Blog 2 is the one that matters: the strip
-        // at the top of uninstall.php already covers whichever blog is current, so only a blog
-        // it never stood on can tell the loop's per-blog call from a no-op.
+        // Copies an open storage conversion left on whichever server holds the analytics.
         public function get_col($sql)
         {
-            if (false !== strpos($sql, 'SELECT DISTINCT meta_key FROM wp_usermeta')) {
-                $this->queries[] = $sql;
-                $prefix = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_';
-                return [$prefix . 'migration', $prefix . 'insight-post-editor', $prefix . 'release-6-1-5'];
-            }
-            // The acquisition-marker lookup gets option names; anything else is the blog list.
-            // Matched on the ESCAPED prefix, so an unescaped LIKE finds no marker and reds the
-            // opt-in assertion below.
-            if (false !== strpos($sql, "'slimstat\\_acquisition\\_%'")) {
-                return ['slimstat_acquisition_0123456789abcdef0123456789abcdef'];
-            }
-            return [1, 2];
-        }
-        public function esc_like($text)
-        {
-            // FAITHFUL, not an identity stub. With `return $text;` no gate could tell whether
-            // uninstall.php escaped its LIKE patterns at all — and `_` is a single-character
-            // wildcard, so an unescaped `_transient_slimstat_` also matches `XtransientYslimstatZ`.
-            // Mirrors wpdb::esc_like().
-            return addcslashes($text, '_%\\');
+            return false === strpos($sql, 'information_schema.TABLES') ? [] : ['scm_copy_1_b', 'scm_copy_0_b'];
         }
         public function prepare($sql, ...$args)
         {
@@ -233,6 +199,44 @@ if ($case !== false && $case !== '') {
                 }
             }
             return $sql;
+        }
+    }
+
+    // A $wpdb double that records every query(); also serves as the custom-db
+    // fallback target ($GLOBALS['wpdb']).
+    $GLOBALS['wpdb'] = new class extends wpdb {
+        public function __construct() {}
+        public $prefix      = 'wp_';
+        public $base_prefix = 'wp_';
+        public $options     = 'wp_options';
+        public $usermeta    = 'wp_usermeta';
+        public $blogs       = 'wp_blogs';
+        public $siteid      = 1;
+        // Both blogs, as a real network returns. Blog 2 is the one that matters: the strip
+        // at the top of uninstall.php already covers whichever blog is current, so only a blog
+        // it never stood on can tell the loop's per-blog call from a no-op.
+        public function get_col($sql)
+        {
+            if (false !== strpos($sql, 'SELECT DISTINCT meta_key FROM wp_usermeta')) {
+                $this->queries[] = $sql;
+                $prefix = 'slimstat_notice_dismissals_' . get_current_blog_id() . '_';
+                return [$prefix . 'migration', $prefix . 'insight-post-editor', $prefix . 'release-6-1-5'];
+            }
+            // The acquisition-marker lookup gets option names; anything else is the blog list.
+            // Matched on the ESCAPED prefix, so an unescaped LIKE finds no marker and reds the
+            // opt-in assertion below.
+            if (false !== strpos($sql, "'slimstat\\_acquisition\\_%'")) {
+                return ['slimstat_acquisition_0123456789abcdef0123456789abcdef'];
+            }
+            return parent::get_col($sql) ?: [1, 2];
+        }
+        public function esc_like($text)
+        {
+            // FAITHFUL, not an identity stub. With `return $text;` no gate could tell whether
+            // uninstall.php escaped its LIKE patterns at all — and `_` is a single-character
+            // wildcard, so an unescaped `_transient_slimstat_` also matches `XtransientYslimstatZ`.
+            // Mirrors wpdb::esc_like().
+            return addcslashes($text, '_%\\');
         }
     };
 
@@ -546,6 +550,14 @@ foreach (['absent', 'no'] as $case) {
 // Case 3 — explicit opt-in: deletion proceeds as before, whole directory included.
 $on = run_case('on');
 assert_true($on['drops'] >= 7, 'DROP TABLE runs when delete_data_on_uninstall is on');
+// A storage conversion can be open at that moment: its copies hold the same analytics, and have
+// foreign keys among each other, so children go first and all of them before the live tables.
+assert_same(
+    ['DROP TABLE IF EXISTS scm_copy_1_b', 'DROP TABLE IF EXISTS scm_copy_0_b', 'DROP TABLE IF EXISTS wp_slim_storage_journal'],
+    array_slice(array_values(preg_grep('/DROP TABLE/', $on['sql'])), 0, 3),
+    'the copies and progress of a storage conversion are dropped first'
+);
+assert_true(in_array('slimstat_storage_operation', $on['deleted'], true), 'the state of a storage conversion is deleted when opted in');
 assert_true(in_array('slimstat_options', $on['deleted'], true), 'slimstat_options deleted when opted in');
 assert_true(in_array('slimstat_degradations', $on['deleted'], true), 'slimstat_degradations deleted when opted in');
 assert_true(in_array('slimstat_daily_salt', $on['deleted'], true), 'the IP-hash salt is deleted when opted in');
@@ -707,6 +719,7 @@ $external_drops = count(array_filter($purged['externalSql'], static function ($s
     return false !== stripos($sql, 'DROP TABLE');
 }));
 assert_true($external_drops >= 7, "the external database receives the DROPs, got {$external_drops}");
+assert_true(in_array('DROP TABLE IF EXISTS scm_copy_0_b', $purged['externalSql'], true), 'and so do the copies of a storage conversion');
 assert_same(0, $purged['drops'], 'and the core database receives none of them');
 assert_same(
     'db.internal.example',

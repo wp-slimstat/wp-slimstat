@@ -1,6 +1,6 @@
 <?php
 /**
- * Experimental foreign-key-complete MySQL migration driver.
+ * Moves SlimStat's tables to another storage layout while the site keeps tracking.
  *
  * @package SlimStat
  * @license GPL-2.0-or-later
@@ -10,16 +10,23 @@ declare(strict_types=1);
 
 namespace SlimStat\StorageOptimization;
 
+use LogicException;
 use PDO;
 use RuntimeException;
+use SlimStat\Schema\Schema;
 /**
- * Experimental FK-complete group driver. No application hooks instantiate this class.
- * Requires a dedicated connection, server-derived evidence, and explicit qualification.
- * Tables are supplied in parent-first order; all incoming/outgoing FK edges must be included.
- * Preserves all existing indexes: compression alone is not the measured compact index profile.
+ * Copies a group of tables into a new layout, keeps both sides equal with triggers, compares
+ * every row, then swaps all names in one statement. The old tables stay until cleanup.
+ *
+ * Needs its own database connection. Tables are given parents first, and every foreign key
+ * between them must stay inside the group.
  */
 final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 
+	/** A table does not use InnoDB. */
+	private const ENGINE = 3;
+	/** Another plugin has triggers on a table. */
+	private const TRIGGERS = 4;
 	/**
 	 * Dedicated migration database session.
 	 *
@@ -33,50 +40,45 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	private MySqlPrimitives $sql;
 	/**
-	 * Complete group in parent-first order.
+	 * Every table that may take part, parents first. Missing ones are skipped.
 	 *
 	 * @var string[]
 	 */
 	private array $tables;
 	/**
-	 * Group tables selected for compression.
+	 * Makes the new CREATE TABLE statement: fn( string $table, string $ddl, bool $standard ): string.
 	 *
-	 * @var string[]
+	 * @var callable
 	 */
-	private array $compress;
+	private $layout;
 	/**
-	 * Whether this protocol is qualified for the deployment.
+	 * Start of the names of this site's copies, so sites can share one database.
 	 *
-	 * @var bool
+	 * @var string
 	 */
-	private bool $qualified;
+	private string $site;
 	/**
-	 * Bind a qualified parent-first table group to one dedicated session.
+	 * Bind a parent-first table group to one dedicated session.
 	 *
-	 * @param PDO   $db Dedicated migration database session.
-	 * @param array $tables Complete table group in parent-first order.
-	 * @param array $compress Subset of group tables selected for compression.
-	 * @param bool  $qualified Whether the deployment has qualified this integration.
+	 * @param PDO      $db Dedicated migration database session.
+	 * @param array    $tables Tables that may take part, parents first; the first must exist.
+	 * @param callable $layout Makes the new CREATE TABLE statement of one table.
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
-	public function __construct( PDO $db, array $tables, array $compress, bool $qualified = false ) {
+	public function __construct( PDO $db, array $tables, callable $layout ) {
 		if ( ! $tables || count( $tables ) !== count( array_unique( $tables ) ) || count( $tables ) > 16 ) {
 			throw new RuntimeException( 'Invalid table group.' );
 		}
 		foreach ( $tables as $table ) {
 			MySqlPrimitives::identifier( $table );
 		}
-		if ( array_diff( $compress, $tables ) ) {
-			throw new RuntimeException( 'Compression table is outside the group.' );
-		}
-		$this->db        = $db;
-		$this->sql       = new MySqlPrimitives( $db );
-		$this->tables    = $tables;
-		$this->compress  = $compress;
-		$this->qualified = $qualified;
+		$this->db     = $db;
+		$this->sql    = new MySqlPrimitives( $db );
+		$this->tables = array_values( $tables );
+		$this->layout = $layout;
+		$this->site   = Schema::storageSite( $this->tables[0] );
 		$db->exec( 'SET SESSION lock_wait_timeout=2' );
 		$db->exec( 'SET SESSION innodb_lock_wait_timeout=2' );
-		$db->exec( 'SET SESSION innodb_strict_mode=ON' );
 	}
 	/**
 	 * Return the dedicated database session.
@@ -87,49 +89,90 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		return $this->db;
 	}
 	/**
-	 * Validate the group, server capabilities and verified backup capacity.
+	 * Check this server, these tables and what the person confirmed. SlimStat's tables are only read.
 	 *
-	 * @param array $evidence Verified server-derived capacity, backup and capability evidence.
-	 * @return array Operation result or validated state.
+	 * Free disk space is the one thing a database account cannot measure. When the caller could
+	 * measure it, too little blocks the start, but enough never replaces the person's own
+	 * confirmation, because a hosting quota can be smaller than the disk.
+	 *
+	 * @param array $evidence backup_confirmed bool, space_confirmed int bytes, available_bytes int|null, standard bool.
+	 * @return array Keys ready, reasons (short codes), required_bytes, current_bytes, available_bytes.
 	 */
 	public function preflight( array $evidence ): array {
-		$reasons = array();
-		if ( ! $this->qualified ) {
-			$reasons[] = 'Live group migration has not been qualified for this deployment.';
-		}
-		$version = (string) $this->db->query( 'SELECT VERSION()' )->fetchColumn();
-		if ( false !== stripos( $version, 'mariadb' ) || version_compare( $version, '8.0.13', '<' ) ) {
-			$reasons[] = 'Qualified MySQL >=8.0.13 is required.';
-		}
-		$database = (string) $this->db->query( 'SELECT DATABASE()' )->fetchColumn();
-		$server   = (string) $this->db->query( 'SELECT @@server_uuid' )->fetchColumn();
+		$reasons  = array_filter( array( $this->sql->probe() ) );
+		$standard = ! empty( $evidence['standard'] );
 		$bytes    = 0;
-		try {
-			foreach ( $this->tables as $table ) {
-				$schema = $this->sql->describe( $table );
-				$this->checkSchema( $table, $schema );
-				$bytes += (int) $schema['table'][0]['DATA_LENGTH'] + (int) $schema['table'][0]['INDEX_LENGTH'];
+		$data     = 0;
+		$required = 0;
+		if ( array( 'version' ) !== $reasons ) {
+			try {
+				$changes = 0;
+				foreach ( $this->present() as $table ) {
+					$schema = $this->sql->describe( $table );
+					$this->checkSchema( $table, $schema );
+					$ddl      = $this->ddl( $table );
+					$changes += (int) ( ( $this->layout )( $table, $ddl, $standard ) !== $ddl );
+					$data    += (int) $schema['table'][0]['DATA_LENGTH'];
+					$bytes   += (int) $schema['table'][0]['DATA_LENGTH'] + (int) $schema['table'][0]['INDEX_LENGTH'];
+				}
+				if ( 0 === $changes ) {
+					$reasons[] = 'already';
+				}
+			} catch ( LogicException | RuntimeException $error ) { // The first comes from a layout that cannot read a table.
+				$reasons[] = array(
+					self::ENGINE   => 'engine',
+					self::TRIGGERS => 'triggers',
+				)[ $error->getCode() ] ?? 'structure';
 			}
-		} catch ( RuntimeException $e ) {
-			$reasons[] = $e->getMessage();
-		}
-		// Conservative floor, not a portable peak-space guarantee. Host evidence must reserve
-		// additional undo/redo/temp and growth headroom outside this operation's allocation.
-		$required = max( 67108864, $bytes * 3 );
-		$reasons  = array_merge( $reasons, MySqlPrimitives::validateEvidence( $evidence, $database, $required, time(), $server ) );
-		$q        = $this->db->query( "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,4)='scm_'" );
-		if ( 0 !== (int) $q->fetchColumn() ) {
-			$reasons[] = 'Reserved migration objects already exist; inspect/recover them first.';
-		}
-		if ( ( $evidence['capabilities']['server_id'] ?? null ) !== $server || ( $evidence['capabilities']['database'] ?? null ) !== $database || ! is_int( $evidence['capabilities']['checked_at'] ?? null ) || time() - $evidence['capabilities']['checked_at'] > 300 || $evidence['capabilities']['checked_at'] > time() || true !== ( $evidence['capabilities']['passed'] ?? false ) ) {
-			$reasons[] = 'Fresh actual DDL/trigger/lock/compression probe evidence is required.';
+			if ( $this->db->query( "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME REGEXP '^scm_{$this->site}[a-f0-9]{6}_[0-9]+_[sb]\$'" )->fetchColumn() > 0 ) {
+				$reasons[] = 'leftovers';
+			}
+			// ponytail: factors measured on 2M and 5M pageviews (see README), not a formula per site.
+			$required = (int) max( 67108864, $bytes * ( $standard ? 5 : 0.45 ) );
+			if ( 1 === (int) $this->db->query( 'SELECT @@log_bin' )->fetchColumn() ) {
+				$required += $standard ? $bytes * 3 : $data; // The copied rows are also written to the binary log.
+			}
+			$available = $evidence['available_bytes'] ?? null;
+			if ( null !== $available && $available < $required ) {
+				$reasons[] = 'space_low';
+			} elseif ( (int) ( $evidence['space_confirmed'] ?? 0 ) < $required * 0.9 ) {
+				$reasons[] = 'space_unconfirmed'; // The estimate may move a little between the page and the click.
+			}
+			if ( true !== ( $evidence['backup_confirmed'] ?? false ) ) {
+				$reasons[] = 'backup';
+			}
 		}
 		return array(
 			'ready'           => ! $reasons,
-			'reasons'         => $reasons,
+			'reasons'         => array_values( $reasons ),
 			'required_bytes'  => $required,
-			'available_bytes' => $evidence['capacity']['available_bytes'] ?? null,
+			'current_bytes'   => $bytes,
+			'available_bytes' => $evidence['available_bytes'] ?? null,
 		);
+	}
+	/**
+	 * The tables of the group this site has.
+	 *
+	 * @return string[] Existing tables, parents first; the main table is always included.
+	 */
+	private function present(): array {
+		return array_values(
+			array_filter(
+				$this->tables,
+				function ( string $table ): bool {
+					return $table === $this->tables[0] || $this->exists( $table );
+				}
+			)
+		);
+	}
+	/**
+	 * Read a table's own CREATE TABLE statement.
+	 *
+	 * @param string $table Table name.
+	 * @return string The statement.
+	 */
+	private function ddl( string $table ): string {
+		return (string) $this->db->query( 'SHOW CREATE TABLE ' . $this->q( $table ) )->fetch( PDO::FETCH_NUM )[1];
 	}
 	/**
 	 * Reject table definitions outside the qualified migration protocol.
@@ -140,7 +183,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	private function checkSchema( string $table, array $s ): void {
 		if ( 'InnoDB' !== $s['table'][0]['ENGINE'] ) {
-			throw new RuntimeException( 'All group tables must use InnoDB.' );
+			throw new RuntimeException( 'All group tables must use InnoDB.', self::ENGINE );
 		}
 		$primary = array();
 		foreach ( $s['indexes'] as $index ) {
@@ -181,7 +224,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		$q = $this->db->prepare( 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE=?' );
 		$q->execute( array( $table ) );
 		if ( 0 !== (int) $q->fetchColumn() ) {
-			throw new RuntimeException( 'Existing triggers require separate qualification.' );
+			throw new RuntimeException( 'Existing triggers require separate qualification.', self::TRIGGERS );
 		}
 	}
 	/**
@@ -194,26 +237,22 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
 	public function step( string $operation, array $cp, int $rowLimit ): array {
-		if ( ! $this->qualified ) {
-			throw new RuntimeException( 'Unqualified driver remains inactive.' );
-		}
-		if ( $cp ) {
+		// Only the requested direction is known before there is a plan.
+		$planned = array() !== array_diff_key( $cp, array( 'standard' => true ) );
+		if ( $planned ) {
 			$this->validatePlan( $cp );
 		}
 		if ( 'prepare' === $operation ) {
 			return $this->prepare( $cp );
 		}
-		if ( 'cancel' === $operation && ! $cp ) {
-			return array(
-				'done'       => true,
-				'checkpoint' => array(),
-			);
-		}
-		if ( ! $cp || ! isset( $cp['plan'], $cp['run'] ) ) {
+		if ( ! $planned ) {
+			if ( 'cancel' === $operation ) {
+				return array(
+					'done'       => true,
+					'checkpoint' => array(),
+				);
+			}
 			throw new RuntimeException( 'Missing durable group plan.' );
-		}
-		if ( ( $cp['server_id'] ?? null ) !== (string) $this->db->query( 'SELECT @@server_uuid' )->fetchColumn() || ( $cp['database'] ?? null ) !== (string) $this->db->query( 'SELECT DATABASE()' )->fetchColumn() ) {
-			throw new RuntimeException( 'Migration checkpoint belongs to a different server/database.' );
 		}
 		switch ( $operation ) {
 			case 'copy':
@@ -262,18 +301,19 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
 	private function prepare( array $cp ): array {
-		if ( ! $cp ) {
-			$run  = bin2hex( random_bytes( 6 ) );
-			$plan = array();
-			foreach ( $this->tables as $i => $table ) {
+		if ( empty( $cp['plan'] ) ) {
+			$run   = $this->site . bin2hex( random_bytes( 3 ) );
+			$plan  = array();
+			$total = 0;
+			foreach ( $this->present() as $i => $table ) {
 				$schema = $this->sql->describe( $table );
 				$this->checkSchema( $table, $schema );
-				$ddl            = $this->db->query( 'SHOW CREATE TABLE ' . $this->q( $table ) )->fetch( PDO::FETCH_NUM )[1];
+				$total         += (int) $schema['table'][0]['TABLE_ROWS'];
 				$plan[ $table ] = array(
 					'shadow'  => 'scm_' . $run . '_' . $i . '_s',
 					'backup'  => 'scm_' . $run . '_' . $i . '_b',
 					'schema'  => $schema,
-					'ddl'     => $ddl,
+					'ddl'     => ( $this->layout )( $table, $this->ddl( $table ), ! empty( $cp['standard'] ) ),
 					'keys'    => $this->keys( $schema ),
 					'columns' => array_column( $schema['columns'], 'COLUMN_NAME' ),
 				);
@@ -288,6 +328,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 					'created'        => 0,
 					'triggers'       => 0,
 					'completed_rows' => 0,
+					'total_rows'     => $total, // An estimate, good enough for a progress bar.
 					'server_id'      => (string) $this->db->query( 'SELECT @@server_uuid' )->fetchColumn(),
 					'database'       => (string) $this->db->query( 'SELECT DATABASE()' )->fetchColumn(),
 				),
@@ -298,19 +339,17 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			$table = $names[ $cp['created'] ];
 			$p     = $cp['plan'][ $table ];
 			if ( ! $this->exists( $p['shadow'] ) ) {
+				$this->sql->strict();
 				$this->db->exec( $this->shadowDdl( $table, $cp ) );
+				if ( $this->sql->formatIgnored() ) {
+					$this->db->exec( 'DROP TABLE ' . $this->q( $p['shadow'] ) ); // Created one line up, still empty.
+					throw new RuntimeException( 'This disk cannot store the requested table format.' );
+				}
 			}
 			$this->assertOwner( $p['shadow'], $cp['run'] );
 			$actual = $this->sql->describe( $p['shadow'] );
-			if ( $actual['columns'] !== $p['schema']['columns'] || $this->keys( $actual ) !== $p['keys'] ) {
+			if ( $this->columns( $actual ) !== $this->columns( $p['schema'] ) || $this->keys( $actual ) !== $p['keys'] ) {
 				throw new RuntimeException( 'Shadow column/primary-key mismatch.' );
-			}
-			if ( in_array( $table, $this->compress, true ) ) {
-				$probe = $this->db->prepare( "SELECT ZIP_PAGE_SIZE FROM information_schema.INNODB_TABLESPACES WHERE NAME=CONCAT(DATABASE(),'/',?)" );
-				$probe->execute( array( $p['shadow'] ) );
-				if ( 'Compressed' !== $actual['table'][0]['ROW_FORMAT'] || 4096 !== (int) $probe->fetchColumn() ) {
-					throw new RuntimeException( 'Shadow physical compression does not match the requested layout.' );
-				}
 			}
 			$cp['plan'][ $table ]['target_schema'] = $actual;
 			++$cp['created'];
@@ -375,10 +414,6 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			throw new RuntimeException( 'Unrecognized SHOW CREATE TABLE format.' );
 		}
 		$ddl = substr( $ddl, 0, $split ) . preg_replace( "/ COMMENT='(?:[^'\\\\]|\\\\.)*'/", '', substr( $ddl, $split ) );
-		if ( in_array( $table, $this->compress, true ) ) {
-			$ddl  = preg_replace( '/ ROW_FORMAT=\w+| KEY_BLOCK_SIZE=\d+/', '', $ddl );
-			$ddl .= ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4';
-		}
 		return $ddl . " COMMENT='slimcompact:" . $cp['run'] . "'";
 	}
 	/**
@@ -432,13 +467,16 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 							$p['columns']
 						)
 					);
+					$insert  = 'INSERT INTO ' . $this->q( $to ) . ' (' . $columns . ') VALUES (' . $values . ') ON DUPLICATE KEY UPDATE ' . $assign . ';';
 					if ( 'DELETE' === $event ) {
 						$body .= 'DELETE FROM ' . $this->q( $to ) . ' WHERE ' . $where . ';';
+					} elseif ( 'INSERT' === $event ) {
+						$body .= $insert;
 					} else {
-						if ( 'UPDATE' === $event ) {
-							$body .= 'UPDATE ' . $this->q( $to ) . ' SET ' . $assign . ' WHERE ' . $where . '; ';
-						}
-						$body .= 'INSERT INTO ' . $this->q( $to ) . ' (' . $columns . ') VALUES (' . $values . ') ON DUPLICATE KEY UPDATE ' . $assign . ';';
+						// A row that is not copied yet is left to the copy, which reads its newest values. Adding
+						// it here would make two visitors wait for each other's gap: a deadlock. Only a row that
+						// moves to another key can land in the part that was already copied.
+						$body .= 'UPDATE ' . $this->q( $to ) . ' SET ' . $assign . ' WHERE ' . $where . '; IF NOT (NEW.' . str_replace( ' AND ', ' AND NEW.', $where ) . ') THEN ' . $insert . ' END IF;';
 					}
 					$ddl   = 'CREATE TRIGGER ' . $this->q( $name ) . ' AFTER ' . $event . ' ON ' . $this->q( $from ) . ' FOR EACH ROW BEGIN IF EXISTS (SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=' . $this->db->quote( $to ) . ') THEN ' . $body . ' END IF; END';
 					$out[] = array( $name, $ddl );
@@ -475,6 +513,12 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		$table  = $tables[ $position['table'] ];
 		$p      = $cp['plan'][ $table ];
 		$target = $p[ $other ];
+		if ( null === $position['after'] ) {
+			$this->assertLive( $table, $cp ); // Found here, not after hours of copying.
+			if ( $verify && 0 === $position['table'] ) {
+				$cp['verified_rows'] = 0;
+			}
+		}
 		$this->db->exec( 'SET TRANSACTION ISOLATION LEVEL REPEATABLE READ' );
 		$this->db->beginTransaction();
 		try {
@@ -488,17 +532,17 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				}
 				$where = '(' . $keys . ') > (' . implode( ',', $position['after'] ) . ')';
 			}
-			$tail    = ' WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . max( 1, min( 250, $limit ) );
+			// Always walk the primary key: these locks must cover the gaps between its values.
+			$from    = ' FORCE INDEX (PRIMARY) WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . max( 1, min( 1000, $limit ) );
 			$columns = implode( ',', array_map( array( $this, 'q' ), $p['columns'] ) );
-			$rows    = $this->db->query( 'SELECT ' . $columns . ' FROM ' . $this->q( $table ) . $tail . ' FOR UPDATE' )->fetchAll( PDO::FETCH_ASSOC );
+			$rows    = $this->db->query( 'SELECT ' . ( $verify ? $columns : $keys ) . ' FROM ' . $this->q( $table ) . $from . ' FOR UPDATE' )->fetchAll( PDO::FETCH_ASSOC );
 			if ( $verify ) {
-				$other_rows = $this->db->query( 'SELECT ' . $columns . ' FROM ' . $this->q( $target ) . $tail . ' FOR UPDATE' )->fetchAll( PDO::FETCH_ASSOC );
-				if ( $rows !== $other_rows ) {
-					throw new RuntimeException( 'Exact bidirectional verification failed.' );
+				if ( $rows !== $this->db->query( 'SELECT ' . $columns . ' FROM ' . $this->q( $target ) . $from . ' FOR UPDATE' )->fetchAll( PDO::FETCH_ASSOC ) ) {
+					throw new RuntimeException( 'Exact bidirectional verification failed.', self::MISMATCH );
 				}
+				$cp['verified_rows'] = ( $cp['verified_rows'] ?? 0 ) + count( $rows );
 			} else {
-				$columns = implode( ',', array_map( array( $this, 'q' ), $p['columns'] ) );
-				$assign  = implode(
+				$assign = implode(
 					',',
 					array_map(
 						function ( string $c ): string {
@@ -509,7 +553,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				);
 				// Source row/gap locks prevent stale overwrite; target writes and capture
 				// commit together. Explicit table locks cannot resolve inactive trigger targets.
-				$this->db->exec( 'INSERT INTO ' . $this->q( $target ) . ' (' . $columns . ') SELECT ' . $columns . ' FROM ' . $this->q( $table ) . $tail . ' ON DUPLICATE KEY UPDATE ' . $assign );
+				$this->db->exec( 'INSERT INTO ' . $this->q( $target ) . ' (' . $columns . ') SELECT ' . $columns . ' FROM ' . $this->q( $table ) . $from . ' ON DUPLICATE KEY UPDATE ' . $assign );
 				$cp['completed_rows'] += count( $rows );
 			}
 			if ( ! $rows ) {
@@ -551,15 +595,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		try {
 			$this->assertCapture( $cp );
 			foreach ( $cp['plan'] as $table => $p ) {
-				$actual   = $this->sql->describe( $table );
-				$target   = $this->sql->describe( $p[ $other ] );
-				$original = $rollback ? $p['target_schema'] : $p['schema'];
-				if ( $this->logical( $actual, $cp ) !== $this->logical( $original, $cp ) ) {
-					throw new RuntimeException( 'Live schema changed during migration.' );
-				}
+				$actual   = $this->assertLive( $table, $cp );
 				$expected = $rollback ? $p['schema'] : $p['target_schema'];
-				if ( $this->logical( $target, $cp ) !== $this->logical( $expected, $cp ) ) {
-					throw new RuntimeException( 'Destination schema changed during migration.' );
+				if ( $this->logical( $this->sql->describe( $p[ $other ] ), $cp ) !== $this->logical( $expected, $cp ) ) {
+					throw new RuntimeException( 'Destination schema changed during migration.', self::CHANGED );
 				}
 				$next = $actual['table'][0]['AUTO_INCREMENT'];
 				if ( null !== $next ) {
@@ -637,7 +676,12 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		);
 	}
 	/**
-	 * Inspect physical objects and invalidate stale verification checkpoints.
+	 * Inspect physical objects after an interrupted step.
+	 *
+	 * Rows already compared stay equal: the triggers carry every later change, and each step
+	 * and the swap itself refuse when one is missing. Starting over after a lock timeout would
+	 * keep a busy site from ever finishing. Only when a step did find a difference is that
+	 * promise broken, and then everything is compared again before any switch.
 	 *
 	 * @param array $state Durable migration state.
 	 * @return array Operation result or validated state.
@@ -654,6 +698,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				'checkpoint' => $cp,
 			);
 		}
+		$broken = in_array( $state['last_error'], array( 'changed', 'mismatch' ), true );
+		if ( $broken ) {
+			unset( $cp['verify_shadow'], $cp['verify_backup'], $cp['rollback_verified'], $cp['cleanup_progress'] );
+		}
 		if ( in_array( $state['intent'], array( 'cutover', 'rollback' ), true ) ) {
 			$active   = 0;
 			$original = 0;
@@ -667,30 +715,18 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			if ( count( $cp['plan'] ) === $active ) {
 				return array(
 					'phase'      => 'cutover' === $state['intent'] ? 'active' : 'rolling_back',
-					'checkpoint' => 'rollback' === $state['intent'] ? array_diff_key(
-						$cp,
-						array(
-							'rollback_verified' => true,
-							'verify_backup'     => true,
-						)
-					) : $cp,
+					'checkpoint' => $cp,
 				);
 			}
 			if ( count( $cp['plan'] ) === $original ) {
+				$phase = $broken ? 'verifying' : 'cutting_over';
 				return array(
-					'phase'      => 'rollback' === $state['intent'] ? 'rolled_back' : 'verifying',
-					'checkpoint' => array_diff_key( $cp, array( 'verify_shadow' => true ) ),
+					'phase'      => 'rollback' === $state['intent'] ? 'rolled_back' : $phase,
+					'checkpoint' => $cp,
 				);
 			}
 			throw new RuntimeException( 'Group rename outcome is ambiguous; preserve all objects.' );
 		}
-		// A failed capture audit can invalidate any previously verified range.
-		if ( 'verify' === $state['intent'] ) {
-			unset( $cp['verify_shadow'] );
-		} elseif ( 'cleanup' === $state['intent'] && empty( $cp['cleanup_verified'] ) ) {
-			unset( $cp['cleanup_progress'], $cp['verify_backup'], $cp['verify_shadow'] );
-		}
-		// Once cleanup starts dropping tables, keep its physical recovery checkpoint.
 		return array(
 			'phase'      => $state['phase'],
 			'checkpoint' => $cp,
@@ -711,7 +747,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		}
 		$expected = $this->triggerPlan( $cp );
 		if ( count( $expected ) !== count( $actual ) ) {
-			throw new RuntimeException( 'Migration capture is incomplete.' );
+			throw new RuntimeException( 'Migration capture is incomplete.', self::CHANGED );
 		}
 		$tables = array_keys( $cp['plan'] );
 		$active = 'slimcompact:' . $cp['run'] === $this->owner( $tables[0] );
@@ -725,7 +761,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			if ( ! isset( $actual[ $name ] ) || $actual[ $name ]['EVENT_OBJECT_TABLE'] !== $physical
 				|| $actual[ $name ]['EVENT_MANIPULATION'] !== $event || 'AFTER' !== $actual[ $name ]['ACTION_TIMING']
 				|| $actual[ $name ]['ACTION_STATEMENT'] !== $body ) {
-				throw new RuntimeException( 'Migration capture definition changed.' );
+				throw new RuntimeException( 'Migration capture definition changed.', self::CHANGED );
 			}
 		}
 	}
@@ -750,11 +786,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
 	private function validatePlan( array $cp ): void {
-		if ( ! is_string( $cp['run'] ?? null ) || ! preg_match( '/^[a-f0-9]{12}$/D', $cp['run'] ) || ! is_array( $cp['plan'] ?? null ) || array_keys( $cp['plan'] ) !== $this->tables || ! is_string( $cp['plan_hash'] ?? null ) || $cp['plan_hash'] !== $this->planHash( $cp['plan'] ) ) {
+		if ( ! is_string( $cp['run'] ?? null ) || ! preg_match( '/^' . $this->site . '[a-f0-9]{6}$/D', $cp['run'] ) || ! is_array( $cp['plan'] ?? null ) || ! $cp['plan'] || array_diff( array_keys( $cp['plan'] ), $this->tables ) || ! is_string( $cp['plan_hash'] ?? null ) || $cp['plan_hash'] !== $this->planHash( $cp['plan'] ) ) {
 			throw new RuntimeException( 'Corrupt migration plan; preserve all objects.' );
 		}
-		foreach ( $this->tables as $i => $name ) {
-			$p = $cp['plan'][ $name ];
+		foreach ( array_values( $cp['plan'] ) as $i => $p ) {
 			if ( 'scm_' . $cp['run'] . '_' . $i . '_s' !== $p['shadow'] || 'scm_' . $cp['run'] . '_' . $i . '_b' !== $p['backup'] ) {
 				throw new RuntimeException( 'Migration object names do not belong to this operation.' );
 			}
@@ -764,38 +799,81 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		}
 	}
 	/**
-	 * Normalize table metadata for comparison across physical names.
+	 * Column definitions by name. Their position is part of the layout, not of the data.
+	 *
+	 * @param array $schema Exact table metadata.
+	 * @return array Definitions keyed and sorted by column name.
+	 */
+	private function columns( array $schema ): array {
+		$columns = array();
+		foreach ( $schema['columns'] as $column ) {
+			unset( $column['ORDINAL_POSITION'] );
+			$columns[ $column['COLUMN_NAME'] ] = $column;
+		}
+		ksort( $columns );
+		return $columns;
+	}
+	/**
+	 * Everything about a table that decides which rows and values it can hold.
 	 *
 	 * @param array $schema Exact table metadata.
 	 * @param array $cp Persisted physical-operation checkpoint.
-	 * @return array Operation result or validated state.
+	 * @return array Comparable across the physical names of one group.
 	 */
-	private function logical( array $schema, array $cp ): array {
-		$foreign  = array();
-		$incoming = array();
-		$map      = array();
+	private function structure( array $schema, array $cp ): array {
+		$out = array(
+			'columns' => $this->columns( $schema ),
+			'keys'    => $this->keys( $schema ),
+		);
+		$map = array();
 		foreach ( $cp['plan'] as $name => $p ) {
 			$map[ $p['shadow'] ] = $name;
 			$map[ $p['backup'] ] = $name;
 		}
-		foreach ( $schema['foreign_keys'] as $fk ) {
-			unset( $fk['CONSTRAINT_NAME'] );
-			$fk['REFERENCED_TABLE_NAME'] = $map[ $fk['REFERENCED_TABLE_NAME'] ] ?? $fk['REFERENCED_TABLE_NAME'];
-			$foreign[]                   = json_encode( $fk, JSON_THROW_ON_ERROR );
+		foreach ( array(
+			'foreign_keys' => 'REFERENCED_TABLE_NAME',
+			'incoming'     => 'TABLE_NAME',
+		) as $kind => $name ) {
+			$out[ $kind ] = array();
+			foreach ( $schema[ $kind ] as $fk ) {
+				unset( $fk['CONSTRAINT_NAME'] );
+				$fk[ $name ]    = $map[ $fk[ $name ] ] ?? $fk[ $name ];
+				$out[ $kind ][] = json_encode( $fk, JSON_THROW_ON_ERROR );
+			}
+			sort( $out[ $kind ] );
 		}
-		foreach ( $schema['incoming'] as $fk ) {
-			unset( $fk['CONSTRAINT_NAME'] );
-			$fk['TABLE_NAME'] = $map[ $fk['TABLE_NAME'] ] ?? $fk['TABLE_NAME'];
-			$incoming[]       = json_encode( $fk, JSON_THROW_ON_ERROR );
+		return $out;
+	}
+	/**
+	 * Require that a live table still holds what the copy was planned for.
+	 *
+	 * An index someone added or removed since then is not a reason to stop: it never changes
+	 * rows, and SlimStat's own schema check settles the indexes after the switch.
+	 *
+	 * @param string $table Live table name.
+	 * @param array  $cp Persisted physical-operation checkpoint.
+	 * @return array Its current metadata.
+	 * @throws RuntimeException When its columns or keys changed.
+	 */
+	private function assertLive( string $table, array $cp ): array {
+		$actual = $this->sql->describe( $table );
+		if ( $this->structure( $actual, $cp ) !== $this->structure( $cp['plan'][ $table ]['schema'], $cp ) ) {
+			throw new RuntimeException( 'Live schema changed during migration.', self::CHANGED );
 		}
-		sort( $foreign );
-		sort( $incoming );
+		return $actual;
+	}
+	/**
+	 * The full definition of a copy, indexes and storage format included.
+	 *
+	 * @param array $schema Exact table metadata.
+	 * @param array $cp Persisted physical-operation checkpoint.
+	 * @return array Comparable across the physical names of one group.
+	 */
+	private function logical( array $schema, array $cp ): array {
 		return array(
-			'columns'  => $schema['columns'],
-			'indexes'  => $schema['indexes'],
-			'foreign'  => $foreign,
-			'incoming' => $incoming,
-			'physical' => array_intersect_key( $schema['table'][0], array_flip( array( 'ENGINE', 'ROW_FORMAT', 'TABLE_COLLATION', 'CREATE_OPTIONS' ) ) ),
+			'structure' => $this->structure( $schema, $cp ),
+			'indexes'   => $schema['indexes'],
+			'physical'  => array_intersect_key( $schema['table'][0], array_flip( array( 'ENGINE', 'ROW_FORMAT', 'TABLE_COLLATION', 'CREATE_OPTIONS' ) ) ),
 		);
 	}
 	/**

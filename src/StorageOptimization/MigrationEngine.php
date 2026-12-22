@@ -10,10 +10,19 @@ declare(strict_types=1);
 
 namespace SlimStat\StorageOptimization;
 
+use PDOException;
 use RuntimeException;
 use Throwable;
-/** Explicit administrative calls only; no hooks, options, cron or activation work. */
+/**
+ * Explicit administrative calls only; no hooks, options, cron or activation work.
+ *
+ * `last_error` holds one of these words: changed, mismatch, space, permissions, busy,
+ * connection, interrupted. SQL and row values never reach the administrative status.
+ */
 final class MigrationEngine {
+
+	/** Automatic work gives up after this many failures of one step in a row. */
+	public const ATTEMPTS = 5;
 
 	/**
 	 * Bounded physical operation driver.
@@ -78,7 +87,7 @@ final class MigrationEngine {
 	 */
 	public function status(): array {
 		$state = $this->read();
-		foreach ( array( 'completed_rows', 'total_rows' ) as $metric ) {
+		foreach ( array( 'completed_rows', 'verified_rows', 'total_rows' ) as $metric ) {
 			if ( isset( $state['checkpoint'][ $metric ] ) ) {
 				$state[ $metric ] = $state['checkpoint'][ $metric ];
 			}
@@ -104,7 +113,7 @@ final class MigrationEngine {
 		return $this->locked(
 			function () use ( $evidence ): array {
 				$state = $this->read();
-				if ( $state && 'cancelled' !== $state['phase'] && ! ( 'complete' === $state['phase'] && ! empty( $state['checkpoint']['cleanup_after_rollback'] ) ) ) {
+				if ( $state && ! in_array( $state['phase'], array( 'cancelled', 'complete' ), true ) ) {
 					throw new RuntimeException( 'An existing operation must be recovered or completed first.' );
 				}
 				$check = $this->preflight( $evidence );
@@ -118,8 +127,9 @@ final class MigrationEngine {
 				return $this->save(
 					array(
 						'phase'         => 'preparing',
-						'checkpoint'    => array(),
+						'checkpoint'    => empty( $evidence['standard'] ) ? array() : array( 'standard' => true ),
 						'batch'         => 100,
+						'attempts'      => 0,
 						'rollback_days' => $days,
 						'intent'        => null,
 						'last_error'    => null,
@@ -127,6 +137,21 @@ final class MigrationEngine {
 				);
 			}
 		);
+	}
+	/**
+	 * Perform one bounded step for automatic work: also recovers from an interrupted one.
+	 *
+	 * @return array Operation result or validated state.
+	 */
+	public function advance(): array {
+		$s = $this->read();
+		if ( null !== ( $s['intent'] ?? null ) ) {
+			if ( ( $s['attempts'] ?? 0 ) >= self::ATTEMPTS ) {
+				return $this->status();
+			}
+			$this->repair( true );
+		}
+		return $this->continue();
 	}
 	/**
 	 * Perform one bounded continuation without requiring scheduled processing.
@@ -144,7 +169,8 @@ final class MigrationEngine {
 				if ( null !== $s['intent'] ) {
 					throw new RuntimeException( 'Interrupted step: run repair before continuing.' );
 				}
-				$s['intent'] = self::OP[ $phase ];
+				$s['intent']   = self::OP[ $phase ];
+				$s['attempts'] = ( $s['attempts'] ?? 0 ) + 1;
 				$this->save( $s );
 				// Persist intent BEFORE any implicit-commit DDL.
 				$started = microtime( true );
@@ -162,16 +188,56 @@ final class MigrationEngine {
 						}
 					}
 					$s['intent']     = null;
+					$s['attempts']   = 0;
 					$s['last_error'] = null;
 					return $this->save( $s );
 				} catch ( Throwable $e ) {
-					// Do not store SQL or row values in administrative status.
-					$s['last_error'] = 'Step interrupted; repair is required before retry.';
+					$s['last_error'] = self::reason( $e );
+					if ( 'space' === $s['last_error'] && in_array( $phase, array( 'preparing', 'copying', 'verifying' ), true ) ) {
+						// A full disk stops the whole site. Give the space back at once; nothing was switched.
+						$s['phase']         = 'cancelling';
+						$s['cancelled_for'] = 'space';
+						$s['intent']        = null;
+						$s['attempts']      = 0;
+						return $this->save( $s );
+					}
+					if ( in_array( $s['last_error'], array( 'changed', 'mismatch' ), true ) ) {
+						$s['attempts'] = self::ATTEMPTS; // Trying again cannot help; a person decides.
+					}
 					$this->save( $s );
 					throw $e;
 				}
 			}
 		);
+	}
+	/**
+	 * Name the cause of a failure without keeping the message, which can hold visitor data.
+	 *
+	 * @param Throwable $e Failure of one step.
+	 * @return string One of the words listed on this class.
+	 */
+	public static function reason( Throwable $e ): string {
+		if ( ! $e instanceof PDOException ) {
+			return array(
+				MigrationDriver::CHANGED  => 'changed',
+				MigrationDriver::MISMATCH => 'mismatch',
+			)[ $e->getCode() ] ?? 'interrupted';
+		}
+		$code = (int) ( $e->errorInfo[1] ?? 0 );
+		// 3, 1026 and 1030 pass on an error of the operating system; 28 is "no space left".
+		if ( in_array( $code, array( 1021, 1114, 3675 ), true ) || ( in_array( $code, array( 3, 1026, 1030 ), true ) && preg_match( '/\b28\b/', $e->getMessage() ) ) ) {
+			return 'space';
+		}
+		foreach ( array(
+			'permissions' => array( 1044, 1142, 1143, 1227, 1370, 1419 ),
+			'busy'        => array( 1205, 1213, 3572 ),
+			'connection'  => array( 1053, 1927, 2002, 2006, 2013 ),
+		) as $reason => $codes ) {
+			if ( in_array( $code, $codes, true ) ) {
+				return $reason;
+			}
+		}
+		return 'interrupted';
 	}
 	/**
 	 * Adapt the next row limit using the previous step duration.
@@ -211,15 +277,18 @@ final class MigrationEngine {
 		);
 	}
 	/**
-	 * Request safe removal of redundant pre-cutover migration objects.
+	 * Request safe removal of redundant pre-cutover migration objects, or stop a rollback.
 	 *
 	 * @return array Operation result or validated state.
 	 */
 	public function cancel(): array {
-		return $this->transition( 'cancelling', array( 'preparing', 'copying', 'verifying', 'paused' ) );
+		if ( 'rolling_back' === ( $this->read()['phase'] ?? '' ) ) {
+			return $this->transition( 'active', array( 'rolling_back' ) );
+		}
+		return $this->transition( 'cancelling', array( 'preparing', 'copying', 'verifying', 'cutting_over', 'paused' ) );
 	}
 	/**
-	 * Request restoration of current data within the rollback period.
+	 * Request restoration of current data. Possible for as long as the old copy exists.
 	 *
 	 * @return array Operation result or validated state.
 	 */
@@ -235,13 +304,35 @@ final class MigrationEngine {
 		return $this->transition( 'cleaning', array( 'active', 'rolled_back' ) );
 	}
 	/**
-	 * Reconcile an interrupted intent with observed physical state.
+	 * Remove an old copy that could not be compared with the live tables. Only after a person,
+	 * who was told so, asked for it: without this they could never free the space.
 	 *
 	 * @return array Operation result or validated state.
+	 * @throws RuntimeException When cleanup did not stop for that reason.
 	 */
-	public function repair(): array {
+	public function forceCleanup(): array {
 		return $this->locked(
 			function (): array {
+				$s = $this->read();
+				if ( 'cleaning' !== ( $s['phase'] ?? '' ) || ! in_array( $s['last_error'], array( 'changed', 'mismatch' ), true ) ) {
+					throw new RuntimeException( 'Unsafe transition; inspect or repair the current operation.' );
+				}
+				$s['checkpoint']['cleanup_verified'] = true;
+				$s['intent']                         = null;
+				$s['attempts']                       = 0;
+				return $this->save( $s );
+			}
+		);
+	}
+	/**
+	 * Reconcile an interrupted intent with observed physical state.
+	 *
+	 * @param bool $automatic Whether to keep counting failures of this step.
+	 * @return array Operation result or validated state.
+	 */
+	public function repair( bool $automatic = false ): array {
+		return $this->locked(
+			function () use ( $automatic ): array {
 				$s = $this->read();
 				if ( ! $s || null === $s['intent'] ) {
 					return $s;
@@ -254,13 +345,19 @@ final class MigrationEngine {
 				if ( ! in_array( $found['phase'] ?? null, $allowed, true ) || ! is_array( $found['checkpoint'] ?? null ) ) {
 					throw new RuntimeException( 'Physical state is ambiguous; preserve all tables for manual recovery.' );
 				}
+				$moved           = $found['phase'] !== $s['phase'];
 				$s['phase']      = $found['phase'];
 				$s['checkpoint'] = $found['checkpoint'];
 				if ( 'active' === $s['phase'] && ! isset( $s['rollback_until'] ) ) {
 					$s['rollback_until'] = ( $this->clock )() + $s['rollback_days'] * 86400;
 				}
-				$s['intent']     = null;
-				$s['last_error'] = null;
+				$s['intent'] = null;
+				// The step may have died on a time or memory limit that left no message.
+				$s['batch'] = max( 1, intdiv( $s['batch'], 2 ) );
+				if ( ! $automatic || $moved ) {
+					$s['attempts']   = 0;
+					$s['last_error'] = null;
+				}
 				return $this->save( $s );
 			}
 		);
@@ -281,9 +378,6 @@ final class MigrationEngine {
 					throw new RuntimeException( 'Unsafe transition; inspect or repair the current operation.' );
 				}
 				$now = ( $this->clock )();
-				if ( 'rolling_back' === $to && $now >= $s['rollback_until'] ) {
-					throw new RuntimeException( 'Rollback period has expired.' );
-				}
 				if ( 'cleaning' === $to && 'rolled_back' !== $s['phase'] && $now < $s['rollback_until'] ) {
 					throw new RuntimeException( 'Rollback period has not expired.' );
 				}

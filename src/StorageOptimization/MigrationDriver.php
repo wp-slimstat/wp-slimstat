@@ -11,11 +11,14 @@ declare(strict_types=1);
 namespace SlimStat\StorageOptimization;
 
 /**
- * A qualified driver must make each step retryable after loss of the connection.
- * No production driver is supplied until live FK/cascade and reverse capture are qualified.
+ * A driver must make each step retryable after loss of the connection.
  */
 interface MigrationDriver {
 
+	/** Exception code: the live tables no longer have the structure the copy was made from. */
+	public const CHANGED = 1;
+	/** Exception code: both copies were read and a row differs. */
+	public const MISMATCH = 2;
 	/**
 	 * Inspect server and schema readiness using verified host evidence.
 	 *

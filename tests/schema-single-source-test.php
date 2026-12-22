@@ -207,11 +207,11 @@ $alter_exempt = [
 ];
 
 // These two operations preserve the schema: one copies a verified sequence to an owned
-// clone; the other probes row-format privileges on an empty disposable table. Exempt
+// clone; the other tries that same statement on an empty disposable table. Exempt
 // only the exact statements, so a later column/index ALTER in either file still fails.
 $physical_alters = [
     'src/StorageOptimization/MySqlGroupDriver.php' => '$this->db->exec( \'ALTER TABLE \' . $this->q( $p[ $other ] ) . \' AUTO_INCREMENT=\' . $next );',
-    'src/StorageOptimization/MySqlPrimitives.php' => '$this->db->exec( "ALTER TABLE {$a} ROW_FORMAT=DYNAMIC KEY_BLOCK_SIZE=0" );',
+    'src/StorageOptimization/MySqlPrimitives.php' => '$this->db->exec( "ALTER TABLE {$b} AUTO_INCREMENT=9" );',
 ];
 
 // ONE pass, three questions. The first draft walked $own_files twice with byte-identical

@@ -457,21 +457,63 @@ final class Schema
         '{prefix}stats_fingerprint_idx' => 'idx_funnel_queries',
     ];
 
-    // Explicit provisioning only. The pair identifies the layout per table, even after
-    // restoring a dump. Prefixes narrow the index, never the value tested by SQL.
+    /**
+     * The smaller layout an administrator can choose in SlimStat > Storage.
+     *
+     * These keys together identify it on the table itself, even after restoring a dump.
+     * Prefixes narrow the key, never the value tested by SQL. The report key replaces the
+     * separate browser, platform, screen size and visit keys; it answers all of those reports.
+     * The events key answers what the date key and the notes key did separately.
+     */
     private const COMPACT_INDEXES = [
-        'idx_compact_resource'    => 'resource(12)',
-        'idx_compact_fingerprint' => 'fingerprint(6)',
+        'slim_stats' => [
+            'idx_compact_resource'    => 'resource(64), dt',
+            'idx_compact_fingerprint' => 'fingerprint(6)',
+            'idx_compact_report'      => 'dt, visit_id, browser, browser_version, platform, screen_width, screen_height',
+        ],
+        'slim_events' => ['idx_compact_events' => 'dt, notes(64)'],
     ];
 
     // Only these accelerators may be omitted. Future indexes and the identity, time,
-    // retention and privacy keys still go through normal reconciliation.
+    // country, retention and privacy keys still go through normal reconciliation.
     private const COMPACT_OMISSIONS = [
         '{prefix}stats_resource_idx', '{prefix}stats_fingerprint_idx',
-        '{prefix}stats_browser_idx', '{prefix}stats_searchterms_idx',
-        'idx_country_dt', 'idx_dt_screen_width_screen_height',
-        'idx_dt_browser_browser_version', 'idx_dt_platform',
+        '{prefix}stats_browser_idx', '{prefix}stats_dt_visit_idx',
+        'idx_dt_screen_width_screen_height', 'idx_dt_browser_browser_version', 'idx_dt_platform',
         'idx_goal_queries', 'idx_funnel_queries',
+        '{prefix}slim_stat_events_idx', 'idx_events_notes_dt',
+    ];
+
+    /** Progress of an optional layout change. Exists only after an administrator started one. */
+    public const STORAGE_JOURNAL = 'slim_storage_journal';
+
+    /** The archive is read by date (retention), email (privacy erasure) and id only. */
+    private const COMPACT_ARCHIVE_INDEXES = ['{prefix}slim_stats_dt_idx', 'idx_privacy_email'];
+
+    /**
+     * Neighbouring values that compress together. Nothing reads these tables by position:
+     * wpdb returns associative rows and every INSERT names its columns.
+     */
+    private const COMPACT_COLUMN_ORDER = [
+        'id', 'country', 'language', 'author', 'resource', 'content_id', 'category', 'content_type',
+        'searchterms', 'notes', 'server_latency', 'page_performance', 'traffic_channel', 'traffic_source',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'ip', 'other_ip',
+        'location', 'city', 'screen_width', 'screen_height', 'resolution', 'browser', 'platform', 'user_agent',
+        'browser_version', 'browser_type', 'tz_offset', 'ua_id', 'visit_id', 'fingerprint', 'vid_hash',
+        'username', 'email', 'referer', 'outbound_resource', 'dt_out', 'dt',
+    ];
+
+    /**
+     * Reports read whole ranges of pageviews and events: normal pages in memory, compressed on
+     * disk. The other tables are small or read rarely and take the smaller, slower format.
+     */
+    private const COMPACT_OPTIONS = [
+        'slim_stats'          => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
+        'slim_stats_archive'  => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_events'         => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
+        'slim_events_archive' => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_heatmap'        => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_ecommerce'      => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
     ];
 
     /**
@@ -932,7 +974,7 @@ final class Schema
      * field already has, so a fresh install and a reconciled one end up byte-identical rather
      * than merely equivalent.
      */
-    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = [], bool $compact = false): string
+    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = []): string
     {
         $def   = self::table($suffix);
         $table = $prefix . $suffix;
@@ -953,13 +995,7 @@ final class Schema
 
         $lines[] = sprintf('CONSTRAINT PRIMARY KEY (%s)', $def['primary']);
 
-        $indexes = self::wantedIndexes($suffix, $disabledGroups);
-        if ($compact && 'slim_stats' === $suffix) {
-            // Keep country reports covering; legacy compact tables may still omit this key.
-            $country = ['idx_country_dt' => $indexes['idx_country_dt']];
-            $indexes = array_diff_key($indexes, array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES + $country;
-        }
-        foreach ($indexes as $name => $columns) {
+        foreach (self::wantedIndexes($suffix, $disabledGroups) as $name => $columns) {
             if ('slim_stats' === $suffix && isset(self::FALLBACK_INDEXES[$name])) {
                 continue;
             }
@@ -984,8 +1020,125 @@ final class Schema
             implode(",\n    ", $lines),
             $collation,
             self::ENGINE
-        ) . ($compact && in_array($suffix, ['slim_stats', 'slim_events', 'slim_events_archive'], true)
-            ? ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4' : '');
+        );
+    }
+
+    /** The part of a layout copy's name that belongs to one site, from the full name of its first table. */
+    public static function storageSite(string $table): string
+    {
+        return substr(hash('sha256', $table), 0, 6);
+    }
+
+    /**
+     * What an optional layout change can leave behind for this site: copies, children first, and
+     * its progress. For uninstall and site deletion, which remove the analytics themselves too.
+     *
+     * @return string[] Full table names. The progress table may not exist.
+     */
+    public static function storageTables(wpdb $db, string $prefix): array
+    {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads which copies exist right now.
+        $copies = $db->get_col($db->prepare(
+            'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME REGEXP %s ORDER BY TABLE_NAME DESC',
+            '^scm_' . self::storageSite($prefix . self::compactTables()[0]) . '[a-f0-9]{6}_[0-9]_[sb]$'
+        ));
+
+        return array_merge((array) $copies, [$prefix . self::STORAGE_JOURNAL]);
+    }
+
+    /** @return string[] Suffixes of the tables that have a smaller layout. */
+    public static function compactTables(): array
+    {
+        return array_keys(self::COMPACT_OPTIONS);
+    }
+
+    /**
+     * The smaller version of one table, made from that table's own CREATE TABLE statement.
+     *
+     * Reads createTableSql() and SHOW CREATE TABLE alike, so every column keeps the exact
+     * type, charset and default this site has, and columns or keys that SlimStat did not add
+     * survive. Only column order, SlimStat's own keys and the storage options change.
+     * A table that already has the layout comes back as it was.
+     */
+    public static function compactTableSql(string $suffix, string $prefix, string $ddl): string
+    {
+        return self::layoutSql($suffix, $prefix, $ddl, true, []);
+    }
+
+    /**
+     * The way back: compactTableSql() in reverse, with the keys a new installation gets.
+     *
+     * @param string[] $disabledGroups
+     */
+    public static function standardTableSql(string $suffix, string $prefix, string $ddl, array $disabledGroups = []): string
+    {
+        return self::layoutSql($suffix, $prefix, $ddl, false, $disabledGroups);
+    }
+
+    /** @param string[] $disabledGroups */
+    private static function layoutSql(string $suffix, string $prefix, string $ddl, bool $compact, array $disabledGroups): string
+    {
+        if (!isset(self::COMPACT_OPTIONS[$suffix])
+            || !preg_match('/^(CREATE TABLE [^\n]+\(\n)(.+)\n(\)[^\n]*)$/sD', $ddl, $part)) {
+            throw new \InvalidArgumentException('Schema: no smaller layout for this table.');
+        }
+        $option  = strrchr(self::COMPACT_OPTIONS[$suffix], ' ');
+        $already = false !== strpos($part[3], $option)
+            && (!isset(self::COMPACT_INDEXES[$suffix])
+                || false !== strpos($part[2], (string) array_key_last(self::COMPACT_INDEXES[$suffix])));
+        if ($compact === $already) {
+            return $ddl;
+        }
+
+        $own  = array_keys(self::COMPACT_INDEXES[$suffix] ?? []);
+        $keys = [];
+        if (in_array($suffix, ['slim_stats', 'slim_stats_archive', 'slim_events'], true)) {
+            $wanted = self::wantedIndexes($suffix, []);
+            // Nothing reads the archive by an on-demand key, so there those go as well.
+            foreach (array_keys('slim_stats' === $suffix ? $wanted : self::indexes($suffix)) as $name) {
+                $own[] = self::resolve($name, $prefix);
+            }
+            if (!$compact) {
+                $wanted = array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES);
+            } elseif ('slim_stats_archive' === $suffix) {
+                $wanted = array_intersect_key($wanted, array_flip(self::COMPACT_ARCHIVE_INDEXES));
+            } else {
+                $wanted = array_diff_key($wanted, array_flip(self::COMPACT_OMISSIONS))
+                    + self::COMPACT_INDEXES[$suffix];
+            }
+            foreach ($wanted as $name => $definition) {
+                $keys[self::resolve($name, $prefix)] = $definition;
+            }
+        }
+        $own = array_map('strtolower', $own);
+
+        $columns = [];
+        $rest    = [];
+        foreach (explode("\n", $part[2]) as $line) {
+            $line = rtrim(rtrim($line), ',');
+            if (preg_match('/^\s*(?:INDEX|KEY)\s+`?([^`\s]+)`?\s*\(/', $line, $match)) {
+                if (!in_array(strtolower($match[1]), $own, true)) {
+                    $rest[] = $line;
+                }
+            } elseif (!preg_match('/^\s*(?:CONSTRAINT|PRIMARY|UNIQUE|FULLTEXT|SPATIAL|FOREIGN|CHECK)\b/', $line)
+                && preg_match('/^\s*`?([^`\s]+)`?\s/', $line, $match)) {
+                $columns[$match[1]] = $line;
+            } else {
+                $rest[] = $line;
+            }
+        }
+        if ($keys) {
+            // Columns SlimStat does not know keep their own order after the known ones.
+            $order   = $compact && 'slim_events' !== $suffix ? self::COMPACT_COLUMN_ORDER : array_keys(self::columns($suffix));
+            $columns = array_merge(array_intersect_key(array_flip($order), $columns), $columns);
+        }
+        foreach ($keys as $name => $definition) {
+            $rest[] = sprintf('    INDEX %s (%s)', $name, $definition);
+        }
+
+        return $part[1] . implode(",\n", array_merge(array_values($columns), $rest)) . "\n"
+            . preg_replace("/\\s+(?:ROW_FORMAT|KEY_BLOCK_SIZE|COMPRESSION)=(?:\\w+|'[^']*')/", '', $part[3])
+            . ($compact ? ' ' . self::COMPACT_OPTIONS[$suffix] : '');
     }
 
     /** @param string[] $names Resolved fallback keys verified on this table. */
@@ -1646,23 +1799,23 @@ final class Schema
                 }
             }
             $state['missing'] = array_values(array_diff($state['missing'], $state['covered'] ?? []));
-            if (self::hasCompactIndexes($have)) {
-                $state['omitted'] = array_values(array_intersect($state['missing'], self::COMPACT_OMISSIONS));
-                $state['missing'] = array_values(array_diff($state['missing'], $state['omitted']));
-            }
+        }
+        if (self::hasCompactIndexes($suffix, $have)) {
+            $state['omitted'] = array_values(array_intersect($state['missing'], self::COMPACT_OMISSIONS));
+            $state['missing'] = array_values(array_diff($state['missing'], $state['omitted']));
         }
 
         return $state;
     }
 
-    private static function hasCompactIndexes(array $have): bool
+    private static function hasCompactIndexes(string $suffix, array $have): bool
     {
-        foreach (self::COMPACT_INDEXES as $name => $definition) {
+        foreach (self::COMPACT_INDEXES[$suffix] ?? [] as $name => $definition) {
             if (!isset($have[$name]) || !self::indexMatches($have[$name], $definition)) {
                 return false;
             }
         }
-        return true;
+        return isset(self::COMPACT_INDEXES[$suffix]);
     }
 
     /** Compare ordinary ascending, non-unique BTREE indexes declared in the manifest. */
