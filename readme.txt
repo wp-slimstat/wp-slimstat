@@ -186,15 +186,29 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 = 6.1.6 - Unreleased =
 
-* Masked report viewers cannot filter raw URLs or personal identifiers to infer hidden values. Unavailable filters and links are removed; saved filter links explain how to return to reports. Administrators, overall totals and saved goal definitions keep their behavior.
+**New**
 
-* Consent setup: WP Consent API with SlimStat consent checks off now shows a dismissible warning. Optional strict consent waits for an explicit grant, including with opt-out providers. Saved settings are preserved.
+* WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
+* Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
 
-* Settings are grouped by goal, with a Privacy & GDPR tab that sums up what your privacy settings do, an Advanced tab, search and an unsaved-changes bar. Every saved setting keeps its value and old links still work. Notices are quieter, and the privacy review can be marked complete. Reworded labels show in English until translated.
-* Privacy and security: consent gates identifiers, fingerprints and queued events on every request; withdrawal stays available and no longer enriches earlier anonymous history. Sensitive URL parameters and guest comment identities are excluded.
-* Fix: Historical chart buckets retain all views across database timezone and daylight-saving changes.
-* New installations use privacy-focused defaults. Existing settings are preserved; administrators can set archive retention and mask personal data for report viewers. Global Privacy Control is honored alongside Do Not Track, and report avatars are off by default.
-* Privacy exports include additional stored fields; erasure clears heatmap labels and related caches. Tracker diagnostics store error categories without visitor values.
+**Improved**
+
+* Settings are grouped by goal, with an Advanced tab, search and an unsaved-changes bar. Every saved setting keeps its value and old links still work. Notices are quieter, and reworded labels show in English until translations update.
+* Reports on large sites read only the rows of the chosen dates, and Dashboard widgets need one query fewer.
+* Fewer database writes: spam checks no longer write to the options table for each new visitor, and an optional Migration step removes two pageview indexes that newer ones already cover.
+* Personal data erasure no longer holds up tracking. An optional Migration step adds an email index that makes export and erasure faster on large sites; nothing is required after updating.
+* Updating from 4.8.4 or older no longer deletes the old browser plugins column, and an interrupted database upgrade continues with the steps that are left.
+* New installations use privacy-focused defaults: Global Privacy Control is honored alongside Do Not Track and report avatars are off. Existing settings are kept.
+
+**Fixed**
+
+* Consent withdrawal removes the tracking cookie even when a banner reloads a cached page right away.
+* Charts keep every view across database time zone and daylight-saving changes, and hourly charts line up when a period starts or ends partway through an hour.
+* Background requests such as missing assets and Store API calls no longer count as Server-mode pageviews or appear in order journeys. ([#469](https://github.com/wp-slimstat/wp-slimstat/issues/469), [#470](https://github.com/wp-slimstat/wp-slimstat/issues/470))
+
+**Security**
+
+* Report viewers with masked personal data can no longer reveal hidden values through filters. Consent now gates visitor identifiers, fingerprints and queued events on every request, and privacy exports and erasure cover more stored data, including heatmap labels.
 
 = 6.1.5 - 2026-12-17 =
 
