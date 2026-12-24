@@ -169,13 +169,16 @@ try {
         $check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$legacy_prefix}slim_heatmap"), 'FK-less delayed ingest cannot recreate clicks or scrolls after parent erasure');
         $check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$legacy_prefix}slim_heatmap_elements"), 'FK-less delayed ingest cannot recreate personal labels after parent erasure');
         $peer = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $writer = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
+        $clicker = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
         $handle = $peer->dbh;
         $isolation = $db->get_var('SELECT @@session.transaction_isolation');
         $parent_batch = wp_json_encode(['v' => 2, 's' => [['#privacy-parent', 'Personal label']], 'r' => [[0, 1, 0, 1, 1, 1, 1]], 'sc' => [100, 1000]]);
-        $capture_parent = static function ($sql) use (&$click_sql, &$parent_label_sql, &$parent_lock_sql, $legacy_prefix) {
+        $capture_parent = static function ($sql) use (&$click_sql, &$parent_label_sql, &$parent_lock_sql, &$lookup_sql, $legacy_prefix) {
             if (strpos($sql, "INSERT INTO {$legacy_prefix}slim_heatmap ") === 0) { $click_sql = $sql; }
             if (strpos($sql, "INSERT IGNORE INTO {$legacy_prefix}slim_heatmap_elements") === 0) { $parent_label_sql = $sql; }
-            if (strpos($sql, "SELECT id FROM {$legacy_prefix}slim_stats WHERE email") === 0) { $parent_lock_sql = $sql; }
+            if (strpos($sql, "SELECT id FROM {$legacy_prefix}slim_stats WHERE ") === 0 && false !== strpos($sql, 'FOR UPDATE')) { $parent_lock_sql = $sql; }
+            if (strpos($sql, "SELECT id FROM {$legacy_prefix}slim_stats WHERE email") === 0) { $lookup_sql = $sql; }
             return $sql;
         };
         add_filter('query', $capture_parent);
@@ -220,40 +223,68 @@ try {
                     $check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$legacy_prefix}slim_heatmap_elements"), "FK-less $level $order leaves no personal label");
                 }
             }
-            // Demonstrate the full-table lock before migration, and prove an
-            // unrelated visitor can be inserted while erasure holds locks after it.
+            // Run the real eraser while tracking writes arrive, holding its transaction at
+            // COMMIT. Before and after the optional email index, an unrelated visitor's
+            // insert and dt_out update finish while erasure holds its locks, and a pending
+            // click for the erased parent waits, then finds no parent.
             $db->query('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-            $db->insert($legacy_prefix . 'slim_stats', ['id' => 1, 'dt' => wp_slimstat::now(), 'resource' => '/privacy-parent', 'email' => $row['email']]);
             for ($n = 0; $n < 10; $n++) {
                 $db->query("INSERT INTO {$legacy_prefix}slim_stats (email, dt) VALUES " . implode(',', array_fill(0, 100, "(NULL, 100)")));
             }
+            $bystander = (int) $db->get_var("SELECT MAX(id) FROM {$legacy_prefix}slim_stats");
             $indexes = $db->get_col("SHOW INDEX FROM {$legacy_prefix}slim_stats WHERE Key_name='idx_privacy_email'");
             if ($indexes) { $db->query("ALTER TABLE {$legacy_prefix}slim_stats DROP INDEX idx_privacy_email"); }
             foreach ([false, true] as $indexed) {
+                $arm = $indexed ? 'indexed' : 'unindexed';
                 if ($indexed) {
                     $migration = new \SlimStat\Migration\Migrations\CreatePrivacyEmailIndex($db, $GLOBALS['wpdb']);
                     $check($migration->shouldRun() && $migration->run() && !$migration->shouldRun(), 'privacy email index migration builds once and verifies completion');
-                    $plan = $db->get_row('EXPLAIN ' . $parent_lock_sql, ARRAY_A);
+                    $plan = $db->get_row('EXPLAIN ' . $lookup_sql, ARRAY_A);
                     $check('idx_privacy_email' === ($plan['key'] ?? ''), 'erasure uses the email index');
                 }
-                $db->query('START TRANSACTION');
-                $db->query($parent_lock_sql);
-                $peer->query('SET innodb_lock_wait_timeout=5');
-                mysqli_query($handle, "INSERT INTO {$legacy_prefix}slim_stats (email,dt) VALUES ('unrelated@example.test',100)", MYSQLI_ASYNC);
-                $ready = [$handle]; $errors = []; $reject = [];
-                $poll = mysqli_poll($ready, $errors, $reject, 0, 200000);
-                $check(($indexed ? 1 : 0) === $poll, $indexed ? 'indexed erasure does not block an unrelated visitor insert' : 'before: unindexed erasure blocks unrelated visitor inserts');
-                $db->query('COMMIT');
-                if (!$poll) {
-                    $ready = [$handle]; $errors = []; $reject = [];
-                    if (1 !== mysqli_poll($ready, $errors, $reject, 8)) { throw new RuntimeException('Unrelated visitor insert did not complete'); }
+                $db->insert($legacy_prefix . 'slim_stats', ['id' => 1, 'dt' => wp_slimstat::now(), 'resource' => '/privacy-parent', 'email' => $row['email']]);
+                \SlimStat\Heatmap\Store::ingest(1, $parent_batch);
+                $writers = ['insert' => $peer, 'update' => $writer, 'click' => $clicker];
+                $polls = [];
+                $hold = static function ($sql) use (&$hold, &$polls, $writers, $click_sql, $legacy_prefix, $bystander) {
+                    if ('COMMIT' !== $sql) { return $sql; }
+                    remove_filter('query', $hold);
+                    foreach ($writers as $writing) { $writing->query('SET innodb_lock_wait_timeout=5'); }
+                    mysqli_query($writers['insert']->dbh, "INSERT INTO {$legacy_prefix}slim_stats (email,dt) VALUES ('unrelated@example.test',100)", MYSQLI_ASYNC);
+                    mysqli_query($writers['update']->dbh, "UPDATE {$legacy_prefix}slim_stats SET dt_out = 200 WHERE id = {$bystander}", MYSQLI_ASYNC);
+                    mysqli_query($writers['click']->dbh, $click_sql, MYSQLI_ASYNC);
+                    usleep(300000);
+                    foreach ($writers as $name => $writing) {
+                        $ready = [$writing->dbh]; $errors = []; $reject = [];
+                        $polls[$name] = mysqli_poll($ready, $errors, $reject, 0, 0);
+                    }
+                    return $sql;
+                };
+                add_filter('query', $hold);
+                try { $erased = \SlimStat\Services\Privacy\DataEraser::erasePageviews($row['email']); }
+                finally { remove_filter('query', $hold); }
+                $check(3 === count($polls), "$arm erasure reaches its commit with the writers waiting on it");
+                $check(1 === ($polls['insert'] ?? 0), "$arm erasure does not block an unrelated visitor insert");
+                $check(1 === ($polls['update'] ?? 0), "$arm erasure does not block an unrelated visitor update");
+                $check(0 === ($polls['click'] ?? 1), "$arm erasure holds back a pending click for the erased parent");
+                foreach ($writers as $name => $writing) {
+                    $ready = [$writing->dbh]; $errors = []; $reject = [];
+                    if (1 !== mysqli_poll($ready, $errors, $reject, 8)) { throw new RuntimeException("Pending $name did not complete"); }
+                    $result = mysqli_reap_async_query($writing->dbh);
+                    $check(false !== $result, "$arm pending $name succeeds");
+                    if ($result instanceof mysqli_result) { $result->free(); }
                 }
-                $check(false !== mysqli_reap_async_query($handle), 'unrelated visitor insert succeeds');
+                $db->query($parent_label_sql);
+                $check(is_array($erased) && $erased['done'] && 0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$legacy_prefix}slim_stats WHERE email = %s", $row['email'])), "$arm erasure removes the parent");
+                $check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$legacy_prefix}slim_heatmap"), "$arm pending click finds no parent");
+                $check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$legacy_prefix}slim_heatmap_elements"), "$arm pending label finds no click");
             }
         } finally {
             $db->query('ROLLBACK');
             $peer->query('ROLLBACK');
             $peer->close();
+            $writer->close();
+            $clicker->close();
             $db->query('SET SESSION TRANSACTION ISOLATION LEVEL ' . str_replace('-', ' ', $isolation));
         }
 

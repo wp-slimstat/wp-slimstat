@@ -387,20 +387,37 @@ final class Store
 		]] + $erasers;
 	}
 
-	public static function erase($email, $page = 1): array
+	/**
+	 * Pageview erasure passes the parent ids it has locked. Otherwise a plain read finds up to 500:
+	 * a locking search by email would lock every pageview it scans without the optional email
+	 * index, and hold back tracking until the statement ends.
+	 */
+	public static function erase($email, $page = 1, ?array $ids = null): array
 	{
 		if (!is_string($email) || !is_email($email)) {
 			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
 		}
 		$db    = Query::db();
 		$table = self::table();
-		$stats = self::table('slim_stats');
 		$elements = self::table('slim_heatmap_elements');
-		// Delete labels and clicks in one atomic statement: a pending label insert
-		// must run entirely before or after this deletion, even for shared selectors.
-		// LEFT JOIN also removes scrolls and clicks whose dictionary entry is absent.
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Manifest tables, prepared email.
-		$deleted = $db->query($db->prepare("DELETE h, e FROM {$table} h INNER JOIN {$stats} s ON s.id = h.id LEFT JOIN {$elements} e ON e.sel = h.sel WHERE s.email = %s", $email));
+		$more  = false;
+		if (null === $ids) {
+			$stats = self::table('slim_stats');
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Manifest tables, prepared email, fixed batch limit.
+			$ids = $db->get_col($db->prepare("SELECT DISTINCT h.id FROM {$table} h INNER JOIN {$stats} s ON s.id = h.id WHERE s.email = %s LIMIT 500", $email));
+			if ('' !== (string) $db->last_error) {
+				throw new \RuntimeException('Heatmap privacy erasure failed.');
+			}
+			$more = 500 === count($ids);
+		}
+		$deleted = 0;
+		if ($ids) {
+			// Delete labels and clicks in one atomic statement: a pending label insert
+			// must run entirely before or after this deletion, even for shared selectors.
+			// LEFT JOIN also removes scrolls and clicks whose dictionary entry is absent.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Manifest tables, prepared ids.
+			$deleted = $db->query($db->prepare("DELETE h, e FROM {$table} h LEFT JOIN {$elements} e ON e.sel = h.sel WHERE h.id IN (" . implode(',', array_fill(0, count($ids), '%d')) . ')', ...array_map('intval', $ids)));
+		}
 		if (false === $deleted) {
 			throw new \RuntimeException('Heatmap privacy erasure failed.');
 		}
@@ -410,7 +427,7 @@ final class Store
 		// Also clear labels orphaned by earlier retention or erasure passes.
 		$labels = self::purgeOrphanedElements();
 		if ($labels < 0) { throw new \RuntimeException('Heatmap element erasure failed.'); }
-		return ['items_removed' => $deleted > 0 || $labels > 0, 'items_retained' => false, 'messages' => $deleted > 0 ? [__('Removed matching heatmap data from SlimStat.', 'wp-slimstat')] : [], 'done' => $labels < 500];
+		return ['items_removed' => $deleted > 0 || $labels > 0, 'items_retained' => false, 'messages' => $deleted > 0 ? [__('Removed matching heatmap data from SlimStat.', 'wp-slimstat')] : [], 'done' => !$more && $labels < 500];
 	}
 
 	/** Bounded cleanup, using the selector index even on sites with millions of clicks. */

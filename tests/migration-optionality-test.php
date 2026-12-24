@@ -66,9 +66,12 @@ $declared = [
     'CreateEventsNotesDtIndex'         => false,
     'CreateFunnelQueriesIndex'         => false,
     'CreateGoalQueriesIndex'           => false,
-    // Privacy erasure otherwise holds a full-table locking scan while deleting heatmaps.
-    // An online index build is explicit on the Migration page, never an update side effect.
-    'CreatePrivacyEmailIndex'          => false,
+    // Speed only. Erasure reads ids without locks and locks them by primary key, so without the
+    // index it is slower but blocks no unrelated tracking: tests/privacy-review-wp-test.php
+    // ("unindexed erasure does not block an unrelated visitor insert") and
+    // tests/Unit/Heatmap/StoreTest.php (heatmap rows erased by parent id). As an owed step it was
+    // the only notice after 6.1.5, and MyISAM refuses the online build, so it never cleared there.
+    'CreatePrivacyEmailIndex'          => true,
     // Repairs corrupted rows. Data is wrong until it runs.
     'RecoverCorruptedHeatmapPositions' => false,
 ];

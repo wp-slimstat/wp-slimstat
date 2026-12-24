@@ -6,7 +6,11 @@ namespace SlimStat\Migration\Migrations;
 
 use SlimStat\Migration\AbstractIndexMigration;
 
-/** Existing sites build this index explicitly from the Migration page. */
+/**
+ * Offered, not owed: export and erasure find rows with a plain read and lock them by primary key,
+ * so without this index they are slower but correct and do not hold up tracking. Fresh installs
+ * get the index inline; existing sites can build it from the Migration page.
+ */
 class CreatePrivacyEmailIndex extends AbstractIndexMigration
 {
     public function getId(): string
@@ -21,7 +25,12 @@ class CreatePrivacyEmailIndex extends AbstractIndexMigration
 
     public function getDescription(): string
     {
-        return __('Speeds up personal data export and erasure and limits erasure locks to matching email addresses. Building the index can take time on large databases. Run this maintenance when traffic is low.', 'wp-slimstat');
+        return __('Optional. Makes personal data exports and erasure faster on sites with many pageviews. Without it, both still work and tracking is not held up. Building the index can take time on large databases; tracking keeps running while it builds.', 'wp-slimstat');
+    }
+
+    public function isOptional(): bool
+    {
+        return true;
     }
 
     protected function getIndexKey(): string

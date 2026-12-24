@@ -191,10 +191,33 @@ class StoreTest extends WpSlimstatTestCase
 		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['schema' => Store::SCHEMA]];
 		self::assertSame(['slimstat-heatmap', 'slimstat-events', 'slimstat-pageviews'], array_keys(Store::erasers($existing)));
 
+		\wp_slimstat::$wpdb->shouldReceive('get_col')->andReturnUsing(function ($sql) {
+			$this->queries[] = $sql;
+			return ['7', '9'];
+		});
 		$result = Store::erase("o'neil@example.com");
-		self::assertSame("DELETE h, e FROM wp_slim_heatmap h INNER JOIN wp_slim_stats s ON s.id = h.id LEFT JOIN wp_slim_heatmap_elements e ON e.sel = h.sel WHERE s.email = 'o'neil@example.com'", $this->heatmapQueries()[0]);
+		// A plain read finds the parents; only the delete takes locks, on those parents' clicks.
+		self::assertSame("SELECT DISTINCT h.id FROM wp_slim_heatmap h INNER JOIN wp_slim_stats s ON s.id = h.id WHERE s.email = 'o'neil@example.com' LIMIT 500", $this->heatmapQueries()[0]);
+		self::assertSame('DELETE h, e FROM wp_slim_heatmap h LEFT JOIN wp_slim_heatmap_elements e ON e.sel = h.sel WHERE h.id IN (7,9)', $this->heatmapQueries()[1]);
 		self::assertTrue($result['items_removed']);
 		self::assertTrue($result['done']);
+
+		// Pageview erasure passes the parents it has locked, so nothing searches by email.
+		$this->queries = [];
+		Functions\expect('is_email')->once()->andReturn(true);
+		$result = Store::erase("o'neil@example.com", 1, ['12']);
+		self::assertSame('DELETE h, e FROM wp_slim_heatmap h LEFT JOIN wp_slim_heatmap_elements e ON e.sel = h.sel WHERE h.id IN (12)', $this->heatmapQueries()[0]);
+		self::assertStringNotContainsString('email', implode("\n", $this->queries));
+		self::assertTrue($result['done']);
+	}
+
+	/** Without the optional email index each call erases 500 parents, and the next call continues. */
+	public function test_standalone_erasure_pages_through_500_parents(): void
+	{
+		Functions\expect('is_email')->once()->andReturn(true);
+		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['schema' => Store::SCHEMA]];
+		\wp_slimstat::$wpdb->shouldReceive('get_col')->andReturn(array_map('strval', range(1, 500)));
+		self::assertFalse(Store::erase('person@example.com')['done']);
 	}
 
 	private function readyToIngest(string $level = 'full'): void

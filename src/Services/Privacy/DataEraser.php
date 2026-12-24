@@ -49,13 +49,9 @@ class DataEraser
 
 		// Each call drains the first batch; archives may outlive every live pageview.
 		foreach ($tables as $table) {
-			if ($table === $tables[0] && Store::ready()) {
-				[$deleted, $heatmaps_done, $heatmap_messages] = self::eraseLivePageviewsWithHeatmaps($email_address, $table);
-				$done = $done && $heatmaps_done;
-				$messages = array_merge($messages, $heatmap_messages);
-			} else {
-				$deleted = Query::delete($table)->where('email', '=', $email_address)->limit(500)->execute();
-			}
+			[$deleted, $heatmaps_done, $heatmap_messages] = self::eraseBatch($email_address, $table, $table === $tables[0] && Store::ready());
+			$done = $done && $heatmaps_done;
+			$messages = array_merge($messages, $heatmap_messages);
 			$failed = $failed || false === $deleted;
 			if ($deleted > 0) {
 				$items_removed = true;
@@ -84,24 +80,41 @@ class DataEraser
 	}
 
 	/**
-	 * A visitor can click between WordPress's separate privacy callbacks. Lock the
-	 * parent batch, erase its heatmap labels again and delete those same parents
+	 * Find the batch with a plain read, then lock and delete it by primary key. Without the
+	 * optional email index, a locking search would lock every row it scans and hold back
+	 * tracking until the batch ends. Rows stored after the search are found by the next call.
+	 *
+	 * A visitor can click between WordPress's separate privacy callbacks. With heatmaps, lock the
+	 * parent batch, erase its heatmap rows and labels again by those ids and delete the same parents
 	 * before releasing the locks. Pending inserts then fail their locked parent existence check.
 	 *
 	 * @return array{0: int|false, 1: bool, 2: array}
 	 */
-	private static function eraseLivePageviewsWithHeatmaps(string $email, string $table): array
+	private static function eraseBatch(string $email, string $table, bool $heatmaps): array
 	{
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared email, fixed batch limit.
+		$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500", $email));
+		$query_error = (string) $db->last_error;
+		if ('' !== $query_error) { return [false, false, []]; }
+		$batch = 'id IN (' . implode(',', array_fill(0, count($ids), '%d')) . ') AND email = %s';
+		$args = array_merge(array_map('intval', $ids), [$email]);
+		if (!$heatmaps) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+			return [$ids ? $db->query($db->prepare("DELETE FROM {$table} WHERE {$batch}", ...$args)) : 0, true, []];
+		}
 		if (false === $db->query('START TRANSACTION')) { return [false, false, []]; }
 		try {
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal live table name, prepared email, fixed batch limit.
-			$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500 FOR UPDATE", $email));
-			if ('' !== (string) $db->last_error) { throw new \RuntimeException('Pageview erasure lookup failed.'); }
-			$heatmaps = Store::erase($email);
-			$deleted = $ids ? Query::delete($table)->where('id', 'IN', $ids)->execute() : 0;
+			if ($ids) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+				$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE {$batch} FOR UPDATE", ...$args));
+				if ('' !== (string) $db->last_error) { throw new \RuntimeException('Pageview erasure lookup failed.'); }
+			}
+			$clicks = Store::erase($email, 1, $ids);
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+			$deleted = $ids ? $db->query($db->prepare("DELETE FROM {$table} WHERE {$batch}", ...$args)) : 0;
 			if (false === $deleted || false === $db->query('COMMIT')) { throw new \RuntimeException('Pageview erasure failed.'); }
-			return [$deleted, $heatmaps['done'], $heatmaps['messages']];
+			return [$deleted, $clicks['done'], $clicks['messages']];
 		} catch (\Throwable $error) {
 			$db->query('ROLLBACK');
 			return [false, false, []];
