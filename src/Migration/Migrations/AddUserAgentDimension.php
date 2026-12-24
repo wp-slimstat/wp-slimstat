@@ -148,9 +148,32 @@ class AddUserAgentDimension extends AbstractMigration
         // state that must still report "needs to run" — and a run from before the archive was
         // included leaves the fact table done and the archive short, which must too, or the
         // migration reports complete while every future purge silently drops the column.
-        return !$this->factColumnExists()
-            || !$this->columnExists('slim_stats_archive', 'ua_id')
-            || $this->dimensionIsBehind();
+        if (!$this->factColumnExists() || !$this->columnExists('slim_stats_archive', 'ua_id')) {
+            return !$this->columnNeedsTableCopy();
+        }
+        return $this->dimensionIsBehind();
+    }
+
+    /**
+     * Whether a table still missing `ua_id` can only gain it through a blocking copy.
+     *
+     * Online ADD COLUMN is InnoDB-only and SlimStat never copies a table on its own, so on
+     * MyISAM the step would fail on every click and leave a site-wide warning each time. It is
+     * unavailable there, not pending: getManualRepairGuidance() carries the SQL instead. An
+     * unreadable engine is not evidence of either, so the step stays offered.
+     */
+    private function columnNeedsTableCopy(): bool
+    {
+        foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
+            if ($this->columnExists($suffix, 'ua_id')) {
+                continue;
+            }
+            $engine = Schema::tableEngine($this->wpdb, $this->tablePrefix() . $suffix);
+            if ('' !== $engine && 0 !== strcasecmp($engine, 'InnoDB')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return array<int,array{table:string,reason:string,sql:string,inspect:string}> */
@@ -182,6 +205,11 @@ class AddUserAgentDimension extends AbstractMigration
 
     public function run(): bool
     {
+        // A page opened before this check, or a direct call, must not repeat a known refusal.
+        if ($this->columnNeedsTableCopy()) {
+            return false;
+        }
+
         // The ALTER policy — manifest DDL (PITFALLS 30), INPLACE-then-bare retry,
         // degradation on failure — was hoisted to AbstractMigration::addManifestColumn()
         // when AddVisitIdentity would otherwise have carried a second verbatim copy.

@@ -1274,7 +1274,7 @@ final class Schema
      *
      * @param string      $after Column to add after; empty for "append". Unvalidated on purpose:
      *                           the target may legitimately not be in the manifest any more
-     *                           (`plugins` was dropped in 4.8.4.1).
+     *                           (`plugins` was retired in 4.8.4.1).
      */
     public static function addColumnSql(string $suffix, string $column, string $prefix, string $after = ''): string
     {
@@ -1307,37 +1307,20 @@ final class Schema
     }
 
     /**
-     * The `ALTER TABLE … DROP COLUMN` for a column the manifest has deliberately forgotten.
+     * One copying ALTER for a host to run during maintenance; the plugin itself never runs it.
      *
-     * The inverse of addColumnSql(), and it refuses the inverse mistake. Dropping a column the
-     * manifest still declares gives an upgraded install a table missing something every fresh
-     * install is created with — C39 reached from the other side, and just as silent.
-     *
-     * Rendered here rather than written at the call site for one blunt reason: it is what lets
-     * the gate key on `ALTER TABLE` instead of on a list of keywords. MySQL's grammar is
-     * `ADD [COLUMN]`, `DROP [COLUMN]`, `MODIFY [COLUMN]`, `CHANGE [COLUMN]` — the word is
-     * OPTIONAL in all four, so a scan for `DROP COLUMN` is blind to `ALTER TABLE t DROP plugins`,
-     * which is valid, shorter, and reopens exactly the defect the scan exists to close. Keyword
-     * enumeration is the mechanism that failed the first time; `ALTER TABLE` has no optional
-     * spelling.
-     *
-     * The refusal is also worth more here than in the gate: a CI check runs on this repository,
-     * and this throws on the install.
+     * @param string[] $columns
+     * @param string[] $indexes At least one column or index.
      */
-    public static function dropColumnSql(string $suffix, string $column, string $prefix): string
+    public static function offlineRepairSql(string $suffix, array $columns, array $indexes, string $prefix): string
     {
-        if (isset(self::columns($suffix)[$column])) {
-            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain exception diagnostics, not HTML output; presentation layers escape or JSON-encode caught messages.
-            throw new \InvalidArgumentException(sprintf(
-                'Schema: refusing to drop "%s" from %s — the manifest still declares it, so an '
-                    . 'upgraded install would lose a column every fresh install is born with.',
-                $column,
-                $suffix
-            ));
-            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        $statements = $columns ? [self::addColumnsSql($suffix, $columns, $prefix)] : [];
+        foreach ($indexes as $index) {
+            $statements[] = self::addIndexSql($suffix, $index, $prefix);
         }
+        $clauses = array_map(static fn(string $sql): string => substr($sql, strpos($sql, ' ADD ') + 1), $statements);
 
-        return sprintf('ALTER TABLE `%s` DROP COLUMN %s', $prefix . $suffix, $column);
+        return 'ALTER TABLE `' . str_replace('`', '``', $prefix . $suffix) . '` ' . implode(', ', $clauses) . ', ALGORITHM=COPY;';
     }
 
     /**
@@ -1406,6 +1389,10 @@ final class Schema
             // lands, stamping failures for a state that is expected and self-healing.
             'indexes_skipped_missing_column' => [],
             'indexes_deferred_to_migration'  => [],
+            // The database user may not create indexes. Not failed: the server gives the same
+            // answer every time, so an update that waits for it never finishes and asks again on
+            // every admin page. An index only affects speed; the next update tries once more.
+            'indexes_refused' => [],
         ];
         $existing = self::existingTables($db, $prefix);
         $resolved = null;
@@ -1462,6 +1449,7 @@ final class Schema
             }
 
             $columns_absent = array_flip($columns['missing']);
+            $engine         = null;
 
             foreach ($state['missing'] as $index) {
                 if (self::isMigrationIndex($suffix, $index)) {
@@ -1484,8 +1472,18 @@ final class Schema
                     continue;
                 }
 
+                // Only InnoDB builds an index online. Anywhere else CREATE INDEX copies the whole
+                // table under a write lock, once per index, inside the first admin request after
+                // an update. The Migration page shows the SQL instead. An unreadable engine is
+                // not evidence of MyISAM.
+                $engine = $engine ?? self::tableEngine($db, $table);
+                if ('' !== $engine && 0 !== strcasecmp($engine, 'InnoDB')) {
+                    $report['indexes_deferred_to_migration'][] = self::resolve($index, $prefix);
+                    continue;
+                }
+
                 if (false === $db->query(self::createIndexSql($suffix, $index, $prefix))) {
-                    $report['failed'][] = self::resolve($index, $prefix);
+                    $report[self::permissionDenied($db) ? 'indexes_refused' : 'failed'][] = self::resolve($index, $prefix);
                     continue;
                 }
 
@@ -1495,6 +1493,15 @@ final class Schema
         }
 
         return $report;
+    }
+
+    /** Did the server refuse the last statement because of the database user's privileges? */
+    private static function permissionDenied(wpdb $db): bool
+    {
+        $dbh = $db->dbh ?? null;
+        // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_errno -- wpdb exposes error text only; the driver code recognizes translated refusals, the text supports wpdb drop-ins.
+        return in_array($dbh instanceof \mysqli ? mysqli_errno($dbh) : 0, [1044, 1142, 1143, 1227], true)
+            || (bool) preg_match('/command denied|access denied/i', (string) $db->last_error);
     }
 
     /**

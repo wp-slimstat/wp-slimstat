@@ -188,6 +188,7 @@ class DataExporter
 				'screen_width' => __('Screen Width', 'wp-slimstat'),
 				'screen_height' => __('Screen Height', 'wp-slimstat'),
 				'language' => __('Language', 'wp-slimstat'),
+				'plugins' => __('Browser Plugins', 'wp-slimstat'),
 				'utm_source' => __('Campaign Source', 'wp-slimstat'),
 				'utm_medium' => __('Campaign Medium', 'wp-slimstat'),
 				'utm_campaign' => __('Campaign Name', 'wp-slimstat'),

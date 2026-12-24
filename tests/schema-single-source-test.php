@@ -220,7 +220,6 @@ $physical_alters = [
 // inside a gate whose whole subject is two declarations of one fact drifting apart.
 $altering   = [];
 $call_sites = 0;
-$drop_sites = 0;
 
 foreach ($own_files as $file) {
     $rel = slimstat_rel_path($plugin_root, $file);
@@ -253,45 +252,31 @@ foreach ($own_files as $file) {
     // index-key failure (a declared key absent from the manifest) one level down, and the
     // assertion that would have caught ua_id on the commit that introduced it.
     //
-    // dropColumnSql() is checked in the SAME loop and asserted the OTHER WAY: a dropped column
-    // must NOT be declared, or the upgrade removes something every fresh install is created with.
     // addManifestColumn() is AbstractMigration's hoisted wrapper around addColumnSql()
     // (D68's review): its literal (table, column) arguments carry the SAME contract —
     // they must name a manifest-declared pair — so it resolves in the same loop, as an
     // 'add'. Without this, hoisting the wrapper silently removed ua_id's literal call
     // site and the manifest-deletion mutation would have SURVIVED the next full run.
-    if (!preg_match_all('/(add|drop)(?:ColumnSql|ManifestColumn)\(\s*\'([a-z_]+)\'\s*,\s*\'([a-z_]+)\'/', $src, $calls, PREG_SET_ORDER)) {
+    if (!preg_match_all('/add(?:ColumnSql|ManifestColumn)\(\s*\'([a-z_]+)\'\s*,\s*\'([a-z_]+)\'/', $src, $calls, PREG_SET_ORDER)) {
         continue;
     }
 
-    foreach ($calls as [, $verb, $suffix, $column]) {
+    foreach ($calls as [, $suffix, $column]) {
         if (!in_array($suffix, $schema::tables(), true)) {
-            $failures[] = "{$rel} calls {$verb}ColumnSql() for table \"{$suffix}\", which the "
+            $failures[] = "{$rel} calls addColumnSql() for table \"{$suffix}\", which the "
                 . 'manifest does not declare';
             continue;
         }
 
         $declared = isset($schema::columns($suffix)[$column]);
 
-        if ('add' === $verb) {
-            $call_sites++;
+        $call_sites++;
 
-            if (!$declared) {
-                $failures[] = "{$rel} adds column \"{$column}\" to {$suffix}, which the manifest "
-                    . 'does not declare — so a fresh install is born without it and an upgraded '
-                    . 'one has it, and the migration notice offers to rebuild a table with no '
-                    . 'rows (C41)';
-            }
-
-            continue;
-        }
-
-        $drop_sites++;
-
-        if ($declared) {
-            $failures[] = "{$rel} drops column \"{$column}\" from {$suffix}, which the manifest "
-                . 'still declares. An upgraded install loses a column every fresh install is born '
-                . 'with — C39 reached from the other side';
+        if (!$declared) {
+            $failures[] = "{$rel} adds column \"{$column}\" to {$suffix}, which the manifest "
+                . 'does not declare — so a fresh install is born without it and an upgraded '
+                . 'one has it, and the migration notice offers to rebuild a table with no '
+                . 'rows (C41)';
         }
     }
 }
@@ -299,8 +284,8 @@ foreach ($own_files as $file) {
 if ($altering !== []) {
     $failures[] = sprintf(
         "%d ALTER TABLE statement(s) outside %s and outside the recorded exemptions:\n      %s\n"
-            . '    A column definition must come from the manifest via Schema::addColumnSql() or '
-            . '::dropColumnSql(), or a fresh install and an upgraded one end up with differently '
+            . '    A column definition must come from the manifest via Schema::addColumnSql(), '
+            . 'or a fresh install and an upgraded one end up with differently '
             . 'shaped tables — which is C39, and it happened three times on columns while this '
             . 'gate watched only indexes',
         count($altering),
@@ -309,31 +294,32 @@ if ($altering !== []) {
     );
 }
 
-foreach (['ADD COLUMN', 'DROP COLUMN'] as $rendered) {
-    if (false === strpos($schema_src, $rendered)) {
-        $failures[] = "Schema.php emits no {$rendered} — as above, \"nobody does this anywhere\" "
-            . 'satisfies the scan exactly as well as "only the manifest does"';
-    }
+if (false === strpos($schema_src, 'ADD COLUMN')) {
+    $failures[] = 'Schema.php emits no ADD COLUMN — as above, "nobody does this anywhere" '
+        . 'satisfies the scan exactly as well as "only the manifest does"';
+}
+
+// A retired column still holds the site owner's data. 4.8.4.1 used to drop `plugins` during an
+// ordinary update; no product code may remove a column again. An ALTER TABLE outside Schema.php
+// already fails above, so only the renderer itself is left to check.
+if (preg_match('/\bDROP\s+COLUMN\b|function\s+drop\w*Column/i', $schema_src)) {
+    $failures[] = 'Schema.php can drop a column: an update would delete customer data without asking';
 }
 
 // The call-site loop is satisfied by a tree where every call site is written some other way, and a
 // literal-argument regex is exactly the kind of parse that goes quietly stale. Nine adds: email,
-// fingerprint and tz_offset on both slim_stats and its archive in the legacy upgrade block (six
+// fingerprint and tz_offset on both slim_stats and its archive in MissingSettingsRecovery (six
 // addColumnSql), ua_id via addManifestColumn() in AddUserAgentDimension, and vid_hash via two
 // literal addManifestColumn() calls in AddVisitIdentity (live + archive, deliberately unrolled
-// from a loop so this gate can resolve them). One drop: `plugins`, retired in 4.8.4.1. A fall
-// below either means the parse stopped seeing them — not that the call sites went away.
-foreach ([['add', $call_sites, 9], ['drop', $drop_sites, 1]] as [$verb, $found, $floor]) {
-    if ($found < $floor) {
-        $failures[] = sprintf(
-            'only %d literal %sColumnSql() call site(s) parsed (expected at least %d) — the check '
-                . 'above ran on almost nothing, which is how an assertion certifies a property it '
-                . 'has stopped testing',
-            $found,
-            $verb,
-            $floor
-        );
-    }
+// from a loop so this gate can resolve them). A fall below
+// means the parse stopped seeing them — not that the call sites went away.
+if ($call_sites < 9) {
+    $failures[] = sprintf(
+        'only %d literal addColumnSql() call site(s) parsed (expected at least 9) — the check '
+            . 'above ran on almost nothing, which is how an assertion certifies a property it '
+            . 'has stopped testing',
+        $call_sites
+    );
 }
 
 // ── 2. The engine is unconditional (C42) ────────────────────────────────────

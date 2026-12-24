@@ -1215,7 +1215,7 @@ class wp_slimstat_admin
      * nothing else on the path checked a capability — wp-slimstat.php gates only on
      * is_user_logged_in(), and wp_slimstat_admin::init() on nothing. So a subscriber
      * opening /wp-admin/profile.php, a Heartbeat tick or an autosave could trigger
-     * DROP COLUMN, four table rebuilds, up to nine index builds and a full-table UPDATE.
+     * ADD COLUMN, four table rebuilds, up to nine index builds and a full-table UPDATE.
      *
      * Cron and REST are excluded for a different reason than capability: they are
      * background and third-party surfaces where nobody sees the outcome, and the
@@ -1324,6 +1324,14 @@ class wp_slimstat_admin
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
+    /** Seconds until claim_schema_lock() accepts a new attempt; 0 when no upgrade holds the lock. */
+    public static function schema_lock_wait(): int
+    {
+        $held = (int) get_option(self::SCHEMA_LOCK_OPTION, 0);
+
+        return $held > 0 ? max(0, self::SCHEMA_LOCK_STALE_AFTER - (time() - $held)) : 0;
+    }
+
     /**
      * Convert pre-4.8.8 semicolon-separated `notes` to the bracketed `[k:v]` form.
      *
@@ -1381,6 +1389,11 @@ class wp_slimstat_admin
             }
         }
 
+        // The brackets make the value longer and WordPress turns strict SQL mode off, so a note that
+        // no longer fits would lose its end without an error. Such a row keeps its original text.
+        $type  = (string) $my_wpdb->get_var("SHOW COLUMNS FROM {$table} LIKE 'notes'", 1);
+        $width = preg_match('/^(?:var)?char\((\d+)\)/i', $type, $match) ? (int) $match[1] : PHP_INT_MAX;
+
         while ($cursor < $ceiling) {
             // Walk ROWS, not id space. `id` is sparse after years of purges — measured
             // on the reference table, MAX(id) is 19,125,340 against 443,535 rows, a 43x
@@ -1403,9 +1416,11 @@ class wp_slimstat_admin
             $result = $my_wpdb->query($my_wpdb->prepare(
                 "UPDATE {$table} SET notes = CONCAT( '[', REPLACE( notes, ';', '][' ), ']' )
                   WHERE id > %d AND id <= %d
-                    AND notes IS NOT NULL AND notes <> '' AND notes NOT LIKE '[%%'",
+                    AND notes IS NOT NULL AND notes <> '' AND notes NOT LIKE '[%%'
+                    AND CHAR_LENGTH( REPLACE( notes, ';', '][' ) ) + 2 <= %d",
                 $cursor,
-                $upper
+                $upper,
+                $width
             ));
 
             if (false === $result) {
@@ -1446,49 +1461,24 @@ class wp_slimstat_admin
             return false;
         }
 
-        // --- Updates for version 4.8.2 ---
-        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.2', '<')) {
-            // Add new email column to database.
-            //
-            // The width comes from the manifest, and it did not used to: this block declared
-            // VARCHAR(255) while Schema declares VARCHAR(256), so an install upgraded from below
-            // 4.8.2 and a fresh one had differently shaped `slim_stats` — C39's finding, on a
-            // column instead of an index, and invisible to the gate because the gate knew every
-            // DDL keyword except ADD COLUMN. See Schema::addColumnSql().
-            // Written out rather than looped, and that is the point rather than an oversight:
-            // the gate resolves each (table, column) pair against the loaded manifest, and it can
-            // only do that for LITERAL arguments. A loop over `$suffix` is tidier source and
-            // statically unreadable — which is precisely how a column nobody declared got added.
-            $prefix = $GLOBALS['wpdb']->prefix;
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'email', $prefix, 'username'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'email', $prefix, 'username'));
-        }
-
-        // --- END: Updates for version 4.8.2 ---
-
         // Legacy option names are mapped using the raw saved options in init(). Keep obsolete extension
         // keys and the saved db_indexes choice; schema reconciliation below owns indexes.
 
-        // --- Updates for version 4.8.4.1 ---
-        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.4.1', '<')) {
-            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
-            // Goodbye, browser plugins. Rendered from Schema, which refuses to drop anything the
-            // manifest still declares — the same guard as the ADD side, pointing the other way.
-            wp_slimstat::$wpdb->query(Schema::dropColumnSql('slim_stats', 'plugins', $GLOBALS['wpdb']->prefix));
-            // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
-
-            // Hello there, fingerprint and timezone offset.
-            //
-            // `fingerprint` was VARCHAR(256) on slim_stats and VARCHAR(255) on its own archive,
-            // in two adjacent lines of this block. Both now render from the one declaration.
-            $prefix = $GLOBALS['wpdb']->prefix;
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'fingerprint', $prefix, 'language'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'fingerprint', $prefix, 'language'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'tz_offset', $prefix, 'outbound_resource'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'tz_offset', $prefix, 'outbound_resource'));
+        // --- Updates for versions 4.8.2 and 4.8.4.1 ---
+        // Three columns those versions introduced. Only the ones the tables really lack are added:
+        // an upgrade that was killed starts over from here, and the steps it had finished must not
+        // run twice. The definitions come from the manifest, so every install converges (C39).
+        //
+        // `plugins`, retired in 4.8.4.1, is not dropped. Nothing writes or reports it any more, but
+        // it holds the site owner's data: it stays in its row, is archived with it, and goes when
+        // retention or an erasure request deletes that row.
+        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.4.1', '<')
+            && !\SlimStat\Migration\MissingSettingsRecovery::repairLegacyColumns($my_wpdb, $GLOBALS['wpdb']->prefix, $upgrade_began + self::SCHEMA_UPGRADE_TIME_BUDGET)) {
+            wp_slimstat::record_degradation('schema upgrade', 'The columns added in 4.8.2 and 4.8.4.1 are not complete yet. SlimStat continues on the next admin page. ' . $my_wpdb->last_error, wp_slimstat::DEGRADATION_OPERATIONAL);
+            return false;
         }
 
-        // --- END: Updates for version 4.8.4.1 ---
+        // --- END: Updates for versions 4.8.2 and 4.8.4.1 ---
 
         // --- Updates for version 4.8.8 ---
         if ($recover_settings || version_compare(wp_slimstat::$settings['version'], '4.8.8', '<')) {

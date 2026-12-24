@@ -63,6 +63,15 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         });
         $wpdb->shouldReceive('suppress_errors')->andReturn(false);
 
+        // tableEngine(), asked only before an index build. Counted as a probe, so the budgets
+        // below still prove a healthy install never pays for it.
+        $wpdb->shouldReceive('esc_like')->andReturnUsing(static fn($text) => addcslashes($text, '_%\\'));
+        $wpdb->shouldReceive('get_row')->andReturnUsing(static function ($sql) use (&$probes) {
+            $probes[] = $sql;
+
+            return ['Engine' => 'InnoDB'];
+        });
+
         $wpdb->shouldReceive('get_col')->andReturnUsing(
             static function ($sql, $column = 0) use ($tables, $indexes, &$probes) {
                 $probes[] = $sql;
@@ -861,22 +870,6 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         Schema::addColumnSql('slim_stats', 'no_such_column', 'wp_');
     }
 
-    public function testDroppingADeclaredColumnIsRefused(): void
-    {
-        // The inverse, and just as silent: the upgrade path would remove a column every fresh
-        // install is created with.
-        $this->expectException(\InvalidArgumentException::class);
-        Schema::dropColumnSql('slim_stats', 'fingerprint', 'wp_');
-    }
-
-    public function testDroppingARetiredColumnIsAllowed(): void
-    {
-        $this->assertSame(
-            'ALTER TABLE `wp_slim_stats` DROP COLUMN plugins',
-            Schema::dropColumnSql('slim_stats', 'plugins', 'wp_'),
-            '`plugins` was retired in 4.8.4.1 and the manifest correctly does not declare it'
-        );
-    }
     public function test_failed_column_observation_is_not_a_healthy_schema(): void
     {
         $db = $this->db([], [], 'access denied');

@@ -141,6 +141,12 @@ class PurgeArchive
         $live    = self::presentColumns($db, $liveSuffix, $prefix, $declared);
         $archive = self::presentColumns($db, $pair['archive'], $prefix, $declared);
 
+        // `plugins` was retired in 4.8.4.1 and is in no manifest, but an older install still has it
+        // in both tables. Archive it with its row; naming it lost would pause retention there.
+        if ('slim_stats' === $liveSuffix && in_array('plugins', $live, true)) {
+            $declared[] = 'plugins';
+        }
+
         // array_intersect keeps the FIRST array's order, so declared order survives both steps
         // even though the tables report their own.
         $onLive = array_intersect($declared, $live);

@@ -11,5 +11,5 @@ rationale: C11's whole shape is that a second creator exists and nothing knows. 
          // keys and the saved db_indexes choice; schema reconciliation below owns indexes.
 +        wp_slimstat::$wpdb->query(sprintf('ALTER TABLE %sslim_stats ADD INDEX %sstats_resource_idx( resource( 20 ) )', $GLOBALS['wpdb']->prefix, $GLOBALS['wpdb']->prefix));
  
-         // --- Updates for version 4.8.4.1 ---
-         if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.4.1', '<')) {
+         // --- Updates for versions 4.8.2 and 4.8.4.1 ---
+         // Three columns those versions introduced. Only the ones the tables really lack are added:
