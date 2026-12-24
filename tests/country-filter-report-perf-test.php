@@ -1,0 +1,75 @@
+<?php
+// One country or one page selected: every report leaves the window's id range out. idx_country_dt (country, dt)
+// already reads only that country's rows of the window, and the range made MySQL give it up for the
+// primary key: 28 days of a 2M-pageview site read 299,424 rows instead of 59,922, and reports ran
+// up to 1.45x (standard layout) and 1.57x (compact) of 6.1.5. A page with a fifth of the traffic
+// lost its (resource, dt) index the same way at 90 days. MariaDB 10.11 gave up the searchterms index
+// too: 7 days of 150,000 pageviews read 38,357 rows instead of 6,620, four reports 1.27x to 1.71x.
+// Filters that cannot use an index of their own keep the range.
+// Runs the real window_ids() body against a recording database.
+declare(strict_types=1);
+namespace CountryFilter;
+require __DIR__ . '/lib/source-scan.php';
+
+class wpdb {}
+class wp_slimstat { public static $wpdb; public static function now() { return 1000; } }
+class NetworkMerge { public static function isMerging() { return false; } }
+class Schema
+{
+    public static function columns($suffix) { return ['id' => '', 'dt' => '', 'country' => '', 'resource' => '']; }
+    public static function tableEngine($db, $table) { return 'InnoDB'; }
+}
+class Query
+{
+    public static $reads = 0;
+    public static function select($c) { return new self(); }
+    public function from($t) { return $this; }
+    public function where(...$a) { return $this; }
+    public function whereRaw($c) { return $this; }
+    public function getRow() { ++self::$reads; return (object) ['first_id' => 10, 'last_id' => 20]; }
+}
+wp_slimstat::$wpdb = new wpdb();
+$GLOBALS['wpdb'] = (object) ['prefix' => 'wp_'];
+$body = \slimstat_function_body(file_get_contents(dirname(__DIR__) . '/admin/view/wp-slimstat-db.php'), 'window_ids');
+eval('namespace CountryFilter; class Db {
+    public static $filters_normalized = [], $window_ids = [];
+    public static function window_ids(string $sql, $from = null, $to = null): string {' . str_replace('\wpdb', 'wpdb', $body) . '}
+}');
+
+$range = 'id >= 10 AND id <= 20';
+foreach ([
+    ['one country has its own index', ['country' => ['equals', 'gb']], ''],
+    ['the same with a second filter', ['language' => ['equals', 'fa-ir'], 'country' => ['equals', 'gb']], ''],
+    ['one page has its own index', ['resource' => ['equals', '/home/']], ''],
+    ['the start of an address uses the same index', ['resource' => ['starts_with', '/blog/']], ''],
+    ['the start of a country code too', ['country' => ['starts_with', 'g']], ''],
+    ['one browser has its own index', ['browser' => ['equals', 'Firefox']], ''],
+    ['one search term has its own index', ['searchterms' => ['equals', 'shoes']], ''],
+    ['any search term as well', ['searchterms' => ['is_not_empty', '']], ''],
+    ['part of a search term uses no index', ['searchterms' => ['contains', 'shoe']], $range],
+    ['part of an address uses no index', ['resource' => ['contains', '/blog/']], $range],
+    ['one visitor has few rows', ['fingerprint' => ['equals', 'abc']], $range],
+    ['every country but one is most of the window', ['country' => ['is_not_equal_to', 'gb']], $range],
+    ['a filter on a column without a dated index', ['language' => ['equals', 'fa-ir']], $range],
+    ['no filter', [], $range],
+] as [$why, $columns, $expected]) {
+    Db::$window_ids = [];
+    Query::$reads = 0;
+    Db::$filters_normalized = ['utime' => ['start' => 100, 'end' => 200], 'columns' => $columns];
+    $ids = Db::window_ids('SELECT resource FROM t');
+    if ($expected !== $ids || ('' === $expected) !== (0 === Query::$reads)) {
+        fwrite(STDERR, "FAIL: {$why}: got '{$ids}' after " . Query::$reads . " lookups\n");
+        exit(1);
+    }
+}
+Db::$filters_normalized = ['utime' => ['start' => 100, 'end' => 200], 'columns' => []];
+foreach ([
+    ['rows with a search term have their own index', 'SELECT resource FROM t WHERE searchterms <> "_" AND searchterms <> "" AND searchterms IS NOT NULL', ''],
+    ['one choice among others uses no index', 'SELECT resource FROM t WHERE traffic_channel = "x" OR (traffic_channel IS NULL AND searchterms IS NOT NULL)', $range],
+] as [$why, $sql, $expected]) {
+    if ($expected !== ($ids = Db::window_ids($sql))) {
+        fwrite(STDERR, "FAIL: {$why}: got '{$ids}'\n");
+        exit(1);
+    }
+}
+echo "PASS: one country, page, browser or search term is read from its own index, other filters keep the id range\n";

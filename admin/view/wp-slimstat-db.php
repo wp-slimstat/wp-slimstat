@@ -344,10 +344,25 @@ class wp_slimstat_db
     {
         $from = (int) ($from ?? self::$filters_normalized['utime']['start'] ?? 0);
         $to   = (int) ($to ?? self::$filters_normalized['utime']['end'] ?? 0);
+        // As in fact_column_present(): without the autoloader (#325) or a wpdb handle, no range.
+        if ($from <= 0 || $to <= 0 || NetworkMerge::isMerging() || !class_exists(Schema::class) || !wp_slimstat::$wpdb instanceof \wpdb) {
+            return '';
+        }
+        // The indexes on these columns already find the few rows of one country, page, browser or search term;
+        // the range would replace them. The same goes for the reports that read only rows with a search term.
+        if (false !== strpos($sql, 'searchterms <> ""')) {
+            return '';
+        }
+        foreach (['country', 'resource', 'browser', 'searchterms'] as $column) {
+            $operator = self::$filters_normalized['columns'][$column][0] ?? '';
+            if (in_array($operator, ['equals', 'starts_with', 'is_not_empty'], true)) {
+                return '';
+            }
+        }
         $wide = array_diff(array_keys(Schema::columns('slim_stats')), [
             'id', 'dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height', 'country',
         ]);
-        if ($from <= 0 || $to <= 0 || NetworkMerge::isMerging() || !preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql)) {
+        if (!preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql)) {
             return '';
         }
 
@@ -357,10 +372,12 @@ class wp_slimstat_db
             self::$window_ids[$key] = '';
             // Only InnoDB stores rows in id order.
             if (0 === strcasecmp('InnoDB', Schema::tableEngine(wp_slimstat::$wpdb, $table))) {
-                // The subquery reads two index entries and ends the search when the window is the whole table.
+                // When the window holds more than half of the ids, reading by id can be slower than the plain
+                // query. The subquery sees that from four index entries and ends the search.
                 $edges = (array) Query::select('MIN(id) AS first_id, MAX(id) AS last_id')->from($table)
                     ->where('dt', 'BETWEEN', [$from, $to])
-                    ->whereRaw("(SELECT MIN(dt) < {$from} OR MAX(dt) > {$to} FROM {$table})")
+                    ->whereRaw("(SELECT 2 * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
+                        . " <= 2 * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id) FROM {$table})")
                     ->getRow();
                 if (!empty($edges['first_id'])) {
                     // Pageviews keep arriving in a window that has not ended.
@@ -388,6 +405,24 @@ class wp_slimstat_db
         $ids = self::window_ids($reads . ' ' . $where);
 
         return '' === $ids ? $where : '(' . $where . ') AND ' . $ids;
+    }
+
+    /**
+     * The same for a WHERE over `events te INNER JOIN stats t1 ON te.id = t1.id` filtered on t1.dt.
+     * An event shares its pageview's id, so the window's id range bounds the events read too:
+     * same rows, without reading every event ever recorded.
+     */
+    private static function events_in_window(string $where): string
+    {
+        // A filter picks pageviews, and the plain join starts from those few. The range would make it start
+        // from every event of the window.
+        if (!empty(self::$filters_normalized['columns'])) {
+            return $where;
+        }
+        // Any wide column: the join reads event rows no date index holds.
+        $ids = self::window_ids('t1.resource ' . $where);
+
+        return '' === $ids ? $where : '(' . $where . ') AND ' . preg_replace('/\bid\b/', 'te.id', $ids);
     }
 
     public static function get_combined_where($_where = '', $_column = '*', $_use_date_filters = true, $_slim_stats_table_alias = '', $where_params = null)
@@ -1728,11 +1763,13 @@ class wp_slimstat_db
 
     public static function get_recent_events()
     {
+        $where = self::events_in_window(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
+
         return self::get_results(
             "
 			SELECT te.*, t1.ip, t1.resource
 			FROM {$GLOBALS[ 'wpdb' ]->prefix}slim_events te INNER JOIN {$GLOBALS[ 'wpdb' ]->prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1') . '
+			WHERE " . $where . '
 			ORDER BY te.dt DESC',
             'te.*, t1.resource',
             'dt DESC'
@@ -2019,7 +2056,7 @@ class wp_slimstat_db
                 ->whereRaw(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
         }
 
-        $query->groupBy('te.notes')->orderBy('counthits DESC');
+        $query->groupBy('te.notes')->orderBy('counthits DESC, te.notes ASC');
 
         $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
         $query->limit($limit);
@@ -2354,8 +2391,7 @@ class wp_slimstat_db
             $results[6]['value']  = empty($results[1]['value']) ? 0 : number_format_i18n($results[5]['value'] / $results[1]['value']);
 
             $results[7]['metric']  = __('Avg Server Latency', 'wp-slimstat');
-            // Reads every stored pageview, and an all-time average barely moves in a day.
-            $results[7]['value']   = number_format_i18n(Query::select('AVG(server_latency)')->from($slim_stats_table)->where('server_latency', '!=', 0)->allowCaching(true, DAY_IN_SECONDS)->getVar());
+            $results[7]['value']   = number_format_i18n(Query::select('AVG(server_latency)')->from($slim_stats_table)->where('server_latency', '!=', 0)->getVar());
             $results[7]['tooltip'] = __('Latency is the amount of time it takes for the host server to receive and process a request for a page object. The amount of latency depends largely on how far away the user is from the server.', 'wp-slimstat');
 
             $results[1]['value'] = number_format_i18n($results[1]['value']);
@@ -2623,9 +2659,13 @@ class wp_slimstat_db
             $where_combined = self::and_extra_where($goal_where . ' AND ' . $filters_where, $extra_where);
 
             if ($is_event) {
-                $from = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
+                $from           = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
+                $where_combined = self::events_in_window($where_combined);
             } else {
                 $from = sprintf('%s t1', $table_stats);
+                // The unique count reads the visitor columns, and a contains-rule cannot use an
+                // index: without the window's id range both reads scan the whole table.
+                $where_combined = self::where_in_window($where_combined, 't1.fingerprint');
             }
 
             $total   = intval(wp_slimstat::$wpdb->get_var("SELECT COUNT(*) FROM $from WHERE $where_combined"));
@@ -2698,9 +2738,10 @@ class wp_slimstat_db
         // Same NULL-safe visitor identity as the goal numerator (count_unique_visitors)
         // so the conversion-rate denominator and numerator stay consistent. (#3)
         // The WHERE is built only past the cache check — it drives the query, not the key.
+        // The visitor columns are in no date index: the window's id range keeps the read to the window.
         $total = self::count_unique_visitors(
             sprintf('%s t1', $GLOBALS['wpdb']->prefix . 'slim_stats'),
-            self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where)
+            self::where_in_window(self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where), 't1.fingerprint')
         );
 
         if ($cacheable) {
@@ -3022,13 +3063,14 @@ class wp_slimstat_db
             $from_sql = $is_event
                 ? sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats)
                 : sprintf('%s t1', $table_stats);
+            $step_date_where = $is_event ? self::events_in_window($date_where) : $date_where;
 
             if ($step_index === 0) {
                 // Step 1: per-visitor MIN(dt) within the date window, carrying the row that
                 // achieved it.
                 $select_sql = sprintf(
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s WHERE %s AND %s GROUP BY vid",
-                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $date_where
+                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $step_date_where
                 );
             } else {
                 // Step N>1: JOIN temp_read and require the new row's dt at or after the
@@ -3049,7 +3091,7 @@ class wp_slimstat_db
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s INNER JOIN %s r ON r.vid = %s"
                         . " WHERE %s AND %s AND %s >= r.t%s GROUP BY vid",
                     $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $temp_read, $visitor_id,
-                    $step_where, $date_where, $dt_expr, $exclude_prev
+                    $step_where, $step_date_where, $dt_expr, $exclude_prev
                 );
             }
 

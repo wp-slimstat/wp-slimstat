@@ -96,6 +96,12 @@ class AcquisitionReport
             // Raw report consumers (including Pro author emails) supply an extra SQL scope.
             $query->whereRaw($args['where']);
         }
+        // The window's id range: the same rows, without reading every pageview ever stored
+        // ('' when it would not help: whole table, MyISAM, network merge).
+        $ids = \wp_slimstat_db::window_ids($query->getSqlQuery());
+        if ('' !== $ids) {
+            $query->whereRaw($ids);
+        }
         if (!NetworkMerge::isMerging()) {
             $query->limit($limit);
         }

@@ -41,6 +41,8 @@ add_filter('query', $capture);
 add_action('setted_transient', $remember);
 try {
     $run("CREATE TABLE {$table} LIKE {$source}");
+    // Older pageviews, so that the window is less than half of the table.
+    for ($i = 0; $i < 200; $i++) { $check(false !== $db->insert($table, $row($i, $start - 20 * DAY_IN_SECONDS + $i)), 'Insert older pageview'); }
     // Late imports put old dates behind new ids, on both sides of the window.
     foreach ([-3, 0, 1, 2, 9, 4, 5, -8, 3, 12] as $block => $day) {
         for ($i = 0; $i < 12; $i++) { $check(false !== $db->insert($table, $row($block + $i, $start + $day * DAY_IN_SECONDS + $i)), 'Insert fixture'); }
@@ -95,7 +97,14 @@ try {
     $none($start, $end, 'A network report covers more than one table');
     remove_filter('slimstat_network_merge_active', '__return_true');
     $none($start - 30 * DAY_IN_SECONDS, $now + 60, 'The whole history has no range');
+    $most = $start - 20 * DAY_IN_SECONDS;
+    $none($most + 40, $now + 60, 'Most of the history has no range');
+    $memo->setValue(null, []);
+    $check(0 === strpos(wp_slimstat_db::window_ids('resource', $most, $most + 99), 'id >= 1 AND id <= 100'), 'A window that ended long ago keeps its range');
     $none($start + 6 * DAY_IN_SECONDS, $start + 7 * DAY_IN_SECONDS, 'An empty window has no range');
+    wp_slimstat_db::$filters_normalized['columns'] = ['country'=>['equals', 'ir']];
+    $none($start, $end, 'One country is read from its own index');
+    wp_slimstat_db::$filters_normalized['columns'] = [];
     $run("ALTER TABLE {$table} ENGINE=MyISAM");
     $none($start, $end, 'MyISAM does not store rows in id order');
     echo "PASS: {$checks} checks, reports read only the selected dates and answer the same\n";
