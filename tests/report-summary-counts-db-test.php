@@ -195,12 +195,18 @@ try {
 
     // A new request can reuse the same end second while tracking inserts arrive.
     $summaries = static function () {
+        // Every request starts with init(). Only then may the id range of an ended window be read again.
+        $selected = wp_slimstat_db::$filters_normalized;
+        if ($selected['utime']['end'] < wp_slimstat::now()) { wp_slimstat_db::init(); }
+        wp_slimstat_db::$filters_normalized = $selected;
         wp_slimstat_db::$pageviews = wp_slimstat_db::count_records();
         return [wp_slimstat_db::get_visitors_summary(), wp_slimstat_db::get_traffic_sources_summary(), wp_slimstat_db::get_overview_summary()];
     };
-    foreach ([$now, $start] as $i => $from) {
+    // Each start once while the window is open and once after its last second has passed.
+    foreach ([[$now, $now + HOUR_IN_SECONDS], [$start, $now + HOUR_IN_SECONDS], [$now, $now], [$start, $now]] as $i => [$from, $to]) {
+        while ($to === $now && wp_slimstat::now() <= $now) { usleep(50000); }
         $clear();
-        wp_slimstat_db::$filters_normalized['utime'] = ['start' => $from, 'end' => $now];
+        wp_slimstat_db::$filters_normalized['utime'] = ['start' => $from, 'end' => $to];
         wp_slimstat_db::$filters_normalized['columns'] = [];
         $before = $summaries();
         $row = ['dt' => $now, 'visit_id' => 999 + $i, 'ip' => '192.0.2.' . (98 + $i), 'browser_type' => 0,
@@ -215,6 +221,8 @@ try {
         $after = $summaries();
         $clear();
         $check($after === $summaries(), 'Live/mixed bounce numerators update when a visit stops bouncing');
+        // Keep each window small: an id range is only used when it covers less than half of the table.
+        $check(2 === $db->delete($table, ['visit_id' => $row['visit_id']]), 'Remove the live visitor again');
     }
     // The current-search metric remains live even when the report range is historical.
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 6];
