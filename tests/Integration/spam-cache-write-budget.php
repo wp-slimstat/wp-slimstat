@@ -12,7 +12,9 @@ $settings = wp_slimstat::$settings;
 $server = $_SERVER; $cookies = $_COOKIE; $get = $_GET; $user = get_current_user_id();
 $ids = []; $writes = []; $comment = 0;
 $check = static function ($ok, $message) { if (!$ok) { throw new RuntimeException($message); } };
-$capture = static function ($sql) use (&$writes) {
+$scans = 0;
+$capture = static function ($sql) use (&$writes, &$scans) {
+    if (false !== strpos($sql, 'comment_author_IP') && 0 === stripos(ltrim($sql), 'SELECT')) { ++$scans; }
     if (preg_match('/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i', $sql) && false !== strpos($sql, 'slimstat_spam_')) { $writes[] = $sql; }
     return $sql;
 };
@@ -36,12 +38,16 @@ try {
         'comment_author_IP' => '198.18.1.9', 'comment_approved' => 'spam', 'comment_content' => 'Synthetic test only']);
     $check($comment > 0, 'Cannot seed spam exclusion');
     add_filter('query', $capture);
-    foreach (['198.18.1.1', '198.18.1.2', '198.18.1.3', '198.18.1.1', '198.18.1.9'] as $ip) {
+    // Only visitors with WordPress's comment cookie are looked up; the last ordinary visitor has commented too.
+    foreach (['198.18.1.1', '198.18.1.2', '198.18.1.3', '198.18.1.1', '198.18.1.9'] as $i => $ip) {
+        $_COOKIE = $i < 3 ? [] : ['comment_author_' . COOKIEHASH => 'Synthetic commenter'];
+        $scans = 0;
         wp_cache_flush(); // A new default-cache request cannot reuse the previous request's answer.
         $_SERVER['REMOTE_ADDR'] = $ip;
         wp_slimstat::set_stat(['dt' => time(), 'notes' => [], 'resource' => '/spam-cache-budget', 'content_type' => 'post']);
         wp_slimstat::set_data_js([]);
         $id = Processor::process();
+        $check(($i < 3 ? 0 : 1) === $scans, 'Unexpected number of comment scans for visitor ' . $i . ': ' . $scans);
         if ('198.18.1.9' === $ip) { $check(-317 === $id, 'Known spammer was not rejected'); }
         else { $check(is_numeric($id) && $id > 0, 'Ordinary visitor was not accepted: ' . (string) $id); $ids[] = (int) $id; }
     }

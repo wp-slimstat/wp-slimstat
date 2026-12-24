@@ -324,6 +324,7 @@ towb_assert('GeoIP debug still refreshes each second', count(towb_writes_to('sli
 // Execute the actual guard, stopping before the unrelated geolocation/session pipeline.
 require_once __DIR__ . '/../src/Utils/Query.php';
 if (!defined('MINUTE_IN_SECONDS')) { define('MINUTE_IN_SECONDS', 60); }
+if (!defined('COOKIEHASH')) { define('COOKIEHASH', 'test'); }
 $processor = file_get_contents(__DIR__ . '/../src/Tracker/Processor.php');
 $begin = strpos($processor, '// Keep the spam exclusion');
 $end = false === $begin ? false : strpos($processor, '$stat[\'language\'] =', $begin);
@@ -356,11 +357,14 @@ $GLOBALS['wpdb'] = new class {
     }
 };
 $runSpamGuard = static function (string $originalIpForGeo) use ($guard) {
-    $user = (object) ['ID' => 0];
+    $user = (object) ['ID' => 0]; $piiAllowed = true;
     return eval('namespace SlimStat\\Tracker; use SlimStat\\Utils\\Query;' . $guard);
 };
 towb_reset();
 wp_slimstat::$settings += ['ignore_spammers' => 'on', 'secret' => 'synthetic-spam-test-secret'];
+// Most visitors never commented: they must not even reach the lookup. Everyone below has the comment cookie.
+towb_assert('visitor without a comment cookie costs no comment lookup', null === $runSpamGuard('192.0.2.9') && 0 === $GLOBALS['wpdb']->reads);
+$_COOKIE['comment_author_' . COOKIEHASH] = 'Synthetic commenter';
 foreach (['192.0.2.1', '192.0.2.2', '192.0.2.3', '192.0.2.1'] as $ip) {
     // WordPress's default object cache does not survive the next request.
     $GLOBALS['_towb_spam_cache'] = [];

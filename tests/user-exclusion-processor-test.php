@@ -290,8 +290,14 @@ $processor = file_get_contents(dirname(__DIR__) . '/src/Tracker/Processor.php');
 $start = strpos($processor, '        // Keep the spam exclusion');
 $end = strpos($processor, "        \$stat['language']", $start);
 assert_true(false !== $start && false !== $end, 'actual spam branch located');
-eval('namespace SlimstatPrivacySpam; use \\SpamFixtureQuery as Query; use \\SpamFixtureUtils as Utils; function run($originalIpForGeo) { $user = (object) ["ID" => 0]; ' . substr($processor, $start, $end - $start) . ' return 1; }');
+eval('namespace SlimstatPrivacySpam; use \\SpamFixtureQuery as Query; use \\SpamFixtureUtils as Utils; function run($originalIpForGeo, $piiAllowed = true) { $user = (object) ["ID" => 0]; ' . substr($processor, $start, $end - $start) . ' return 1; }');
 wp_slimstat::$settings = ['ignore_spammers' => 'on', 'secret' => 'fixture-secret'];
+defined('COOKIEHASH') || define('COOKIEHASH', 'test');
+// comment_author_IP has no index, so only visitors WordPress remembers as commenters may cost a scan (as in 6.1.5).
+$db->match = 123; $_COOKIE = [];
+assert_true(1 === \SlimstatPrivacySpam\run('198.51.100.7') && 0 === $db->calls, 'a visitor who never commented costs no spam scan');
+$_COOKIE['comment_author_' . COOKIEHASH] = 'Synthetic commenter';
+assert_true(1 === \SlimstatPrivacySpam\run('198.51.100.7', false) && 0 === $db->calls, 'the comment cookie is not used without consent');
 foreach ([null, 123] as $match) {
     $db->match = $match; $db->calls = 0; $GLOBALS['spam_cache'] = [];
     for ($i = 0; $i < 3; $i++) { assert_true(($match ? 317 : 1) === \SlimstatPrivacySpam\run('198.51.100.7'), 'cached spam exclusion preserves outcome'); }
@@ -303,4 +309,4 @@ foreach ([null, 123] as $match) {
 $db->last_error = 'lookup failed'; $GLOBALS['spam_cache'] = [];
 \SlimstatPrivacySpam\run('198.51.100.7');
 assert_true([] === $GLOBALS['spam_cache'], 'failed database lookup is not cached');
-echo "PASS: spam exclusion caches hits/misses for five minutes, avoids raw-IP keys and retries lookup errors\n";
+echo "PASS: spam exclusion scans only for known commenters, caches hits/misses for five minutes, avoids raw-IP keys and retries lookup errors\n";

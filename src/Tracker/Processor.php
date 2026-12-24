@@ -359,7 +359,9 @@ class Processor
         }
 
         // Keep the spam exclusion without importing comment identities into analytics.
-        if (empty($user->ID) && 'on' === (\wp_slimstat::$settings['ignore_spammers'] ?? 'off')) {
+        // Only for visitors WordPress remembers as commenters: comment_author_IP has no index, so a lookup
+        // reads every spam comment and would slow down each pageview on sites with a large spam queue.
+        if (empty($user->ID) && $piiAllowed && isset($_COOKIE['comment_author_' . COOKIEHASH]) && 'on' === (\wp_slimstat::$settings['ignore_spammers'] ?? 'off')) {
             $spam_key = 'slimstat_spam_' . hash_hmac('sha256', $originalIpForGeo, \wp_slimstat::$settings['secret']);
             // Request-local unless the site already has a persistent object cache.
             // Transients would create two wp_options rows for each new visitor IP.
