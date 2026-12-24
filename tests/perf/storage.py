@@ -51,11 +51,12 @@ def measure(layout):
     """, layout, cwd=HERE.parents[1])
     sql("CREATE DATABASE fixture; USE fixture;" + ddl)
     if args.compact:
+        # Schema::COMPACT_OPTIONS: both tables use page compression (zlib) on 16 KiB pages, no KEY_BLOCK_SIZE.
         verified = sql("SELECT zip_page_size FROM information_schema.innodb_tablespaces WHERE name LIKE 'fixture/%' ORDER BY name")
-        check(verified.split() == (["4096", "0"] if layout == "compact" else ["0", "0"]), "unexpected physical layout")
-        zlib = sql("SELECT create_options LIKE '%zlib%' FROM information_schema.tables "
-                   "WHERE table_schema='fixture' AND table_name='wp_slim_stats'")
-        check(zlib == ("1" if layout == "compact" else "0"), "unexpected pageview compression")
+        check(verified.split() == ["0", "0"], "unexpected physical layout")
+        zlib = sql("SELECT GROUP_CONCAT(create_options LIKE '%zlib%' ORDER BY table_name) FROM information_schema.tables "
+                   "WHERE table_schema='fixture' AND table_name IN ('wp_slim_events','wp_slim_stats')")
+        check(zlib == ("1,1" if layout == "compact" else "0,0"), "unexpected page compression")
     started = time.monotonic()
     for i in range(0, args.rows, 10000):
         sql("USE fixture;" + batch.format(i=i, start=i+1, stop=i+10000, end=args.rows, nums=nums))
@@ -76,10 +77,11 @@ def measure(layout):
                    "SUM(content_type='download') FROM wp_slim_stats")
     check(len(coverage.split()) == 8 and all(int(n) > 0 for n in coverage.split()),
           "fixture leaves reports unexercised")
-    unit = "IF(table_name='wp_slim_events',4096,@@innodb_page_size)" if layout == "compact" else "@@innodb_page_size"
-    sizes = sql(f"SELECT table_name,index_name,stat_value*{unit} "
+    sizes = sql("SELECT table_name,index_name,stat_value*@@innodb_page_size "
                 "FROM mysql.innodb_index_stats WHERE database_name='fixture' "
                 "AND stat_name='size' ORDER BY 1,2").splitlines()
+    # compact 13 = wp_slim_stats: PRIMARY, the 3 of Schema::COMPACT_INDEXES and the 6 indexes not in
+    # COMPACT_OMISSIONS; wp_slim_events: PRIMARY, idx_compact_events and the foreign key's index on id.
     check(len(sizes) == {"baseline": 20, "candidate": 18, "compact": 13}[layout], "incomplete index statistics")
     data = sum(int(line.split()[2]) for line in sizes if line.split()[1] == "PRIMARY")
     total = sum(int(line.split()[2]) for line in sizes)
