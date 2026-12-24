@@ -160,6 +160,25 @@ final class MigrationEngineTest extends TestCase
         try { $e->advance(); self::fail('missing failure'); } catch (PDOException $x) {}
         self::assertSame('rolling_back',$e->status()['phase'],'only a copy that is not in use may be thrown away');
     }
+    public function testTheCopyStopsBeforeTheDiskIsFull(): void {
+        foreach (['preparing'=>0,'copying'=>1,'verifying'=>2] as $phase=>$steps) {
+            $free=MigrationEngine::RESERVE; $d=new TestDriver();
+            $e=new MigrationEngine($d,new MemoryJournal(),null,static function () use (&$free): ?int { return $free; });
+            $e->start(['rollback_days'=>7]);
+            for ($i=0;$i<$steps;++$i) { $e->advance(); }
+            self::assertSame($phase,$e->status()['phase']);
+            $done=count($d->calls); --$free;
+            $s=$e->advance();
+            self::assertSame(['cancelling','space',null],[$s['phase'],$s['cancelled_for'],$s['intent']]);
+            self::assertCount($done,$d->calls,'nothing more is written');
+            self::assertSame('cancelled',$e->advance()['phase']);
+        }
+        $free=null; $e->start(['rollback_days'=>7]);
+        for ($i=0;$i<4;++$i) { $e->advance(); }
+        self::assertSame('active',$e->status()['phase'],'a disk that cannot be measured does not stop the work');
+        $free=0; $e->rollback();
+        self::assertSame('rolled_back',$e->advance()['phase'],'a copy in use is never thrown away');
+    }
     public function testARowThatDiffersStopsAtOnceAndNeedsAPerson(): void {
         foreach ([MigrationDriver::CHANGED=>'changed',MigrationDriver::MISMATCH=>'mismatch'] as $code=>$word) {
             [$e,$d]=$this->fixture(); $e->start(['rollback_days'=>7]); $d->error=new RuntimeException('differs',$code);
@@ -221,5 +240,14 @@ final class MigrationEngineTest extends TestCase
         self::assertSame(125,MigrationEngine::nextBatch(100,0.01));
         self::assertSame(1,MigrationEngine::nextBatch(1,10));
         self::assertSame(1000,MigrationEngine::nextBatch(1000,0));
+    }
+    public function testSmallBatchGrowsBackAfterFastSteps(): void {
+        // A repair halves the batch; once at 1-3 rounding down kept it there for the rest of the run.
+        foreach ([1,2,3] as $batch) {
+            self::assertGreaterThan($batch,MigrationEngine::nextBatch($batch,0.01));
+        }
+        $batch = 1;
+        for ($i = 0; $i < 40; $i++) { $batch = MigrationEngine::nextBatch($batch,0.01); }
+        self::assertSame(1000,$batch);
     }
 }

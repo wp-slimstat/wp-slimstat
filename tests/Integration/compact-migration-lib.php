@@ -33,13 +33,18 @@ function plainLayout(): callable {
         return $standard ? $ddl : $ddl . ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4';
     };
 }
-function slimstatEngine(PDO $db, string $prefix, ?callable $clock = null): MigrationEngine {
+function slimstatEngine(PDO $db, string $prefix, ?callable $clock = null, ?callable $space = null): MigrationEngine {
     $tables = array_map(static function (string $suffix) use ($prefix): string { return $prefix . $suffix; }, GROUP);
     $layout = static function (string $table, string $ddl, bool $standard) use ($prefix): string {
         $suffix = substr($table, strlen($prefix));
         return $standard ? Schema::standardTableSql($suffix, $prefix, $ddl) : Schema::compactTableSql($suffix, $prefix, $ddl);
     };
-    return new MigrationEngine(new MySqlGroupDriver($db, $tables, $layout), new MySqlJournal($db, $prefix . 'slim_storage_journal'), $clock);
+    return new MigrationEngine(new MySqlGroupDriver($db, $tables, $layout), new MySqlJournal($db, $prefix . 'slim_storage_journal'), $clock, $space ?? freeSpace());
+}
+/** Measures the disk like SiteStorage does when the database runs on the same machine; needs a command that prints `df -Pk`. */
+function freeSpace(): ?callable {
+    $command = getenv('SLIMSTAT_COMPACT_DF');
+    return $command ? static function () use ($command): int { return 1024 * (int) preg_split('/\s+/', trim((string) shell_exec($command . ' | tail -1')))[3]; } : null;
 }
 function createSlimstat(PDO $db, string $prefix): void {
     foreach (Schema::creationOrder() as $suffix) { $db->exec(Schema::createTableSql($suffix, $prefix, 'utf8mb4_unicode_ci')); }

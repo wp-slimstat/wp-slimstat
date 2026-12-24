@@ -42,7 +42,17 @@ final class MigrationEngine {
 	 * @var callable
 	 */
 	private $clock;
-	private const NEXT = array(
+	/**
+	 * Free bytes on the database's disk, or null when they cannot be measured.
+	 *
+	 * @var callable|null
+	 */
+	private $space;
+	/**
+	 * Free space a copy never uses. MySQL itself stops when a compressed table meets a full disk.
+	 */
+	public const RESERVE = 67108864;
+	private const NEXT    = array(
 		'preparing'    => 'copying',
 		'copying'      => 'verifying',
 		'verifying'    => 'cutting_over',
@@ -51,7 +61,8 @@ final class MigrationEngine {
 		'cancelling'   => 'cancelled',
 		'cleaning'     => 'complete',
 	);
-	private const OP   = array(
+	private const COPYING = array( 'preparing', 'copying', 'verifying' );
+	private const OP      = array(
 		'preparing'    => 'prepare',
 		'copying'      => 'copy',
 		'verifying'    => 'verify',
@@ -66,9 +77,10 @@ final class MigrationEngine {
 	 * @param MigrationDriver $driver Bounded physical migration driver.
 	 * @param Journal         $journal Durable journal for the same database session.
 	 * @param callable|null   $clock Unix timestamp provider, or null to use the system clock.
+	 * @param callable|null   $space Free bytes on the database's disk, or null for each time it cannot measure them.
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
-	public function __construct( MigrationDriver $driver, Journal $journal, ?callable $clock = null ) {
+	public function __construct( MigrationDriver $driver, Journal $journal, ?callable $clock = null, ?callable $space = null ) {
 		if ( $driver instanceof ConnectionBound || $journal instanceof ConnectionBound ) {
 			if ( ! $driver instanceof ConnectionBound || ! $journal instanceof ConnectionBound || $driver->connection() !== $journal->connection() ) {
 				throw new RuntimeException( 'The migration driver and journal must share one dedicated database connection.' );
@@ -76,6 +88,7 @@ final class MigrationEngine {
 		}
 		$this->driver  = $driver;
 		$this->journal = $journal;
+		$this->space   = $space;
 		$this->clock   = $clock ?? static function (): int {
 			return time();
 		};
@@ -169,6 +182,10 @@ final class MigrationEngine {
 				if ( null !== $s['intent'] ) {
 					throw new RuntimeException( 'Interrupted step: run repair before continuing.' );
 				}
+				$free = $this->space && in_array( $phase, self::COPYING, true ) ? ( $this->space )() : null;
+				if ( null !== $free && $free < self::RESERVE ) {
+					return $this->giveSpaceBack( $s );
+				}
 				$s['intent']   = self::OP[ $phase ];
 				$s['attempts'] = ( $s['attempts'] ?? 0 ) + 1;
 				$this->save( $s );
@@ -193,13 +210,8 @@ final class MigrationEngine {
 					return $this->save( $s );
 				} catch ( Throwable $e ) {
 					$s['last_error'] = self::reason( $e );
-					if ( 'space' === $s['last_error'] && in_array( $phase, array( 'preparing', 'copying', 'verifying' ), true ) ) {
-						// A full disk stops the whole site. Give the space back at once; nothing was switched.
-						$s['phase']         = 'cancelling';
-						$s['cancelled_for'] = 'space';
-						$s['intent']        = null;
-						$s['attempts']      = 0;
-						return $this->save( $s );
+					if ( 'space' === $s['last_error'] && in_array( $phase, self::COPYING, true ) ) {
+						return $this->giveSpaceBack( $s );
 					}
 					if ( in_array( $s['last_error'], array( 'changed', 'mismatch' ), true ) ) {
 						$s['attempts'] = self::ATTEMPTS; // Trying again cannot help; a person decides.
@@ -208,6 +220,23 @@ final class MigrationEngine {
 					throw $e;
 				}
 			}
+		);
+	}
+	/**
+	 * Drop the unfinished copy at once: a full disk stops the whole site, and nothing was switched.
+	 *
+	 * @param array $s Current state.
+	 * @return array Saved state.
+	 */
+	private function giveSpaceBack( array $s ): array {
+		return $this->save(
+			array(
+				'phase'         => 'cancelling',
+				'cancelled_for' => 'space',
+				'last_error'    => 'space',
+				'intent'        => null,
+				'attempts'      => 0,
+			) + $s
 		);
 	}
 	/**
@@ -248,7 +277,8 @@ final class MigrationEngine {
 	 */
 	public static function nextBatch( int $current, float $seconds ): int {
 		$factor = $seconds > 0.25 ? 0.5 : ( $seconds < 0.1 ? 1.25 : 1.0 );
-		return max( 1, min( 1000, (int) floor( $current * $factor ) ) );
+		// Round up: rounding down left a batch of 1-3 stuck there, as 3 * 1.25 still rounds to 3.
+		return max( 1, min( 1000, (int) ceil( $current * $factor ) ) );
 	}
 	/**
 	 * Pause preparation, copying or verification without disabling capture.
@@ -256,7 +286,7 @@ final class MigrationEngine {
 	 * @return array Operation result or validated state.
 	 */
 	public function pause(): array {
-		return $this->transition( 'paused', array( 'preparing', 'copying', 'verifying' ), true );
+		return $this->transition( 'paused', self::COPYING, true );
 	}
 	/**
 	 * Restore the phase saved by an explicit pause.

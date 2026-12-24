@@ -2349,6 +2349,9 @@ class wp_slimstat
                 self::walk_pending_activation_sites();
             } else {
                 wp_slimstat_admin::init_environment();
+                // Deactivation cleared the storage event; an open conversion must not wait for someone to open a SlimStat screen.
+                // ponytail: single site only; network activation leaves each subsite to its own screen reminder.
+                \SlimStat\StorageOptimization\SiteStorage::wake();
             }
         } catch (\Throwable $e) {
             // Fail soft, for the same reason update_tables_and_options() does. This runs

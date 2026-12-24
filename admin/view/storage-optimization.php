@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 use SlimStat\Services\Admin\StorageOptimization;
+use SlimStat\StorageOptimization\SiteStorage;
 $slimstat_storage_notices = array(
 	'updated'               => array( 'success', __( 'Done.', 'wp-slimstat' ) ),
 	'forbidden'             => array( 'error', __( 'You are not allowed to change this.', 'wp-slimstat' ) ),
@@ -47,7 +48,9 @@ $slimstat_storage_check   = $model['check'];
 ?>
 <div class="wrap">
 	<h1><?php esc_html_e( 'Storage optimization', 'wp-slimstat' ); ?></h1>
-	<p><?php esc_html_e( 'SlimStat can store the same analytics in much less disk space. This is optional. No visits, reports or settings are removed, and you can go back.', 'wp-slimstat' ); ?></p>
+	<?php if ( SiteStorage::offered() ) : ?>
+		<p><?php esc_html_e( 'SlimStat can store the same analytics in much less disk space. This is optional. No visits, reports or settings are removed, and you can go back.', 'wp-slimstat' ); ?></p>
+	<?php endif; ?>
 	<?php if ( isset( $slimstat_storage_notices[ $model['notice'] ] ) ) : ?>
 		<div class="notice notice-<?php echo esc_attr( $slimstat_storage_notices[ $model['notice'] ][0] ); ?>" role="status"><p><?php echo esc_html( $slimstat_storage_notices[ $model['notice'] ][1] ); ?></p></div>
 	<?php endif; ?>
@@ -93,7 +96,7 @@ $slimstat_storage_check   = $model['check'];
 				sprintf(
 					$model['compact']
 						/* translators: %s: size such as 1.2 GB. */
-						? __( 'The database reports %s for SlimStat, but it does not subtract what compression saves. Your host sees the real, smaller size.', 'wp-slimstat' )
+						? __( 'The database reports %s for SlimStat, but it does not subtract what compression saves. Your host sees the real size, which is usually smaller.', 'wp-slimstat' )
 						/* translators: %s: size such as 1.2 GB. */
 						: __( 'SlimStat uses about %s in the database now.', 'wp-slimstat' ),
 					size_format( $model['size'], 1 )
@@ -104,7 +107,7 @@ $slimstat_storage_check   = $model['check'];
 				<?php
 				// ponytail: a fixed range from measured data sets; a sample of the site's own rows would narrow it.
 				/* translators: 1: smallest expected size, 2: largest expected size. */
-				echo esc_html( sprintf( __( 'With the smaller layout, expect about %1$s to %2$s. The real size depends on your data, and very small sites save little or nothing.', 'wp-slimstat' ), size_format( 0.28 * $model['size'], 1 ), size_format( 0.45 * $model['size'], 1 ) ) );
+				echo esc_html( sprintf( __( 'With the smaller layout, typical sites need about %1$s to %2$s. The real size depends on your data: very small sites save little or nothing, and data that is already compressed or encrypted saves less.', 'wp-slimstat' ), size_format( (int) round( 0.28 * $model['size'] ), 1 ), size_format( (int) round( 0.45 * $model['size'] ), 1 ) ) );
 				?>
 			<?php endif; ?>
 		</p>
@@ -120,6 +123,8 @@ $slimstat_storage_check   = $model['check'];
 						/* translators: %s: size such as 1.2 GB. */
 						: sprintf( __( 'Free space on its disk now: %s.', 'wp-slimstat' ), size_format( $slimstat_storage_check['available_bytes'], 1 ) )
 				);
+				echo ' ';
+				esc_html_e( 'Always keep some space free, also after the switch: with the smaller layout, a completely full disk can stop the whole database server until there is space again.', 'wp-slimstat' );
 				?>
 			</p>
 		<?php endif; ?>

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // What different hosts allow. The runner picks the case that belongs to the server it started.
 require __DIR__ . '/compact-migration-lib.php';
+use SlimStat\StorageOptimization\MigrationEngine;
 use SlimStat\StorageOptimization\MySqlPrimitives;
 
 $db = connect();
@@ -22,7 +23,7 @@ switch ($argv[1] ?? '') {
             $db->exec("REVOKE $right $on FROM site@'%'");
             check($reasons() === ['permissions'], 'missing right found before anything starts: ' . $right);
             $db->exec("GRANT $right $on TO site@'%'");
-            foreach ($db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,12)='slimcompact_'")->fetchAll(PDO::FETCH_COLUMN) as $table) {
+            foreach ($db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND LEFT(TABLE_NAME,12)='slimcompact_' ORDER BY TABLE_NAME DESC")->fetchAll(PDO::FETCH_COLUMN) as $table) { // Children first.
                 check($right === 'DROP', 'only an account without DROP leaves its empty test tables');
                 $db->exec("DROP TABLE `$table`");
             }
@@ -57,6 +58,8 @@ switch ($argv[1] ?? '') {
         check((new MySqlPrimitives($db))->probe() === 'compression', 'an ineffective format is found before anything starts');
         break;
     case 'full-disk':
+        // Only where the disk can be measured. Elsewhere MySQL itself may abort first; see "Free disk space" in the README.
+        check(freeSpace() !== null, 'the runner says how to measure the disk');
         createSlimstat($db, 'full_');
         $q = $db->prepare('INSERT INTO full_slim_stats (resource,referer,dt) VALUES (?,?,?)');
         for ($i = 0; $i < 60; ++$i) {
@@ -67,9 +70,13 @@ switch ($argv[1] ?? '') {
         $before = $db->query('SELECT COUNT(*), SUM(CRC32(CONCAT(id,resource,referer))) FROM full_slim_stats')->fetch(PDO::FETCH_NUM);
         $e = slimstatEngine($db, 'full_');
         $e->start(evidence());
-        runTo($e, 'cancelled', 2000);
+        runTo($e, 'copying');
+        runTo($e, 'cancelling', 2000);
+        check($e->status()['completed_rows'] > 1000, 'the disk got too full while copying, not before');
+        runTo($e, 'cancelled');
         check($e->status()['cancelled_for'] === 'space', 'the person can be told why');
         check(leftovers($db) === 0, 'the space is given back at once');
+        check((freeSpace())() >= MigrationEngine::RESERVE, 'and is there again');
         check($before === $db->query('SELECT COUNT(*), SUM(CRC32(CONCAT(id,resource,referer))) FROM full_slim_stats')->fetch(PDO::FETCH_NUM), 'live data untouched');
         $q->execute(['/tracking', '/continues', 1]);
         break;

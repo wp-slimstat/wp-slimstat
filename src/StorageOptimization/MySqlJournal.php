@@ -90,7 +90,7 @@ final class MySqlJournal implements Journal, ConnectionBound {
 	 * Create the journal only after explicit authorized preflight.
 	 */
 	public function install(): void {
-		$this->db->exec( "CREATE TABLE {$this->table} (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, state LONGTEXT NOT NULL) ENGINE=InnoDB" );
+		$this->db->exec( "CREATE TABLE {$this->table} (id TINYINT UNSIGNED NOT NULL PRIMARY KEY, state LONGTEXT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin" );
 	}
 	/**
 	 * Acquire the database-wide migration mutex.
@@ -104,6 +104,7 @@ final class MySqlJournal implements Journal, ConnectionBound {
 		$q = $this->db->prepare( 'SELECT GET_LOCK(?, ' . $this->wait . ')' );
 		$q->execute( array( $this->lock ) );
 		if ( '1' !== (string) $q->fetchColumn() ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'Another migration operation is running.', self::BUSY );
 		}
 		$this->held = true;

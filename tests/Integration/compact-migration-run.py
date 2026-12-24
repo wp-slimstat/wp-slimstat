@@ -14,7 +14,7 @@ SERVERS = [
     ([], [], [['slimstat']]),
     ([], [], [['traffic']]),
     ([], ['--innodb-page-size=4096'], [['hosts', 'no-compression']]),
-    (['--tmpfs', '/var/lib/mysql:size=260m'], ['--skip-log-bin', '--innodb-redo-log-capacity=16777216'], [['hosts', 'full-disk']]),
+    (['--tmpfs', '/var/lib/mysql:size=320m'], ['--skip-log-bin', '--innodb-redo-log-capacity=16777216'], [['hosts', 'full-disk']]),
 ]
 
 
@@ -43,7 +43,8 @@ def serve(server):
         for script, *case in scripts:
             database = 'compact_test_' + secrets.token_hex(6)
             subprocess.run([*client, 'CREATE DATABASE ' + database], check=True, stderr=subprocess.DEVNULL)
-            env = dict(os.environ, SLIMSTAT_COMPACT_DISPOSABLE='1', SLIMSTAT_COMPACT_DATABASE=database, SLIMSTAT_COMPACT_PORT=port)
+            env = dict(os.environ, SLIMSTAT_COMPACT_DISPOSABLE='1', SLIMSTAT_COMPACT_DATABASE=database, SLIMSTAT_COMPACT_PORT=port,
+                       **({'SLIMSTAT_COMPACT_DF': f'docker exec {name} df -Pk /var/lib/mysql'} if case == ['full-disk'] else {}))
             done = subprocess.run(['php', '-d', 'display_errors=stderr', '-d', 'log_errors=0', '-d', 'memory_limit=512M', str(HERE / f'compact-migration-{script}.php'), *case],
                                   env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
             rows.append((' '.join([script, *case]), done.returncode, done.stdout))

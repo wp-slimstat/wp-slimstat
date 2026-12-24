@@ -76,7 +76,8 @@ final class StorageOptimization {
 	 * Add the screen for people who may change settings.
 	 */
 	public function registerPage(): void {
-		if ( ! self::allowed() ) {
+		// phpcs:ignore WordPress.Security.NonceVerification -- Only compared with the name of this screen.
+		if ( ! self::allowed() || ( ! SiteStorage::offered() && self::ACTION !== self::input( $_GET, 'page' ) ) ) {
 			return;
 		}
 		$parent = empty( \wp_slimstat_admin::$main_menu_slug ) ? 'slimview1' : \wp_slimstat_admin::$main_menu_slug;
@@ -118,13 +119,13 @@ final class StorageOptimization {
 				'copied' => __( 'Copied', 'wp-slimstat' ),
 			)
 		);
-		// phpcs:disable WordPress.Security.NonceVerification -- perform() verifies the nonce; the message key is only compared with a fixed list.
+		// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- perform() verifies the nonce; the method and the message key are only compared with fixed values.
 		if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			$this->notice = self::input( $_GET, 'storage_result' );
 			return;
 		}
 		$result = $this->perform( $_POST, 'POST' );
-		// phpcs:enable WordPress.Security.NonceVerification
+		// phpcs:enable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput
 		if ( null !== $this->check ) {
 			$this->notice = $result;
 			return;
@@ -148,7 +149,7 @@ final class StorageOptimization {
 		}
 		$action = self::input( $request, 'storage_action' );
 		try {
-			if ( ! in_array( $action, self::actions( $this->storage->status() ), true ) ) {
+			if ( ! in_array( $action, self::actions( $this->storage->status(), $this->storage->compact() ), true ) ) {
 				return 'unavailable';
 			}
 			if ( in_array( $action, self::CONFIRM, true ) && '1' !== self::input( $request, 'confirm_' . $action ) ) {
@@ -218,13 +219,14 @@ final class StorageOptimization {
 	/**
 	 * What a person can do in this state.
 	 *
-	 * @param array $state Engine status.
+	 * @param array $state   Engine status.
+	 * @param bool  $compact Whether the smaller layout is in use now.
 	 * @return string[]
 	 */
-	private static function actions( array $state ): array {
+	private static function actions( array $state, bool $compact ): array {
 		$phase = $state['phase'] ?? 'cancelled';
 		if ( in_array( $phase, array( 'cancelled', 'complete' ), true ) ) {
-			return array( 'check', 'start' );
+			return $compact || SiteStorage::offered() ? array( 'check', 'start' ) : array();
 		}
 		if ( 'paused' === $phase ) {
 			return array( 'resume', 'cancel' );
@@ -310,7 +312,7 @@ final class StorageOptimization {
 		}
 		$reasons = $this->check['reasons'] ?? array();
 		$blocked = array_diff( $reasons, self::CONFIRMABLE );
-		$actions = '' === $failure ? self::actions( $state ) : array();
+		$actions = '' === $failure ? self::actions( $state, $compact ) : array();
 		if ( null === $this->check || $blocked ) {
 			$actions = array_diff( $actions, array( 'start' ) );
 		}
@@ -340,8 +342,14 @@ final class StorageOptimization {
 	private static function describe( array $state, bool $compact, string $failure, ?array $check ): array {
 		$layout   = $compact ? __( 'Smaller layout in use', 'wp-slimstat' ) : __( 'Standard layout in use', 'wp-slimstat' );
 		$standard = __( 'The standard layout stays fully supported, so nothing is wrong and there is nothing you need to do.', 'wp-slimstat' );
+		if ( ! $compact && ! SiteStorage::offered() && in_array( $failure, array( '', 'unsupported' ), true ) && in_array( $state['phase'] ?? '', array( '', 'cancelled', 'complete' ), true ) ) {
+			return self::status( __( 'Not available in this version', 'wp-slimstat' ), $standard );
+		}
 		if ( 'unsupported' === $failure ) {
-			return self::status( __( 'Not available on this server', 'wp-slimstat' ), self::reasons()['version'] . ' ' . $standard );
+			// The engine talks to MySQL through PDO; without it, the server version is not the reason.
+			// A converted site is not on the standard layout, so the reassurance would be false there.
+			$then = $compact ? __( 'Visits are still recorded and your reports keep working, but this page cannot change the layout until that is fixed.', 'wp-slimstat' ) : $standard;
+			return self::status( __( 'Not available on this server', 'wp-slimstat' ), self::reasons()[ extension_loaded( 'pdo_mysql' ) ? 'version' : 'pdo' ] . ' ' . $then );
 		}
 		if ( '' !== $failure ) {
 			return self::status( __( 'The state could not be read', 'wp-slimstat' ), __( 'SlimStat could not read the saved state from the analytics database. Nothing was changed. Reload this page in a few minutes. If this stays, send the details below to support and do not remove any SlimStat table.', 'wp-slimstat' ), 'error' );
@@ -379,7 +387,7 @@ final class StorageOptimization {
 				return self::status(
 					$layout,
 					'space' === ( $state['cancelled_for'] ?? '' )
-						? __( 'The database ran out of disk space during the last run, so SlimStat removed the unfinished copy. Your analytics were not changed. Ask your host for more space before you try again.', 'wp-slimstat' )
+						? __( 'The disk of the database was almost full during the last run, so SlimStat removed the unfinished copy. Your analytics were not changed. Ask your host for more space before you try again.', 'wp-slimstat' )
 						: __( 'The last run was cancelled and its unfinished copy was removed. Your analytics were not changed.', 'wp-slimstat' ),
 					'space' === ( $state['cancelled_for'] ?? '' ) ? 'warning' : 'info'
 				);
@@ -409,7 +417,10 @@ final class StorageOptimization {
 	private static function reasons(): array {
 		return array(
 			'version'     => __( 'The smaller layout needs MySQL 8.0.13 or newer. MariaDB and older MySQL versions cannot use it.', 'wp-slimstat' ),
+			'pdo'         => __( 'The smaller layout needs the PHP extension pdo_mysql, and PHP on this server does not load it. Your host can switch it on.', 'wp-slimstat' ),
 			'compression' => __( 'This database server cannot store compressed tables on its disk.', 'wp-slimstat' ),
+			'innodb'      => __( 'This database server does not offer the InnoDB storage engine, which this needs.', 'wp-slimstat' ),
+			'page_size'   => __( 'This database server stores data in pages larger than 16 KB, so it cannot keep compressed tables.', 'wp-slimstat' ),
 			'permissions' => __( 'The database account of this site may not do everything this needs. Ask your host for the rights CREATE, ALTER, DROP, INDEX, REFERENCES, TRIGGER and LOCK TABLES on this database. When the server keeps a binary log, the host also has to switch on "log_bin_trust_function_creators".', 'wp-slimstat' ),
 			'engine'      => __( 'At least one SlimStat table does not use the InnoDB engine.', 'wp-slimstat' ),
 			'structure'   => __( 'A SlimStat table has columns or keys that SlimStat did not create, so it is left alone.', 'wp-slimstat' ),
@@ -433,7 +444,7 @@ final class StorageOptimization {
 			'space'       => __( 'The database has no free disk space left. Ask your host for more space, then try again.', 'wp-slimstat' ) . $safe,
 			'permissions' => __( 'The database account of this site lost a right that this needs. Ask your host to give it back, then try again.', 'wp-slimstat' ) . $safe,
 			'busy'        => __( 'The database was too busy several times in a row. Try again at a quieter time.', 'wp-slimstat' ) . $safe,
-			'connection'  => __( 'The connection to the database was lost several times in a row.', 'wp-slimstat' ) . $safe,
+			'connection'  => __( 'The connection to the database was lost several times in a row. The database server may have restarted or run out of disk space: ask your host before you try again.', 'wp-slimstat' ) . $safe,
 			'interrupted' => __( 'The same step stopped several times in a row.', 'wp-slimstat' ) . $safe,
 		);
 	}
@@ -459,6 +470,7 @@ final class StorageOptimization {
 			'direction'      => $state ? ( empty( $state['checkpoint']['standard'] ) ? 'compact' : 'standard' ) : '',
 			'check'          => implode( ', ', $reasons ),
 			'read_failure'   => $failure,
+			'pdo_mysql'      => extension_loaded( 'pdo_mysql' ) ? '' : 'missing',
 			'time_limit'     => ini_get( 'max_execution_time' ),
 			'memory_limit'   => ini_get( 'memory_limit' ),
 			'wp_cron'        => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ? 'off' : 'on',
@@ -488,9 +500,7 @@ final class StorageOptimization {
 		}
 		$stopped = ! empty( $open['stopped'] );
 		if ( ! $stopped && in_array( $open['phase'], SiteStorage::WORKING, true ) ) {
-			if ( ! wp_next_scheduled( SiteStorage::HOOK ) ) {
-				wp_schedule_single_event( time() + 10, SiteStorage::HOOK ); // The last one was cut off or removed.
-			}
+			SiteStorage::wake();
 			return;
 		}
 		if ( $stopped ) {

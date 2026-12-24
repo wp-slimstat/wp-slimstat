@@ -99,8 +99,8 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @return array Keys ready, reasons (short codes), required_bytes, current_bytes, available_bytes.
 	 */
 	public function preflight( array $evidence ): array {
-		$reasons  = array_filter( array( $this->sql->probe() ) );
 		$standard = ! empty( $evidence['standard'] );
+		$reasons  = array_filter( array( $this->sql->probe( $standard ) ) ); // The way back needs no compression.
 		$bytes    = 0;
 		$data     = 0;
 		$required = 0;
@@ -128,7 +128,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				$reasons[] = 'leftovers';
 			}
 			// ponytail: factors measured on 2M and 5M pageviews (see README), not a formula per site.
-			$required = (int) max( 67108864, $bytes * ( $standard ? 5 : 0.45 ) );
+			$required = MigrationEngine::RESERVE + (int) ( $bytes * ( $standard ? 5 : 0.45 ) );
 			if ( 1 === (int) $this->db->query( 'SELECT @@log_bin' )->fetchColumn() ) {
 				$required += $standard ? $bytes * 3 : $data; // The copied rows are also written to the binary log.
 			}
@@ -183,6 +183,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	private function checkSchema( string $table, array $s ): void {
 		if ( 'InnoDB' !== $s['table'][0]['ENGINE'] ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'All group tables must use InnoDB.', self::ENGINE );
 		}
 		$primary = array();
@@ -224,6 +225,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		$q = $this->db->prepare( 'SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE=?' );
 		$q->execute( array( $table ) );
 		if ( 0 !== (int) $q->fetchColumn() ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'Existing triggers require separate qualification.', self::TRIGGERS );
 		}
 	}
@@ -339,9 +341,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			$table = $names[ $cp['created'] ];
 			$p     = $cp['plan'][ $table ];
 			if ( ! $this->exists( $p['shadow'] ) ) {
+				$ddl = $this->shadowDdl( $table, $cp );
 				$this->sql->strict();
-				$this->db->exec( $this->shadowDdl( $table, $cp ) );
-				if ( $this->sql->formatIgnored() ) {
+				$this->db->exec( $ddl );
+				if ( $this->sql->formatIgnored() || ! $this->sql->formatHeld( $p['shadow'], $ddl ) ) {
 					$this->db->exec( 'DROP TABLE ' . $this->q( $p['shadow'] ) ); // Created one line up, still empty.
 					throw new RuntimeException( 'This disk cannot store the requested table format.' );
 				}
@@ -530,7 +533,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 						throw new RuntimeException( 'Invalid numeric checkpoint.' );
 					}
 				}
-				$where = '(' . $keys . ') > (' . implode( ',', $position['after'] ) . ')';
+				// MySQL cannot seek to a comparison of several columns: alone, it reads from the first
+				// row again for every batch. The first column on its own is a range it can seek.
+				$where = $this->q( $p['keys'][0] ) . ' >= ' . $position['after'][0]
+					. ' AND (' . $keys . ') > (' . implode( ',', $position['after'] ) . ')';
 			}
 			// Always walk the primary key: these locks must cover the gaps between its values.
 			$from    = ' FORCE INDEX (PRIMARY) WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . max( 1, min( 1000, $limit ) );
@@ -747,6 +753,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		}
 		$expected = $this->triggerPlan( $cp );
 		if ( count( $expected ) !== count( $actual ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'Migration capture is incomplete.', self::CHANGED );
 		}
 		$tables = array_keys( $cp['plan'] );
@@ -761,6 +768,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			if ( ! isset( $actual[ $name ] ) || $actual[ $name ]['EVENT_OBJECT_TABLE'] !== $physical
 				|| $actual[ $name ]['EVENT_MANIPULATION'] !== $event || 'AFTER' !== $actual[ $name ]['ACTION_TIMING']
 				|| $actual[ $name ]['ACTION_STATEMENT'] !== $body ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 				throw new RuntimeException( 'Migration capture definition changed.', self::CHANGED );
 			}
 		}
@@ -858,6 +866,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	private function assertLive( string $table, array $cp ): array {
 		$actual = $this->sql->describe( $table );
 		if ( $this->structure( $actual, $cp ) !== $this->structure( $cp['plan'][ $table ]['schema'], $cp ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'Live schema changed during migration.', self::CHANGED );
 		}
 		return $actual;

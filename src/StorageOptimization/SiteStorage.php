@@ -37,6 +37,16 @@ final class SiteStorage {
 	 */
 	private $engine;
 	/**
+	 * Whether a site may move to the smaller layout. Off in this release: some search reports are slower there.
+	 *
+	 * A site that already uses it can always return to the standard layout. The constant is for tests.
+	 *
+	 * @return bool
+	 */
+	public static function offered(): bool {
+		return defined( 'SLIMSTAT_COMPACT_STORAGE' ) && true === SLIMSTAT_COMPACT_STORAGE;
+	}
+	/**
 	 * Accept another engine for tests.
 	 *
 	 * @param MigrationEngine|null $engine Engine, or null to connect to the analytics database when needed.
@@ -56,6 +66,15 @@ final class SiteStorage {
 			( new self() )->run( $limit > 0 ? min( 10, $limit / 3 ) : 10 );
 		} catch ( Throwable $error ) {
 			wp_schedule_single_event( time() + 10 * MINUTE_IN_SECONDS, self::HOOK ); // The database is away.
+		}
+	}
+	/**
+	 * Give open work a scheduled event again when it lost one (deactivation clears it, so does a cut-off run).
+	 */
+	public static function wake(): void {
+		$open = get_option( self::OPTION );
+		if ( is_array( $open ) && empty( $open['stopped'] ) && in_array( $open['phase'] ?? '', self::WORKING, true ) && ! wp_next_scheduled( self::HOOK ) ) {
+			wp_schedule_single_event( time() + 10, self::HOOK );
 		}
 	}
 	/**
@@ -140,11 +159,14 @@ final class SiteStorage {
 	 *
 	 * @param array $answers What the person chose; see check().
 	 * @return array Engine status.
-	 * @throws RuntimeException When a SlimStat database update has to run first.
+	 * @throws RuntimeException When a SlimStat database update has to run first, or this release does not offer the layout.
 	 */
 	public function start( array $answers ): array {
 		if ( $this->updatesPending() ) {
 			throw new RuntimeException( 'Database updates must run first.' );
+		}
+		if ( empty( $answers['standard'] ) && ! self::offered() ) {
+			throw new RuntimeException( 'The smaller layout is not available in this version.' );
 		}
 		$engine = $this->engine();
 		$engine->start( $answers + array( 'available_bytes' => $this->freeSpace() ) );
@@ -243,7 +265,7 @@ final class SiteStorage {
 	 */
 	private function freeSpace(): ?int {
 		$db   = MigrationService::analyticsConnection();
-		$host = $db->parse_db_host( (string) $db->dbhost );
+		$host = $db->parse_db_host( (string) $db->__get( 'dbhost' ) );
 		if ( ! $host || ! ( $host[2] || in_array( $host[0], array( '', 'localhost', '127.0.0.1', '::1' ), true ) ) ) {
 			return null;
 		}
@@ -270,7 +292,7 @@ final class SiteStorage {
 					? Schema::standardTableSql( $tables[ $table ], $prefix, $ddl, self::disabledIndexes() )
 					: Schema::compactTableSql( $tables[ $table ], $prefix, $ddl );
 			};
-			$this->engine = new MigrationEngine( new MySqlGroupDriver( $pdo, array_keys( $tables ), $layout ), new MySqlJournal( $pdo, $prefix . Schema::STORAGE_JOURNAL, $wait ) );
+			$this->engine = new MigrationEngine( new MySqlGroupDriver( $pdo, array_keys( $tables ), $layout ), new MySqlJournal( $pdo, $prefix . Schema::STORAGE_JOURNAL, $wait ), null, fn(): ?int => $this->freeSpace() );
 		}
 		return $this->engine;
 	}
@@ -292,10 +314,12 @@ final class SiteStorage {
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery
 		$db->suppress_errors( $quiet );
 		if ( ! $here ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'This database server is not supported.', MySqlJournal::UNSUPPORTED );
 		}
-		$host = $db->parse_db_host( (string) $db->dbhost );
+		$host = $db->parse_db_host( (string) $db->__get( 'dbhost' ) );
 		if ( ! $host || ! extension_loaded( 'pdo_mysql' ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Fixed text and an integer error code, not HTML output.
 			throw new RuntimeException( 'PDO for MySQL is not available.', MySqlJournal::UNSUPPORTED );
 		}
 		[ $name, $port, $socket, $ipv6 ] = $host;
@@ -308,13 +332,13 @@ final class SiteStorage {
 			PDO::ATTR_TIMEOUT          => 5,
 		);
 		if ( ! empty( $cipher[1] ) ) {
-			$options[ self::attribute( 'SSL_CA' ) ]                 = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
+			$options[ self::attribute( 'SSL_CA' ) ]                 = ABSPATH . 'wp-includes/certificates/ca-bundle.crt';
 			$options[ self::attribute( 'SSL_VERIFY_SERVER_CERT' ) ] = false; // As WordPress does; the check below refuses clear text.
 		}
 		$pdo   = new PDO(
-			'mysql:charset=utf8mb4;dbname=' . $db->dbname . ';' . ( $socket ? 'unix_socket=' . $socket : 'host=' . ( $ipv6 ? "[$name]" : $name ) . ( $port ? ';port=' . $port : '' ) ),
-			$db->dbuser,
-			$db->dbpassword,
+			'mysql:charset=utf8mb4;dbname=' . $db->__get( 'dbname' ) . ';' . ( $socket ? 'unix_socket=' . $socket : 'host=' . ( $ipv6 ? "[$name]" : $name ) . ( $port ? ';port=' . $port : '' ) ),
+			$db->__get( 'dbuser' ),
+			$db->__get( 'dbpassword' ),
 			$options
 		);
 		$there = $pdo->query( 'SELECT @@server_uuid, DATABASE()' )->fetch( PDO::FETCH_NUM );
