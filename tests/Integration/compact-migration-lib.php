@@ -76,7 +76,7 @@ function rows(PDO $db, array $tables): array {
         $rows = $db->query('SELECT * FROM ' . $table)->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as &$row) {
             if (isset($row['agent_id'])) {
-                check($row['user_agent'] === null && isset($texts[$row['agent_id']]), 'one browser text for one row');
+                check($row['user_agent'] === '' && isset($texts[$row['agent_id']]), 'one browser text for one row');
                 $row['user_agent'] = $texts[$row['agent_id']];
             }
             unset($row['agent_id']);

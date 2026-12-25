@@ -510,10 +510,16 @@ class wp_slimstat_db
         }
 
         if (!empty($_column) && !empty(self::$columns_names[$_column])) {
-            $column_with_alias = Agents::column($_column, (string) $_slim_stats_table_alias);
+            $is = static function (string $_test) use ($_column, $_slim_stats_table_alias): string {
+                return 'user_agent' !== $_column
+                    ? Agents::column($_column, (string) $_slim_stats_table_alias) . $_test
+                    : Agents::where(static function (string $_sql) use ($_test): string {
+                        return $_sql . $_test;
+                    }, (string) $_slim_stats_table_alias);
+            };
 
-            $filter_empty     = $column_with_alias . ' ' . (('varchar' == self::$columns_names[$_column][1]) ? 'IS NULL' : '= 0');
-            $filter_not_empty = $column_with_alias . ' ' . (('varchar' == self::$columns_names[$_column][1]) ? 'IS NOT NULL' : '<> 0');
+            $filter_empty     = $is(('varchar' == self::$columns_names[$_column][1]) ? ' IS NULL' : ' = 0');
+            $filter_not_empty = $is(('varchar' == self::$columns_names[$_column][1]) ? ' IS NOT NULL' : ' <> 0');
 
             if (false === strpos($_where, $filter_empty) && false === strpos($_where, $filter_not_empty)) {
                 // Same reason as above, and it matters more here: with the caller's
@@ -537,7 +543,7 @@ class wp_slimstat_db
     /**
      * Translates user-friendly operators into SQL conditions
      */
-    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false)
+    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false, string $_browser_text = '')
     {
         // Selected filters (including charts) cannot probe identity. Saved goal/funnel
         // criteria are server-owned aggregate definitions, not viewer-supplied filters.
@@ -569,7 +575,13 @@ class wp_slimstat_db
         $filter_empty     = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NULL' : '= 0';
         $filter_not_empty = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NOT NULL' : '<> 0';
 
-        $column_with_alias = Agents::column($_dimension, (string) $_slim_stats_table_alias);
+        if ('user_agent' === $_dimension && '' === $_browser_text) {
+            return Agents::where(static function (string $_sql) use ($_operator, $_value, $_stored_rule): string {
+                return self::get_single_where_clause('user_agent', $_operator, $_value, '', $_stored_rule, $_sql);
+            }, (string) $_slim_stats_table_alias);
+        }
+
+        $column_with_alias = $_browser_text ?: Agents::column($_dimension, (string) $_slim_stats_table_alias);
         $regex = in_array($_operator, ['matches', 'does_not_match'], true);
         // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
         $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');

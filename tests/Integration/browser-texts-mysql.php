@@ -48,7 +48,7 @@ try {
     $check('1' === get_option(Agents::optionKey()), 'a new site stores browser texts once');
 
     $first = $insert($agent(1));
-    $check($first > 0 && null === $raw($first)->user_agent && 16 === strlen($raw($first)->agent_id), 'the row holds a key');
+    $check($first > 0 && '' === $raw($first)->user_agent && 16 === strlen($raw($first)->agent_id), 'the row holds a key');
     $check($agent(1) === $one("SELECT user_agent FROM {$texts}"), 'the table holds the text, byte for byte');
     $before = $writes();
     $second = $insert($agent(1));
@@ -58,7 +58,7 @@ try {
     $insert($agent(1));
     $check((int) $one("SELECT last_used FROM {$texts}") >= time() - 5, 'an old date is renewed');
 
-    $check($raw($insert($agent(2, 2048)))->user_agent === null, 'the longest text that fits is stored once');
+    $check($raw($insert($agent(2, 2048)))->user_agent === '', 'the longest text that fits is stored once');
     $collision = $agent(3);
     $run($wpdb->prepare("INSERT INTO {$texts} VALUES (UNHEX(%s), 2, 'another text')", substr(md5($collision), 0, 16)));
     $id = $insert($collision);
@@ -145,13 +145,25 @@ try {
 
     // The network view asks every site with the same SQL; each site answers the way it stores texts.
     foreach (['inline_' => 't1.user_agent', 'once_' => ''] as $name => $expected) {
-        $lookup = "COALESCE(t1.user_agent,(SELECT a.user_agent FROM {$base}{$name}" . Agents::SUFFIX . ' a WHERE a.hash=t1.agent_id))';
+        $lookup = "IF(t1.agent_id IS NULL,t1.user_agent,(SELECT a.user_agent FROM {$base}{$name}" . Agents::SUFFIX . ' a WHERE a.hash=t1.agent_id))';
         $check(Agents::resolve("SELECT {$lookup} FROM x") === 'SELECT ' . ($expected ?: $lookup) . ' FROM x', 'network query for ' . $name);
     }
     $wpdb->prefix = $prefix;
     $chart = new ReflectionMethod(\SlimStat\Modules\Chart::class, 'validateSqlExpression');
     $chart->setAccessible(true);
-    $check('9' === $one('SELECT ' . $chart->invoke(new \SlimStat\Modules\Chart(), 'COUNT( DISTINCT user_agent )') . " FROM {$prefix}slim_stats WHERE user_agent IS NULL OR user_agent <> ''"), 'charts count browser texts');
+    $check('9' === $one('SELECT ' . $chart->invoke(new \SlimStat\Modules\Chart(), 'COUNT( DISTINCT user_agent )') . " FROM {$prefix}slim_stats WHERE agent_id IS NOT NULL OR user_agent <> ''"), 'charts count browser texts');
+
+    // Looking the text up again for every pageview made filtered reports twice as slow.
+    foreach (['contains', 'does_not_match', 'is_not_empty'] as $operator) {
+        $clause = wp_slimstat_db::get_single_where_clause('user_agent', $operator, 'Test 3', 't1');
+        $check(false === strpos($clause, 'a.hash=') && 1 === substr_count($clause, 'SELECT'), 'a filter tests each stored text once: ' . $clause);
+    }
+    $check(false === strpos(wp_slimstat_db::get_combined_where('', 'user_agent', false), 'a.hash='), 'and so does the top list of browser texts');
+    if (false === stripos($wpdb->get_var('SELECT VERSION()'), 'maria')) {
+        $clause = wp_slimstat_db::get_single_where_clause('user_agent', 'contains', 'Test 3', 't1');
+        $kept   = (float) $wpdb->get_row("EXPLAIN SELECT t1.id FROM {$wpdb->prefix}slim_stats t1 WHERE {$clause}", ARRAY_A)['filtered'];
+        $check($kept < 50, "the database expects the filter to leave rows out, not to keep {$kept} %");
+    }
 
     // ------------------------------------------------------------------ clean-up
     $wpdb->prefix = $prefix;

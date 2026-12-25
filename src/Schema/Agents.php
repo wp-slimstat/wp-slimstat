@@ -15,10 +15,11 @@ if (!defined('ABSPATH')) {
  *
  * The full text a browser sends is about 40 % of a pageview row, and a site sees the same few
  * hundred or thousand texts again and again. On the smaller layout the row holds an 8-byte key in
- * `agent_id` and slim_stats_agents holds the text. Nothing is shortened: `user_agent` stays, holds
- * every text this table cannot take, and COALESCE() reads both.
+ * `agent_id` and slim_stats_agents holds the text. Nothing is shortened: `user_agent` stays, and
+ * holds every text this table cannot take.
  *
- * Third-party SQL that reads `user_agent` straight from the table sees NULL for such a row.
+ * Such a row has an empty `user_agent`, and that is what third-party SQL reading the column sees. Not
+ * NULL: for each NULL the database copies the full 8 KB width of the column while it scans.
  */
 final class Agents
 {
@@ -93,8 +94,8 @@ final class Agents
         $db->suppress_errors($silent);
 
         if ($stored) {
-            unset($data['user_agent']);
-            $data['agent_id'] = $key;
+            $data['user_agent'] = '';
+            $data['agent_id']   = $key;
         } elseif (preg_match("/doesn't exist|unknown column/i", $error)) {
             self::mark(false); // A restored older table must not cost a failing read on every pageview.
         }
@@ -115,7 +116,7 @@ final class Agents
 
         // `hash`, not `agent_id`, so an unqualified agent_id can only be the pageview's.
         return $merged || self::usable($prefix)
-            ? "COALESCE({$alias}user_agent,(SELECT a.user_agent FROM {$prefix}" . self::SUFFIX . " a WHERE a.hash={$alias}agent_id))"
+            ? "IF({$alias}agent_id IS NULL,{$alias}user_agent,(SELECT a.user_agent FROM {$prefix}" . self::SUFFIX . " a WHERE a.hash={$alias}agent_id))"
             : $alias . 'user_agent';
     }
 
@@ -132,6 +133,27 @@ final class Agents
         return $sql === $column ? $column : $sql . ' AS ' . $column;
     }
 
+    /**
+     * SQL for a condition on the browser text of a pageview.
+     *
+     * Every stored text is tested once, not again for each pageview that has it. BETWEEN is true for every stored
+     * hash: MySQL cannot tell how many rows IN (SELECT) keeps, takes all of them, and may then join the wrong table
+     * first. With BETWEEN it guesses one row in nine, the same as for LIKE on the text itself.
+     *
+     * @param callable $test Gets a text column as SQL and returns the condition on it.
+     */
+    public static function where(callable $test, string $alias = ''): string
+    {
+        $prefix = $GLOBALS['wpdb']->prefix;
+        if (NetworkMerge::isMerging() || !self::usable($prefix)) { // resolve() only knows sql().
+            return $test(self::sql($alias));
+        }
+
+        $alias = '' === $alias ? '' : rtrim($alias, '.') . '.';
+        return "(({$alias}agent_id IS NULL AND " . $test($alias . 'user_agent') . ") OR ({$alias}agent_id BETWEEN '' AND 0xFFFFFFFFFFFFFFFF"
+            . " AND {$alias}agent_id IN (SELECT a.hash FROM {$prefix}" . self::SUFFIX . ' a WHERE ' . $test('a.user_agent') . ')))';
+    }
+
     /** Take the lookup out again for each site in a network query that stores texts in the row. */
     public static function resolve($query)
     {
@@ -140,7 +162,7 @@ final class Agents
         }
 
         return preg_replace_callback(
-            '/COALESCE\(((?:\w+\.)?user_agent),\(SELECT a\.user_agent FROM (\w*)' . self::SUFFIX . ' a WHERE a\.hash=(?:\w+\.)?agent_id\)\)/',
+            '/IF\((?:\w+\.)?agent_id IS NULL,((?:\w+\.)?user_agent),\(SELECT a\.user_agent FROM (\w*)' . self::SUFFIX . ' a WHERE a\.hash=(?:\w+\.)?agent_id\)\)/',
             static function (array $match): string {
                 return self::usable($match[2]) ? $match[0] : $match[1];
             },
@@ -297,9 +319,9 @@ final class Agents
                 WHERE {$range} AND s.agent_id IS NULL AND s.user_agent <> '' GROUP BY text_key
                 ON DUPLICATE KEY UPDATE last_used = GREATEST(last_used, VALUES(last_used))");
             $db->exec("UPDATE {$table} s JOIN {$agents} a ON a.hash = {$key} AND CAST(a.user_agent AS BINARY) = CAST(s.user_agent AS BINARY)
-                SET s.agent_id = a.hash, s.user_agent = NULL WHERE {$range} AND s.agent_id IS NULL AND s.user_agent <> ''");
+                SET s.agent_id = a.hash, s.user_agent = '' WHERE {$range} AND s.agent_id IS NULL AND s.user_agent <> ''");
         } else {
-            $db->exec("UPDATE {$table} s JOIN {$agents} a ON a.hash = s.agent_id SET s.user_agent = a.user_agent, s.agent_id = NULL WHERE {$range} AND s.user_agent IS NULL");
+            $db->exec("UPDATE {$table} s JOIN {$agents} a ON a.hash = s.agent_id SET s.user_agent = a.user_agent, s.agent_id = NULL WHERE {$range}");
         }
 
         return $next + ['rows' => $at['rows'] + $found] + $at;
