@@ -83,71 +83,13 @@ final class MySqlPrimitives {
 		return $out;
 	}
 	/**
-	 * Turn on strict table options so an unsupported format fails instead of being ignored.
-	 *
-	 * The setting is on by default, and since MySQL 8.0.26 changing it needs a privilege that
-	 * ordinary accounts do not have. When a server switched it off and the account may not
-	 * switch it on, formatIgnored() and formatHeld() still find a format the server dropped,
-	 * and the standard layout, which asks for no format, is not held back.
-	 */
-	public function strict(): void {
-		if ( 1 !== (int) $this->db->query( 'SELECT @@SESSION.innodb_strict_mode' )->fetchColumn() ) {
-			try {
-				$this->db->exec( 'SET SESSION innodb_strict_mode=ON' );
-			} catch ( PDOException $error ) {
-				return; // Access denied (1227): checked after each CREATE instead.
-			}
-		}
-	}
-	/**
-	 * Whether the CREATE TABLE just executed on this connection lost its storage format.
-	 *
-	 * MySQL accepts page compression on a disk that cannot store it, keeps the attribute on
-	 * the table and only says so in a warning. Deprecation warnings do not count.
-	 *
-	 * @return bool Whether the requested format is not really in use.
-	 */
-	public function formatIgnored(): bool {
-		foreach ( $this->db->query( 'SHOW WARNINGS' )->fetchAll( PDO::FETCH_ASSOC ) as $warning ) {
-			if ( in_array( (int) $warning['Code'], array( 138, 140, 1478 ), true ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-	/**
-	 * Whether a table just created really has the engine and format its statement asked for.
-	 *
-	 * With strict mode off, MySQL replaces a format it cannot store, for example
-	 * ROW_FORMAT=COMPRESSED on 32 or 64 KB pages, and keeps the request in CREATE_OPTIONS.
-	 *
-	 * @param string $table Table name.
-	 * @param string $ddl   The CREATE TABLE statement it was made with.
-	 * @return bool
-	 */
-	public function formatHeld( string $table, string $ddl ): bool {
-		$q = $this->db->prepare( 'SELECT ENGINE, ROW_FORMAT, CREATE_OPTIONS FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=?' );
-		$q->execute( array( $table ) );
-		$row = $q->fetch( PDO::FETCH_ASSOC );
-		if ( ! $row || 0 !== strcasecmp( 'InnoDB', (string) $row['ENGINE'] ) ) {
-			return false; // Another engine was substituted.
-		}
-		if ( preg_match( '/\bROW_FORMAT\s*=\s*(\w+)/i', $ddl, $format ) && 0 !== strcasecmp( $format[1], (string) $row['ROW_FORMAT'] ) ) {
-			return false;
-		}
-		return ! preg_match( "/\bCOMPRESSION\s*=\s*'(\w+)'/i", $ddl, $compression ) || false !== stripos( (string) $row['CREATE_OPTIONS'], 'COMPRESSION="' . $compression[1] . '"' );
-	}
-	/**
 	 * Try every kind of statement a conversion needs on new, empty tables of our own.
 	 *
-	 * Granted privileges alone do not answer this: binary logging can refuse triggers, and
-	 * the disk decides whether compression works. The way back to the standard layout asks
-	 * for no compression, so a server that cannot hold compressed tables can still return.
+	 * Granted privileges alone do not answer this: binary logging can refuse triggers.
 	 *
-	 * @param bool $standard Whether the tables would go to the standard layout.
 	 * @return string Empty when everything works, else the reason code.
 	 */
-	public function probe( bool $standard = false ): string {
+	public function probe(): string {
 		$version = (string) $this->db->query( 'SELECT VERSION()' )->fetchColumn();
 		if ( false !== stripos( $version, 'mariadb' ) || version_compare( $version, '8.0.13', '<' ) ) {
 			return 'version'; // The switch renames a group of tables under LOCK TABLES, new in MySQL 8.0.13.
@@ -155,17 +97,14 @@ final class MySqlPrimitives {
 		if ( ! in_array( strtoupper( (string) $this->db->query( "SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE='InnoDB'" )->fetchColumn() ), array( 'YES', 'DEFAULT' ), true ) ) {
 			return 'innodb';
 		}
-		if ( ! $standard && (int) $this->db->query( 'SELECT @@innodb_page_size' )->fetchColumn() > 16384 ) {
-			return 'page_size'; // ROW_FORMAT=COMPRESSED needs pages of 16 KB or less.
-		}
 		$prefix  = 'slimcompact_probe_' . bin2hex( random_bytes( 6 ) );
 		$a       = self::identifier( $prefix . '_a' );
 		$b       = self::identifier( $prefix . '_b' );
 		$c       = self::identifier( $prefix . '_c' );
 		$trigger = self::identifier( $prefix . '_tr' );
 		$columns = '(id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, value VARBINARY(100) NULL';
-		$parent  = "CREATE TABLE {$a} {$columns}) ENGINE=InnoDB" . ( $standard ? '' : " ROW_FORMAT=DYNAMIC COMPRESSION='zlib'" );
-		$child   = "CREATE TABLE {$b} {$columns}, FOREIGN KEY (id) REFERENCES {$a} (id) ON DELETE CASCADE) ENGINE=InnoDB" . ( $standard ? '' : ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4' );
+		$parent  = "CREATE TABLE {$a} {$columns}) ENGINE=InnoDB";
+		$child   = "CREATE TABLE {$b} {$columns}, FOREIGN KEY (id) REFERENCES {$a} (id) ON DELETE CASCADE) ENGINE=InnoDB";
 		// Named in PHP: MySQL 9.7 has no SHA1() in SQL.
 		$lock    = array( 'slimcompact_probe_' . substr( sha1( (string) $this->db->query( 'SELECT DATABASE()' )->fetchColumn() ), 0, 16 ) );
 		$reason  = 'permissions';
@@ -180,14 +119,9 @@ final class MySqlPrimitives {
 					$this->db->exec( 'DROP TABLE IF EXISTS ' . self::identifier( $old ) ); // Children first, as below.
 				}
 			}
-			$this->strict();
-			$reason = $standard ? 'innodb' : 'compression';
+			$reason = 'innodb';
 			$this->db->exec( $parent );
-			$ignored = $this->formatIgnored() || ! $this->formatHeld( $prefix . '_a', $parent );
 			$this->db->exec( $child );
-			if ( $ignored || $this->formatIgnored() || ! $this->formatHeld( $prefix . '_b', $child ) ) {
-				return $reason;
-			}
 			$reason = 'permissions';
 			$this->db->exec( "CREATE TRIGGER {$trigger} AFTER INSERT ON {$a} FOR EACH ROW INSERT INTO {$b} VALUES (NEW.id,NEW.value)" );
 			$this->db->exec( "INSERT INTO {$a} (value) VALUES ('probe')" );

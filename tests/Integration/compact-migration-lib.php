@@ -29,8 +29,7 @@ function evidence(array $more = []): array {
 /** A smaller layout for plain test tables; SlimStat's own comes from the schema class. */
 function plainLayout(): callable {
     return static function (string $table, string $ddl, bool $standard): string {
-        $ddl = preg_replace("/ (?:ROW_FORMAT|KEY_BLOCK_SIZE|COMPRESSION)=(?:\\w+|'[^']*')/", '', $ddl);
-        return $standard ? $ddl : $ddl . ' ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4';
+        return str_replace(' ROW_FORMAT=COMPACT', '', $ddl) . ($standard ? '' : ' ROW_FORMAT=COMPACT');
     };
 }
 function slimstatEngine(PDO $db, string $prefix, ?callable $clock = null, ?callable $space = null): MigrationEngine {

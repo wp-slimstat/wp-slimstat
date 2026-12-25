@@ -50,13 +50,6 @@ def measure(layout):
         }
     """, layout, cwd=HERE.parents[1])
     sql("CREATE DATABASE fixture; USE fixture;" + ddl)
-    if args.compact:
-        # Schema::COMPACT_OPTIONS: both tables use page compression (zlib) on 16 KiB pages, no KEY_BLOCK_SIZE.
-        verified = sql("SELECT zip_page_size FROM information_schema.innodb_tablespaces WHERE name LIKE 'fixture/%' ORDER BY name")
-        check(verified.split() == ["0", "0"], "unexpected physical layout")
-        zlib = sql("SELECT GROUP_CONCAT(create_options LIKE '%zlib%' ORDER BY table_name) FROM information_schema.tables "
-                   "WHERE table_schema='fixture' AND table_name IN ('wp_slim_events','wp_slim_stats')")
-        check(zlib == ("1,1" if layout == "compact" else "0,0"), "unexpected page compression")
     started = time.monotonic()
     for i in range(0, args.rows, 10000):
         sql("USE fixture;" + batch.format(i=i, start=i+1, stop=i+10000, end=args.rows, nums=nums))

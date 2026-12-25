@@ -37,16 +37,6 @@ final class SiteStorage {
 	 */
 	private $engine;
 	/**
-	 * Whether a site may move to the smaller layout. Off in this release: some search reports are slower there.
-	 *
-	 * A site that already uses it can always return to the standard layout. The constant is for tests.
-	 *
-	 * @return bool
-	 */
-	public static function offered(): bool {
-		return defined( 'SLIMSTAT_COMPACT_STORAGE' ) && true === SLIMSTAT_COMPACT_STORAGE;
-	}
-	/**
 	 * Accept another engine for tests.
 	 *
 	 * @param MigrationEngine|null $engine Engine, or null to connect to the analytics database when needed.
@@ -159,14 +149,11 @@ final class SiteStorage {
 	 *
 	 * @param array $answers What the person chose; see check().
 	 * @return array Engine status.
-	 * @throws RuntimeException When a SlimStat database update has to run first, or this release does not offer the layout.
+	 * @throws RuntimeException When a SlimStat database update has to run first.
 	 */
 	public function start( array $answers ): array {
 		if ( $this->updatesPending() ) {
 			throw new RuntimeException( 'Database updates must run first.' );
-		}
-		if ( empty( $answers['standard'] ) && ! self::offered() ) {
-			throw new RuntimeException( 'The smaller layout is not available in this version.' );
 		}
 		$engine = $this->engine();
 		$engine->start( $answers + array( 'available_bytes' => $this->freeSpace() ) );
@@ -179,12 +166,11 @@ final class SiteStorage {
 	 */
 	public function compact(): bool {
 		$db = MigrationService::analyticsConnection();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads this table's current storage format.
-		$options = $db->get_var( $db->prepare( 'SELECT CREATE_OPTIONS FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s', $GLOBALS['wpdb']->prefix . 'slim_stats' ) );
-		return false !== stripos( (string) $options, 'COMPRESSION=' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Reads this table's own keys.
+		return null !== $db->get_var( "SHOW INDEX FROM `{$GLOBALS['wpdb']->prefix}slim_stats` WHERE Key_name='idx_compact_report'" );
 	}
 	/**
-	 * Space the database reports for SlimStat's tables. It cannot see what compression saves.
+	 * Space the database reports for SlimStat's tables.
 	 *
 	 * @return int Bytes.
 	 */

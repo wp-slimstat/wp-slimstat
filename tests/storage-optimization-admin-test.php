@@ -92,7 +92,7 @@ namespace {
         public $prefix = 'wp_';
         public $dbhost = 'db.example.test';
         public function __get($name) { return $this->$name; }
-        public $options = 'row_format=DYNAMIC';
+        public $compact = false;
         public $fail = false;
         public function prepare($sql, ...$args) { return $sql; }
         public function suppress_errors($suppress = true) { return false; }
@@ -101,7 +101,8 @@ namespace {
         public function db_server_info() { return '8.0.46'; }
         public function get_var($sql) {
             if ($this->fail) { throw new RuntimeException('SELECT secret_table visitor@example.test'); }
-            return false !== strpos($sql, 'CREATE_OPTIONS') ? $this->options : '1048576000';
+            if (0 === strpos($sql, 'SHOW INDEX')) { return $this->compact ? 'wp_slim_stats' : null; }
+            return '1048576000';
         }
     }
     $GLOBALS['wpdb'] = MigrationService::$db = new wpdb();
@@ -185,53 +186,16 @@ namespace {
     }
     $stuck = ['attempts' => MigrationEngine::ATTEMPTS];
 
-    // ── This release: no site can start a conversion ──────────────────────────
-    // Must run first: the constant below switches the start on for the rest of this file.
-    $compactOption = 'row_format=DYNAMIC COMPRESSION="zlib"';
+    // ── A site that uses the smaller layout keeps the way back ────────────────
     $yes = ['rollback_days' => '7', 'confirm_backup' => '1', 'confirm_space' => '1000'];
-    foreach (['none' => [], 'cancelled' => state('cancelled'), 'complete' => state('complete')] as $name => $state) {
-        $page = page($state);
-        $html = html($page);
-        check(offered($html) === [], "release, $name: the page offers no check and no start");
-        check(strpos($html, 'Not available in this version') !== false && strpos($html, 'nothing you need to do') !== false, "release, $name: and says so in plain words");
-        check(strpos($html, 'much less disk space') === false, "release, $name: without promising savings");
-        foreach (['check', 'start'] as $action) {
-            check($page->perform(ask($action, $yes), 'POST') === 'unavailable' && $journal->writes === 0 && $driver->answers === [], "release, $name: a direct '$action' request is refused before the server is tested");
-        }
-        foreach ([[], ['standard' => false]] as $answers) {
-            $refused = '';
-            try { (new SiteStorage(new MigrationEngine($driver, $journal)))->start($answers + ['rollback_days' => 7, 'backup_confirmed' => true, 'space_confirmed' => 1000]); } catch (RuntimeException $error) { $refused = $error->getMessage(); }
-            check($refused === 'The smaller layout is not available in this version.' && $journal->writes === 0, "release, $name: no other caller can start it either");
-        }
-    }
-    $page = page();
-    foreach (['', 'slimview1', ['slimstat_storage_optimization']] as $asked) {
-        $_GET = ['page' => $asked]; Site::$menu = [];
-        $page->registerPage();
-        check(Site::$menu === [], 'release: no menu entry');
-    }
-    $_GET = ['page' => 'slimstat_storage_optimization'];
-    $page->registerPage();
-    check(Site::$menu !== [], 'release: a reminder link or a typed address still opens the page');
-    $_GET = []; Site::$menu = [];
-    $journal->error = new RuntimeException('no PDO', MySqlJournal::UNSUPPORTED);
-    check(strpos(html($page), 'Not available in this version') !== false && strpos(html($page), 'MySQL 8.0.13') === false, 'release: a server that could not convert is not told to change its database');
-    $journal->error = new RuntimeException('gone');
-    check(strpos(html($page), 'The state could not be read') !== false, 'release: a state that cannot be read is not hidden');
-    // A site that is already converted, or half way, keeps every way out.
-    MigrationService::$db->options = $compactOption;
+    MigrationService::$db->compact = true;
     $page = page(state('complete'));
-    check(offered(html($page)) === ['check'], 'release: a converted site can check the way back');
-    check($page->perform(ask('check'), 'POST') === 'checked' && $driver->answers['standard'] === true && offered(html($page)) === ['start'], 'release: and gets the form');
+    check(offered(html($page)) === ['check'], 'a converted site can check the way back');
+    check($page->perform(ask('check'), 'POST') === 'checked' && $driver->answers['standard'] === true && offered(html($page)) === ['start'], 'and gets the form');
     $page = page(state('complete'));
-    check($page->perform(ask('start', $yes), 'POST') === 'updated' && $journal->state['phase'] === 'preparing' && $driver->answers['standard'] === true, 'release: and can return to the standard layout');
-    MigrationService::$db->options = '';
-    foreach ([['copying', ['cancel', 'continue', 'pause']], ['paused', ['cancel', 'resume']], ['active', ['rollback']], ['rolled_back', ['cleanup']]] as [$phase, $ways]) {
-        check(offered(html(page(state($phase)))) === $ways, "release, $phase: open work keeps its actions");
-    }
-    check(ajax(page(state('copying')))->getMessage() === 'ok' && $driver->steps !== [], 'release: and goes on');
+    check($page->perform(ask('start', $yes), 'POST') === 'updated' && $journal->state['phase'] === 'preparing' && $driver->answers['standard'] === true, 'and can return to the standard layout');
+    MigrationService::$db->compact = false;
     Site::$options = []; Site::$scheduled = 0; Site::$writes = 0;
-    define('SLIMSTAT_COMPACT_STORAGE', true);
 
     // ── Registration ──────────────────────────────────────────────────────────
     $page = page();
@@ -357,7 +321,7 @@ namespace {
     $page = page();
     check($page->perform(ask('start', ['rollback_days' => '30', 'confirm_backup' => '1', 'confirm_space' => '1000', 'standard' => '1']), 'POST') === 'updated', 'start works');
     check($journal->state['phase'] === 'preparing' && $journal->state['rollback_days'] === 30 && $driver->answers['standard'] === false, 'with the chosen period; the direction comes from the database');
-    foreach (['version', 'compression', 'permissions', 'engine', 'structure', 'triggers', 'already', 'leftovers', 'space_low'] as $reason) {
+    foreach (['version', 'permissions', 'engine', 'structure', 'triggers', 'already', 'leftovers', 'space_low'] as $reason) {
         $page = page();
         $driver->reasons = [$reason];
         $page->perform(ask('check'), 'POST');
@@ -372,14 +336,13 @@ namespace {
     check($page->perform(ask('start', ['rollback_days' => '7', 'confirm_backup' => '1', 'confirm_space' => '1000']), 'POST') === 'confirmation_required' && $journal->writes === 0, 'waiting database updates come first');
     check(strpos(html($page), 'Migration screen') !== false, 'and the page says where');
     MigrationService::$pending = false;
-    MigrationService::$db->options = 'row_format=DYNAMIC COMPRESSION="zlib"';
+    MigrationService::$db->compact = true;
     $page = page($all['complete']);
     $html = html($page);
     check(strpos($html, 'Smaller layout in use') !== false, 'the page reads the layout from the database');
-    check(strpos($html, 'real size, which is usually smaller') !== false && strpos($html, 'real, smaller size') === false, 'the reported size is not promised to shrink: random data does not');
     $page->perform(ask('check'), 'POST');
     check($driver->answers['standard'] === true && strpos(html($page), 'Return to the standard layout') !== false, 'a converted site can go back');
-    MigrationService::$db->options = '';
+    MigrationService::$db->compact = false;
 
     // ── Progress ──────────────────────────────────────────────────────────────
     foreach ([['copying', 40, 0, 20.0], ['verifying', 100, 40, 70.0], ['verifying', 100, 100, 99], ['copying', 300, 0, 50.0], ['cutting_over', 100, 100, 99], ['rolling_back', 100, 40, 40.0], ['cleaning', 100, 40, 40.0], ['cancelling', 40, 0, null], ['preparing', 0, 0, 0]] as [$phase, $copied, $verified, $percent]) {
@@ -421,14 +384,14 @@ namespace {
     check(strpos($html, 'pdo_mysql: missing') !== false, 'and the details for support say so');
     Site::$pdo = true;
     check(strpos(html($page), 'pdo_mysql: missing') === false, 'details mention pdo_mysql only when it is missing');
-    // Regression: a converted site that lost pdo_mysql was told the standard layout was in use and nothing was needed.
-    MigrationService::$db->options = 'row_format=DYNAMIC COMPRESSION="zlib"';
+    // Regression: such a site was told the standard layout was in use. New sites on every server start here.
+    MigrationService::$db->compact = true;
     Site::$pdo = false;
     $html = html($page);
-    check(strpos($html, 'Smaller layout') !== false || strpos($html, 'compression saves') !== false, 'the page still shows the layout in use');
-    check(strpos($html, 'nothing you need to do') === false && strpos($html, 'cannot change the layout until that is fixed') !== false, 'a converted site is not told the standard layout is in use');
+    check(strpos($html, 'layout: compact') !== false, 'the page still shows the layout in use');
+    check(strpos($html, 'Smaller layout in use') !== false && strpos($html, 'Not available') === false && strpos($html, 'standard layout stays') === false, 'a site on the smaller layout is told so, also where nothing can be changed');
     Site::$pdo = true;
-    MigrationService::$db->options = '';
+    MigrationService::$db->compact = false;
     MigrationService::$db->fail = true;
     check(!preg_match('/secret|visitor@/', html(page(state('copying')))), 'nor when the layout cannot be read');
     MigrationService::$db->fail = false;

@@ -13,7 +13,6 @@ SERVERS = [
     ([], [], [['mysql'], ['driver'], ['protocol'], ['hosts', 'account']]),
     ([], [], [['slimstat']]),
     ([], [], [['traffic']]),
-    ([], ['--innodb-page-size=4096'], [['hosts', 'no-compression']]),
     (['--tmpfs', '/var/lib/mysql:size=320m'], ['--skip-log-bin', '--innodb-redo-log-capacity=16777216'], [['hosts', 'full-disk']]),
 ]
 

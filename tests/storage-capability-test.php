@@ -29,10 +29,8 @@ namespace {
         public $log = [];
         /** @var array Regex => answer: rows, a scalar, a Throwable to throw, or a Closure($sql, $params). */
         public $rules = [];
-        /** @var Closure|null Changes the information_schema row of a table the probe just made. */
-        public $stored;
         private $tables = [];
-        public function __construct(array $rules = [], ?Closure $stored = null) { $this->rules = $rules; $this->stored = $stored; }
+        public function __construct(array $rules = []) { $this->rules = $rules; }
         #[\ReturnTypeWillChange]
         public function setAttribute($attribute, $value) { return true; }
         #[\ReturnTypeWillChange]
@@ -50,18 +48,9 @@ namespace {
                 }
             }
             if (preg_match('/^CREATE TABLE `(\w+)`/', $sql, $m)) { $this->tables[$m[1]] = $sql; return 0; }
-            if (strpos($sql, 'SELECT ENGINE, ROW_FORMAT, CREATE_OPTIONS FROM information_schema.TABLES') === 0) {
-                $ddl = $this->tables[$params[0]] ?? null;
-                if ($ddl === null) { return []; }
-                $format = preg_match('/ROW_FORMAT=(\w+)/', $ddl, $f) ? ucfirst(strtolower($f[1])) : 'Dynamic';
-                $row = ['ENGINE' => 'InnoDB', 'ROW_FORMAT' => $format, 'CREATE_OPTIONS' => trim(
-                    (isset($f[1]) ? 'row_format=' . $f[1] : '') . (preg_match("/KEY_BLOCK_SIZE=(\\d+)/", $ddl, $k) ? ' KEY_BLOCK_SIZE=' . $k[1] : '')
-                    . (preg_match("/COMPRESSION='(\\w+)'/", $ddl, $c) ? ' COMPRESSION="' . $c[1] . '"' : ''))];
-                return [$this->stored ? ($this->stored)($params[0], $row) : $row];
-            }
             $server = [
                 'SELECT VERSION()' => '8.0.40', "SELECT SUPPORT FROM information_schema.ENGINES WHERE ENGINE='InnoDB'" => 'DEFAULT',
-                'SELECT @@innodb_page_size' => 16384, 'SELECT @@SESSION.innodb_strict_mode' => 1, 'SELECT @@server_uuid' => 'uuid-1',
+                'SELECT @@server_uuid' => 'uuid-1',
                 'SELECT DATABASE()' => 'wordpress',
             ];
             if (isset($server[$sql])) { return $server[$sql]; }
@@ -99,9 +88,9 @@ namespace {
         return $error;
     }
     /** @return array{0: string, 1: ScriptedPdo} */
-    function probe(array $rules = [], bool $standard = false, ?Closure $stored = null): array {
-        $db = new ScriptedPdo($rules, $stored);
-        return [(new MySqlPrimitives($db))->probe($standard), $db];
+    function probe(array $rules = []): array {
+        $db = new ScriptedPdo($rules);
+        return [(new MySqlPrimitives($db))->probe(), $db];
     }
     const CREATE = '/^CREATE TABLE /';
 
@@ -127,7 +116,7 @@ namespace {
     }
     $drops = $db->ran('/^DROP TABLE IF EXISTS `slimcompact_probe_[a-f0-9]{12}_[abc]`$/');
     check(array_map(static function ($sql) { return substr($sql, -2, 1); }, $drops) === ['b', 'a', 'c'], 'the probe drops child, then parent, then the renamed parent: ' . implode(' | ', $drops));
-    check(count($db->ran("/ROW_FORMAT=DYNAMIC COMPRESSION='zlib'/")) === 1 && count($db->ran('/ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4/')) === 1, 'the compact probe asks for both formats SlimStat uses');
+    check(count($db->ran(CREATE)) === 2 && $db->ran('/^CREATE TABLE .*(ROW_FORMAT|COMPRESSION|KEY_BLOCK_SIZE)/') === [], 'the probe asks for plain tables, as both layouts do');
     // MySQL 9.7 has no SHA1() in SQL: the probe threw there and compact was never offered.
     check($db->ran('/\b(SHA1?|SHA2|MD5)\s*\(/i') === [] && $db->ran('/^SELECT GET_LOCK\(\?, 10\)$/') !== [], 'the probe lock is named in PHP, with no SQL hash function');
 
@@ -143,44 +132,6 @@ namespace {
         [$reason, $db] = probe(["/information_schema.ENGINES/" => $support]);
         check($reason === 'innodb' && $db->ran(CREATE) === [], 'InnoDB ' . var_export($support, true) . " gives 'innodb', got '{$reason}'");
     }
-
-    // Page size: 32 and 64 KB pages cannot hold ROW_FORMAT=COMPRESSED. The way back asks for no compression.
-    foreach ([32768, 65536] as $size) {
-        [$reason, $db] = probe(['/^SELECT @@innodb_page_size$/' => $size]);
-        check($reason === 'page_size' && $db->ran(CREATE) === [], "{$size} byte pages give 'page_size', got '{$reason}'");
-        [$reason, $db] = probe(['/^SELECT @@innodb_page_size$/' => $size], true);
-        check($reason === '', "{$size} byte pages still allow the way back, got '{$reason}'");
-        check(count($db->ran(CREATE)) === 2 && $db->ran('/^CREATE TABLE .*(ROW_FORMAT|COMPRESSION|KEY_BLOCK_SIZE)/') === [], 'the way back probes plain tables only');
-    }
-    [$reason] = probe(['/^SELECT @@innodb_page_size$/' => 4096]);
-    check($reason === '', "4 KB pages are no page-size refusal (compression decides), got '{$reason}'");
-
-    // The format the server really stored. With strict mode off MySQL swaps it silently.
-    $cases = [
-        'COMPRESSED stored as Dynamic' => static function ($table, $row) { return substr($table, -2) === '_b' ? ['ROW_FORMAT' => 'Dynamic', 'CREATE_OPTIONS' => 'row_format=COMPRESSED KEY_BLOCK_SIZE=4'] + $row : $row; },
-        'page compression dropped' => static function ($table, $row) { return substr($table, -2) === '_a' ? ['CREATE_OPTIONS' => 'row_format=DYNAMIC'] + $row : $row; },
-        'engine substituted' => static function ($table, $row) { return ['ENGINE' => 'MyISAM'] + $row; },
-        'table missing' => static function ($table, $row) { return []; },
-    ];
-    foreach ($cases as $case => $stored) {
-        [$reason, $db] = probe([], false, $stored);
-        check($reason === 'compression', "{$case} gives 'compression', got '{$reason}'");
-        check($db->ran('/^CREATE TRIGGER /') === [], "{$case} stops before the statements");
-    }
-    [$reason] = probe([], true, $cases['engine substituted']);
-    check($reason === 'innodb', "a substituted engine blocks the way back as 'innodb', got '{$reason}'");
-    [$reason] = probe([], true, $cases['COMPRESSED stored as Dynamic']);
-    check($reason === '', "the way back does not care about compression, got '{$reason}'");
-    [$reason] = probe(['/^SHOW WARNINGS$/' => [['Level' => 'Warning', 'Code' => 1478, 'Message' => 'InnoDB: Cannot create a COMPRESSED table when innodb_page_size > 16k. Assuming ROW_FORMAT=DYNAMIC.']]]);
-    check($reason === 'compression', "warning 1478 gives 'compression', got '{$reason}'");
-    [$reason] = probe(['/^SHOW WARNINGS$/' => [['Level' => 'Warning', 'Code' => 1287, 'Message' => 'deprecated']]]);
-    check($reason === '', "a deprecation warning is no refusal, got '{$reason}'");
-
-    // Strict mode: an account that may not switch it on is checked by the stored format instead.
-    [$reason, $db] = probe(['/^SELECT @@SESSION.innodb_strict_mode$/' => 0, '/^SET SESSION innodb_strict_mode=ON$/' => refused(1227)]);
-    check($reason === '', "an account without SESSION_VARIABLES_ADMIN on a strict-off server passes, got '{$reason}'");
-    [$reason, $db] = probe(['/^SELECT @@SESSION.innodb_strict_mode$/' => 0]);
-    check($db->ran('/^SET SESSION innodb_strict_mode=ON$/') !== [], 'strict mode is switched on when the account may');
 
     // Rights and statements: each refusal, before or after the tables exist, is 'permissions'.
     foreach (['/FOREIGN KEY/' => 1142, '/^CREATE TRIGGER /' => 1419, '/^INSERT INTO /' => 1142, '/^UPDATE /' => 1142, '/^DELETE FROM /' => 1142, '/^LOCK TABLES /' => 1044, '/^RENAME TABLE /' => 1142] as $statement => $code) {
@@ -209,25 +160,6 @@ namespace {
     [$reason, $db] = probe(['/^SELECT GET_LOCK/' => 0, "/REGEXP '\\^slimcompact_probe_/" => $stale]);
     check($db->ran('/0123456789ab/') === [], 'tables of a probe still running are left alone');
 
-    // The engine's check passes the direction on.
-    $site = ['slim_stats'];
-    foreach ([false, true] as $standard) {
-        $driver = new MySqlGroupDriver(new ScriptedPdo(['/^SELECT @@innodb_page_size$/' => 65536]), $site, static function ($table, $ddl) { return $ddl; });
-        $reasons = $driver->preflight(['standard' => $standard, 'backup_confirmed' => true, 'space_confirmed' => PHP_INT_MAX])['reasons'];
-        check(in_array('page_size', $reasons, true) === !$standard, ($standard ? 'the way back' : 'the compact check') . ' on 64 KB pages: ' . implode(',', $reasons));
-    }
-
-    // A copy table the server stored in another format is removed again before any row is copied.
-    $plan = ['slim_stats' => ['shadow' => 'scm_' . substr(hash('sha256', 'slim_stats'), 0, 6) . 'abcdef_0_s', 'backup' => 'scm_' . substr(hash('sha256', 'slim_stats'), 0, 6) . 'abcdef_0_b', 'schema' => [], 'ddl' => 'CREATE TABLE `slim_stats` (id INT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4', 'keys' => ['id'], 'columns' => ['id']]];
-    $cp = ['run' => substr(hash('sha256', 'slim_stats'), 0, 6) . 'abcdef', 'plan' => $plan, 'plan_hash' => hash('sha256', json_encode($plan, JSON_THROW_ON_ERROR)), 'created' => 0, 'triggers' => 0, 'completed_rows' => 0, 'total_rows' => 0, 'server_id' => 'uuid-1', 'database' => 'wordpress'];
-    $db = new ScriptedPdo([], static function ($table, $row) { return ['ROW_FORMAT' => 'Dynamic'] + $row; });
-    try {
-        (new MySqlGroupDriver($db, $site, static function ($table, $ddl) { return $ddl; }))->step('prepare', $cp, 0);
-        check(false, 'a copy table in the wrong format is used');
-    } catch (RuntimeException $error) {
-        check($db->ran('/^DROP TABLE `scm_[a-f0-9]{12}_0_s`$/') !== [], 'a copy table in the wrong format is dropped: ' . $error->getMessage());
-    }
-
     // The journal names its character set and collation: a server default such as MySQL 8's utf8mb4_0900_ai_ci
     // would travel in a dump to MariaDB or MySQL 5.7, which refuse it.
     $db = new ScriptedPdo();
@@ -238,7 +170,7 @@ namespace {
     $texts = (new ReflectionMethod(\SlimStat\Services\Admin\StorageOptimization::class, 'reasons'));
     if (PHP_VERSION_ID < 80100) { $texts->setAccessible(true); }
     $texts = $texts->invoke(null);
-    foreach (['version', 'innodb', 'page_size', 'compression', 'permissions'] as $code) {
+    foreach (['version', 'innodb', 'permissions'] as $code) {
         check(isset($texts[$code]) && $texts[$code] !== '' && stripos($texts[$code], 'hosting plan') === false, "the settings page explains '{$code}'");
     }
 

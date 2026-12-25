@@ -76,8 +76,7 @@ final class StorageOptimization {
 	 * Add the screen for people who may change settings.
 	 */
 	public function registerPage(): void {
-		// phpcs:ignore WordPress.Security.NonceVerification -- Only compared with the name of this screen.
-		if ( ! self::allowed() || ( ! SiteStorage::offered() && self::ACTION !== self::input( $_GET, 'page' ) ) ) {
+		if ( ! self::allowed() ) {
 			return;
 		}
 		$parent = empty( \wp_slimstat_admin::$main_menu_slug ) ? 'slimview1' : \wp_slimstat_admin::$main_menu_slug;
@@ -149,7 +148,7 @@ final class StorageOptimization {
 		}
 		$action = self::input( $request, 'storage_action' );
 		try {
-			if ( ! in_array( $action, self::actions( $this->storage->status(), $this->storage->compact() ), true ) ) {
+			if ( ! in_array( $action, self::actions( $this->storage->status() ), true ) ) {
 				return 'unavailable';
 			}
 			if ( in_array( $action, self::CONFIRM, true ) && '1' !== self::input( $request, 'confirm_' . $action ) ) {
@@ -219,14 +218,13 @@ final class StorageOptimization {
 	/**
 	 * What a person can do in this state.
 	 *
-	 * @param array $state   Engine status.
-	 * @param bool  $compact Whether the smaller layout is in use now.
+	 * @param array $state Engine status.
 	 * @return string[]
 	 */
-	private static function actions( array $state, bool $compact ): array {
+	private static function actions( array $state ): array {
 		$phase = $state['phase'] ?? 'cancelled';
 		if ( in_array( $phase, array( 'cancelled', 'complete' ), true ) ) {
-			return $compact || SiteStorage::offered() ? array( 'check', 'start' ) : array();
+			return array( 'check', 'start' );
 		}
 		if ( 'paused' === $phase ) {
 			return array( 'resume', 'cancel' );
@@ -312,7 +310,7 @@ final class StorageOptimization {
 		}
 		$reasons = $this->check['reasons'] ?? array();
 		$blocked = array_diff( $reasons, self::CONFIRMABLE );
-		$actions = '' === $failure ? self::actions( $state, $compact ) : array();
+		$actions = '' === $failure ? self::actions( $state ) : array();
 		if ( null === $this->check || $blocked ) {
 			$actions = array_diff( $actions, array( 'start' ) );
 		}
@@ -342,14 +340,10 @@ final class StorageOptimization {
 	private static function describe( array $state, bool $compact, string $failure, ?array $check ): array {
 		$layout   = $compact ? __( 'Smaller layout in use', 'wp-slimstat' ) : __( 'Standard layout in use', 'wp-slimstat' );
 		$standard = __( 'The standard layout stays fully supported, so nothing is wrong and there is nothing you need to do.', 'wp-slimstat' );
-		if ( ! $compact && ! SiteStorage::offered() && in_array( $failure, array( '', 'unsupported' ), true ) && in_array( $state['phase'] ?? '', array( '', 'cancelled', 'complete' ), true ) ) {
-			return self::status( __( 'Not available in this version', 'wp-slimstat' ), $standard );
-		}
 		if ( 'unsupported' === $failure ) {
 			// The engine talks to MySQL through PDO; without it, the server version is not the reason.
-			// A converted site is not on the standard layout, so the reassurance would be false there.
-			$then = $compact ? __( 'Visits are still recorded and your reports keep working, but this page cannot change the layout until that is fixed.', 'wp-slimstat' ) : $standard;
-			return self::status( __( 'Not available on this server', 'wp-slimstat' ), self::reasons()[ extension_loaded( 'pdo_mysql' ) ? 'version' : 'pdo' ] . ' ' . $then );
+			$then = $compact ? __( 'Visits are recorded and your reports work, so there is nothing you need to do.', 'wp-slimstat' ) : $standard;
+			return self::status( $compact ? $layout : __( 'Not available on this server', 'wp-slimstat' ), self::reasons()[ extension_loaded( 'pdo_mysql' ) ? 'version' : 'pdo' ] . ' ' . $then );
 		}
 		if ( '' !== $failure ) {
 			return self::status( __( 'The state could not be read', 'wp-slimstat' ), __( 'SlimStat could not read the saved state from the analytics database. Nothing was changed. Reload this page in a few minutes. If this stays, send the details below to support and do not remove any SlimStat table.', 'wp-slimstat' ), 'error' );
@@ -416,11 +410,9 @@ final class StorageOptimization {
 	 */
 	private static function reasons(): array {
 		return array(
-			'version'     => __( 'The smaller layout needs MySQL 8.0.13 or newer. MariaDB and older MySQL versions cannot use it.', 'wp-slimstat' ),
-			'pdo'         => __( 'The smaller layout needs the PHP extension pdo_mysql, and PHP on this server does not load it. Your host can switch it on.', 'wp-slimstat' ),
-			'compression' => __( 'This database server cannot store compressed tables on its disk.', 'wp-slimstat' ),
+			'version'     => __( 'Changing the layout of an existing site needs MySQL 8.0.13 or newer. MariaDB and older MySQL versions cannot do it safely while visits are being recorded.', 'wp-slimstat' ),
+			'pdo'         => __( 'Changing the layout needs the PHP extension pdo_mysql, and PHP on this server does not load it. Your host can switch it on.', 'wp-slimstat' ),
 			'innodb'      => __( 'This database server does not offer the InnoDB storage engine, which this needs.', 'wp-slimstat' ),
-			'page_size'   => __( 'This database server stores data in pages larger than 16 KB, so it cannot keep compressed tables.', 'wp-slimstat' ),
 			'permissions' => __( 'The database account of this site may not do everything this needs. Ask your host for the rights CREATE, ALTER, DROP, INDEX, REFERENCES, TRIGGER and LOCK TABLES on this database. When the server keeps a binary log, the host also has to switch on "log_bin_trust_function_creators".', 'wp-slimstat' ),
 			'engine'      => __( 'At least one SlimStat table does not use the InnoDB engine.', 'wp-slimstat' ),
 			'structure'   => __( 'A SlimStat table has columns or keys that SlimStat did not create, so it is left alone.', 'wp-slimstat' ),

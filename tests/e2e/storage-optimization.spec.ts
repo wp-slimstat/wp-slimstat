@@ -1,7 +1,7 @@
 /**
  * Storage optimization screen (Settings → Storage optimization).
  *
- * On a server that cannot use the smaller layout (MariaDB, MySQL before 8.0.13, PHP without
+ * On a server that cannot change the layout (MariaDB, MySQL before 8.0.13, PHP without
  * pdo_mysql: the default wp-env stack), the page must say why and offer nothing. Elsewhere the
  * spec checks, starts, pauses while a step holds the engine lock, resumes and cancels, then
  * proves nothing is left behind.
@@ -14,16 +14,10 @@
  * scheduled event, and removes the rows the spec added.
  */
 import { test, expect, type Page } from '@playwright/test';
-import * as fs from 'fs';
-import * as path from 'path';
-import { fileURLToPath } from 'url';
-import { getPool, closeDb, deployMuPlugin } from './helpers/setup';
-import { BASE_URL, WP_ROOT } from './helpers/env';
+import { getPool, closeDb } from './helpers/setup';
+import { BASE_URL } from './helpers/env';
 
 const PAGE = `${BASE_URL}/wp-admin/admin.php?page=slimstat_storage_optimization`;
-// Installed here and not by the global setup, so every other spec sees the plugin as released.
-const SWITCH = 'compact-storage-mu-plugin.php';
-const SWITCH_DEST = path.join(WP_ROOT, 'wp-content', 'mu-plugins', SWITCH);
 const SEED = 'e2e-storage-optimization';
 // Enough rows that copying lasts several pieces of work, so Pause is still offered.
 const MIN_ROWS = 30000;
@@ -48,7 +42,7 @@ async function leftovers() {
     triggers: Number(await one("SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = DATABASE() AND EVENT_OBJECT_TABLE LIKE 'wp\\_slim\\_%'")),
     option: Number(await one("SELECT COUNT(*) FROM wp_options WHERE option_name = 'slimstat_storage_operation'")),
     cron: Number(await one("SELECT COUNT(*) FROM wp_options WHERE option_name = 'cron' AND option_value LIKE '%slimstat_storage_optimization_continue%'")),
-    compact: Number(await one("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wp_slim_stats' AND CREATE_OPTIONS LIKE '%COMPRESSION=%'")),
+    compact: Number(await one("SELECT COUNT(DISTINCT INDEX_NAME) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wp_slim_stats' AND INDEX_NAME = 'idx_compact_report'")),
   };
 }
 
@@ -82,32 +76,21 @@ async function restoreStandard(page: Page): Promise<void> {
     const left = await leftovers();
     if (IDLE.includes(phase) && !left.copies && !left.compact) return;
     const can = await offered(page);
-    const next = ['cancel', 'rollback', 'cleanup'].find(a => can.includes(a));
+    // A new site starts with the smaller layout, so there the way back is a conversion of its own.
+    const next = ['cancel', 'rollback', 'cleanup', ...(left.compact ? ['check', 'start'] : [])].find(a => can.includes(a) && !(a === 'check' && can.includes('start')));
     if (next) await act(page, next);
     else await page.waitForTimeout(3000); // A step is running: the open page drives it.
   }
   throw new Error('the site did not return to the standard layout');
 }
 
-test('as released: no menu entry, and the address offers no conversion', async ({ page }) => {
-  await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview1`, { waitUntil: 'load' });
-  await expect(page.locator('#adminmenu a[href*="slimstat_storage_optimization"]')).toHaveCount(0);
-  await page.goto(PAGE, { waitUntil: 'load' });
-  const text = await page.locator('.wrap').innerText();
-  expect(text).toContain('Not available in this version');
-  expect(text).not.toMatch(/Fatal error|Warning:|Notice:|database error|disk space\. This is optional/i);
-  expect(await offered(page)).toEqual([]);
-});
-
-// The conversion itself stays tested while no release offers it: the helper switches it on.
 test.describe('Storage optimization screen', () => {
   let available = false;
 
   test.beforeAll(async ({ browser }) => {
-    deployMuPlugin(fileURLToPath(new URL(`./helpers/${SWITCH}`, import.meta.url)), SWITCH_DEST);
     const page = await browser.newPage({ storageState: test.info().project.use.storageState as string });
     await page.goto(PAGE, { waitUntil: 'load' });
-    available = !(await page.locator('.wrap').innerText()).includes('Not available on this server');
+    available = (await offered(page)).length > 0;
     if (available) await restoreStandard(page);
     await page.close();
   });
@@ -123,7 +106,6 @@ test.describe('Storage optimization screen', () => {
         expect(await leftovers()).toEqual({ copies: 0, triggers: 0, option: 0, cron: 0, compact: 0 });
       }
     } finally {
-      fs.rmSync(SWITCH_DEST, { force: true });
       await closeDb();
     }
   });
@@ -135,8 +117,7 @@ test.describe('Storage optimization screen', () => {
     expect(text).not.toMatch(/Fatal error|Warning:|Notice:|database error/i);
     if (!available) {
       expect(text).toMatch(/needs MySQL 8\.0\.13 or newer|needs the PHP extension pdo_mysql/);
-      expect(text).toContain('The standard layout stays fully supported');
-      expect(await offered(page)).toEqual([]);
+      expect(text).toContain('nothing you need to do');
     } else {
       expect(await offered(page)).toContain('check');
     }
@@ -152,11 +133,9 @@ test.describe('Storage optimization screen', () => {
 
   test('pause waits for a running step, then resume and cancel leave nothing behind', async ({ page }) => {
     test.setTimeout(300_000);
-    // A server that cannot use the smaller layout must refuse in plain words and change nothing.
-    // That is the whole behaviour there, so it is asserted, not left out.
+    // Elsewhere, offering nothing and changing nothing is the whole behaviour.
     if (!available) {
       await page.goto(PAGE, { waitUntil: 'load' });
-      expect(await page.locator('.wrap').innerText()).toContain('Not available on this server');
       expect(await offered(page)).toEqual([]);
       expect(IDLE).toContain((await journal()).phase ?? '');
       return;

@@ -3,7 +3,7 @@
 
     python3 compat-capability-run.py IMAGE CASE [mysqld option, ...]
     python3 compat-capability-run.py mysql:8.4 mysql8
-    python3 compat-capability-run.py mysql:8.0 page-large --innodb-page-size=65536
+    python3 compat-capability-run.py mysql:8.0 mysql8 --innodb-page-size=65536
     python3 compat-capability-run.py mariadb:10.6.5 unsupported
 
 Never attaches to an existing database or container. One server at a time.

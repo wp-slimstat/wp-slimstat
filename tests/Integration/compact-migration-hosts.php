@@ -52,11 +52,6 @@ switch ($argv[1] ?? '') {
         runTo($e, 'active');
         check($db->query('SELECT resource FROM host_slim_stats ORDER BY id')->fetchAll(PDO::FETCH_COLUMN) === ['/kept', '/still-tracked'], 'nothing lost meanwhile');
         break;
-    case 'no-compression':
-        // Blocks as large as the database page: compression is accepted but saves nothing.
-        $db->exec('CREATE TABLE plain_table (id INT PRIMARY KEY) ENGINE=InnoDB');
-        check((new MySqlPrimitives($db))->probe() === 'compression', 'an ineffective format is found before anything starts');
-        break;
     case 'full-disk':
         // Only where the disk can be measured. Elsewhere MySQL itself may abort first; see "Free disk space" in the README.
         check(freeSpace() !== null, 'the runner says how to measure the disk');

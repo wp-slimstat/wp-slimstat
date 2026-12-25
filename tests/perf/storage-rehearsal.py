@@ -569,8 +569,8 @@ class Rehearsal:
     def stage_again(self):
         self.convert('converted again')
         create_sql = self.creates(self.site)
-        self.check('converted again: compact layout', "COMPRESSION='zlib'" in create_sql['wp_slim_stats'] and 'idx_compact_report' in create_sql['wp_slim_stats']
-                   and "COMPRESSION='zlib'" in create_sql['wp_slim_events'], stats=create_sql['wp_slim_stats'][-400:])
+        self.check('converted again: compact layout', 'idx_compact_report' in create_sql['wp_slim_stats']
+                   and 'idx_compact_events' in create_sql['wp_slim_events'], stats=create_sql['wp_slim_stats'][-400:])
         self.compare('converted again')
         self.measure('compact')
 

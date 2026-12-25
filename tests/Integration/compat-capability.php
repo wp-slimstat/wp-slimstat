@@ -2,8 +2,7 @@
 declare(strict_types=1);
 // What the storage check finds on a real database server. Run it only through
 // compat-capability-run.py, which starts a server of its own for it and removes it again.
-//   mysql8      MySQL 8.0.13+ with 16 KB pages: offered, and every refusal is the right one.
-//   page-large  MySQL 8 with 32 or 64 KB pages: compact refused, the way back offered.
+//   mysql8      MySQL 8.0.13+: offered, and every refusal is the right one.
 //   unsupported MySQL 5.x or MariaDB: "not available", before any table is made.
 require __DIR__ . '/compact-migration-lib.php';
 use SlimStat\StorageOptimization\MySqlJournal;
@@ -17,18 +16,10 @@ $account = static function (PDO $db, string $database, string $grants): void {
     $db->exec("GRANT {$grants} ON `{$database}`.* TO site@'%'");
 };
 $ordinary = 'SELECT, INSERT, UPDATE, DELETE, CREATE, DROP, INDEX, ALTER, REFERENCES, LOCK TABLES, TRIGGER';
-$withoutStrict = static function (PDO $db, callable $run) {
-    $db->exec('SET GLOBAL innodb_strict_mode=OFF');
-    try {
-        return $run();
-    } finally {
-        $db->exec('SET GLOBAL innodb_strict_mode=ON');
-    }
-};
 switch ($argv[1] ?? '') {
     case 'mysql8':
         $p = new MySqlPrimitives($db);
-        check($p->probe() === '' && $p->probe(true) === '' && leftovers($db) === 0, 'offered both ways, nothing left behind');
+        check($p->probe() === '' && leftovers($db) === 0, 'offered, nothing left behind');
         // Probes cut off by a fatal error: one before its rename, one after (the child then holds a key to the renamed parent).
         $db->exec('CREATE TABLE slimcompact_probe_0123456789ab_c (id INT UNSIGNED NOT NULL PRIMARY KEY) ENGINE=InnoDB');
         $db->exec('CREATE TABLE slimcompact_probe_0123456789ab_a (id INT UNSIGNED NOT NULL PRIMARY KEY, FOREIGN KEY (id) REFERENCES slimcompact_probe_0123456789ab_c (id)) ENGINE=InnoDB');
@@ -45,39 +36,7 @@ switch ($argv[1] ?? '') {
         $db->exec("REVOKE REFERENCES ON `{$database}`.* FROM site@'%'");
         check((new MySqlPrimitives(connect('site')))->probe() === 'permissions' && leftovers($db) === 0, 'an account that may not create foreign keys is refused before anything starts');
         $db->exec("GRANT REFERENCES ON `{$database}`.* TO site@'%'");
-        // A server with strict mode off, and an account that may not switch it on for itself.
-        $withoutStrict($db, static function () {
-            $site = connect('site');
-            check(0 === (int) $site->query('SELECT @@SESSION.innodb_strict_mode')->fetchColumn(), 'strict mode is off for this account');
-            $p = new MySqlPrimitives($site);
-            check($p->probe() === '' && $p->probe(true) === '', 'strict mode off does not read as missing rights');
-        });
         check(leftovers($db) === 0, 'nothing left behind');
-        break;
-    case 'page-large':
-        $size = (int) $db->query('SELECT @@innodb_page_size')->fetchColumn();
-        check($size > 16384, 'this server has large pages: ' . $size);
-        $p = new MySqlPrimitives($db);
-        check($p->probe() === 'page_size' && leftovers($db) === 0, 'compact refused before any table is made');
-        check($p->probe(true) === '' && leftovers($db) === 0, 'the way back is still offered');
-        createSlimstat($db, 'big_');
-        $db->exec("INSERT INTO big_slim_stats (id,resource) VALUES (1,'/kept')");
-        check(in_array('page_size', slimstatEngine($db, 'big_')->preflight(evidence())['reasons'], true), 'the settings page is told why');
-        check(slimstatEngine($db, 'big_')->preflight(evidence(['standard' => true]))['reasons'] === ['already'], 'standard tables need no way back');
-        // Without the page check: MySQL swaps ROW_FORMAT=COMPRESSED for DYNAMIC when strict mode is off.
-        $account($db, $database, $ordinary);
-        $withoutStrict($db, static function () {
-            $site = connect('site');
-            $s = new MySqlPrimitives($site);
-            $s->strict();
-            $ddl = 'CREATE TABLE fallback_probe (id INT PRIMARY KEY) ENGINE=InnoDB ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4';
-            $site->exec($ddl);
-            $stored = $site->query("SELECT ROW_FORMAT FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='fallback_probe'")->fetchColumn();
-            check($stored === 'Dynamic', 'the server stored another format: ' . $stored);
-            check($s->formatHeld('fallback_probe', $ddl) === false, 'the stored format is checked, not the statement');
-            $site->exec('DROP TABLE fallback_probe');
-        });
-        check($db->query('SELECT resource FROM big_slim_stats')->fetchAll(PDO::FETCH_COLUMN) === ['/kept'] && leftovers($db) === 0, 'live data untouched, nothing left behind');
         break;
     case 'unsupported':
         try {

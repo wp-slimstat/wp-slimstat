@@ -49,7 +49,7 @@ final class MigrationEngine {
 	 */
 	private $space;
 	/**
-	 * Free space a copy never uses. MySQL itself stops when a compressed table meets a full disk.
+	 * Free space a copy never uses. Other sites on the same disk need it.
 	 */
 	public const RESERVE = 67108864;
 	private const NEXT    = array(

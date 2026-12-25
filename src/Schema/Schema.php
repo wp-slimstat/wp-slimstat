@@ -461,7 +461,8 @@ final class Schema
     ];
 
     /**
-     * The smaller layout an administrator can choose in SlimStat > Storage.
+     * The smaller layout: fewer and shorter keys. A new site starts with it; an administrator
+     * can move an existing site to it in SlimStat > Storage.
      *
      * These keys together identify it on the table itself, even after restoring a dump.
      * Prefixes narrow the key, never the value tested by SQL. The report key replaces the
@@ -494,30 +495,10 @@ final class Schema
     private const COMPACT_ARCHIVE_INDEXES = ['{prefix}slim_stats_dt_idx', 'idx_privacy_email'];
 
     /**
-     * Neighbouring values that compress together. Nothing reads these tables by position:
-     * wpdb returns associative rows and every INSERT names its columns.
+     * The tables a layout change moves together: pageviews, their archive and every table with a
+     * foreign key to pageviews. Tables without a smaller layout of their own come back unchanged.
      */
-    private const COMPACT_COLUMN_ORDER = [
-        'id', 'country', 'language', 'author', 'resource', 'content_id', 'category', 'content_type',
-        'searchterms', 'notes', 'server_latency', 'page_performance', 'traffic_channel', 'traffic_source',
-        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'ip', 'other_ip',
-        'location', 'city', 'screen_width', 'screen_height', 'resolution', 'browser', 'platform', 'user_agent',
-        'browser_version', 'browser_type', 'tz_offset', 'ua_id', 'visit_id', 'fingerprint', 'vid_hash',
-        'username', 'email', 'referer', 'outbound_resource', 'dt_out', 'dt',
-    ];
-
-    /**
-     * Reports read whole ranges of pageviews and events: normal pages in memory, compressed on
-     * disk. The other tables are small or read rarely and take the smaller, slower format.
-     */
-    private const COMPACT_OPTIONS = [
-        'slim_stats'          => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
-        'slim_stats_archive'  => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
-        'slim_events'         => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
-        'slim_events_archive' => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
-        'slim_heatmap'        => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
-        'slim_ecommerce'      => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
-    ];
+    private const COMPACT_TABLES = ['slim_stats', 'slim_stats_archive', 'slim_events', 'slim_heatmap', 'slim_ecommerce'];
 
     /**
      * Indexes the user can switch off, and the setting that switches them.
@@ -1049,18 +1030,17 @@ final class Schema
         return array_merge((array) $copies, [$prefix . self::STORAGE_JOURNAL]);
     }
 
-    /** @return string[] Suffixes of the tables that have a smaller layout. */
+    /** @return string[] Suffixes of the tables a layout change moves together. */
     public static function compactTables(): array
     {
-        return array_keys(self::COMPACT_OPTIONS);
+        return self::COMPACT_TABLES;
     }
 
     /**
      * The smaller version of one table, made from that table's own CREATE TABLE statement.
      *
-     * Reads createTableSql() and SHOW CREATE TABLE alike, so every column keeps the exact
-     * type, charset and default this site has, and columns or keys that SlimStat did not add
-     * survive. Only column order, SlimStat's own keys and the storage options change.
+     * Reads createTableSql() and SHOW CREATE TABLE alike. Only SlimStat's own keys change: every
+     * column, and every key that SlimStat did not add, stays exactly as this site has it.
      * A table that already has the layout comes back as it was.
      */
     public static function compactTableSql(string $suffix, string $prefix, string $ddl): string
@@ -1069,7 +1049,7 @@ final class Schema
     }
 
     /**
-     * The way back: compactTableSql() in reverse, with the keys a new installation gets.
+     * The way back: compactTableSql() in reverse, with the keys of the standard layout.
      *
      * @param string[] $disabledGroups
      */
@@ -1081,67 +1061,77 @@ final class Schema
     /** @param string[] $disabledGroups */
     private static function layoutSql(string $suffix, string $prefix, string $ddl, bool $compact, array $disabledGroups): string
     {
-        if (!isset(self::COMPACT_OPTIONS[$suffix])
+        if (!in_array($suffix, self::COMPACT_TABLES, true)
             || !preg_match('/^(CREATE TABLE [^\n]+\(\n)(.+)\n(\)[^\n]*)$/sD', $ddl, $part)) {
             throw new \InvalidArgumentException('Schema: no smaller layout for this table.');
         }
-        $option  = strrchr(self::COMPACT_OPTIONS[$suffix], ' ');
-        $already = false !== strpos($part[3], $option)
-            && (!isset(self::COMPACT_INDEXES[$suffix])
-                || false !== strpos($part[2], (string) array_key_last(self::COMPACT_INDEXES[$suffix])));
+        $archive = 'slim_stats_archive' === $suffix;
+        if (!$archive && !isset(self::COMPACT_INDEXES[$suffix])) {
+            return $ddl;
+        }
+
+        $small = $archive
+            ? array_intersect_key(self::indexes($suffix), array_flip(self::COMPACT_ARCHIVE_INDEXES))
+            : array_diff_key(self::wantedIndexes($suffix, []), array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES[$suffix];
+        // Nothing reads the archive by an on-demand key, so there those go as well.
+        $own   = self::resolveKeys(($archive ? self::indexes($suffix) : self::wantedIndexes($suffix, [])) + $small, $prefix);
+        $small = self::resolveKeys($small, $prefix);
+        $lines = [];
+        $had   = [];
+        foreach (explode("\n", $part[2]) as $line) {
+            $line = rtrim(rtrim($line), ',');
+            if (preg_match('/^\s*(?:INDEX|KEY)\s+`?([^`\s]+)`?\s*\(/', $line, $match) && isset($own[strtolower($match[1])])) {
+                $had[strtolower($match[1])] = true;
+            } else {
+                $lines[] = $line;
+            }
+        }
+        // The archive has no key of its own to know the layout by, only the absence of the others.
+        $already = $archive
+            ? !array_diff_key($had, $small) && !array_diff_key($small, $had)
+            : isset($had[array_key_last(self::COMPACT_INDEXES[$suffix])]);
         if ($compact === $already) {
             return $ddl;
         }
 
-        $own  = array_keys(self::COMPACT_INDEXES[$suffix] ?? []);
+        if (!$compact) {
+            $small = self::resolveKeys(array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES), $prefix);
+        }
+        foreach ($small as [$name, $definition]) {
+            $lines[] = sprintf('    INDEX %s (%s)', $name, $definition);
+        }
+        // Old row formats can name one that InnoDB refuses today. One chosen to save space stays.
+        $options = false !== strpos($part[3], '=COMPRESSED') ? $part[3]
+            : preg_replace('/\s+(?:ROW_FORMAT|KEY_BLOCK_SIZE)=\w+/', '', $part[3]);
+
+        return $part[1] . implode(",\n", $lines) . "\n" . $options;
+    }
+
+    /**
+     * @param  array<string,string> $indexes Definitions by manifest name.
+     * @return array<string,array{0:string,1:string}> Name and definition by lower-case name.
+     */
+    private static function resolveKeys(array $indexes, string $prefix): array
+    {
         $keys = [];
-        if (in_array($suffix, ['slim_stats', 'slim_stats_archive', 'slim_events'], true)) {
-            $wanted = self::wantedIndexes($suffix, []);
-            // Nothing reads the archive by an on-demand key, so there those go as well.
-            foreach (array_keys('slim_stats' === $suffix ? $wanted : self::indexes($suffix)) as $name) {
-                $own[] = self::resolve($name, $prefix);
-            }
-            if (!$compact) {
-                $wanted = array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES);
-            } elseif ('slim_stats_archive' === $suffix) {
-                $wanted = array_intersect_key($wanted, array_flip(self::COMPACT_ARCHIVE_INDEXES));
-            } else {
-                $wanted = array_diff_key($wanted, array_flip(self::COMPACT_OMISSIONS))
-                    + self::COMPACT_INDEXES[$suffix];
-            }
-            foreach ($wanted as $name => $definition) {
-                $keys[self::resolve($name, $prefix)] = $definition;
-            }
+        foreach ($indexes as $name => $definition) {
+            $name = self::resolve($name, $prefix);
+            $keys[strtolower($name)] = [$name, $definition];
         }
-        $own = array_map('strtolower', $own);
+        return $keys;
+    }
 
-        $columns = [];
-        $rest    = [];
-        foreach (explode("\n", $part[2]) as $line) {
-            $line = rtrim(rtrim($line), ',');
-            if (preg_match('/^\s*(?:INDEX|KEY)\s+`?([^`\s]+)`?\s*\(/', $line, $match)) {
-                if (!in_array(strtolower($match[1]), $own, true)) {
-                    $rest[] = $line;
-                }
-            } elseif (!preg_match('/^\s*(?:CONSTRAINT|PRIMARY|UNIQUE|FULLTEXT|SPATIAL|FOREIGN|CHECK)\b/', $line)
-                && preg_match('/^\s*`?([^`\s]+)`?\s/', $line, $match)) {
-                $columns[$match[1]] = $line;
-            } else {
-                $rest[] = $line;
-            }
+    /** The CREATE TABLE statement a new site gets: the smaller layout from the start. */
+    private static function newSiteTableSql(string $suffix, string $prefix, string $collation): string
+    {
+        if (!in_array($suffix, self::COMPACT_TABLES, true)) {
+            return self::createTableSql($suffix, $prefix, $collation);
         }
-        if ($keys) {
-            // Columns SlimStat does not know keep their own order after the known ones.
-            $order   = $compact && 'slim_events' !== $suffix ? self::COMPACT_COLUMN_ORDER : array_keys(self::columns($suffix));
-            $columns = array_merge(array_intersect_key(array_flip($order), $columns), $columns);
-        }
-        foreach ($keys as $name => $definition) {
-            $rest[] = sprintf('    INDEX %s (%s)', $name, $definition);
-        }
+        // Normally the archive is created LIKE the pageviews table, which would copy its keys.
+        $ddl = 'slim_stats_archive' !== $suffix ? self::createTableSql($suffix, $prefix, $collation)
+            : str_replace("`{$prefix}slim_stats`", "`{$prefix}slim_stats_archive`", self::createTableSql('slim_stats', $prefix, $collation));
 
-        return $part[1] . implode(",\n", array_merge(array_values($columns), $rest)) . "\n"
-            . preg_replace("/\\s+(?:ROW_FORMAT|KEY_BLOCK_SIZE|COMPRESSION)=(?:\\w+|'[^']*')/", '', $part[3])
-            . ($compact ? ' ' . self::COMPACT_OPTIONS[$suffix] : '');
+        return self::compactTableSql($suffix, $prefix, $ddl);
     }
 
     /** @param string[] $names Resolved fallback keys verified on this table. */
@@ -1398,6 +1388,7 @@ final class Schema
             'indexes_refused' => [],
         ];
         $existing = self::existingTables($db, $prefix);
+        $new      = !isset($existing[$prefix . 'slim_stats']);
         $resolved = null;
 
         foreach (self::creationOrder() as $suffix) {
@@ -1409,7 +1400,9 @@ final class Schema
 
             if (!isset($existing[$table])) {
                 $resolved = $resolved ?? (string) $collation();
-                $db->query(self::createTableSql($suffix, $prefix, $resolved, $disabledGroups));
+                $db->query($new
+                    ? self::newSiteTableSql($suffix, $prefix, $resolved)
+                    : self::createTableSql($suffix, $prefix, $resolved, $disabledGroups));
 
                 // Verify rather than trust the return value. `CREATE TABLE IF NOT EXISTS`
                 // answers 0 both for "already there" and for a statement the server refused

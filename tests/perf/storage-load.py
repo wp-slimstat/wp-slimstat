@@ -220,7 +220,7 @@ try:
     c['purges_ran'] = len(purge_runs) == int((seconds - 1) // args.purge_every) and all(p['exit'] == 0 for p in purge_runs)
     c['purges_moved_rows'] = all((p['result'] or {}).get('purged', {}).get('stats', 0) > 0 for p in purge_runs)
     c['every_pageview_accounted'] = pageviews() == before + written - erased
-    c['still_compact'] = 'zlib' in end['tables']['wp_slim_stats']['options'] and end['artifacts'] == 0
+    c['still_compact'] = 'idx_compact_report' in end['tables']['wp_slim_stats']['indexes'] and end['artifacts'] == 0
     out['verdict'] = 'PASS' if all(c.values()) else 'FAIL'
     out['finished'] = time.strftime('%Y-%m-%d %H:%M:%S %Z')
     save()

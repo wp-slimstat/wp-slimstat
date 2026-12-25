@@ -100,7 +100,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	public function preflight( array $evidence ): array {
 		$standard = ! empty( $evidence['standard'] );
-		$reasons  = array_filter( array( $this->sql->probe( $standard ) ) ); // The way back needs no compression.
+		$reasons  = array_filter( array( $this->sql->probe() ) );
 		$bytes    = 0;
 		$data     = 0;
 		$required = 0;
@@ -341,17 +341,11 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			$table = $names[ $cp['created'] ];
 			$p     = $cp['plan'][ $table ];
 			if ( ! $this->exists( $p['shadow'] ) ) {
-				$ddl = $this->shadowDdl( $table, $cp );
-				$this->sql->strict();
-				$this->db->exec( $ddl );
-				if ( $this->sql->formatIgnored() || ! $this->sql->formatHeld( $p['shadow'], $ddl ) ) {
-					$this->db->exec( 'DROP TABLE ' . $this->q( $p['shadow'] ) ); // Created one line up, still empty.
-					throw new RuntimeException( 'This disk cannot store the requested table format.' );
-				}
+				$this->db->exec( $this->shadowDdl( $table, $cp ) );
 			}
 			$this->assertOwner( $p['shadow'], $cp['run'] );
 			$actual = $this->sql->describe( $p['shadow'] );
-			if ( $this->columns( $actual ) !== $this->columns( $p['schema'] ) || $this->keys( $actual ) !== $p['keys'] ) {
+			if ( 0 !== strcasecmp( 'InnoDB', (string) $actual['table'][0]['ENGINE'] ) || $this->columns( $actual ) !== $this->columns( $p['schema'] ) || $this->keys( $actual ) !== $p['keys'] ) {
 				throw new RuntimeException( 'Shadow column/primary-key mismatch.' );
 			}
 			$cp['plan'][ $table ]['target_schema'] = $actual;
