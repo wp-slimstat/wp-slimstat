@@ -348,16 +348,24 @@ class wp_slimstat_db
         if ($from <= 0 || $to <= 0 || NetworkMerge::isMerging() || !class_exists(Schema::class) || !wp_slimstat::$wpdb instanceof \wpdb) {
             return '';
         }
-        // The indexes on these columns already find the few rows of one country, page, browser or search term;
-        // the range would replace them. The same goes for the reports that read only rows with a search term.
+        // The indexes on these columns already find the few rows of one country, page, browser, search term, visitor
+        // or visit; the range would replace them. The same goes for the reports that read only rows with a search term.
         if (false !== strpos($sql, 'searchterms <> ""')) {
             return '';
         }
-        foreach (['country', 'resource', 'browser', 'searchterms'] as $column) {
+        foreach (['country', 'resource', 'browser', 'searchterms', 'email', 'fingerprint', 'visit_id'] as $column) {
             $operator = self::$filters_normalized['columns'][$column][0] ?? '';
-            if (in_array($operator, ['equals', 'starts_with', 'is_not_empty'], true)) {
+            // Most rows have a visitor and a visit.
+            if (in_array($operator, ['equals', 'starts_with'], true)
+                || ('is_not_empty' === $operator && !in_array($column, ['fingerprint', 'visit_id'], true))) {
                 return '';
             }
+        }
+        // A report of one page type is empty when the filter leaves that type out: the database answers without reading.
+        [$operator, $type] = (self::$filters_normalized['columns']['content_type'] ?? []) + ['', ''];
+        if (in_array($operator, ['equals', 'is_not_equal_to'], true) && preg_match('/\bcontent_type = "([^"]*)"/', $sql, $own)
+            && ('equals' === $operator) !== (0 === strcasecmp($own[1], (string) $type))) {
+            return '';
         }
         $wide = array_diff(array_keys(Schema::columns('slim_stats')), [
             'id', 'dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height', 'country',

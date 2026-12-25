@@ -6,6 +6,9 @@
 // lost its (resource, dt) index the same way at 90 days. MariaDB 10.11 gave up the searchterms index
 // too: 7 days of 150,000 pageviews read 38,357 rows instead of 6,620, four reports 1.27x to 1.71x.
 // Filters that cannot use an index of their own keep the range.
+// Looking the range up reads the window's index entries (28 days of 2M pageviews: 153,425, 26 ms), so a report
+// that needs next to no rows must not pay for it: one visitor or visit, or a report of one page type under a
+// filter that leaves that type out (Top Downloads for posts only: 4 ms became 30 ms).
 // Runs the real window_ids() body against a recording database.
 declare(strict_types=1);
 namespace CountryFilter;
@@ -48,7 +51,11 @@ foreach ([
     ['any search term as well', ['searchterms' => ['is_not_empty', '']], ''],
     ['part of a search term uses no index', ['searchterms' => ['contains', 'shoe']], $range],
     ['part of an address uses no index', ['resource' => ['contains', '/blog/']], $range],
-    ['one visitor has few rows', ['fingerprint' => ['equals', 'abc']], $range],
+    ['one visitor has few rows and an index', ['fingerprint' => ['equals', 'abc']], ''],
+    ['one visit as well', ['visit_id' => ['equals', '42']], ''],
+    ['one email address as well', ['email' => ['equals', 'a@example.com']], ''],
+    ['most rows have a visitor', ['fingerprint' => ['is_not_empty', '']], $range],
+    ['most rows have a visit', ['visit_id' => ['is_not_empty', '']], $range],
     ['every country but one is most of the window', ['country' => ['is_not_equal_to', 'gb']], $range],
     ['a filter on a column without a dated index', ['language' => ['equals', 'fa-ir']], $range],
     ['no filter', [], $range],
@@ -72,4 +79,21 @@ foreach ([
         exit(1);
     }
 }
-echo "PASS: one country, page, browser or search term is read from its own index, other filters keep the id range\n";
+$downloads = 'SELECT resource FROM t WHERE content_type = "download" AND content_type ';
+foreach ([
+    ['a report of another page type is empty', ['equals', 'post'], $downloads . "= 'post'", ''],
+    ['whichever condition comes first', ['equals', 'post'], "SELECT resource FROM t WHERE content_type = 'post' AND (content_type = \"tag\")", ''],
+    ['and so is one of the type left out', ['is_not_equal_to', 'Download'], $downloads . "<> 'Download'", ''],
+    ['its own page type has rows to read', ['equals', 'Download'], $downloads . "= 'Download'", $range],
+    ['so has any other type left out', ['is_not_equal_to', 'post'], $downloads . "<> 'post'", $range],
+    ['a report of all page types reads the filtered type', ['equals', 'post'], "SELECT resource FROM t WHERE content_type = 'post'", $range],
+] as [$why, $filter, $sql, $expected]) {
+    Db::$window_ids = [];
+    Query::$reads = 0;
+    Db::$filters_normalized = ['utime' => ['start' => 100, 'end' => 200], 'columns' => ['content_type' => $filter]];
+    if ($expected !== ($ids = Db::window_ids($sql)) || ('' === $expected) !== (0 === Query::$reads)) {
+        fwrite(STDERR, "FAIL: {$why}: got '{$ids}' after " . Query::$reads . " lookups\n");
+        exit(1);
+    }
+}
+echo "PASS: one country, page, browser, search term or visitor is read from its own index, an empty report reads nothing, other filters keep the id range\n";
