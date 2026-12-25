@@ -65,7 +65,7 @@ test('merchant compares countries, saves the decision and builds a scoped Overvi
     await expect(builder.locator('[data-ec-filter-value] option')).not.toHaveCount(0);
     await builder.getByLabel('Box name').fill('QA UK product sales');
     await builder.getByLabel('Group by').selectOption('product');
-    await expect(builder.locator('select[name=metric] option[value=rate]')).toBeDisabled();
+    await expect(builder.locator('select[name=metric] option[value=rate]')).toHaveJSProperty('disabled', true);
     await builder.getByRole('combobox', { name: 'Measure', exact: true }).selectOption('net');
     await builder.getByLabel('Order filter').selectOption('country');
     await builder.getByRole('combobox', { name: 'Value', exact: true }).selectOption('GB');

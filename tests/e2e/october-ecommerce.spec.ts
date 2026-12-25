@@ -42,7 +42,7 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
     await page.goto('/wp-admin/admin.php?' + params);
     const dash = page.locator('[data-ecommerce]');
     await expect(dash.locator('[data-metric=orders]')).toHaveText('28');
-    for (const metric of ['net','orders','aov']) await expect(dash.locator(`[data-chart-metric=${metric}] small`)).toContainText('Too few orders to compare');
+    for (const metric of ['net','orders','aov']) await expect(dash.locator(`[data-chart-metric=${metric}] small`)).toContainText('Comparison needs 20+ orders in each period');
     await expect(dash).toContainText('Conversion rate');
     await expect(dash).toContainText('Visits that ended in an order.');
     await expect(dash).not.toContainText('Activate your license');
@@ -92,7 +92,7 @@ test('Tasks 5–11, 26–27: currency, comparisons, full report, export and char
       await page.reload();
       for (const metric of ['net','orders','aov']) {
         const comparison=dash.locator(`[data-chart-metric=${metric}] small`);
-        if (previousOrders<20) await expect(comparison).toContainText('Too few orders to compare');
+        if (previousOrders<20) await expect(comparison).toContainText('Comparison needs 20+ orders in each period');
         else await expect(comparison).toContainText('%');
       }
     }

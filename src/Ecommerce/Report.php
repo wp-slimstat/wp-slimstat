@@ -610,8 +610,8 @@ final class Report
 		if ($cached) {
 			$data = $cached['data'];
 		} else {
-			// Only Pro shows the steps of the purchase journey.
-			$steps = $this->more && \wp_slimstat::pro_is_installed();
+			// Without Pro the screen has no purchase journey, so it does not ask for the steps. A direct read always gets them.
+			$steps = $this->more && (null === $this->expanded || \wp_slimstat::pro_is_installed());
 			if ($first) {
 				$data = $first['data'];
 				[$this->range['start'], $this->range['end']] = $data['range'];

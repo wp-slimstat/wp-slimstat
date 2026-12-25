@@ -85,9 +85,9 @@ test('Countries, customer types and categories load once, when More reports open
     await expect(late[0].locator('[data-pending]')).toHaveCount(1);
     await page.evaluate(() => {
       (window as any).choices = null;
-      (window as any).SlimStatEcommerce.filterOptions('addon_ecommerce_returning', (options: unknown[]) => { (window as any).choices = options; });
+      (window as any).SlimStatEcommerce.filterOptions('addon_ecommerce_category', (options: unknown[]) => { (window as any).choices = options; });
     });
-    await expect.poll(() => page.evaluate(() => (window as any).choices?.length ?? 0)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => (window as any).choices?.map((option: { label: string }) => option.label))).toEqual(['Uncategorized']);
 
     // A failed load says so and Refresh recovers.
     await page.goto('/wp-admin/admin.php?' + new URLSearchParams(query));
