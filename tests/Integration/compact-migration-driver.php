@@ -179,4 +179,16 @@ try { $e5->continue(); throw new LogicException('Stale prefix accepted after rep
 catch (RuntimeException $error) { check(strpos($error->getMessage(),'Exact bidirectional verification failed')!==false,'fresh verification detects an erased row in the old prefix'); }
 $e5->repair(); $e5->cancel(); $e5->continue();
 check((int)$db->query('SELECT COUNT(*) FROM gb WHERE id=1')->fetchColumn()===0,'recovery does not resurrect the erased prefix row');
+// A table restored from raw files can count from 1 below its own rows. The copy cannot go that low: the row put into it here has the same effect.
+$db->exec('CREATE TABLE gi (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, payload VARBINARY(100)) ENGINE=InnoDB');
+$db->exec("INSERT INTO gi (payload) VALUES ('one'),('two')");
+$e9=new MigrationEngine(new MySqlGroupDriver($db,['gi'],plainLayout()),new MySqlJournal($db,'group_journal_9'));
+$e9->start($evidence);
+for ($i=0;$i<100 && $e9->status()['phase']!=='cutting_over';++$i) { $e9->continue(); }
+$shadow=$db->query("SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME LIKE 'scm\\_%\\_0\\_s'")->fetchColumn();
+$db->exec("INSERT INTO `$shadow` VALUES (5000,'higher id')");
+$e9->continue();
+check($e9->status()['phase']==='active','a counter below the highest id does not stop the switch');
+$db->exec("INSERT INTO gi (payload) VALUES ('next')");
+check((int)$db->lastInsertId()===5001,'the next id is above every stored id');
 echo "PASS: driver forward, rollback, cleanup, pause, live erasure, safe cancel and DDL/transaction interruption recovery\n";

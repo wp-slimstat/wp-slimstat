@@ -697,8 +697,9 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 					}
 					$this->db->exec( 'ALTER TABLE ' . $this->q( $p[ $other ] ) . ' AUTO_INCREMENT=' . $next );
 					$now = $this->sql->describe( $p[ $other ] );
-					if ( (string) $now['table'][0]['AUTO_INCREMENT'] !== (string) $next ) {
-						throw new RuntimeException( 'Sequence verification failed: expected ' . $next . ', observed ' . ( $now['table'][0]['AUTO_INCREMENT'] ?? 'unknown' ) . '.' );
+					// A live counter below its own highest id, as after a restore from raw files, cannot be copied; a higher one never reuses an id.
+					if ( (int) $now['table'][0]['AUTO_INCREMENT'] < (int) $next ) {
+						throw new RuntimeException( 'Sequence verification failed: expected at least ' . $next . ', observed ' . ( $now['table'][0]['AUTO_INCREMENT'] ?? 'unknown' ) . '.' );
 					}
 				}
 			}
