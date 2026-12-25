@@ -326,6 +326,9 @@ if ('safety' === $mode) {
 		$queryRows = new ReflectionMethod(Report::class, 'queryRows'); $queryRows->setAccessible(true);
 		$sources = $queryRows->invoke(new Report(), 'source');
 		$same(false, in_array('fallback-must-not-mix', array_column($sources, 'dimension'), true), 'Attribution uses one provider per order');
+		$paid = wc_get_order($fixture['orders'][1]); $free = new WC_Order_Item_Coupon(); $free->set_code('fixture-freepost'); $paid->add_item($free); $paid->save();
+		Integration::sync($paid->get_id());
+		$same(true, in_array('fixture-freepost', array_column($queryRows->invoke(new Report(), 'coupon'), 'dimension'), true), 'A coupon that takes nothing off the price is in the coupon list');
 		wp_slimstat_admin::deactivate();
 		$rejected = false;
 		try { $reportData(); } catch (RuntimeException $e) { $rejected = strpos($e->getMessage(), 'Rebuild') !== false; }

@@ -172,7 +172,7 @@ final class Schema
             'indexes' => [
                 'idx_ecommerce_cohort' => 'cohort_id, dt',
                 // Everything the visit and trend queries read, so they skip the wide rows of the table.
-                'idx_ecommerce_sales' => 'currency, dt, status, stat_id, net',
+                'idx_ecommerce_sales' => 'currency, dt, status, stat_id, net, discount',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],

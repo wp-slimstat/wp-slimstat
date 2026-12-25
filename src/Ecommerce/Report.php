@@ -419,7 +419,7 @@ final class Report
 		$row = 0 === $kind ? 'e' : 'i';
 		$net = $this->amount('net', $row); $refund = $this->amount('refund', $row); $discount = $this->amount('discount', $row);
 		$label = 0 === $kind ? "''" : 'MAX(i.label)'; $quantity = 0 === $kind ? 'CAST(0 AS DECIMAL(20,6))' : 'COALESCE(SUM(i.quantity), 0)';
-		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}";
+		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}" . (2 === $kind ? ' AND e.discount IS NOT NULL' : '');
 		// The orders table has exactly one row per order. Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';

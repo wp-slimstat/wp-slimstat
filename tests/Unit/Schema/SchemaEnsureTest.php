@@ -587,7 +587,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     /** The visit and trend queries of the shop report must find every order column in one index, or they read the whole table. */
     public function testTheShopTableHasAnIndexThatAnswersTheTrendQueriesAlone(): void
     {
-        $this->assertSame('currency, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
+        $this->assertSame('currency, dt, status, stat_id, net, discount', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
     }
 
     /**
