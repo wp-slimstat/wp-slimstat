@@ -9,6 +9,8 @@
 // Looking the range up reads the window's index entries (28 days of 2M pageviews: 153,425, 26 ms), so a report
 // that needs next to no rows must not pay for it: one visitor or visit, or a report of one page type under a
 // filter that leaves that type out (Top Downloads for posts only: 4 ms became 30 ms).
+// No date index holds the country itself: a report of all countries read the whole (country, dt) index, 1.9 million
+// entries for 28 days (254 ms; 61 ms with the range). Up to a third of the table the range is faster.
 // Runs the real window_ids() body against a recording database.
 declare(strict_types=1);
 namespace CountryFilter;
@@ -23,12 +25,12 @@ class Schema
 }
 class Query
 {
-    public static $reads = 0;
+    public static $reads = 0, $fits = '2';
     public static function select($c) { return new self(); }
     public function from($t) { return $this; }
     public function where(...$a) { return $this; }
     public function whereRaw($c) { return $this; }
-    public function getVar() { ++self::$reads; return '1'; }
+    public function getVar() { ++self::$reads; return self::$fits; }
     public function getRow() { ++self::$reads; return (object) ['first_id' => 10, 'last_id' => 20]; }
 }
 wp_slimstat::$wpdb = new wpdb();
@@ -79,6 +81,24 @@ foreach ([
         exit(1);
     }
 }
+foreach ([
+    ['countries of a short window', 'SELECT country, COUNT(*) FROM t', '2', $range],
+    ['countries of a window of up to half of the table', 'SELECT country, COUNT(*) FROM t', '1', ''],
+    ['another column in the same window', 'SELECT country, resource FROM t', '1', $range],
+    ['a long window', 'SELECT country, resource FROM t', '0', ''],
+    ['a report the date index answers', 'SELECT dt FROM t', '2', ''],
+] as [$why, $sql, Query::$fits, $expected]) {
+    Db::$window_ids = [];
+    // The second time from memory: a page asks for both kinds.
+    foreach ([$sql, 'SELECT resource, dt FROM t', $sql] as $asked) {
+        $ids = Db::window_ids($asked);
+        if ($asked === $sql && $expected !== $ids) {
+            fwrite(STDERR, "FAIL: {$why}: got '{$ids}'\n");
+            exit(1);
+        }
+    }
+}
+Query::$fits = '2';
 $downloads = 'SELECT resource FROM t WHERE content_type = "download" AND content_type ';
 foreach ([
     ['a report of another page type is empty', ['equals', 'post'], $downloads . "= 'post'", ''],

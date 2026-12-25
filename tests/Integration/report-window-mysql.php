@@ -23,12 +23,12 @@ $start = $now - 20 * DAY_IN_SECONDS;
 $end = $start + 5 * DAY_IN_SECONDS;
 $row = static function ($i, $dt) {
     return ['dt'=>$dt, 'dt_out'=>$i % 4 ? $dt + 97 * $i : null, 'visit_id'=>1 + $i % 7, 'ip'=>$i % 6 ? '192.0.2.' . ($i % 9) : null,
-        'browser_type'=>$i % 5 ? 0 : 1, 'language'=>$i % 2 ? 'fa-ir' : 'de-de', 'resource'=>'/صفحه-' . $i % 4, 'content_type'=>$i % 8 ? 'post' : '404',
+        'country'=>$i % 3 ? 'gb' : 'de', 'browser_type'=>$i % 5 ? 0 : 1, 'language'=>$i % 2 ? 'fa-ir' : 'de-de', 'resource'=>'/صفحه-' . $i % 4, 'content_type'=>$i % 8 ? 'post' : '404',
         'resolution'=>$i % 3 ? '1920x1080' : null, 'referer'=>$i % 2 ? 'https://example.org/' : null, 'username'=>$i % 3 ? '' : 'ali'];
 };
 $answers = static function () use ($private) {
     return [
-        'top'=>wp_slimstat_db::get_top('language'), 'top where'=>wp_slimstat_db::get_top('resource', 'content_type = "post"'),
+        'top'=>wp_slimstat_db::get_top('language'), 'countries'=>wp_slimstat_db::get_top('country'), 'top where'=>wp_slimstat_db::get_top('resource', 'content_type = "post"'),
         'group'=>wp_slimstat_db::get_group_by(['group_by'=>'resource', 'column_group'=>'ip']),
         'latest'=>wp_slimstat_db::get_top_aggr('ip', '', 'resource', 'MAX'),
         'count'=>wp_slimstat_db::count_records('ip', 'browser_type <> 1'), 'having'=>wp_slimstat_db::count_records_having('ip', '', 'COUNT(id) = 1'),
@@ -41,8 +41,8 @@ add_filter('query', $capture);
 add_action('setted_transient', $remember);
 try {
     $run("CREATE TABLE {$table} LIKE {$source}");
-    // Older pageviews, so that the window is less than half of the table.
-    for ($i = 0; $i < 200; $i++) { $check(false !== $db->insert($table, $row($i, $start - 20 * DAY_IN_SECONDS + $i)), 'Insert older pageview'); }
+    // Older pageviews, so that the window is less than a third of the table.
+    for ($i = 0; $i < 400; $i++) { $check(false !== $db->insert($table, $row($i, $start - 20 * DAY_IN_SECONDS + $i)), 'Insert older pageview'); }
     // Late imports put old dates behind new ids, on both sides of the window.
     foreach ([-3, 0, 1, 2, 9, 4, 5, -8, 3, 12] as $block => $day) {
         for ($i = 0; $i < 12; $i++) { $check(false !== $db->insert($table, $row($block + $i, $start + $day * DAY_IN_SECONDS + $i)), 'Insert fixture'); }
@@ -65,7 +65,7 @@ try {
         $forget();
         $ranged = 0;
         $with = $answers();
-        $check($ranged >= 11, "{$label}: reports must read only the selected dates, {$ranged} did");
+        $check($ranged >= 12, "{$label}: reports must read only the selected dates, {$ranged} did");
         $forget();
         $memo->setValue(null, [$table . '|' . $from . '|' . $to => '']);
         $ranged = 0;
@@ -107,6 +107,8 @@ try {
     $none($most + 40, $now + 60, 'Most of the history has no range', 1);
     $memo->setValue(null, []);
     $check(0 === strpos(wp_slimstat_db::window_ids('resource', $most, $most + 99), 'id >= 1 AND id <= 100'), 'A window that ended long ago keeps its range');
+    $memo->setValue(null, []);
+    $check('' !== wp_slimstat_db::window_ids('resource', $most + 200, $most + 399) && '' === wp_slimstat_db::window_ids('country', $most + 200, $most + 399), 'Countries alone keep their own index above a third of the table');
     $none($start + 6 * DAY_IN_SECONDS, $start + 7 * DAY_IN_SECONDS, 'An empty window has no range');
     wp_slimstat_db::$filters_normalized['columns'] = ['country'=>['equals', 'ir']];
     $none($start, $end, 'One country is read from its own index', 0);

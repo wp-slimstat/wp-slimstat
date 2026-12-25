@@ -371,7 +371,9 @@ class wp_slimstat_db
         $wide = array_diff(array_keys(Schema::columns('slim_stats')), [
             'id', 'dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height', 'country',
         ]);
-        if (!preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql)) {
+        // The country is only in (country, dt). Reading that index from end to end beats the range in a longer window.
+        $by_country = !preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql);
+        if ($by_country && !preg_match('/\bcountry\b/', $sql)) {
             return '';
         }
 
@@ -380,9 +382,12 @@ class wp_slimstat_db
         if (!isset(self::$window_ids[$key])) {
             self::$window_ids[$key] = '';
             // When the window holds more than half of the ids, reading by id can be slower than the plain query.
-            // Four index entries answer that, so a long window costs this one statement.
-            $narrow = Query::select("2 * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
-                . " <= 2 * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id)")->from($table)->getVar();
+            // For countries alone that is a third. A few index entries answer both, so a long window costs this one statement.
+            $up_to = static function (int $part) use ($table, $from, $to): string {
+                return "({$part} * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
+                    . " <= {$part} * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id))";
+            };
+            $narrow = (int) Query::select($up_to(2) . ' + ' . $up_to(3))->from($table)->getVar();
             // Only InnoDB stores rows in id order. Schema::tableEngine() has the server collect table statistics first.
             // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The name is the site's table prefix and a constant; the answer is kept for the request in self::$window_ids.
             if ($narrow && false !== stripos((string) wp_slimstat::$wpdb->get_var("SHOW CREATE TABLE `{$table}`", 1), ') ENGINE=InnoDB')) {
@@ -392,11 +397,12 @@ class wp_slimstat_db
                     // Pageviews keep arriving in a window that has not ended.
                     self::$window_ids[$key] = 'id >= ' . (int) $edges['first_id']
                         . ($to < wp_slimstat::now() ? ' AND id <= ' . (int) $edges['last_id'] : '');
+                    self::$window_ids[$key . '|country'] = 2 === $narrow ? self::$window_ids[$key] : '';
                 }
             }
         }
 
-        return self::$window_ids[$key];
+        return self::$window_ids[$key . ($by_country ? '|country' : '')] ?? '';
     }
 
     /** Add the id range to a built query, when it helps. */
