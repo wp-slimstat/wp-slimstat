@@ -204,7 +204,7 @@ class DataEraser
         if (!filter_var($ip_address, FILTER_VALIDATE_IP)) {
             return new \WP_Error('slimstat_erasure_failed', __('SlimStat could not finish erasing the data. Please try again.', 'wp-slimstat'));
         }
-		if (\SlimStat\Ecommerce\Integration::ready()) {
+		if (\SlimStat\Ecommerce\Integration::hasStorage()) {
 			$commerce = \SlimStat\Ecommerce\Integration::erase($ip_address, $page, 'ip');
 			if (!$commerce['done']) {
 				return $commerce;

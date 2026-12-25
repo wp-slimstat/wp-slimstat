@@ -77,7 +77,7 @@ try {
         Integration::sync($order->get_id());
         $anchor = $insert(['resource'=>'/review-before', 'dt'=>$before, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
         $insert(['resource'=>'/review-ambiguous-after', 'dt'=>$after, 'visit_id'=>985003, 'fingerprint'=>$fp, 'browser_type'=>0]);
-        $db->update(Integration::table(), ['stat_id'=>$anchor], ['order_id'=>$order->get_id(), 'item_id'=>0]);
+        $db->update(Integration::table(), ['stat_id'=>$anchor], ['order_id'=>$order->get_id()]);
         if ('background-requests' === $scenario) {
             foreach ([
                 ['/uploads/woocommerce-placeholder.png', '404'],

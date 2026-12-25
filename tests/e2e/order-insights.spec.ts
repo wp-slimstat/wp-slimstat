@@ -78,7 +78,7 @@ for ($v=1; $v<=4; $v++) for ($p=1; $p<=2; $p++) {
   if (false === $db->insert($table, ['dt'=>$now-(5-$v)*DAY_IN_SECONDS+$p, 'visit_id'=>$order->get_id()*10+$v, 'fingerprint'=>$fp, 'resource'=>'/journey-visit-'.$v.'/page-'.$p, 'browser_type'=>0, 'traffic_source'=>$v===1?'Google':($v===4?'Newsletter':'Referral'), 'traffic_channel'=>'referral'])) throw new RuntimeException($db->last_error);
   $ids[]=$db->insert_id;
 }
-if (false === $db->update(SlimStat\\Ecommerce\\Integration::table(), ['stat_id'=>$ids[6]], ['order_id'=>$order->get_id(), 'item_id'=>0])) throw new RuntimeException('Association fixture failed');
+if (false === $db->update(SlimStat\\Ecommerce\\Integration::table(), ['stat_id'=>$ids[6]], ['order_id'=>$order->get_id()])) throw new RuntimeException('Association fixture failed');
 update_option(SlimStat\\Tracker\\Acquisition::readinessKey(), '1', false);
 echo wp_json_encode([$order->get_id(),$manual->get_id(),$empty->get_id(),$ids[6],$fp]);
 `);
@@ -139,7 +139,7 @@ if ('' !== '${fingerprint || ''}') $db->delete($GLOBALS['wpdb']->prefix . 'slim_
   test('large licensed journeys paginate without losing or duplicating pageviews', async ({ page }) => {
     const state = (await (await page.request.post('/wp-admin/admin-ajax.php', { form: { action:'e2e_license', state:'valid' } })).json()).data.state;
     runWordPressFixture(`<?php
-$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=(int)$db->get_var($db->prepare('SELECT dt FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d AND item_id=0', ${orderId}));
+$db=wp_slimstat::$wpdb; $table=$GLOBALS['wpdb']->prefix.'slim_stats'; $now=(int)$db->get_var($db->prepare('SELECT dt FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d', ${orderId}));
 if (!$now) throw new RuntimeException('Missing order timestamp');
 for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'visit_id'=>${orderId}*10+4, 'fingerprint'=>'${fingerprint}', 'resource'=>'/pagination-'.$n, 'browser_type'=>0])) throw new RuntimeException($db->last_error);
 `);
@@ -205,7 +205,7 @@ for ($n=1;$n<=205;$n++) if (false === $db->insert($table, ['dt'=>$now-400+$n, 'v
       await expect(page.locator(box)).toContainText('No visit history for this order');
       await expect(page.locator(box)).not.toContainText('/journey-visit-');
     } finally {
-      runWordPressFixture(`<?php SlimStat\\Ecommerce\\Integration::db()->update(SlimStat\\Ecommerce\\Integration::table(), ['erased'=>0,'stat_id'=>${anchor}], ['order_id'=>${orderId},'item_id'=>0]);`);
+      runWordPressFixture(`<?php SlimStat\\Ecommerce\\Integration::db()->update(SlimStat\\Ecommerce\\Integration::table(), ['erased'=>0,'stat_id'=>${anchor}], ['order_id'=>${orderId}]);`);
     }
   });
 

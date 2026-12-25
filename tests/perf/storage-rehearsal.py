@@ -50,7 +50,7 @@ from scalelib import GROUP, Heavy, Sampler, Server, columns, command, create, da
 LIVE = "resource LIKE '/live/%'"
 MIB = 1024 ** 2
 # Created by the update to this build (heatmap) or by Pro (commerce), so with this build's definitions.
-BUILT_BY_UPDATE = ('wp_slim_heatmap', 'wp_slim_heatmap_elements', 'wp_slim_ecommerce')
+BUILT_BY_UPDATE = ('wp_slim_heatmap', 'wp_slim_heatmap_elements', 'wp_slim_ecommerce', 'wp_slim_ecommerce_items')
 # The tables whose keys Schema::standardTableSql() sets: "with the keys a new installation gets".
 KEYED = ('wp_slim_stats', 'wp_slim_stats_archive', 'wp_slim_events')
 # Expected minutes per million rows of each stage, for the lock file (measured at 100k and 5M).

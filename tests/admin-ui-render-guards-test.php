@@ -164,7 +164,7 @@ $setupError = strpos($ecommerce, 'elseif (!Integration::ready() && \'\' !== $err
 $setupCta = strpos($ecommerce, 'elseif (!Integration::ready()) :');
 check(false !== $setupError && false !== $setupCta && $setupError < $setupCta, 'Ecommerce: a failed setup shows its reason before the "Set up Ecommerce" button');
 $integration = read_or_die('src/Ecommerce/Integration.php');
-preg_match('/function setup\(\): void(.*?)\n\t}\n/s', $integration, $setupBody);
+preg_match('/function build\(string &\$token\): void(.*?)\n\t}\n/s', $integration, $setupBody);
 $engineCheck = strpos($setupBody[1] ?? '', 'self::requireInnoDb(');
 check(false !== $engineCheck && $engineCheck < (int) strpos($setupBody[1] ?? '', 'createTableSql('), 'Ecommerce: setup names a MyISAM analytics table before it creates the foreign-keyed table');
 // S3 (release review 2026-10-13): MyISAM has no online index build, so the Migration page says

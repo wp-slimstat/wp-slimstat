@@ -550,13 +550,16 @@ foreach (['absent', 'no'] as $case) {
 // Case 3 — explicit opt-in: deletion proceeds as before, whole directory included.
 $on = run_case('on');
 assert_true($on['drops'] >= 7, 'DROP TABLE runs when delete_data_on_uninstall is on');
-// A storage conversion can be open at that moment: its copies hold the same analytics, and have
-// foreign keys among each other, so children go first and all of them before the live tables.
+// A storage conversion or store update can be open at that moment: its copies hold the same analytics,
+// and have foreign keys among each other, so children go first and all of them before the live tables.
 assert_same(
-    ['DROP TABLE IF EXISTS scm_copy_1_b', 'DROP TABLE IF EXISTS scm_copy_0_b', 'DROP TABLE IF EXISTS wp_slim_storage_journal'],
-    array_slice(array_values(preg_grep('/DROP TABLE/', $on['sql'])), 0, 3),
-    'the copies and progress of a storage conversion are dropped first'
+    ['DROP TABLE IF EXISTS scm_copy_1_b', 'DROP TABLE IF EXISTS scm_copy_0_b', 'DROP TABLE IF EXISTS wp_slim_ecommerce_new', 'DROP TABLE IF EXISTS wp_slim_ecommerce_old', 'DROP TABLE IF EXISTS wp_slim_storage_journal'],
+    array_slice(array_values(preg_grep('/DROP TABLE/', $on['sql'])), 0, 5),
+    'the copies and progress of a storage conversion and a store update are dropped first'
 );
+foreach (['wp_slim_ecommerce', 'wp_slim_ecommerce_items'] as $table) {
+    assert_same(1, count(preg_grep('/^DROP TABLE IF EXISTS `?' . $table . '`?$/', $on['sql'])), $table . ' is dropped when opted in');
+}
 assert_true(in_array('slimstat_storage_operation', $on['deleted'], true), 'the state of a storage conversion is deleted when opted in');
 assert_true(in_array('slimstat_options', $on['deleted'], true), 'slimstat_options deleted when opted in');
 assert_true(in_array('slimstat_degradations', $on['deleted'], true), 'slimstat_degradations deleted when opted in');

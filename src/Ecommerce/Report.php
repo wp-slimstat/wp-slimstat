@@ -9,6 +9,9 @@ use SlimStat\Utils\Query;
 /** One metric/query contract for Free, Pro, HTML and exports. */
 final class Report
 {
+	/** MySQL: read the matching set once, not once per order. Other servers see a plain comment. */
+	private const ONCE = '/*+ SEMIJOIN(MATERIALIZATION) */';
+
 	/** No observed denominator is missing data, not a measured zero conversion. */
 	public static function purchaseRate(int $buyers, int $visits): ?float
 	{
@@ -41,6 +44,7 @@ final class Report
 	private string $scope;
 	private string $pageScope;
 	private string $orderScope = '1=1';
+	private string $items;
 	private string $join;
 	private string $table;
 	private string $stats;
@@ -95,7 +99,7 @@ final class Report
 		if (NetworkMerge::isMerging()) {
 			self::fail(__('Ecommerce reports use one store at a time. Open the store dashboard to review its revenue.', 'wp-slimstat'));
 		}
-		$this->table = Integration::table();
+		$this->table = Integration::table(); $this->items = Integration::itemsTable();
 		$this->stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$this->join = " LEFT JOIN {$this->stats} s ON s.id = e.stat_id ";
 		$this->acquisition = '1' === get_option(Acquisition::readinessKey(), '0');
@@ -177,10 +181,10 @@ final class Report
 		$statuses = implode(',', array_fill(0, count($this->statuses), '%s'));
 		$paid = $db->prepare("f.status IN ({$statuses})", $this->statuses);
 		$earlier = str_replace('f.status', 'prior.status', $paid);
-		$first = $db->prepare("f.kind = 0 AND f.cohort_id > 0 AND f.returning = 0 AND f.erased = 0 AND f.dt BETWEEN %d AND %d AND {$paid}", $start, $end);
-		$first .= " AND NOT EXISTS (SELECT 1 FROM {$this->table} prior WHERE prior.kind = 0 AND prior.cohort_id = f.cohort_id AND {$earlier} AND (prior.dt < f.dt OR (prior.dt = f.dt AND prior.order_id < f.order_id)))";
+		$first = $db->prepare("f.cohort_id > 0 AND f.returning = 0 AND f.erased = 0 AND f.dt BETWEEN %d AND %d AND {$paid}", $start, $end);
+		$first .= " AND NOT EXISTS (SELECT 1 FROM {$this->table} prior WHERE prior.cohort_id = f.cohort_id AND {$earlier} AND (prior.dt < f.dt OR (prior.dt = f.dt AND prior.order_id < f.order_id)))";
 		$first .= ' AND (' . str_replace(['e.', 's.'], ['f.', 'fs.'], $this->where($start, $end)) . ')';
-		$where = $this->where($start, $end, 0, false, true, false);
+		$where = $this->where($start, $end, false, true, false);
 		$net = $this->amount('net');
 		$month = "DATE_FORMAT(DATE_ADD('1970-01-01', INTERVAL f.dt SECOND), '%Y-%m')";
 		$age = "TIMESTAMPDIFF(MONTH, CONCAT({$month}, '-01'), DATE_ADD('1970-01-01', INTERVAL e.dt SECOND))";
@@ -220,8 +224,10 @@ final class Report
 		if (0 === $kind) {
 			$this->orderScope .= Integration::db()->prepare(" AND ({$expression}) = %s", $value);
 		} else {
+			// Over long ranges one pass over the lines beats one lookup per order; short ranges read only their own orders.
+			$once = (int) $this->range['end'] - (int) $this->range['start'] > 31 * DAY_IN_SECONDS ? self::ONCE : '';
 			$column = 'product' === $dimension ? 'product_id' : ('category' === $dimension ? 'item_id' : 'label');
-			$this->orderScope .= Integration::db()->prepare(" AND EXISTS (SELECT 1 FROM {$this->table} item WHERE item.order_id = e.order_id AND item.kind = %d AND item.{$column} = %s)", $kind, $value);
+			$this->orderScope .= Integration::db()->prepare(" AND EXISTS (SELECT {$once} 1 FROM {$this->items} item WHERE item.order_id = e.order_id AND item.kind = %d AND item.{$column} = %s)", $kind, $value);
 		}
 	}
 
@@ -244,7 +250,7 @@ final class Report
 		$entry = $entryOnly ? " INNER JOIN (SELECT MIN(p.id) id FROM {$this->stats} p WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY p.visit_id) first_page ON first_page.id = p.id " : '';
 		$members = "SELECT p.visit_id, {$select}, MAX(p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%') measured FROM {$this->stats} p {$entry}
 			WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) AND ({$conditions}) GROUP BY p.visit_id, {$group}";
-		$where = $this->where($start, $end, 0, false); $net = $this->amount('net');
+		$where = $this->where($start, $end, false); $net = $this->amount('net');
 		$purchases = "SELECT s.visit_id, e.order_id, {$net} net FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where}";
 		$columns = 'm.' . implode(', m.', $fields);
 		$sql = "SELECT {$columns}, COALESCE(SUM(o.net),0) net, COUNT(o.order_id) orders,
@@ -264,22 +270,17 @@ final class Report
 	}
 
 	/** Date/currency/status always scope money; traffic filters select associated visits. */
-	private function where(int $start, int $end, ?int $kind = 0, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true): string
+	private function where(int $start, int $end, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true): string
 	{
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
 		$placeholders = implode(',', array_fill(0, count($this->statuses), '%s'));
 		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
 		if ($currencyScope) {
-			$where .= $this->converted ? $db->prepare(' AND e.base_currency = %s AND e.base_net IS NOT NULL', $this->currency) : $db->prepare(' AND e.currency = %s', $this->currency);
-		}
-		if (null !== $kind) {
-			$where .= $db->prepare(' AND e.kind = %d', $kind);
-		} else {
-			$where .= ' AND e.kind IN (0,1)';
+			$where .= $this->converted ? $db->prepare(' AND e.base_currency = %s AND (e.base_net IS NOT NULL OR e.currency = %s)', $this->currency, $this->currency) : $db->prepare(' AND e.currency = %s', $this->currency);
 		}
 		if ($trafficScope && '1=1' !== $this->scope) {
-			$where .= $db->prepare(" AND EXISTS (SELECT 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
+			$where .= $db->prepare(' AND EXISTS (SELECT ' . self::ONCE . " 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
 		}
 		return $where . ($orderScope ? ' AND (' . $this->orderScope . ')' : '');
 	}
@@ -300,29 +301,25 @@ final class Report
 		}
 	}
 
-	private function amount(string $metric): string
+	private function amount(string $metric, string $row = 'e'): string
 	{
-		return 'e.' . ($this->converted ? 'base_' : '') . $metric;
+		return $this->converted ? "COALESCE({$row}.base_{$metric}, {$row}.{$metric})" : "{$row}.{$metric}";
 	}
 
 	/** The same per-order basis is used in every summary and dimension. */
 	private function summary(int $start, int $end): array
 	{
-		$where = $this->where($start, $end, null);
+		$where = $this->where($start, $end);
 		$net = $this->amount('net'); $refund = $this->amount('refund'); $discount = $this->amount('discount');
 		$tax = $this->amount('tax'); $shipping = $this->amount('shipping');
 		// The order total adds the four finished sums, not four amounts on every row. Converted amounts are all known or all missing.
+		$productNet = $this->amount('product_net');
 		$rows = $this->query("SELECT t.*, t.net + t.refund + t.tax + t.shipping order_total FROM (SELECT
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$net} ELSE 0 END),0) net,
-			COUNT(CASE WHEN e.kind = 0 THEN 1 END) orders,
-			COUNT(CASE WHEN e.kind = 0 AND s.id IS NOT NULL THEN 1 END) matched,
-			COUNT(CASE WHEN e.kind = 0 AND s.id IS NULL AND e.channel <> '' THEN 1 END) wc_attributed,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$refund} ELSE 0 END),0) refund,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$discount} ELSE 0 END),0) discount,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$tax} ELSE 0 END),0) tax,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$shipping} ELSE 0 END),0) shipping,
-			COALESCE(SUM(CASE WHEN e.kind = 1 THEN {$net} ELSE 0 END),0) product_net,
-			COALESCE(SUM(CASE WHEN e.kind = 1 THEN e.quantity ELSE 0 END),0) quantity
+			COALESCE(SUM({$net}),0) net, COUNT(*) orders, COUNT(s.id) matched,
+			COUNT(CASE WHEN s.id IS NULL AND e.channel <> '' THEN 1 END) wc_attributed,
+			COALESCE(SUM({$refund}),0) refund, COALESCE(SUM({$discount}),0) discount,
+			COALESCE(SUM({$tax}),0) tax, COALESCE(SUM({$shipping}),0) shipping,
+			COALESCE(SUM({$productNet}),0) product_net, COALESCE(SUM(e.quantity),0) quantity
 			FROM {$this->table} e {$this->join} WHERE {$where}) t");
 		return $rows[0];
 	}
@@ -344,9 +341,9 @@ final class Report
 			'customer' => ["CASE WHEN e.customer = 1 THEN 'account' ELSE 'guest' END", 0],
 			'country' => ['e.country', 0],
 			'returning' => ["CASE WHEN e.returning = 1 THEN 'returning' WHEN e.returning = 0 THEN 'new' ELSE '' END", 0],
-			'category' => ['e.item_id', 3],
-			'product' => ['e.product_id', 1],
-			'coupon' => ['e.label', 2],
+			'category' => ['i.item_id', 3],
+			'product' => ['i.product_id', 1],
+			'coupon' => ['i.label', 2],
 		];
 	}
 
@@ -415,19 +412,22 @@ final class Report
 			unset($row);
 			return $rows;
 		}
-		$where = $this->where((int) $this->range['start'], (int) $this->range['end'], $kind);
+		$where = $this->where((int) $this->range['start'], (int) $this->range['end']);
 		$direction = $ascending ? 'ASC' : 'DESC';
 		$order = in_array($sort, ['net', 'orders', 'refund', 'discount', 'quantity', 'aov'], true) ? $sort : 'net';
 		if ('coupon' === $dimension && 'net' === $order) { $order = 'discount'; }
-		$net = $this->amount('net'); $refund = $this->amount('refund'); $discount = $this->amount('discount');
-		// Summary facts have exactly one row per order (item_id = 0). Only item
+		$row = 0 === $kind ? 'e' : 'i';
+		$net = $this->amount('net', $row); $refund = $this->amount('refund', $row); $discount = $this->amount('discount', $row);
+		$label = 0 === $kind ? "''" : 'MAX(i.label)'; $quantity = 0 === $kind ? 'CAST(0 AS DECIMAL(20,6))' : 'COALESCE(SUM(i.quantity), 0)';
+		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}";
+		// The orders table has exactly one row per order. Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';
 		$matched = 0 === $kind ? 'COUNT(CASE WHEN s.id IS NOT NULL THEN 1 END)' : 'COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.order_id END)';
-		$rows = $this->query("SELECT {$expression} dimension, MAX(e.label) label, SUM({$net}) net, SUM({$net}) / NULLIF({$count}, 0) aov,
-			{$count} orders, SUM(e.quantity) quantity, SUM({$refund}) refund, SUM({$discount}) discount,
+		$rows = $this->query("SELECT {$expression} dimension, {$label} label, SUM({$net}) net, SUM({$net}) / NULLIF({$count}, 0) aov,
+			{$count} orders, {$quantity} quantity, COALESCE(SUM({$refund}), 0) refund, COALESCE(SUM({$discount}), 0) discount,
 			{$matched} matched
-			FROM {$this->table} e {$this->join} WHERE {$where}
+			FROM {$this->table} e {$lines} {$this->join} WHERE {$where}
 			GROUP BY {$expression} ORDER BY {$order} {$direction}, dimension LIMIT {$limit}");
         if (\wp_slimstat::pro_is_installed()) {
             $rates = ('category' === $dimension || 'rate' === $sort) ? $this->rates($dimension) : [];
@@ -457,7 +457,7 @@ final class Report
             // Exactly one retained entry per eligible visit, even when it views many pages.
             $visits = "SELECT {$values[$dimension]} dimension, p.visit_id, p.dt viewed FROM {$this->stats} p INNER JOIN (SELECT p.visit_id, MIN(p.id) entry_id FROM {$this->stats} p WHERE {$eligible} GROUP BY p.visit_id) eligible ON eligible.entry_id = p.id";
         }
-        $where = $this->where($start, $end, 0, false);
+        $where = $this->where($start, $end, false);
         $purchases = "SELECT s.visit_id, MAX(e.dt) purchased FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where} GROUP BY s.visit_id";
         $buyers = 'COUNT(CASE WHEN b.purchased >= v.viewed THEN 1 END)';
         // MariaDB refuses to calculate with the column names `buyers` and `visits` here.
@@ -482,7 +482,7 @@ final class Report
 		$checkouts = "SELECT b.*, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = b.visit_id AND p.dt BETWEEN b.cart_at AND {$end} AND p.notes LIKE '%[ec:checkout]%' AND ({$this->pageScope})) checkout_at FROM ({$carts}) b";
 		// The eligible cohort already applies traffic filters. Aggregate purchases once;
 		// repeating the same filtered EXISTS per visit becomes quadratic on MariaDB.
-		$where = $this->where($start, $end, 0, false);
+		$where = $this->where($start, $end, false);
 		$purchases = "SELECT s.visit_id, MAX(e.dt) last_purchase FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where} GROUP BY s.visit_id";
 		if (!$details) {
 			$result = $this->query("SELECT COUNT(*) visits, COUNT(p.last_purchase) buyers FROM ({$cohort}) d LEFT JOIN ({$purchases}) p ON p.visit_id = d.visit_id");
@@ -533,7 +533,7 @@ final class Report
 			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM({$netColumn}) net, COUNT(*) orders FROM {$this->table} e {$join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
 			// Distinct visits per bucket, not summed daily rates. Multiple purchases count once.
 			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY bucket, p.visit_id";
-			$purchasesWhere = $this->where($from, $to, 0, false);
+			$purchasesWhere = $this->where($from, $to, false);
 			$purchases = "SELECT {$orderBucket} bucket, s.visit_id FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$purchasesWhere} GROUP BY bucket, s.visit_id";
 			$visits = count($bins) === 1 && 'current' === $period ? [array_key_first($bins) => $data['journey']] : array_column($this->query("SELECT c.bucket, COUNT(*) visits, COUNT(b.visit_id) buyers FROM ({$cohort}) c LEFT JOIN ({$purchases}) b ON b.bucket = c.bucket AND b.visit_id = c.visit_id GROUP BY c.bucket"), null, 'bucket');
 			foreach ($bins as $key => [$first, $last, $partial]) {
@@ -624,19 +624,19 @@ final class Report
 					'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
 					'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
 					'filtered' => '1=1' !== $this->scope,
-					'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency"),
+					'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE currency <> '' ORDER BY currency"),
 					'journey' => '1=1' === $this->orderScope ? $this->journey($steps) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [], 'group_pending' => [],
 					'order_filtered' => '1=1' !== $this->orderScope,
 				];
 				$data['unconverted_orders'] = 0;
 				if ($this->converted) {
-					$all = $this->where($start, $end, 0, true, false);
-					$missing = Integration::db()->prepare('(e.base_currency <> %s OR e.base_net IS NULL)', $this->currency);
+					$all = $this->where($start, $end, true, false);
+					$missing = Integration::db()->prepare('(e.base_currency <> %s OR (e.base_net IS NULL AND e.currency <> %s))', $this->currency, $this->currency);
 					$data['unconverted_orders'] = (int) $this->query("SELECT COUNT(*) missing FROM {$this->table} e {$this->join} WHERE {$all} AND {$missing}")[0]['missing'];
 				}
 				$data['excluded_orders'] = $data['unlinked_orders'] = 0;
 				if ($data['filtered']) {
-					$all = $this->where($start, $end, 0, false);
+					$all = $this->where($start, $end, false);
 					$coverage = $this->query("SELECT COUNT(*) orders, COUNT(CASE WHEN s.id IS NULL THEN 1 END) unlinked FROM {$this->table} e {$this->join} WHERE {$all}")[0];
 					$data['excluded_orders'] = max(0, (int) $coverage['orders'] - (int) $data['current']['orders']);
 					$data['unlinked_orders'] = (int) $coverage['unlinked'];

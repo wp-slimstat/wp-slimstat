@@ -1,104 +1,390 @@
 <?php
-/** Additive v1/partial upgrades and retry against a disposable store. @license GPL-2.0-or-later */
+/**
+ * The guided store update on a disposable store: from the 6.1.5 table and from the 6.1.6 test table,
+ * stopped at every statement it runs, with erased and removed orders in between.
+ *
+ * `eval-file … rest` leaves out the many stops, which take most of the time.
+ *
+ * @license GPL-2.0-or-later
+ */
 use SlimStat\Ecommerce\Integration;
+use SlimStat\Ecommerce\Report;
+use SlimStat\Ecommerce\SplitUpgrade;
 use SlimStat\Schema\Schema;
 use SlimStat\Utils\OptionClaim;
 if (!defined('WP_CLI') || !WP_CLI || 'tests-wordpress' !== DB_NAME) { throw new RuntimeException('Disposable tests-wordpress required.'); }
 add_filter('action_scheduler_allow_async_request_runner', '__return_false');
 wp_set_current_user(1);
-$db = Integration::db(); $table = Integration::table(); $backup = $table . '_upgrade_' . substr(wp_generate_uuid4(), 0, 8);
+if (!Integration::ready()) { Integration::setup(); }
+$db = Integration::db(); $prefix = $GLOBALS['wpdb']->prefix;
+$table = Integration::table(); $items = Integration::itemsTable(); $stats = $prefix . 'slim_stats';
+$backup = '_fixture_' . substr(wp_generate_uuid4(), 0, 8);
 $state = get_option(Integration::STATE); $settings = get_option('slimstat_options'); $checks = [];
-$check = static function ($condition, $name) use (&$checks) { if (!$condition) { throw new RuntimeException($name); } $checks[] = $name; };
+$check = static function ($condition, $name) use (&$checks) { if (!$condition) { throw new RuntimeException('FAILED: ' . $name); } $checks[$name] = true; };
 $exec = static function ($sql) use ($db) { if (false === $db->query($sql)) { throw new RuntimeException('Upgrade fixture SQL failed: ' . $db->last_error); } };
-$order = wc_create_order();
-$order->set_status('completed'); $order->set_total('12.00'); $order->save();
-Integration::sync($order->get_id());
-$deletedOrder = wc_create_order();
-$deletedOrder->set_status('completed'); $deletedOrder->set_total('7.00'); $deletedOrder->save();
-$deletedId = $deletedOrder->get_id();
-Integration::sync($deletedId);
-$exec("RENAME TABLE {$table} TO {$backup}");
+$rows = static function ($sql) use ($db) {
+	$rows = $db->get_results($sql, ARRAY_A);
+	if ($db->last_error) { throw new RuntimeException('Upgrade fixture read failed: ' . $db->last_error); }
+	return $rows;
+};
+$tables = static function () use ($db, $table, $backup) { return array_values(preg_grep('/' . $backup . '$/', $db->get_col($db->prepare('SHOW TABLES LIKE %s', $db->esc_like($table) . '%')), PREG_GREP_INVERT)); };
+/** What a killed PHP process leaves behind: the server ends the session and rolls back. */
+final class SlimStatFixtureStop extends Error {}
+$reconnect = static function () use ($db) { $db->close(); $db->db_connect(); };
+
+// The two starting tables as real sites have them, written out: today's manifest cannot describe them.
+$money = 'DECIMAL(26,6) NOT NULL DEFAULT 0';
+$common = "order_id BIGINT UNSIGNED NOT NULL, item_id BIGINT UNSIGNED NOT NULL DEFAULT 0, kind TINYINT UNSIGNED NOT NULL DEFAULT 0,
+	dt BIGINT NOT NULL DEFAULT 0, created_utc BIGINT NOT NULL DEFAULT 0, currency VARCHAR(8) NOT NULL DEFAULT '', status VARCHAR(32) NOT NULL DEFAULT '',
+	stat_id INT UNSIGNED DEFAULT NULL, erased TINYINT UNSIGNED NOT NULL DEFAULT 0, product_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+	label VARCHAR(255) NOT NULL DEFAULT '', customer TINYINT UNSIGNED NOT NULL DEFAULT 0, channel VARCHAR(32) NOT NULL DEFAULT '',
+	source VARCHAR(191) NOT NULL DEFAULT '', campaign VARCHAR(191) NOT NULL DEFAULT '', net {$money}, refund {$money}, discount {$money},
+	tax {$money}, shipping {$money}, quantity DECIMAL(20,6) NOT NULL DEFAULT 0";
+$ends = ", KEY idx_ecommerce_period (kind, currency, dt), KEY idx_ecommerce_stat (stat_id), KEY idx_ecommerce_retention (dt),
+	CONSTRAINT fk_{$prefix}slim_ecommerce_stat FOREIGN KEY (stat_id) REFERENCES {$stats} (id) ON DELETE SET NULL ON UPDATE CASCADE
+	) ENGINE=InnoDB COLLATE " . Schema::targetCollation($GLOBALS['wpdb']);
+$shapes = [
+	'6.1.5' => "CREATE TABLE {$table} ({$common}, PRIMARY KEY (order_id, item_id){$ends}",
+	'6.1.6 test build' => "CREATE TABLE {$table} ({$common}, country CHAR(2) NOT NULL DEFAULT '', `returning` TINYINT UNSIGNED DEFAULT NULL,
+		cohort_id BIGINT UNSIGNED NOT NULL DEFAULT 0, landing VARCHAR(255) NOT NULL DEFAULT '', device VARCHAR(16) NOT NULL DEFAULT '',
+		base_currency VARCHAR(8) NOT NULL DEFAULT '', fx_rate DECIMAL(22,12) DEFAULT NULL, fx_divide TINYINT UNSIGNED NOT NULL DEFAULT 0,
+		fx_provider VARCHAR(24) NOT NULL DEFAULT '', base_net DECIMAL(26,6) DEFAULT NULL, base_refund DECIMAL(26,6) DEFAULT NULL,
+		base_discount DECIMAL(26,6) DEFAULT NULL, base_tax DECIMAL(26,6) DEFAULT NULL, base_shipping DECIMAL(26,6) DEFAULT NULL,
+		PRIMARY KEY (order_id, item_id, kind), KEY idx_ecommerce_base (base_currency, kind, dt), KEY idx_ecommerce_cohort (cohort_id, kind, dt, order_id),
+		KEY idx_ecommerce_sales (currency, kind, dt, status, stat_id, net){$ends}",
+];
+
+// More than two batches of orders, far above the ids WooCommerce gives here.
+const FIRST = 50000000;
+const ORDERS = 4100;
+const ERASE = FIRST + 7;
+const REMOVE = FIRST + 9;
+$dec = static function ($units) { return sprintf('%s%d.%06d', $units < 0 ? '-' : '', intdiv(abs($units), 1000000), abs($units) % 1000000); };
+$fixture = static function (string $shape, array $visits) use ($dec) {
+	$later = '6.1.5' !== $shape;
+	$zero = ['refund' => 0, 'discount' => 0, 'tax' => 0, 'shipping' => 0, 'quantity' => 0];
+	$list = [];
+	for ($n = 0; $n < ORDERS; $n++) {
+		// Every id is used twice as far apart as the last: batches must not count on dense ids.
+		$id = FIRST + $n + (int) floor($n / 100) * 37;
+		$erased = 0 === $n % 97;
+		$currency = 0 === $n % 5 ? 'EUR' : 'USD';
+		$rate = 'EUR' === $currency ? (0 === $n % 15 ? null : 2) : 1;
+		$dt = 1700000000 + $n * 901;
+		$base = [
+			'order_id' => $id, 'dt' => $dt, 'created_utc' => $dt - 3600, 'currency' => $currency, 'status' => 0 === $n % 11 ? 'refunded' : 'completed',
+			'stat_id' => $erased || 0 === $n % 3 ? null : $visits[$n % count($visits)], 'erased' => (int) $erased, 'customer' => $n % 3,
+			'channel' => $erased ? '' : 'Organic', 'source' => $erased ? '' : 'müller "' . ($n % 7) . '"', 'campaign' => $erased ? '' : '夏' . $n % 4,
+		];
+		if ($later) {
+			$base += ['country' => $erased ? '' : 'DE', 'returning' => $erased ? null : $n % 2, 'cohort_id' => $erased ? 0 : $id - $n % 2, 'landing' => $erased ? '' : '/start', 'device' => $erased ? '' : 'mobile',
+				'base_currency' => 'USD', 'fx_rate' => 'EUR' === $currency && $rate ? '2.000000000000' : null, 'fx_divide' => 0, 'fx_provider' => 'EUR' === $currency && $rate ? 'fixture' : ''];
+		}
+		$one = 10000001 + $n; $two = 0 === $n % 4 ? 333333 : 0;
+		$parts = [['item_id' => 0, 'kind' => 0, 'net' => $one + $two, 'refund' => 0 === $n % 11 ? $one : 0, 'discount' => 0 === $n % 6 ? 500001 : 0, 'tax' => $n % 2 ? 190019 : 0, 'shipping' => 0 === $n % 8 ? 4990000 : 0]];
+		// One order without any product line, as a shipping-only or fee-only order has.
+		if (3 !== $n) { $parts[] = ['item_id' => $id * 4, 'kind' => 1, 'product_id' => 100 + $n % 9, 'label' => 'Product ' . $n % 9, 'net' => $one, 'refund' => 0 === $n % 11 ? $one : 0, 'quantity' => 1500000]; }
+		if ($two && 3 !== $n) { $parts[] = ['item_id' => $id * 4 + 1, 'kind' => 1, 'product_id' => 200, 'label' => '', 'net' => $two, 'quantity' => 0]; }
+		if (0 === $n % 6) { $parts[] = ['item_id' => $id * 4 + 2, 'kind' => 2, 'label' => 'SAVE', 'net' => 0, 'discount' => 500001]; }
+		if ($later && 0 === $n % 2) { $parts[] = ['item_id' => $id * 4, 'kind' => 3, 'label' => 'Shoes', 'net' => $one, 'quantity' => 1000000]; }
+		foreach ($parts as $part) {
+			$part += ['product_id' => 0, 'label' => ''] + $zero;
+			if ($later) {
+				foreach (['net', 'refund', 'discount', 'tax', 'shipping'] as $metric) { $part['base_' . $metric] = $rate ? $dec($part[$metric] * $rate) : null; }
+			}
+			foreach (array_merge(['net'], array_keys($zero)) as $metric) { $part[$metric] = $dec($part[$metric]); }
+			$list[] = $part + $base;
+		}
+	}
+	return $list;
+};
+/** The answer, worked out here in PHP from the earlier rows and the rules of the two tables, not by the update's SQL. */
+$expected = static function (array $list) use ($dec) {
+	$units = static function ($value) { return (int) str_replace('.', '', $value); };
+	$orders = []; $lines = [];
+	foreach ($list as $row) {
+		if (REMOVE === $row['order_id']) { continue; }
+		$foreign = $row['currency'] !== ($row['base_currency'] ?? '');
+		$known = $foreign && isset($row['base_net']);
+		$empty = static function ($name) use ($row, $units) { return 0 === $units($row[$name]) ? null : $row[$name]; };
+		if (0 === $row['kind']) {
+			$order = array_intersect_key($row, array_flip(['order_id', 'dt', 'currency', 'status', 'stat_id', 'erased', 'customer', 'channel', 'source', 'campaign', 'net']))
+				+ ['product_net' => 0, 'quantity' => 0, 'base_product_net' => $known ? 0 : null, 'country' => $row['country'] ?? '', 'returning' => $row['returning'] ?? null, 'cohort_id' => $row['cohort_id'] ?? 0,
+					'landing' => $row['landing'] ?? '', 'device' => $row['device'] ?? '', 'base_currency' => $row['base_currency'] ?? '',
+					'fx_rate' => $foreign ? $row['fx_rate'] ?? null : null, 'fx_divide' => $foreign ? $row['fx_divide'] ?? null : null, 'fx_provider' => $foreign ? $row['fx_provider'] ?? null : null];
+			foreach (['refund', 'discount', 'tax', 'shipping'] as $metric) { $order[$metric] = $empty($metric); }
+			foreach (['net', 'refund', 'discount', 'tax', 'shipping'] as $metric) { $order['base_' . $metric] = $known ? $row['base_' . $metric] : null; }
+			if (ERASE === $row['order_id']) { $order = array_replace($order, Integration::ERASED); }
+			$orders[$row['order_id']] = $order;
+			continue;
+		}
+		$line = array_intersect_key($row, array_flip(['order_id', 'item_id', 'kind', 'label', 'net']))
+			+ ['product_id' => 1 === $row['kind'] ? $row['product_id'] : null, 'refund' => $empty('refund'), 'discount' => $empty('discount'), 'quantity' => $empty('quantity')];
+		foreach (['net', 'refund', 'discount'] as $metric) { $line['base_' . $metric] = $known ? $row['base_' . $metric] : null; }
+		$lines[] = $line;
+		if (1 === $row['kind']) {
+			$orders[$row['order_id']]['product_net'] += $units($row['net']);
+			$orders[$row['order_id']]['quantity'] += $units($row['quantity']);
+			if ($known) { $orders[$row['order_id']]['base_product_net'] += $units($row['base_net']); }
+		}
+	}
+	foreach ($orders as &$order) {
+		foreach (['product_net', 'quantity', 'base_product_net'] as $sum) { if (null !== $order[$sum]) { $order[$sum] = $dec($order[$sum]); } }
+	}
+	unset($order);
+	$text = static function ($row) { ksort($row); return array_map(static function ($value) { return null === $value ? null : (string) $value; }, $row); };
+	return [array_map($text, array_values($orders)), array_map($text, $lines)];
+};
+$actual = static function () use ($rows, $table, $items) {
+	$sort = static function ($row) { ksort($row); return $row; };
+	return [array_map($sort, $rows("SELECT * FROM {$table} ORDER BY order_id")), array_map($sort, $rows("SELECT * FROM {$items} ORDER BY order_id, item_id, kind"))];
+};
+$sorted = static function ($expected) {
+	usort($expected[1], static function ($a, $b) { return [(int) $a['order_id'], (int) $a['item_id'], (int) $a['kind']] <=> [(int) $b['order_id'], (int) $b['item_id'], (int) $b['kind']]; });
+	return $expected;
+};
+$differ = static function ($want, $got) {
+	foreach ([0, 1] as $side) {
+		foreach ($want[$side] as $i => $row) {
+			if ($row !== ($got[$side][$i] ?? null)) { return wp_json_encode([count($want[$side]), count($got[$side]), array_diff_assoc($row, $got[$side][$i] ?? []), array_diff_assoc($got[$side][$i] ?? [], $row)]); }
+		}
+	}
+	return '';
+};
+$drop = static function () use ($exec, $table, $items, $db) {
+	foreach (["{$table}_new", $items, $table, "{$table}_old"] as $name) { $exec("DROP TABLE IF EXISTS {$name}"); }
+};
+$loaded = null;
+$load = static function (string $shape, array $list) use (&$loaded, $drop, $exec, $shapes, $db, $table, $state, $backup) {
+	$drop();
+	$exec($shapes[$shape]);
+	$old = $state; $old['version'] = '6.1.5' === $shape ? 1 : 2; unset($old['upgrading']);
+	update_option(Integration::STATE, $old, true);
+	delete_option('slimstat_ec_import');
+	// Written once, then copied: this runs before every stop.
+	if ($loaded === [$shape, count($list)]) { $exec("INSERT INTO {$table} SELECT * FROM {$table}_filled{$backup}"); return; }
+	$columns = array_keys($list[0]);
+	foreach (array_chunk($list, 1000) as $chunk) {
+		$values = [];
+		foreach ($chunk as $row) {
+			$row = array_replace(array_flip($columns), $row);
+			$values[] = '(' . implode(',', array_map(static function ($value) use ($db) { return null === $value ? 'NULL' : "'" . $db->_real_escape((string) $value) . "'"; }, $row)) . ')';
+		}
+		$exec("INSERT INTO {$table} (`" . implode('`,`', $columns) . '`) VALUES ' . $db->remove_placeholder_escape(implode(',', $values)));
+	}
+	$exec("DROP TABLE IF EXISTS {$table}_filled{$backup}");
+	$exec("CREATE TABLE {$table}_filled{$backup} LIKE {$table}"); $exec("INSERT INTO {$table}_filled{$backup} SELECT * FROM {$table}");
+	$loaded = [$shape, count($list)];
+};
+$setup = static function () { Integration::setup(); };
+$order = null; $visits = []; $real = [];
+
+foreach ([$table, $items] as $name) { $exec("CREATE TABLE {$name}{$backup} LIKE {$name}"); $exec("INSERT INTO {$name}{$backup} SELECT * FROM {$name}"); }
 try {
-    $exec("CREATE TABLE {$table} LIKE {$backup}");
-    $exec("INSERT INTO {$table} SELECT * FROM {$backup}");
-    $exec("DELETE FROM {$table} WHERE kind = 3");
-    $indexes = $db->get_results("SHOW INDEX FROM {$table}", ARRAY_A);
-    foreach (array_unique(array_column(array_filter($indexes, static function ($index) { return in_array($index['Column_name'], ['cohort_id', 'base_currency'], true); }), 'Key_name')) as $name) {
-        $exec("ALTER TABLE {$table} DROP INDEX `{$name}`");
-    }
-    $exec("ALTER TABLE {$table} DROP INDEX idx_ecommerce_sales");
-    $columns = ['country','returning','landing','device','cohort_id','base_currency','fx_rate','fx_divide','fx_provider','base_net','base_refund','base_discount','base_tax','base_shipping'];
-    $exec("ALTER TABLE {$table} DROP PRIMARY KEY, ADD PRIMARY KEY (order_id,item_id), " . implode(', ', array_map(static function ($name) { return "DROP COLUMN `{$name}`"; }, $columns)));
-    $old = $state; $old['version'] = 1; update_option(Integration::STATE, $old);
-    $check(!Integration::ready(), 'old version requests upgrade');
-    // The first admin request after an update runs ensure(); a large shop must not wait there for an index.
-    Schema::ensure($db, $GLOBALS['wpdb']->prefix, static function () { return Schema::targetCollation($GLOBALS['wpdb']); });
-    $check(in_array('idx_ecommerce_sales', Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix)['missing'], true), 'plugin update leaves the shop indexes to the shop update button');
-    $before = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
-    $existing = $order->get_id();
-    $retained = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A);
-    $check(!empty($retained), 'upgrade fixture contains a real retained order');
-    Integration::sync($existing);
-    $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'sync preserves existing orders until additive upgrade finishes');
-    $check((int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d", $deletedId)) > 0, 'deleted-order fixture has a v1 projection');
-    $remainingRows = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id <> %d ORDER BY order_id,item_id", $deletedId), ARRAY_A);
-    // Launch a fresh WordPress request: changing state after boot hides the registration regression.
-    $deleteCode = '$id = ' . (int) $deletedId . '; ' . <<<'PHP'
+	for ($i = 0; $i < 6; $i++) { $exec("INSERT INTO {$stats} (dt, resource, visit_id) VALUES (1700000000, '/upgrade-fixture', 0)"); $visits[] = (int) $db->insert_id; }
+
+	foreach (array_keys($shapes) as $shape) {
+		$list = $fixture($shape, $visits);
+		[$orders, $lines] = $want = $sorted($expected($list));
+		$load($shape, $list);
+		$check(!Integration::ready() && SplitUpgrade::pending(), "{$shape}: the earlier table asks for the update");
+		// The first admin request after a plugin update runs ensure(); a large shop must not wait there.
+		$before = $rows("SHOW CREATE TABLE {$table}");
+		$report = Schema::ensure($db, $prefix, static function () { return Schema::targetCollation($GLOBALS['wpdb']); });
+		$check([] === $report['failed'] && $before === $rows("SHOW CREATE TABLE {$table}") && [$table] === $tables(), "{$shape}: a plugin update leaves the shop table to the update button");
+		$drift = Schema::requiredColumnDrift(Schema::columnDrift($db, $prefix), []);
+		$check(!preg_grep('/slim_ecommerce/', array_merge($drift['missing'], $drift['narrow'])), "{$shape}: the waiting table is not reported as damaged");
+
+		// Uninterrupted, counting the statements. Erase and remove first: both must survive the change.
+		$writes = 0; $count = static function ($sql) use (&$writes, $table) {
+			if (preg_match('/^\s*(START|COMMIT)/', $sql) || (preg_match('/^\s*(CREATE|DROP|RENAME|DELETE|INSERT|UPDATE|ALTER)/', $sql) && false !== strpos($sql, $table))) { ++$writes; }
+			return $sql;
+		};
+		Integration::eraseOrder(new class { public function get_id() { return ERASE; } });
+		Integration::sync(REMOVE);
+		add_filter('query', $count);
+		$setup();
+		remove_filter('query', $count);
+		$check($want === $actual(), "{$shape}: every order, line, sum, visit link and erased mark is carried over");
+		$check(Integration::ready() && [$table, $items] === $tables(), "{$shape}: only the two tables remain");
+		$indexes = Schema::indexState($db, 'slim_ecommerce', $prefix);
+		$check(!$indexes['missing'] && !$indexes['malformed'], "{$shape}: the orders table has every index");
+		$linked = (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE stat_id = {$visits[1]}");
+		$exec("DELETE FROM {$stats} WHERE id = {$visits[1]}");
+		$check($linked > 0 && 0 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} e LEFT JOIN {$stats} s ON s.id = e.stat_id WHERE e.stat_id IS NOT NULL AND s.id IS NULL"), "{$shape}: a removed visit still clears its order link");
+		$exec("INSERT INTO {$stats} (id, dt, resource, visit_id) VALUES ({$visits[1]}, 1700000000, '/upgrade-fixture', 0)");
+		$before = $actual(); $setup();
+		$check($before === $actual() && [$table, $items] === $tables(), "{$shape}: pressing the button again changes nothing");
+
+		// Stop before every single statement; then erase, remove, and press the button again.
+		$check($writes > 20, "{$shape}: the statement counter sees the update");
+		for ($stop = 1; 'rest' !== ($args[0] ?? '') && $stop <= $writes; $stop++) {
+			$load($shape, $list);
+			$seen = 0;
+			$kill = static function ($sql) use (&$seen, &$writes, $stop, $count) {
+				$last = $writes; $count($sql); if ($writes > $last) { $writes = $last; if (++$seen === $stop) { throw new SlimStatFixtureStop(); } }
+				return $sql;
+			};
+			add_filter('query', $kill);
+			try { $setup(); $stopped = false; } catch (SlimStatFixtureStop $error) { $stopped = true; }
+			remove_filter('query', $kill);
+			$check($stopped, "{$shape}: every statement can be stopped");
+			$reconnect();
+			// A killed request cannot give its lock back; the next one starts when that lock is out of date.
+			$db->query("UPDATE {$GLOBALS['wpdb']->options} SET option_value = '1' WHERE option_name = 'slimstat_ec_import'");
+			wp_cache_flush();
+			$present = SplitUpgrade::orderTables();
+			$earlier = array_filter($present, [SplitUpgrade::class, 'isEarlier']);
+			if (isset($present[$table], $present[$table . '_old'])) { $check([ORDERS, ORDERS] === SplitUpgrade::progress(), "{$shape}: after the switch the page shows all orders as copied"); }
+			if ($earlier) {
+				$check(count($list) === (int) $db->get_var('SELECT COUNT(*) FROM ' . key($earlier)), "{$shape}: the earlier table stays whole until the end");
+			} else {
+				$check(count($orders) + 1 === (int) $db->get_var("SELECT COUNT(*) FROM {$table}"), "{$shape}: the earlier table leaves only after the new one is complete");
+			}
+			Integration::eraseOrder(new class { public function get_id() { return ERASE; } });
+			Integration::sync(REMOVE);
+			foreach (array_keys($present) as $name) {
+				$check(0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$name} WHERE order_id = %d OR (order_id = %d AND (erased = 0 OR stat_id IS NOT NULL OR source <> ''))", REMOVE, ERASE)), "{$shape}: erasure and removal reach every copy");
+			}
+			$setup();
+			if ($want !== $actual() || [$table, $items] !== $tables() || !Integration::ready()) { throw new RuntimeException("FAILED: {$shape}: stopped before statement {$stop}, the next try does not give the same result. " . $differ($want, $actual()) . implode(' ', $tables())); }
+		}
+		if ($stop > $writes) { $check(true, "{$shape}: stopped before each of its {$writes} statements, the next try gives the same result"); }
+	}
+
+	// The rest once, on the released shape.
+	$list = $fixture('6.1.5', $visits); [$orders, $lines] = $want = $sorted($expected($list));
+	$load('6.1.5', $list);
+	Integration::eraseOrder(new class { public function get_id() { return ERASE; } }); Integration::sync(REMOVE);
+	$check([['erased' => '1', 'source' => '']] === $rows("SELECT DISTINCT erased, source FROM {$table} WHERE order_id = " . ERASE), 'erasure works on the 6.1.5 table, which lacks some of the cleared columns');
+	$linked = $rows("SELECT order_id, stat_id FROM {$table} WHERE kind = 0 AND stat_id IS NOT NULL LIMIT 1")[0];
+	$exec('START TRANSACTION');
+	$exec("UPDATE {$stats} SET ip = '203.0.113.7', visit_id = 4000000000 WHERE id = {$linked['stat_id']}");
+	SlimStat\Services\Privacy\DataEraser::anonymizeByIp('203.0.113.7');
+	$check([['erased' => '1', 'stat_id' => null]] === $rows("SELECT DISTINCT erased, stat_id FROM {$table} WHERE order_id = {$linked['order_id']}"), 'erasing by IP address also clears its orders before the update');
+	$exec('ROLLBACK');
+
+	// MySQL 5.7 and MariaDB before 10.6 can stop between the two renames.
+	$exec("CREATE TABLE {$table}_new LIKE {$table}"); $exec("RENAME TABLE {$table} TO {$table}_old");
+	$exec("DROP TABLE {$table}_new");
+	$setup();
+	$check($want === $actual() && [$table, $items] === $tables(), 'an update stopped between the two renames is taken up again');
+
+	// Something writes a wrong copy: it must be noticed, and the originals stay.
+	$load('6.1.5', $list);
+	$original = $rows("SELECT * FROM {$table} ORDER BY order_id, item_id");
+	$spoil = static function ($sql) use ($table) { return 0 === strpos($sql, "INSERT INTO {$table}_new") ? str_replace('o.net,', 'o.net + 0.000001,', $sql) : $sql; };
+	add_filter('query', $spoil);
+	try { $setup(); $message = ''; } catch (RuntimeException $error) { $message = $error->getMessage(); }
+	remove_filter('query', $spoil);
+	$check(false !== strpos($message, 'did not match') && !Integration::ready() && [$table] === $tables() && $original === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a copy that is wrong by a millionth is refused and the originals stay');
+
+	// A server that refuses the work: a few tries, a message, and the old table untouched.
+	$attempts = 0;
+	$deny = static function ($sql) use ($table, &$attempts) { if (0 === strpos($sql, "INSERT INTO {$table}")) { ++$attempts; return 'INSERT INTO slimstat_fixture_missing_table VALUES (1)'; } return $sql; };
+	$suppress = $db->suppress_errors(true); add_filter('query', $deny);
+	try { $setup(); $message = ''; } catch (RuntimeException $error) { $message = $error->getMessage(); }
+	finally { remove_filter('query', $deny); $db->suppress_errors($suppress); }
+	$check('' !== $message && $attempts > 0 && $attempts <= 3 && !Integration::ready() && $original === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a refusing server ends after a few tries and keeps the originals');
+
+	$load('6.1.5', $list);
+	$lock = OptionClaim::acquire('slimstat_ec_import', 60);
+	try { $setup(); $message = ''; } catch (RuntimeException $error) { $message = $error->getMessage(); }
+	finally { OptionClaim::delete('slimstat_ec_import', $lock); }
+	$check(false !== strpos($message, 'already running'), 'the lock keeps a second update out');
+
+	// An erasure and a removal that ran while their orders were being copied reach only the earlier table.
+	$load('6.1.5', $list);
+	$step = 0;
+	$late = static function ($sql) use ($table, $exec, &$step) {
+		if ('COMMIT' === $sql) { $step++; } elseif (1 === $step) {
+			$step = 2;
+			$exec("UPDATE {$table} SET erased = 1, stat_id = NULL, source = '' WHERE order_id = " . ERASE);
+			$exec("DELETE FROM {$table} WHERE order_id = " . REMOVE);
+		}
+		return $sql;
+	};
+	add_filter('query', $late); $setup(); remove_filter('query', $late);
+	$check(2 < $step && Integration::ready() && $want === $actual(), 'an erasure and a removal that miss the copy are repeated on it');
+
+	// A slow server: the request ends after its time, the background job does the rest.
+	$load('6.1.5', $list);
+	$slept = false;
+	$slow = static function ($sql) use ($table, &$slept) { if (!$slept && 'COMMIT' === $sql) { $slept = true; sleep(10); } return $sql; };
+	add_filter('query', $slow); $setup(); remove_filter('query', $slow);
+	$next = get_option(Integration::STATE);
+	$check(!Integration::ready() && 2000 === $next['upgrading'][0] && ORDERS === $next['upgrading'][1], 'a request stops after its time and records how far it is');
+	$check(as_has_scheduled_action('slimstat_ecommerce_import', [], Integration::GROUP), 'the background job continues the update');
+	$shown = static function () { ob_start(); $available = true; $state = get_option(Integration::STATE); include SLIMSTAT_DIR . '/admin/view/partials/ecommerce.php'; return ob_get_clean(); };
+	$check(false !== strpos($shown(), '2,000 of 4,100 orders'), 'the page shows the progress');
+	$lock = OptionClaim::acquire('slimstat_ec_import', 60); $before = $actual(); $setup();
+	$check($before === $actual() && !empty(get_option(Integration::STATE)['upgrading']), 'the button leaves a running update to the job that holds the lock');
+	OptionClaim::delete('slimstat_ec_import', $lock);
+	// While it waits: a killed job is picked up by the hourly maintenance.
+	as_unschedule_all_actions('slimstat_ecommerce_import', [], Integration::GROUP);
+	Integration::maintenance();
+	$check(as_has_scheduled_action('slimstat_ecommerce_import', [], Integration::GROUP), 'the hourly maintenance takes up a killed update');
+	Integration::eraseOrder(new class { public function get_id() { return ERASE; } }); Integration::sync(REMOVE);
+	Integration::import();
+	// The same hourly job removes the 1,000 oldest orders past the retention time. They must not come back.
+	$first = FIRST + 1370;
+	$left = array_map(static function ($side) use ($first) { return array_values(array_filter($side, static function ($row) use ($first) { return $row['order_id'] >= $first; })); }, $want);
+	$check(ORDERS - 1000 === count($left[0]) && Integration::ready() && $left === $actual() && !isset(get_option(Integration::STATE)['upgrading']), 'the background job finishes the update, without the orders the clean-up removed meanwhile');
+
+	// Real orders and a real WordPress request between the plugin update and the button.
+	$real[] = $order = wc_create_order(); $order->set_status('completed'); $order->set_total('12.00'); $order->save();
+	$real[] = $deleted = wc_create_order(); $deleted->set_status('completed'); $deleted->set_total('7.00'); $deleted->save();
+	$load('6.1.5', array_slice($list, 0, 30));
+	foreach ($real as $one) { $exec("INSERT INTO {$table} (order_id, dt, currency, status, net, stat_id) VALUES ({$one->get_id()}, " . time() . ", 'USD', 'completed', 12, {$visits[0]})"); }
+	$retained = $rows("SELECT * FROM {$table} WHERE order_id <> {$deleted->get_id()} ORDER BY order_id, item_id");
+	Integration::sync($order->get_id());
+	$check($retained === $rows("SELECT * FROM {$table} WHERE order_id <> {$deleted->get_id()} ORDER BY order_id, item_id"), 'an order change before the update leaves the earlier table as it is');
+	$code = '$id = ' . (int) $deleted->get_id() . '; ' . <<<'PHP'
 if (SlimStat\Ecommerce\Integration::ready()) { throw new RuntimeException('Expected pending upgrade'); }
 $order = wc_get_order($id);
 if (!$order) { throw new RuntimeException('Missing deletion fixture'); }
 $order->delete(true);
-if (wc_get_order($id)) { throw new RuntimeException('WooCommerce permanent deletion failed'); }
 $jobs = as_get_scheduled_actions(['hook' => 'slimstat_ecommerce_sync', 'args' => [$id], 'group' => SlimStat\Ecommerce\Integration::GROUP, 'status' => 'pending'], 'ids');
 if (!$jobs) { throw new RuntimeException('Permanent deletion did not enqueue cleanup'); }
 foreach ($jobs as $job) { ActionScheduler::runner()->process_action($job, 'upgrade-deletion-regression'); }
-echo 'pending-upgrade-deletion-complete';
+$new = wc_create_order(); $new->set_status('completed'); $new->set_total('5.00'); $new->save();
+echo 'new-order-' . $new->get_id() . '-end';
 PHP;
-    // Remove setup-time jobs so only the deletion request can enqueue this cleanup.
-    as_unschedule_all_actions('slimstat_ecommerce_sync', [$deletedId], Integration::GROUP);
-    $result = WP_CLI::runcommand('eval ' . escapeshellarg($deleteCode), ['launch' => true, 'return' => 'all', 'exit_error' => false]);
-    $check(0 === $result->return_code && false !== strpos($result->stdout, 'pending-upgrade-deletion-complete'), 'fresh pending-v1 boot observes real WooCommerce permanent deletion: ' . $result->stderr);
-    $check(0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d", $deletedId)), 'scheduled deletion removes the old-schema projection');
-    $check($retained === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A), 'deletion leaves every retained-order field unchanged');
-    $check($remainingRows === $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id <> %d ORDER BY order_id,item_id", $deletedId), ARRAY_A), 'deletion preserves all remaining orders unchanged');
-    $before = array_values(array_filter($before, static function ($row) use ($deletedId) { return (int) $row['order_id'] !== $deletedId; }));
-    $lock = OptionClaim::acquire('slimstat_ec_import', 60);
-    try { Integration::setup(); throw new LogicException('Concurrent setup unexpectedly ran'); }
-    catch (RuntimeException $error) { $check(false !== strpos($error->getMessage(), 'already running'), 'setup lock blocks concurrent import'); }
-    finally { OptionClaim::delete('slimstat_ec_import', $lock); }
-    // An interrupted earlier upgrade added only one column; privacy must see that column.
-    $exec(Schema::addColumnsSql('slim_ecommerce', ['country'], $GLOBALS['wpdb']->prefix));
-    $fields = new ReflectionMethod(Integration::class, 'erasedFields');
-    if (PHP_VERSION_ID < 80100) { $fields->setAccessible(true); }
-    $actual = $fields->invoke(null);
-    $check(array_key_exists('country', $actual) && !array_key_exists('landing', $actual), 'partial upgrade erases every column actually present');
-    $attempts = 0;
-    $deny = static function ($sql) use ($table, &$attempts) { if (0 === strpos($sql, 'ALTER TABLE ' . $table)) { ++$attempts; return 'ALTER TABLE slimstat_fixture_missing_table ADD COLUMN missing_test INT'; } return $sql; };
-    $suppress = $db->suppress_errors(true); add_filter('query', $deny);
-    try { Integration::setup(); throw new LogicException('Denied DDL unexpectedly succeeded'); }
-    catch (RuntimeException $error) { $check($attempts > 0 && $attempts <= 2 && !Integration::ready(), 'denied DDL stops after bounded attempts without marking ready'); }
-    finally { remove_filter('query', $deny); $db->suppress_errors($suppress); }
-    Integration::setup();
-    $columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-    $primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
-    $check(Integration::ready() && !$columns['missing'] && !$columns['narrow'] && Schema::indexMatches($primary, 'order_id, item_id, kind', true), 'retry completes additive columns and category-safe primary key');
-    $built = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-    $check(in_array('idx_ecommerce_sales', $built['present'], true) && !$built['missing'] && !$built['malformed'], 'the shop update button builds every index');
-    $after = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
-    $check($before === $after, 'upgrade preserves every original financial row and erasure marker');
-    $check(get_option('slimstat_options') === $settings, 'upgrade preserves existing privacy and retention choices');
-    $next = get_option(Integration::STATE);
-    $check(false === $next['recent_complete'] && abs($next['recent_since'] - (time() - 90 * DAY_IN_SECONDS)) < 30, 'upgrade starts with the recent ninety-day import');
-    for ($i = 0; $i < 100 && empty(get_option(Integration::STATE)['complete']); $i++) { Integration::import(); }
-    $check(!empty(get_option(Integration::STATE)['complete']), 'recent and full historical imports converge');
-    echo wp_json_encode(['result' => 'pass', 'checks' => $checks]);
+	as_unschedule_all_actions('slimstat_ecommerce_sync', [$deleted->get_id()], Integration::GROUP);
+	$result = WP_CLI::runcommand('eval ' . escapeshellarg($code), ['launch' => true, 'return' => 'all', 'exit_error' => false]);
+	$check(0 === $result->return_code && 1 === preg_match('/new-order-(\d+)-end/', $result->stdout, $match), 'before the update a shop can take and delete orders');
+	wp_cache_flush();
+	$real[1] = $new = wc_get_order((int) $match[1]);
+	$check($retained === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a deleted order leaves the earlier table, all others stay unchanged');
+
+	// Two refunds of one order must count once each, however often the order is read.
+	wc_create_refund(['order_id' => $order->get_id(), 'amount' => '2.00']); wc_create_refund(['order_id' => $order->get_id(), 'amount' => '3.00']);
+	$setup();
+	$check(get_option('slimstat_options') === $settings, 'the update leaves the privacy and retention settings alone');
+	$next = get_option(Integration::STATE);
+	$check(false === $next['recent_complete'] && abs($next['recent_since'] - (time() - 90 * DAY_IN_SECONDS)) < 30, 'the import starts with the last ninety days');
+	for ($i = 0; $i < 100 && empty(get_option(Integration::STATE)['complete']); $i++) { Integration::import(); }
+	$check(!empty(get_option(Integration::STATE)['complete']), 'the import finishes');
+	foreach ([1, 2] as $again) { Integration::sync($order->get_id()); }
+	$stored = $rows("SELECT net, refund, stat_id FROM {$table} WHERE order_id = {$order->get_id()}");
+	$check([['net' => '7.000000', 'refund' => '5.000000', 'stat_id' => (string) $visits[0]]] === $stored, 'two refunds are counted once each and the visit link stays');
+	$check(1 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id = {$new->get_id()}"), 'an order placed before the update is in the reports after it');
+	$check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id >= " . FIRST) + (int) $db->get_var("SELECT COUNT(*) FROM {$items} WHERE order_id >= " . FIRST), 'orders WooCommerce no longer has leave with their lines');
+	echo wp_json_encode(['result' => 'pass', 'server' => $db->get_var('SELECT VERSION()'), 'checks' => array_keys($checks)], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
 } finally {
-    // The child request deleted an order still cached in this parent request.
-    wp_cache_flush();
-    $exec("DROP TABLE IF EXISTS {$table}"); $exec("RENAME TABLE {$backup} TO {$table}");
-    update_option(Integration::STATE, $state, true);
-    $remainingDeletedOrder = wc_get_order($deletedId);
-    if ($remainingDeletedOrder) { $remainingDeletedOrder->delete(true); }
-    Integration::sync($deletedId);
-    $id = $order->get_id(); $order->delete(true); Integration::sync($id); Integration::invalidate();
+	wp_cache_flush();
+	$drop();
+	$exec("DROP TABLE IF EXISTS {$table}_filled{$backup}");
+	foreach (['slim_ecommerce' => $table, 'slim_ecommerce_items' => $items] as $suffix => $name) {
+		$exec(Schema::createTableSql($suffix, $prefix, Schema::targetCollation($GLOBALS['wpdb'])));
+		$exec("INSERT INTO {$name} SELECT * FROM {$name}{$backup}"); $exec("DROP TABLE {$name}{$backup}");
+	}
+	if ($visits) { $exec("DELETE FROM {$stats} WHERE id IN (" . implode(',', $visits) . ')'); }
+	delete_option('slimstat_ec_import');
+	update_option(Integration::STATE, $state, true);
+	foreach ($real as $one) {
+		$one = $one ? wc_get_order($one->get_id()) : null;
+		if ($one) { $id = $one->get_id(); $one->delete(true); Integration::sync($id); }
+	}
+	Integration::invalidate();
 }

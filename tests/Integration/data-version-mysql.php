@@ -37,7 +37,8 @@ try {
     foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
         $run("CREATE TABLE {$prefix}{$suffix} LIKE {$originalPrefix}slim_stats");
     }
-    $run("CREATE TABLE {$prefix}slim_ecommerce (order_id BIGINT, item_id BIGINT, stat_id BIGINT NULL, erased INT DEFAULT 0, dt BIGINT, PRIMARY KEY(order_id,item_id)) ENGINE=InnoDB");
+    $run("CREATE TABLE {$prefix}slim_ecommerce (order_id BIGINT, stat_id BIGINT NULL, erased INT DEFAULT 0, dt BIGINT, PRIMARY KEY(order_id)) ENGINE=InnoDB");
+    $run("CREATE TABLE {$prefix}slim_ecommerce_items (order_id BIGINT, item_id BIGINT, PRIMARY KEY(order_id,item_id)) ENGINE=InnoDB");
     if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($originalPrefix . 'wc_orders')))) {
         $run("CREATE TABLE {$prefix}wc_orders LIKE {$originalPrefix}wc_orders");
     }
@@ -63,20 +64,24 @@ try {
 
     update_option(\SlimStat\Ecommerce\Integration::STATE, ['version' => 1]);
     wp_slimstat::$settings['auto_purge'] = 30;
-    $run("INSERT INTO {$prefix}slim_ecommerce VALUES (2147483646,0,3,0,{$old})");
+    $run("INSERT INTO {$prefix}slim_ecommerce VALUES (2147483646,3,0,{$old})");
+    $run("INSERT INTO {$prefix}slim_ecommerce_items VALUES (2147483646,7)");
     $check($count('slim_ecommerce') === 1, 'Warm ecommerce history');
     $version = get_option('slimstat_data_ver');
     \SlimStat\Ecommerce\Integration::maintenance();
     $bumped($version, 'Ecommerce retention must invalidate history');
     $check($count('slim_ecommerce') === 0, 'Ecommerce retention refreshes warm count');
+    $check('0' === $wpdb->get_var("SELECT COUNT(*) FROM {$prefix}slim_ecommerce_items"), 'Ecommerce retention removes the order lines too');
     $check(\SlimStat\Ecommerce\Integration::available(), 'WooCommerce is required to execute order sync');
-    $run("INSERT INTO {$prefix}slim_ecommerce VALUES (2147483646,0,3,0,{$old})");
+    $run("INSERT INTO {$prefix}slim_ecommerce VALUES (2147483646,3,0,{$old})");
+    $run("INSERT INTO {$prefix}slim_ecommerce_items VALUES (2147483646,7)");
     wp_slimstat::bump_data_version();
     $check($count('slim_ecommerce') === 1, 'Warm missing-order association');
     $version = get_option('slimstat_data_ver');
     \SlimStat\Ecommerce\Integration::sync(2147483646);
     $bumped($version, 'Historical order cleanup must invalidate history');
     $check($count('slim_ecommerce') === 0, 'Order cleanup refreshes warmed count');
+    $check('0' === $wpdb->get_var("SELECT COUNT(*) FROM {$prefix}slim_ecommerce_items"), 'Order cleanup removes the order lines too');
     echo "PASS: ecommerce retention and deleted-order sync invalidate warm history\n";
 
     $before = $wpdb->get_results("SELECT * FROM {$prefix}slim_stats", ARRAY_A);
@@ -88,6 +93,6 @@ try {
 } finally {
     \SlimStat\Utils\Query::setProcessingTimestamp(null);
     $wpdb->prefix = $originalPrefix; wp_slimstat::$wpdb = $originalDb; wp_slimstat::$settings = $settings;
-    foreach (['wc_orders', 'slim_ecommerce', 'slim_stats_archive', 'slim_stats'] as $suffix) { $wpdb->query("DROP TABLE IF EXISTS {$prefix}{$suffix}"); }
+    foreach (['wc_orders', 'slim_ecommerce_items', 'slim_ecommerce', 'slim_stats_archive', 'slim_stats'] as $suffix) { $wpdb->query("DROP TABLE IF EXISTS {$prefix}{$suffix}"); }
     foreach ($saved as $key => $value) { if ($value === null) { delete_option($key); } else { update_option($key, $value); } }
 }

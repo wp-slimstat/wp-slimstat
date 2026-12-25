@@ -98,10 +98,10 @@ for (const server of [false, true]) for (const prefetch of [false, true]) for (c
       SlimStat\\Ecommerce\\Integration::sync($order->get_id());
       $db = SlimStat\\Ecommerce\\Integration::db();
       $table = SlimStat\\Ecommerce\\Integration::table();
-      $before = $db->get_row($db->prepare("SELECT stat_id, status FROM {$table} WHERE order_id = %d AND item_id = 0", $order->get_id()), ARRAY_A);
+      $before = $db->get_row($db->prepare("SELECT stat_id, status FROM {$table} WHERE order_id = %d", $order->get_id()), ARRAY_A);
       $order->update_status('completed');
       SlimStat\\Ecommerce\\Integration::sync($order->get_id());
-      $after = $db->get_row($db->prepare("SELECT stat_id, status, net FROM {$table} WHERE order_id = %d AND item_id = 0", $order->get_id()), ARRAY_A);
+      $after = $db->get_row($db->prepare("SELECT stat_id, status, net FROM {$table} WHERE order_id = %d", $order->get_id()), ARRAY_A);
       $events = $db->get_var("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE notes = '[ec:cart]'");
       echo wp_json_encode(compact('before', 'after', 'events'));
     `));

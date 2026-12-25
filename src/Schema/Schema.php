@@ -98,22 +98,41 @@ final class Schema
      * @var array<string,array<string,mixed>>
      */
     private const TABLES = [
-        // Rebuildable WooCommerce projection. Created only by Ecommerce setup;
+        // One row per product, coupon or category of an order. No foreign key to slim_ecommerce: a layout
+        // change of the visit tables refuses keys that point at slim_ecommerce. Code that removes an order
+        // removes its lines, and reports only read lines of orders that exist.
+        'slim_ecommerce_items' => [
+            'on_demand' => true,
+            'columns' => [
+                'order_id'    => 'BIGINT UNSIGNED NOT NULL',
+                'item_id'     => 'BIGINT UNSIGNED NOT NULL',
+                'kind'        => 'TINYINT UNSIGNED NOT NULL',
+                'product_id'  => 'BIGINT UNSIGNED DEFAULT NULL',
+                'label'       => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'net'         => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+                'refund'      => 'DECIMAL(19,6) DEFAULT NULL',
+                'discount'    => 'DECIMAL(19,6) DEFAULT NULL',
+                'quantity'    => 'DECIMAL(19,6) DEFAULT NULL',
+                'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
+            ],
+            'primary' => 'order_id, item_id, kind',
+            'indexes' => [],
+        ],
+        // Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
         // declaring it here keeps inventory, recovery and uninstall consistent.
+        // An empty refund, discount, tax or shipping is zero. Empty base_* columns mean "the same
+        // amount" when currency and base_currency match, and "no known rate" when they differ.
         'slim_ecommerce' => [
             'on_demand' => true,
             'columns' => [
                 'order_id'    => 'BIGINT UNSIGNED NOT NULL',
-                'item_id'     => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
-                'kind'        => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'dt'          => 'BIGINT NOT NULL DEFAULT 0',
-                'created_utc' => 'BIGINT NOT NULL DEFAULT 0',
+                'dt'          => 'INT UNSIGNED NOT NULL DEFAULT 0',
                 'currency'    => "VARCHAR(8) NOT NULL DEFAULT ''",
                 'status'      => "VARCHAR(32) NOT NULL DEFAULT ''",
                 'stat_id'     => 'INT UNSIGNED DEFAULT NULL',
                 'erased'      => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'product_id'  => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
-                'label'       => "VARCHAR(255) NOT NULL DEFAULT ''",
                 'customer'    => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
                 'country'     => "CHAR(2) NOT NULL DEFAULT ''",
                 'returning'   => 'TINYINT UNSIGNED DEFAULT NULL',
@@ -123,35 +142,37 @@ final class Schema
                 'channel'     => "VARCHAR(32) NOT NULL DEFAULT ''",
                 'source'      => "VARCHAR(191) NOT NULL DEFAULT ''",
                 'campaign'    => "VARCHAR(191) NOT NULL DEFAULT ''",
-                'net'         => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
-                'refund'      => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
-                'discount'    => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
-                'tax'         => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
-                'shipping'    => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
-                'quantity'    => 'DECIMAL(20,6) NOT NULL DEFAULT 0',
+                // Money::units() allows 12 digits before the point; these hold 13.
+                'net'         => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+                'product_net' => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+                'quantity'    => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+                'refund'      => 'DECIMAL(19,6) DEFAULT NULL',
+                'discount'    => 'DECIMAL(19,6) DEFAULT NULL',
+                'tax'         => 'DECIMAL(19,6) DEFAULT NULL',
+                'shipping'    => 'DECIMAL(19,6) DEFAULT NULL',
                 'base_currency' => "VARCHAR(8) NOT NULL DEFAULT ''",
                 'fx_rate'     => 'DECIMAL(22,12) DEFAULT NULL',
-                'fx_divide'   => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'fx_provider' => "VARCHAR(24) NOT NULL DEFAULT ''",
+                'fx_divide'   => 'TINYINT UNSIGNED DEFAULT NULL',
+                'fx_provider' => 'VARCHAR(24) DEFAULT NULL',
                 'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_product_net' => 'DECIMAL(26,6) DEFAULT NULL',
                 'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
                 'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
                 'base_tax'    => 'DECIMAL(26,6) DEFAULT NULL',
                 'base_shipping' => 'DECIMAL(26,6) DEFAULT NULL',
             ],
-            'primary' => 'order_id, item_id, kind',
+            'primary' => 'order_id',
             'foreign_key' => [
-                'name' => 'fk_{prefix}slim_ecommerce_stat',
+                // Not the earlier "..._stat" name: names are unique per database, and an update
+                // holds the earlier table and this one at the same time.
+                'name' => 'fk_{prefix}slim_ecommerce_visit',
                 'column' => 'stat_id', 'references' => 'slim_stats', 'on' => 'id',
                 'delete' => 'SET NULL',
             ],
             'indexes' => [
-                'idx_ecommerce_period' => 'kind, currency, dt',
-                // Never start these with `kind`: the server would use them by kind alone and read every order.
-                'idx_ecommerce_base' => 'base_currency, kind, dt',
-                'idx_ecommerce_cohort' => 'cohort_id, kind, dt, order_id',
+                'idx_ecommerce_cohort' => 'cohort_id, dt',
                 // Everything the visit and trend queries read, so they skip the wide rows of the table.
-                'idx_ecommerce_sales' => 'currency, kind, dt, status, stat_id, net',
+                'idx_ecommerce_sales' => 'currency, dt, status, stat_id, net',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],
@@ -1014,10 +1035,10 @@ final class Schema
     }
 
     /**
-     * What an optional layout change can leave behind for this site: copies, children first, and
-     * its progress. For uninstall and site deletion, which remove the analytics themselves too.
+     * What an optional layout change or store update can leave behind for this site: copies,
+     * children first, and its progress. For uninstall and site deletion, which remove the analytics themselves too.
      *
-     * @return string[] Full table names. The progress table may not exist.
+     * @return string[] Full table names. The store copies and the progress table may not exist.
      */
     public static function storageTables(wpdb $db, string $prefix): array
     {
@@ -1027,7 +1048,7 @@ final class Schema
             '^scm_' . self::storageSite($prefix . self::compactTables()[0]) . '[a-f0-9]{6}_[0-9]_[sb]$'
         ));
 
-        return array_merge((array) $copies, [$prefix . self::STORAGE_JOURNAL]);
+        return array_merge((array) $copies, [$prefix . 'slim_ecommerce_new', $prefix . 'slim_ecommerce_old', $prefix . self::STORAGE_JOURNAL]);
     }
 
     /** @return string[] Suffixes of the tables a layout change moves together. */
@@ -1440,7 +1461,9 @@ final class Schema
 
             $state             = self::indexState($db, $suffix, $prefix, $disabledGroups);
             $report['present'] = array_merge($report['present'], $state['present']);
-            foreach ($state['malformed'] as $index) {
+            // The earlier shop table waits for the shop report's update button, with the indexes it has.
+            $waiting = 'slim_ecommerce' === $suffix && in_array('item_id', $columns['undeclared'], true);
+            foreach ($waiting ? [] : $state['malformed'] as $index) {
                 $report['failed'][] = self::resolve($index, $prefix);
             }
 
@@ -1456,9 +1479,9 @@ final class Schema
                 // An index can only be built from columns the table has. The manifest may
                 // declare both together while a migration delivers the column later, so
                 // "column not there yet" is a skip with a name, never an attempt. A shop table that
-                // lacks any column waits as a whole for the shop report's update button, which adds
-                // the columns and then builds every index (Integration::setup()).
-                $unbuildable = 'slim_ecommerce' === $suffix ? (string) key($columns_absent) : '';
+                // lacks any column waits as a whole for the shop report's update button, which completes
+                // the table and then builds every index (Integration::setup()).
+                $unbuildable = $waiting ? 'item_id' : ('slim_ecommerce' === $suffix ? (string) key($columns_absent) : '');
                 foreach (self::indexColumnNames($suffix, $index) as $column) {
                     if (isset($columns_absent[$column])) {
                         $unbuildable = $column;
@@ -1653,6 +1676,9 @@ final class Schema
         foreach ($columns['missing'] as $column) {
             $drift['missing'][] = $suffix . '.' . $column;
         }
+        // The shop report asks for its own update; its earlier table is expected, not a fault.
+        $drift['missing'] = array_values(preg_grep('/^slim_ecommerce\./', $drift['missing'], PREG_GREP_INVERT));
+
 
         foreach ($columns['narrow'] as $column => $widths) {
             $drift['narrow'][$suffix . '.' . $column] = $widths;

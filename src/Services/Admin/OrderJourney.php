@@ -101,7 +101,7 @@ final class OrderJourney {
 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		$anchor = self::rows( Query::select( 's.id, s.visit_id, s.dt, e.dt AS order_dt' )->from( Integration::table() . ' e' )
 			->join( $table . ' s', 's.id = e.stat_id' )->where( 'e.order_id', '=', $order->get_id() )
-			->where( 'e.item_id', '=', 0 )->where( 'e.erased', '=', 0 )->where( 's.visit_id', '>', 0 )
+			->where( 'e.erased', '=', 0 )->where( 's.visit_id', '>', 0 )
 			->whereRaw( \wp_slimstat::report_scope()['where'] )->limit( 1 ) );
 		if ( ! $anchor ) {
 			self::noHistory();
@@ -129,7 +129,7 @@ final class OrderJourney {
 		// A browser fingerprint proves neither shopper identity nor consent for another visit.
 		$identity = in_array( 'visit_id', $leading, true ) ? 'visit_id' : 'id';
 		$association = Query::select( '1' )->from( Integration::table() )
-			->where( 'order_id', '=', $order->get_id() )->where( 'item_id', '=', 0 )
+			->where( 'order_id', '=', $order->get_id() )
 			->where( 'erased', '=', 0 )->where( 'stat_id', '=', $anchor['id'] )->where( 'dt', '=', $end );
 		$association_sql = 'EXISTS (' . $association->getSqlQuery() . ')';
 		// Legacy pageviews have only local wall time: omit repeated fall-back intervals.

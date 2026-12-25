@@ -59,7 +59,7 @@ try {
     $check(false !== strpos(wp_json_encode($export), 'GB'), 'unlinked order dimensions included in privacy export');
     Integration::erase('store-overview@example.test');
     Integration::sync($order->get_id());
-    $saved = Integration::db()->get_row(Integration::db()->prepare('SELECT country, landing, device, `returning`, erased FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id()), ARRAY_A);
+    $saved = Integration::db()->get_row(Integration::db()->prepare('SELECT country, landing, device, `returning`, erased FROM ' . Integration::table() . ' WHERE order_id = %d', $order->get_id()), ARRAY_A);
     $check('' === $saved['country'] && '' === $saved['landing'] && '' === $saved['device'] && null === $saved['returning'] && 1 === (int) $saved['erased'], 'rebuild cannot restore erased dimensions');
     $check([] === Integration::exportPersonalData('store-overview@example.test')['data'], 'erased unlinked dimensions no longer exported');
     // Three historical currencies, one missing rate, and real WooCommerce customer history.
@@ -132,7 +132,7 @@ try {
     $overflow = wc_create_order(); $ids[] = $overflow->get_id();
     $overflow->set_date_created($stamp + 4 * DAY_IN_SECONDS); $overflow->set_status('completed'); $overflow->set_currency('AUD'); $overflow->set_total('999999999');
     $overflow->update_meta_data('_wcpay_multi_currency_order_default_currency', 'USD'); $overflow->update_meta_data('_wcpay_multi_currency_order_exchange_rate', '0.000000000001'); $overflow->save(); Integration::sync($overflow->get_id());
-    $stored = Integration::db()->get_row(Integration::db()->prepare('SELECT base_net, fx_rate, net FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $overflow->get_id()), ARRAY_A);
+    $stored = Integration::db()->get_row(Integration::db()->prepare('SELECT base_net, fx_rate, net FROM ' . Integration::table() . ' WHERE order_id = %d', $overflow->get_id()), ARRAY_A);
     $check(null === $stored['base_net'] && null === $stored['fx_rate'] && '999999999.000000' === $stored['net'], 'overflow conversion is unavailable while original money is retained');
     Integration::erase('cohort-' . $product->get_id() . '@example.test');
     foreach ($fxIds as $id) { Integration::sync($id); }
@@ -170,7 +170,7 @@ try {
     $log = []; $spy = static function ($sql) use (&$log) { $log[] = $sql; return $sql; };
     $asked = static function () use (&$log) {
         $found = [];
-        foreach (['summary' => 'order_total FROM', 'trend' => ' bucket', 'channel' => "NULLIF(e.channel,'')", 'source' => 'e.source', 'product' => 'e.product_id dimension', 'country' => 'e.country dimension', 'returning' => "THEN 'returning'", 'category' => 'e.item_id dimension', 'device' => 'e.device'] as $name => $part) {
+        foreach (['summary' => 'order_total FROM', 'trend' => ' bucket', 'channel' => "NULLIF(e.channel,'')", 'source' => 'e.source', 'product' => 'i.product_id dimension', 'country' => 'e.country dimension', 'returning' => "THEN 'returning'", 'category' => 'i.item_id dimension', 'device' => 'e.device'] as $name => $part) {
             if (preg_grep('/' . preg_quote($part, '/') . '/', $log)) { $found[] = $name; }
         }
         $log = []; return $found;

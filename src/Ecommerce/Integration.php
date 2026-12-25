@@ -14,9 +14,12 @@ use SlimStat\Utils\OptionClaim;
 /** Optional WooCommerce lifecycle and bounded, rebuildable reporting projection. */
 final class Integration
 {
-	public const VERSION = 2;
+	public const VERSION = 3;
 	public const GROUP = 'slimstat-ecommerce';
 	public const STATE = 'slimstat_ecommerce_state';
+	/** What an erased order keeps: nothing that describes the customer or the visit. */
+	public const ERASED = ['stat_id' => null, 'erased' => 1, 'channel' => '', 'source' => '', 'campaign' => '',
+		'country' => '', 'landing' => '', 'device' => '', 'returning' => null, 'cohort_id' => 0];
 
 	/** Register hooks without probing optional Ecommerce state on ordinary page loads. */
 	public static function boot(): void
@@ -40,7 +43,7 @@ final class Integration
 		add_action('admin_notices', [self::class, 'setupNotice']);
 		add_action('slimstat_ecommerce_sync', [self::class, 'sync']);
 		add_action('slimstat_ecommerce_import', [self::class, 'import']);
-		// Existing projections still need deletion cleanup while an additive upgrade waits.
+		// Existing projections still need deletion cleanup while an upgrade waits.
 		if (self::hasStorage()) {
 			add_action('woocommerce_refund_deleted', static function ($refund, $order) { self::queue($order); }, 20, 2);
 			add_action('woocommerce_before_delete_order', [self::class, 'beforeDelete'], 20, 2);
@@ -75,6 +78,12 @@ final class Integration
 		return Schema::tableName('slim_ecommerce', $GLOBALS['wpdb']->prefix);
 	}
 
+	/** Products, coupons and categories of the orders in table(). */
+	public static function itemsTable(): string
+	{
+		return Schema::tableName('slim_ecommerce_items', $GLOBALS['wpdb']->prefix);
+	}
+
 	/**
 	 * Figures are provisional only while the import runs. A failed order after it
 	 * finished ($state['error']) is reported on its own; the totals stand.
@@ -92,22 +101,55 @@ final class Integration
 	}
 
 	/** Existing privacy controls remain available while an additive report upgrade waits. */
-	private static function hasStorage(): bool
+	public static function hasStorage(): bool
 	{
 		$state = get_option(self::STATE, []);
 		return (int) ($state['version'] ?? 0) >= 1
 			&& (!isset($state['database']) || $state['database'] === Acquisition::readinessKey());
 	}
 
-	private static function erasedFields(): array
+	/**
+	 * Run a write on every table that holds orders. During the update that can be two copies, and both
+	 * must obey erasure, removal and retention.
+	 *
+	 * @param callable $write Gets the table name and its columns; returns the changed rows or false.
+	 */
+	private static function eachOrderTable(callable $write): int
 	{
-		$fields = ['stat_id' => null, 'erased' => 1, 'channel' => '', 'source' => '', 'campaign' => ''];
-		$extra = ['country' => '', 'landing' => '', 'device' => '', 'returning' => null, 'cohort_id' => 0];
-		if (self::ready()) { return $fields + $extra; }
-		// A partially completed upgrade can already contain new fields; erase what actually exists.
-		$columns = Schema::columnState(self::db(), 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-		if (!empty($columns['unavailable'])) { throw new \RuntimeException('Ecommerce privacy fields unavailable.'); }
-		return $fields + array_intersect_key($extra, array_flip($columns['present']));
+		$tables = self::ready() ? [self::table() => array_merge(['order_id'], array_keys(self::ERASED))] : SplitUpgrade::orderTables();
+		for ($try = 1; ; $try++) {
+			$changed = 0;
+			foreach ($tables as $table => $columns) {
+				$rows = $write($table, $columns);
+				if (false === $rows) {
+					// The update can rename the tables between reading their names and this write.
+					$now = SplitUpgrade::orderTables();
+					if ($try < 3 && $now !== $tables) { $tables = $now; continue 2; }
+					throw new \RuntimeException('Ecommerce cleanup failed.');
+				}
+				$changed += $rows;
+			}
+			return $changed;
+		}
+	}
+
+	/** Clear what describes the customer or the visit; order totals stay in the reports. */
+	private static function clearOrder(int $id): int
+	{
+		return self::eachOrderTable(static function ($table, $columns) use ($id) {
+			return self::db()->update($table, array_intersect_key(self::ERASED, array_flip($columns)), ['order_id' => $id]);
+		});
+	}
+
+	/** Orders and their lines leave in one statement, so no line stays behind. */
+	private static function deleteOrders(array $ids): int
+	{
+		$ids = implode(',', array_map('intval', $ids));
+		if ('' === $ids) { return 0; }
+		return self::eachOrderTable(static function ($table, $columns) use ($ids) {
+			return self::db()->query(SplitUpgrade::isEarlier($columns) ? "DELETE FROM {$table} WHERE order_id IN ({$ids})"
+				: "DELETE e, i FROM {$table} e LEFT JOIN " . self::itemsTable() . " i ON i.order_id = e.order_id WHERE e.order_id IN ({$ids})");
+		});
 	}
 
 	/** HPOS, Blocks checkout and Action Scheduler APIs used by this integration. */
@@ -161,80 +203,117 @@ final class Integration
 			self::fail(__('Ecommerce setup is unavailable.', 'wp-slimstat'));
 		}
 		$token = OptionClaim::acquire('slimstat_ec_import', 300);
-		if (null === $token) { self::fail(__('Ecommerce setup or import is already running. Try again in a few minutes.', 'wp-slimstat')); }
+		if (null === $token) {
+			// "Continue now" while the background job copies: the page shows its progress.
+			if (!empty(get_option(self::STATE, [])['upgrading'])) { return; }
+			self::fail(__('Ecommerce setup or import is already running. Try again in a few minutes.', 'wp-slimstat'));
+		}
 		try {
-			$db = self::db();
-			$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
-			// The projection's foreign key needs an InnoDB parent; MyISAM refuses it with no useful error.
-			self::requireInnoDb($db, $stats);
-			$sql = Schema::createTableSql('slim_ecommerce', $GLOBALS['wpdb']->prefix, Schema::targetCollation($GLOBALS['wpdb']));
-			if (false === $db->query($sql)) {
-				self::fail(__('The Ecommerce reporting table could not be created.', 'wp-slimstat'));
-			}
-			$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-			if ($columns['present'] && $columns['missing'] && !$columns['narrow']) {
-				if (false === Schema::alterOnline($db, Schema::addColumnsSql('slim_ecommerce', $columns['missing'], $GLOBALS['wpdb']->prefix))) {
-					self::fail(__('The store report update could not finish. Retry when the database is less busy.', 'wp-slimstat'));
-				}
-				$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-			}
-			if (!$columns['present'] || $columns['missing'] || $columns['narrow'] || $db->last_error) {
-				self::fail(__('The Ecommerce reporting table needs repair.', 'wp-slimstat'));
-			}
-			$table = self::table();
-			$primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
-			if (is_array($primary) && Schema::indexMatches($primary, 'order_id, item_id', true)) {
-				if (false === Schema::alterOnline($db, Schema::replacePrimaryKeySql('slim_ecommerce', $GLOBALS['wpdb']->prefix))) {
-					self::fail(__('The store report key could not be updated. Retry when the database is less busy.', 'wp-slimstat'));
-				}
-				$primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
-			}
-			if (!is_array($primary) || !Schema::indexMatches($primary, 'order_id, item_id, kind', true)) {
-				self::fail(__('The store report key needs repair.', 'wp-slimstat'));
-			}
-			$indexes = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-			if ($indexes['malformed'] || (!$indexes['present'] && !$indexes['missing'])) { self::fail(__('The Ecommerce reporting indexes need repair.', 'wp-slimstat')); }
-			foreach ($indexes['missing'] as $name) {
-				if (false === Schema::alterOnline($db, Schema::addIndexSql('slim_ecommerce', $name, $GLOBALS['wpdb']->prefix))) {
-					self::fail(__('An Ecommerce reporting index could not be created.', 'wp-slimstat'));
-				}
-			}
-			$index = $db->get_results("SHOW INDEX FROM {$stats} WHERE Key_name = 'idx_ecommerce_visit'", ARRAY_A);
-			if (!is_array($index) || ($index && !Schema::indexMatches($index, 'visit_id, dt, id'))) {
-				self::fail(__('The Ecommerce visit index on the analytics table needs repair.', 'wp-slimstat'));
-			}
-			if (!$index && false === Schema::alterOnline($db, Schema::addIndexSql('slim_stats', 'idx_ecommerce_visit', $GLOBALS['wpdb']->prefix))) {
-				self::fail(__('The Ecommerce visit index on the analytics table could not be created.', 'wp-slimstat'));
-			}
-			$state = get_option(self::STATE, []);
-			$last = wc_get_orders(['type' => 'shop_order', 'status' => array_keys(wc_get_order_statuses()), 'limit' => 1, 'orderby' => 'ID', 'order' => 'DESC', 'return' => 'ids']);
-			$state = array_merge($state, [
-				'version' => self::VERSION, 'started' => $state['started'] ?? \wp_slimstat::now(),
-				'cursor' => 0, 'ceiling' => max((int) ($last[0] ?? 0), (int) $db->get_var('SELECT MAX(order_id) FROM ' . self::table())), 'imported' => 0,
-				'recent_cursor' => (int) ($last[0] ?? 0) + 1, 'recent_complete' => false,
-				'recent_since' => time() - 90 * DAY_IN_SECONDS,
-				'complete' => false, 'error' => false, 'failed_reason' => '', 'failed_orders' => [], 'failed_overflow' => false, 'error_message' => '', 'failed_order' => 0, 'needs_rebuild' => false, 'timezone' => wp_timezone_string(), 'database' => Acquisition::readinessKey(),
-			]);
-			update_option(self::STATE, $state, true);
-			self::invalidate();
-			as_enqueue_async_action('slimstat_ecommerce_import', [], self::GROUP, true);
-			if (!wp_next_scheduled('slimstat_ecommerce_maintenance')) {
-				wp_schedule_event(time() + HOUR_IN_SECONDS, 'hourly', 'slimstat_ecommerce_maintenance');
-			}
+			self::build($token);
 		} finally {
 			OptionClaim::delete('slimstat_ec_import', $token);
+		}
+	}
+
+	/** Extend the lock while a long update runs; $token always names the lock this request holds. */
+	private static function renew(string &$token): void
+	{
+		$next = (string) max(time() + 300, (int) $token);
+		if ($next !== $token && !OptionClaim::compareAndSwap('slimstat_ec_import', $token, $next)) {
+			self::fail(__('Ecommerce setup or import is already running. Try again in a few minutes.', 'wp-slimstat'));
+		}
+		$token = $next;
+	}
+
+	private static function upgrading(array $progress): void
+	{
+		update_option(self::STATE, array_replace(get_option(self::STATE, []), ['upgrading' => $progress, 'error' => false, 'error_message' => '']), true);
+	}
+
+	/** Create or update the tables, then start the import. Runs under the import lock. */
+	private static function build(string &$token): void
+	{
+		$db = self::db();
+		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
+		// The projection's foreign key needs an InnoDB parent; MyISAM refuses it with no useful error.
+		self::requireInnoDb($db, $stats);
+		if (SplitUpgrade::pending()) {
+			// Saved before the work: when this request is killed, the hourly maintenance sees it and goes on.
+			self::upgrading(SplitUpgrade::progress());
+			if (!SplitUpgrade::run(static function () use (&$token) { self::renew($token); })) {
+				self::upgrading(SplitUpgrade::progress());
+				as_schedule_single_action(time() + 1, 'slimstat_ecommerce_import', [], self::GROUP);
+				return;
+			}
+			self::renew($token);
+		}
+		foreach (['slim_ecommerce', 'slim_ecommerce_items'] as $suffix) {
+			if (false === $db->query(Schema::createTableSql($suffix, $GLOBALS['wpdb']->prefix, Schema::targetCollation($GLOBALS['wpdb'])))) {
+				self::fail(__('The Ecommerce reporting table could not be created.', 'wp-slimstat'));
+			}
+		}
+		$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+		if ($columns['present'] && $columns['missing'] && !$columns['narrow']) {
+			if (false === Schema::alterOnline($db, Schema::addColumnsSql('slim_ecommerce', $columns['missing'], $GLOBALS['wpdb']->prefix))) {
+				self::fail(__('The store report update could not finish. Retry when the database is less busy.', 'wp-slimstat'));
+			}
+			$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+		}
+		if (!$columns['present'] || $columns['missing'] || $columns['narrow'] || $db->last_error) {
+			self::fail(__('The Ecommerce reporting table needs repair.', 'wp-slimstat'));
+		}
+		$indexes = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+		if ($indexes['malformed'] || (!$indexes['present'] && !$indexes['missing'])) { self::fail(__('The Ecommerce reporting indexes need repair.', 'wp-slimstat')); }
+		foreach ($indexes['missing'] as $name) {
+			if (false === Schema::alterOnline($db, Schema::addIndexSql('slim_ecommerce', $name, $GLOBALS['wpdb']->prefix))) {
+				self::fail(__('An Ecommerce reporting index could not be created.', 'wp-slimstat'));
+			}
+		}
+		$index = $db->get_results("SHOW INDEX FROM {$stats} WHERE Key_name = 'idx_ecommerce_visit'", ARRAY_A);
+		if (!is_array($index) || ($index && !Schema::indexMatches($index, 'visit_id, dt, id'))) {
+			self::fail(__('The Ecommerce visit index on the analytics table needs repair.', 'wp-slimstat'));
+		}
+		if (!$index && false === Schema::alterOnline($db, Schema::addIndexSql('slim_stats', 'idx_ecommerce_visit', $GLOBALS['wpdb']->prefix))) {
+			self::fail(__('The Ecommerce visit index on the analytics table could not be created.', 'wp-slimstat'));
+		}
+		$state = get_option(self::STATE, []);
+		$last = wc_get_orders(['type' => 'shop_order', 'status' => array_keys(wc_get_order_statuses()), 'limit' => 1, 'orderby' => 'ID', 'order' => 'DESC', 'return' => 'ids']);
+		unset($state['upgrading']);
+		$state = array_merge($state, [
+			'version' => self::VERSION, 'started' => $state['started'] ?? \wp_slimstat::now(),
+			'cursor' => 0, 'ceiling' => max((int) ($last[0] ?? 0), (int) $db->get_var('SELECT MAX(order_id) FROM ' . self::table())), 'imported' => 0,
+			'recent_cursor' => (int) ($last[0] ?? 0) + 1, 'recent_complete' => false,
+			'recent_since' => time() - 90 * DAY_IN_SECONDS,
+			'complete' => false, 'error' => false, 'failed_reason' => '', 'failed_orders' => [], 'failed_overflow' => false, 'error_message' => '', 'failed_order' => 0, 'needs_rebuild' => false, 'timezone' => wp_timezone_string(), 'database' => Acquisition::readinessKey(),
+		]);
+		update_option(self::STATE, $state, true);
+		self::invalidate();
+		as_enqueue_async_action('slimstat_ecommerce_import', [], self::GROUP, true);
+		if (!wp_next_scheduled('slimstat_ecommerce_maintenance')) {
+			wp_schedule_event(time() + HOUR_IN_SECONDS, 'hourly', 'slimstat_ecommerce_maintenance');
 		}
 	}
 
 	/** Read through WC APIs with a stable ID cursor, including stores with large ID gaps. */
 	public static function import(): void
 	{
-		if (!self::ready() || !self::available()) {
+		$upgrading = !self::ready();
+		if (!self::available() || ($upgrading && empty(get_option(self::STATE, [])['upgrading']))) {
 			return;
 		}
 		$token = OptionClaim::acquire('slimstat_ec_import', 300);
 		if (null === $token) {
 			as_schedule_single_action(time() + 30, 'slimstat_ecommerce_import', [], self::GROUP);
+			return;
+		}
+		if ($upgrading) {
+			try {
+				self::build($token);
+			} catch (\Throwable $error) {
+				self::failure($error);
+			} finally {
+				OptionClaim::delete('slimstat_ec_import', $token);
+			}
 			return;
 		}
 		$state = get_option(self::STATE, []);
@@ -262,7 +341,7 @@ final class Integration
 				$ids = self::orderIds((int) $state['cursor'], $upper);
 				// Include projected IDs so a rebuild also removes orders deleted while
 				// SlimStat was inactive. Both sides are bounded by the same keyset.
-				$projected = self::db()->get_col(self::db()->prepare('SELECT DISTINCT order_id FROM ' . self::table() . ' WHERE order_id BETWEEN %d AND %d ORDER BY order_id LIMIT 50', (int) $state['cursor'] + 1, $upper));
+				$projected = self::db()->get_col(self::db()->prepare('SELECT order_id FROM ' . self::table() . ' WHERE order_id BETWEEN %d AND %d ORDER BY order_id LIMIT 50', (int) $state['cursor'] + 1, $upper));
 				if (self::db()->last_error) { throw new \RuntimeException('Ecommerce reconciliation read failed.'); }
 				$ids = array_unique(array_merge($ids, $projected));
 				sort($ids, SORT_NUMERIC);
@@ -383,9 +462,7 @@ final class Integration
 			// Pending upgrades can remove deleted orders using the old schema, but cannot rebuild yet.
 			if (!self::ready()) {
 				if (!$order) {
-					$deleted = $db->query($db->prepare("DELETE FROM {$table} WHERE order_id = %d", $id));
-					if (false === $deleted) { throw new \RuntimeException('Ecommerce cleanup failed.'); }
-					if ($deleted > 0) { self::invalidate(); \wp_slimstat::bump_data_version(); }
+					if (self::deleteOrders([$id]) > 0) { self::invalidate(); \wp_slimstat::bump_data_version(); }
 				}
 				return;
 			}
@@ -394,42 +471,64 @@ final class Integration
 				throw new \RuntimeException('Ecommerce transaction unavailable.');
 			}
 			// The checkout capture upsert locks this same summary row, avoiding lost associations.
-			$association = $db->get_row($db->prepare("SELECT stat_id, erased, dt FROM {$table} WHERE order_id = %d AND item_id = 0 AND kind = 0 FOR UPDATE", $id), ARRAY_A);
+			$association = $db->get_row($db->prepare("SELECT stat_id, erased, dt FROM {$table} WHERE order_id = %d FOR UPDATE", $id), ARRAY_A);
 			if ($db->last_error) {
 				throw new \RuntimeException('Ecommerce association unavailable.');
 			}
-			if (false === $db->query($db->prepare("DELETE FROM {$table} WHERE order_id = %d", $id))) {
-				throw new \RuntimeException('Ecommerce replacement failed.');
-			}
-			foreach ($rows as $row) {
-				$row['stat_id'] = $association['stat_id'] ?? null;
-				$row['erased'] = (int) ($association['erased'] ?? 0);
-				if ($row['erased']) {
-					$row['stat_id'] = null;
-					$row['source'] = $row['channel'] = $row['campaign'] = '';
-					$row['country'] = $row['landing'] = $row['device'] = '';
-					$row['returning'] = null;
-					$row['cohort_id'] = 0;
+			$items = self::itemsTable();
+			foreach ([$items, $table] as $name) {
+				if (false === $db->query($db->prepare("DELETE FROM {$name} WHERE order_id = %d", $id))) {
+					throw new \RuntimeException('Ecommerce replacement failed.');
 				}
-				if (false === $db->insert($table, $row)) {
+			}
+			// One stored rate per order. Without another currency there is none: empty converted money means the same amount.
+			$summary = $rows[0] ?? [];
+			$foreign = $rows && $summary['currency'] !== $summary['base_currency'];
+			$products = ['net' => 0, 'quantity' => 0];
+			$lineColumns = array_flip(['order_id', 'item_id', 'kind', 'product_id', 'label', 'net', 'refund', 'discount', 'quantity']);
+			foreach (array_slice($rows, 1) as $row) {
+				if (1 === $row['kind']) {
+					foreach ($products as $metric => $sum) { $products[$metric] = $sum + Money::units((string) $row[$metric]); }
+				}
+				if (false === $db->insert($items, array_intersect_key(self::withoutZeros($row), $lineColumns))) {
 					throw new \RuntimeException('Ecommerce write failed.');
 				}
 			}
 			if ($rows) {
-				$converted = []; $overflow = [];
-				foreach (['net', 'refund', 'discount', 'tax', 'shipping'] as $metric) {
-					$amount = "ROUND(CASE WHEN fx_divide = 1 THEN {$metric} / NULLIF(fx_rate, 0) ELSE {$metric} * fx_rate END, 6)";
-					$converted[] = "base_{$metric} = CASE WHEN fx_rate > 0 THEN {$amount} ELSE NULL END";
-					$overflow[] = "ABS({$amount}) >= 100000000000000000000";
+				$row = array_diff_key(self::withoutZeros($summary), ['item_id' => 1, 'kind' => 1]);
+				$row['product_net'] = Money::decimal($products['net']);
+				$row['quantity'] = Money::decimal($products['quantity']);
+				// The same limit as every single amount: the database would cut a larger sum without a word.
+				Money::units($row['product_net']); Money::units($row['quantity']);
+				if (!$foreign) { unset($row['fx_rate'], $row['fx_divide'], $row['fx_provider']); }
+				$row = array_replace($row, empty($association['erased']) ? ['stat_id' => $association['stat_id'] ?? null] : self::ERASED);
+				if (false === $db->insert($table, $row)) {
+					throw new \RuntimeException('Ecommerce write failed.');
 				}
-				// Non-strict databases silently clamp overflowing DECIMAL values. Exclude the
-				// entire order's conversion instead, preserving consistent summary/item totals.
-				$invalid = $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE order_id = %d AND (" . implode(' OR ', $overflow) . ')', $id));
-				if (null === $invalid) { throw new \RuntimeException('Ecommerce currency validation failed.'); }
-				if ($invalid && false === $db->query($db->prepare("UPDATE {$table} SET fx_rate = NULL WHERE order_id = %d", $id))) { throw new \RuntimeException('Ecommerce currency validation failed.'); }
+			}
+			if ($foreign && null !== $summary['fx_rate']) {
+				$rate = $db->prepare('CAST(%s AS DECIMAL(22,12))', $summary['fx_rate']);
+				$updates = [];
+				$invalid = 0;
+				foreach ([$items => ['net', 'refund', 'discount'], $table => ['net', 'refund', 'discount', 'tax', 'shipping']] as $name => $metrics) {
+					$converted = []; $overflow = [];
+					foreach ($metrics as $metric) {
+						$amount = 'ROUND(' . $metric . ($summary['fx_divide'] ? " / NULLIF({$rate}, 0)" : " * {$rate}") . ', 6)';
+						$converted[] = "base_{$metric} = CASE WHEN {$rate} > 0 THEN {$amount} ELSE NULL END";
+						$overflow[] = "ABS({$amount}) >= 100000000000000000000";
+					}
+					// Non-strict databases silently clamp overflowing DECIMAL values. Exclude the
+					// entire order's conversion instead, preserving consistent summary/item totals.
+					$count = $db->get_var($db->prepare("SELECT COUNT(*) FROM {$name} WHERE order_id = %d AND (" . implode(' OR ', $overflow) . ')', $id));
+					if (null === $count) { throw new \RuntimeException('Ecommerce currency validation failed.'); }
+					$invalid += (int) $count;
+					$updates[] = $db->prepare("UPDATE {$name} SET " . implode(', ', $converted) . ' WHERE order_id = %d', $id);
+				}
+				// After the lines, so the converted product total is the exact sum of the converted lines.
+				$updates[] = $db->prepare("UPDATE {$table} SET base_product_net = (SELECT COALESCE(SUM(base_net), 0) FROM {$items} WHERE order_id = %d AND kind = 1) WHERE order_id = %d AND base_net IS NOT NULL", $id, $id);
 				// Exact DECIMAL arithmetic once per background job, never in the browser or a money float.
-				if (false === $db->query($db->prepare("UPDATE {$table} SET " . implode(', ', $converted) . ' WHERE order_id = %d', $id))) {
-					throw new \RuntimeException('Ecommerce currency conversion failed.');
+				foreach ($invalid ? [$db->prepare("UPDATE {$table} SET fx_rate = NULL WHERE order_id = %d", $id)] : $updates as $update) {
+					if (false === $db->query($update)) { throw new \RuntimeException('Ecommerce currency conversion failed.'); }
 				}
 			}
 			if (false === $db->query('COMMIT')) {
@@ -452,6 +551,15 @@ final class Integration
 		} finally {
 			OptionClaim::delete($lock, $token);
 		}
+	}
+
+	/** The tables store a zero refund, discount, tax, shipping or line quantity as empty, which takes no room. */
+	private static function withoutZeros(array $row): array
+	{
+		foreach (['refund', 'discount', 'tax', 'shipping', 'quantity'] as $metric) {
+			if (isset($row[$metric]) && !preg_match('/[1-9]/', (string) $row[$metric])) { unset($row[$metric]); }
+		}
+		return $row;
 	}
 
 	/** Preserve concurrent import progress and failures using the existing options CAS primitive. */
@@ -637,7 +745,7 @@ final class Integration
 				return;
 			}
 			$written = $db->query($db->prepare(
-				"INSERT INTO {$table} (order_id, item_id, stat_id) VALUES (%d, 0, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, VALUES(stat_id), stat_id)",
+				"INSERT INTO {$table} (order_id, stat_id) VALUES (%d, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, VALUES(stat_id), stat_id)",
 				$order->get_id(), $entry
 			));
 			if (false === $written) {
@@ -684,16 +792,25 @@ final class Integration
 		$db = self::db();
 		$table = self::table();
 		if (self::retentionStart()) {
-			$deleted = $db->query($db->prepare("DELETE FROM {$table} WHERE dt > 0 AND dt < %d LIMIT 1000", self::retentionStart()));
-			if (false === $deleted) { self::failure(); }
-			if ($deleted > 0) { \wp_slimstat::bump_data_version(); }
-			if (1000 === $deleted) {
+			$ids = $db->get_col($db->prepare("SELECT DISTINCT order_id FROM {$table} WHERE dt > 0 AND dt < %d LIMIT 1000", self::retentionStart()));
+			if ($db->last_error) { self::failure(); }
+			try {
+				if (self::deleteOrders($ids) > 0) { \wp_slimstat::bump_data_version(); }
+			} catch (\RuntimeException $error) {
+				self::failure();
+				$ids = [];
+			}
+			if (1000 === count($ids)) {
 				// Drain large retention backlogs without an unbounded request.
 				wp_schedule_single_event(time() + 10, 'slimstat_ecommerce_maintenance');
 			}
 		}
 		if (self::available()) {
-			$state = get_option(self::STATE, []); $before = $state;
+			$state = get_option(self::STATE, []);
+			// The request that ran the update was killed; go on from what it finished.
+			if (!empty($state['upgrading']) && !as_has_scheduled_action('slimstat_ecommerce_import', [], self::GROUP)) {
+				as_enqueue_async_action('slimstat_ecommerce_import', [], self::GROUP);
+			}
 			$failed = array_keys($state['failed_orders'] ?? []);
 			if (!$failed && !empty($state['failed_order'])) { $failed[] = (int) $state['failed_order']; }
 			foreach (array_slice($failed, 0, 20) as $id) {
@@ -711,9 +828,7 @@ final class Integration
 	public static function eraseOrder($order): void
 	{
 		if (!self::hasStorage()) { return; }
-		if (false === self::db()->update(self::table(), self::erasedFields(), ['order_id' => $order->get_id()])) {
-			throw new \RuntimeException('Ecommerce privacy erasure failed.');
-		}
+		self::clearOrder((int) $order->get_id());
 		self::invalidate();
 	}
 
@@ -756,15 +871,22 @@ final class Integration
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		if (!function_exists('wc_get_orders')) { throw new \RuntimeException('Activate WooCommerce to complete the Ecommerce privacy export.'); }
-		$columns = array_keys(self::erasedFields());
-		$select = 'e.order_id, e.' . implode(', e.', $columns);
-		$rows = self::privacyRows($db->prepare("SELECT DISTINCT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE e.kind = 0 AND p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max(0, (int) $page - 1) * 100));
+		$columns = array_keys(self::ERASED);
+		$orders = '';
+		if (!self::ready()) {
+			$present = SplitUpgrade::orderTables()[$table] ?? [];
+			$columns = array_intersect($columns, $present);
+			// Before the update the table also holds the lines of each order.
+			$orders = SplitUpgrade::isEarlier($present) ? 'e.kind = 0 AND ' : '';
+		}
+		$select = 'e.order_id, e.`' . implode('`, e.`', $columns) . '`';
+		$rows = self::privacyRows($db->prepare("SELECT DISTINCT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE {$orders}p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max(0, (int) $page - 1) * 100));
 		$linkedCount = count($rows);
 		$wcIds = self::privacyOrderIds((string) $email, (int) $page);
 		if ($wcIds) {
 			$placeholders = implode(',', array_fill(0, count($wcIds), '%d'));
-			$orders = self::privacyRows($db->prepare("SELECT {$select} FROM {$table} e WHERE e.kind = 0 AND e.erased = 0 AND e.order_id IN ({$placeholders})", $wcIds));
-			$rows = array_values(array_column(array_merge($rows, $orders), null, 'order_id'));
+			$matched = self::privacyRows($db->prepare("SELECT {$select} FROM {$table} e WHERE {$orders}e.erased = 0 AND e.order_id IN ({$placeholders})", $wcIds));
+			$rows = array_values(array_column(array_merge($rows, $matched), null, 'order_id'));
 		}
 		$data = [];
 		foreach ($rows as $row) {
@@ -810,13 +932,9 @@ final class Integration
 		$linkedCount = count($ids);
 		$wcIds = 'email' === $column ? self::privacyOrderIds((string) $email, (int) $page) : [];
 		$ids = array_unique(array_merge($ids, $wcIds));
-		$fields = self::erasedFields(); $removed = false;
+		$removed = false;
 		foreach ($ids as $id) {
-			$updated = $db->update($table, $fields, ['order_id' => (int) $id]);
-			$removed = $removed || $updated > 0;
-			if (false === $updated) {
-				throw new \RuntimeException('Ecommerce privacy erasure failed.');
-			}
+			$removed = self::clearOrder((int) $id) > 0 || $removed;
 		}
 		self::invalidate();
 		return ['items_removed' => $removed, 'items_retained' => !function_exists('wc_get_orders'), 'messages' => function_exists('wc_get_orders') ? [] : [__('Activate WooCommerce and repeat erasure to remove retained order dimensions that have no visit association.', 'wp-slimstat')], 'done' => $linkedCount < 100 && count($wcIds) < 100];
@@ -833,6 +951,7 @@ final class Integration
 		$state = get_option(self::STATE, []);
 		$state['error'] = true;
 		if ($error) {
+			unset($state['upgrading']);
 			$message = $error instanceof \RuntimeException ? $error->getMessage() : __('Ecommerce setup stopped unexpectedly. Check the PHP error log, then try again.', 'wp-slimstat');
 			$state['error_message'] = mb_substr(sanitize_text_field($message), 0, 500);
 		}

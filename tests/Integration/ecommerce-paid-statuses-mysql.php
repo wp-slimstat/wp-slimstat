@@ -83,7 +83,7 @@ try {
 		ActionScheduler::runner()->process_action($id[0], 'SlimStat regression');
 		$same('complete', ActionScheduler::store()->get_status($id[0]), 'Real background action completes');
 		$db = Integration::db();
-		$same($status, $db->get_var($db->prepare('SELECT status FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id())), 'Projection preserves the WooCommerce status');
+		$same($status, $db->get_var($db->prepare('SELECT status FROM ' . Integration::table() . ' WHERE order_id = %d', $order->get_id())), 'Projection preserves the WooCommerce status');
 	};
 	$transition('shipped');
 	$same('50.000000', $data()['current']['net'], 'Unregistered paid meaning is excluded');

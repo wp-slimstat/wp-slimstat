@@ -295,31 +295,31 @@ if ('safety' === $mode) {
 		foreach (['tracking' => 'off', 'set_tracker_cookie' => 'off', 'ignore_resources' => '*privacy*', 'ignore_browsers' => '*Chrome*', 'ignore_ip' => '198.51.100.31'] as $setting => $value) {
 			wp_slimstat::$settings[$setting] = $value;
 			Integration::associate($hold); Integration::cart('', 0);
-			$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Association respects ' . $setting);
+			$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Association respects ' . $setting);
 			$same('0', (string) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE id = %d", $page)), 'Cart event respects ' . $setting);
 			wp_slimstat::$settings = $allowedSettings;
 		}
 		$humanAgent = $_SERVER['HTTP_USER_AGENT'];
 		$_SERVER['HTTP_USER_AGENT'] = 'Googlebot/2.1 (+http://www.google.com/bot.html)';
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Changed bot agent cannot reuse a human visit');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Changed bot agent cannot reuse a human visit');
 		$_SERVER['HTTP_USER_AGENT'] = $humanAgent;
 		$_SERVER['HTTP_X_PURPOSE'] = 'preview'; wp_slimstat::$settings['ignore_prefetch'] = 'on';
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Preview request cannot reuse a human visit');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Preview request cannot reuse a human visit');
 		unset($_SERVER['HTTP_X_PURPOSE']);
 		add_filter('slimstat_can_track', '__return_false', 999);
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Consent refusal blocks association');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Consent refusal blocks association');
 		remove_filter('slimstat_can_track', '__return_false', 999);
 		$_COOKIE['slimstat_tracking_code'] .= 'tampered'; Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Unsigned cookie rejected');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Unsigned cookie rejected');
 		$_COOKIE['slimstat_tracking_code'] = \SlimStat\Tracker\Utils::getValueWithChecksum(1900009999);
 		Integration::associate($hold); Integration::cart('', 0);
-		$same((string) $page, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Allowed consented association control');
+		$same((string) $page, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Allowed consented association control');
 		$same('1', (string) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE id = %d", $page)), 'Allowed successful cart control');
 		do_action('woocommerce_privacy_before_remove_order_personal_data', $hold); Integration::sync($hold->get_id());
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'WC erasure hook survives reimport');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'WC erasure hook survives reimport');
 		$db->update($stats, ['traffic_source' => '', 'utm_campaign' => ''], ['id' => $entry]);
 		$db->update($table, ['source' => 'fallback-must-not-mix', 'campaign' => 'fallback-must-not-mix'], ['order_id' => $fixture['primary']]);
 		Integration::invalidate();
@@ -333,7 +333,7 @@ if ('safety' === $mode) {
 		Integration::setup();
 		$started = get_option(Integration::STATE)['started'];
 		// A missed deletion is repaired through WC CRUD during a bounded rebuild.
-		$db->insert($table, ['order_id' => 900001, 'item_id' => 0, 'dt' => $fixture['start'], 'currency' => 'USD', 'status' => 'completed', 'net' => '999']);
+		$db->insert($table, ['order_id' => 900001, 'dt' => $fixture['start'], 'currency' => 'USD', 'status' => 'completed', 'net' => '999']);
 		Integration::setup();
 		$pending = get_option(Integration::STATE); $pending['cursor'] = max($fixture['orders']); $pending['recent_complete'] = true; update_option(Integration::STATE, $pending, false);
 		Integration::import();
@@ -424,8 +424,8 @@ if ('edges' === $mode) {
 	$oldTimezone = get_option('timezone_string');
 	update_option('timezone_string', 'America/New_York');
 	try {
-		$projection = \SlimStat\Ecommerce\OrderData::rows(wc_get_order($fixture['primary']))[0];
-		$same(gmdate('Y-m-d H:i:s', $projection['dt']), wp_date('Y-m-d H:i:s', $projection['created_utc'], wp_timezone()), 'Order projection uses site wall time');
+		$placed = wc_get_order($fixture['primary']); $projection = \SlimStat\Ecommerce\OrderData::rows($placed)[0];
+		$same(gmdate('Y-m-d H:i:s', $projection['dt']), wp_date('Y-m-d H:i:s', $placed->get_date_created()->getTimestamp(), wp_timezone()), 'Order projection uses site wall time');
 		$rejected = false;
 		try { $report(); } catch (RuntimeException $e) { $rejected = strpos($e->getMessage(), 'timezone') !== false; }
 		$same(true, $rejected, 'Timezone changes refuse mixed-date data until rebuild');

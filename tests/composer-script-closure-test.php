@@ -74,6 +74,7 @@ $standalone = [
     'test:privacy-export-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',
     'test:data-version-mysql' => 'requires a disposable WordPress database with WooCommerce; runs in the Tier 2 WooCommerce lane',
     'test:ecommerce-store-overview-mysql' => 'requires real WooCommerce orders; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
+    'test:ecommerce-store-queries-mysql' => 'requires disposable analytics tables and replaces their orders; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
     'test:ecommerce-store-upgrade-mysql' => 'requires disposable WooCommerce tables and intentionally denies DDL; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
     'test:ecommerce-full-refund-mysql' => 'requires real WooCommerce orders; runs on disposable data in the Tier 2 WooCommerce lane',
     'test:ecommerce-paid-statuses-mysql' => 'requires real WooCommerce orders and report tables; runs in the Tier 2 WooCommerce lane, including the WooCommerce-absent fallback',

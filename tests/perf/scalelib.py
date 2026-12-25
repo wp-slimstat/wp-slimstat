@@ -293,7 +293,8 @@ def fill_auxiliary(server, db, n):
 def commerce(server, db, lo, hi):
     """Heatmap points and orders of pageviews lo..hi (every 20th and 200th pageview)."""
     server.sql(f"INSERT INTO wp_slim_heatmap(id,kind,seq,page,dt,device,vw,vh,dh,x,y,sel) SELECT id,0,1,UNHEX(LEFT(MD5(resource),16)),dt,1,1200,800,2000,100,100,UNHEX(LEFT(MD5('a.product'),16)) FROM wp_slim_stats WHERE id BETWEEN {lo} AND {hi} AND id%20=0 ORDER BY id;"
-               f"INSERT INTO wp_slim_ecommerce(order_id,item_id,kind,dt,created_utc,currency,status,stat_id,product_id,net,refund,quantity) SELECT id,k,k,dt,dt,IF(id%300=0,'CAD','USD'),'completed',id,content_id,50,IF(id%1100=0,5,0),1 FROM wp_slim_stats CROSS JOIN (SELECT 0 k UNION ALL SELECT 1) kinds WHERE id BETWEEN {lo} AND {hi} AND id%200=0 ORDER BY id,k;", db)
+               f"INSERT INTO wp_slim_ecommerce(order_id,dt,currency,status,stat_id,net,refund,quantity) SELECT id,dt,IF(id%300=0,'CAD','USD'),'completed',id,50,IF(id%1100=0,5,NULL),1 FROM wp_slim_stats WHERE id BETWEEN {lo} AND {hi} AND id%200=0 ORDER BY id;"
+               f"INSERT INTO wp_slim_ecommerce_items(order_id,item_id,kind,product_id,net,refund,quantity) SELECT id,1,1,content_id,50,IF(id%1100=0,5,NULL),1 FROM wp_slim_stats WHERE id BETWEEN {lo} AND {hi} AND id%200=0 ORDER BY id;", db)
 
 
 def tables(server, db):

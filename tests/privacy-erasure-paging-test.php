@@ -2,7 +2,7 @@
 /** Execute the erasers against a shrinking dataset, as WordPress increments the page. */
 define('ABSPATH', '/');
 define('ARRAY_A', 'ARRAY_A');
-class EraserCommerce { public static function ready() { return false; } }
+class EraserCommerce { public static function ready() { return false; } public static function hasStorage() { return false; } }
 class_alias(EraserCommerce::class, 'SlimStat\\Ecommerce\\Integration');
 class_alias(EraserCommerce::class, 'SlimStat\\Heatmap\\Store');
 function __($text, $domain = '') { return $text; }

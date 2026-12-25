@@ -46,7 +46,6 @@ final class OrderData
 		$utc = $order->get_date_created()->getTimestamp();
 		$base = [
 			'order_id' => $order->get_id(), 'item_id' => 0, 'kind' => 0,
-			'created_utc' => $utc,
 			'dt' => (new \DateTimeImmutable(wp_date('Y-m-d H:i:s', $utc, wp_timezone()), new \DateTimeZone('UTC')))->getTimestamp(),
 			'currency' => substr($order->get_currency(), 0, 8), 'status' => $order->get_status(),
 			'customer' => $order->get_customer_id() > 0 ? 1 : 0,
@@ -103,6 +102,8 @@ final class OrderData
 		$base['tax'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_total_tax()) - $taxRefunded);
 		$base['shipping'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_shipping_total()) - $shippingRefunded);
 		$rows = [$base];
+		// Order facts live on the order row only; reports read them there.
+		$base = array_intersect_key($base, array_flip(['order_id', 'item_id', 'kind', 'dt', 'currency', 'status', 'base_currency']));
 		$categories = [];
 		foreach ($order->get_items('line_item') as $id => $item) {
 			$line = $base;
@@ -140,7 +141,7 @@ final class OrderData
 			$line['item_id'] = $id;
 			$line['kind'] = 2;
 			$line['label'] = self::text($item->get_code(), 255);
-			$line['net'] = $line['refund'] = '0';
+			$line['net'] = '0';
 			$line['discount'] = (string) $item->get_discount();
 			$rows[] = $line;
 		}

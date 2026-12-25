@@ -6,7 +6,7 @@ rationale: Returns the shipped 6.0.0-beta shape (release review 2026-10-13, B1).
 ---
 --- a/admin/view/partials/ecommerce.php
 +++ b/admin/view/partials/ecommerce.php
-@@ -50,8 +50,6 @@
+@@ -50,13 +50,11 @@
 -	<p class="ss-ec-feedback screen-reader-text" role="status" aria-live="polite"></p>
 +	<p class="ss-ec-feedback screen-reader-text" role="status" aria-live="polite"></p>
 -	<?php if (!$available) : ?>
@@ -15,6 +15,11 @@ rationale: Returns the shipped 6.0.0-beta shape (release review 2026-10-13, B1).
 +		<div class="ss-ec-state"><span class="dashicons dashicons-cart" aria-hidden="true"></span><h2><?php esc_html_e('Bring your store into focus', 'wp-slimstat'); ?></h2><p><?php esc_html_e('Activate WooCommerce 8.3 or later on 64-bit PHP to connect orders with your SlimStat traffic. Existing traffic reports continue to work.', 'wp-slimstat'); ?></p><?php if (current_user_can('activate_plugins')) : ?><a class="button" href="<?php echo esc_url(admin_url('plugins.php')); ?>"><?php esc_html_e('Manage plugins', 'wp-slimstat'); ?></a><?php endif; ?></div>
 -	<?php elseif (!Integration::ready() && '' !== $error) : ?>
 -		<div class="ss-ec-state" role="alert"><h2><?php esc_html_e('Setup did not finish', 'wp-slimstat'); ?></h2><p><?php echo esc_html($error); ?></p><?php $setup(__('Try setup again', 'wp-slimstat')); ?></div>
+ 	<?php elseif (!Integration::ready() && !empty($state['upgrading'])) : ?>
+ 		<div class="ss-ec-state" role="status"><h2><?php esc_html_e('Updating your store reports', 'wp-slimstat'); ?></h2><p><?php
+ 			/* translators: 1: orders copied so far, 2: orders in total */
+ 			echo esc_html(sprintf(__('%1$s of %2$s orders are copied. The work goes on in the background; you can leave this page. Orders placed now appear when it is finished.', 'wp-slimstat'), number_format_i18n((int) $state['upgrading'][0]), number_format_i18n((int) $state['upgrading'][1])));
+ 		?></p><?php $setup(__('Continue now', 'wp-slimstat')); ?></div>
 -	<?php elseif (!Integration::ready()) : ?>
 +	<?php elseif (!Integration::ready()) : ?>
 -		<div class="ss-ec-state"><h2><?php echo esc_html(!empty($state['version']) ? __('Update your store reports', 'wp-slimstat') : __('Turn on store analytics', 'wp-slimstat')); ?></h2>

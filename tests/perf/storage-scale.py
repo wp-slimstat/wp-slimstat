@@ -122,7 +122,7 @@ DELIMITER ;
 
 def copy_auxiliary(src, dst):
     """Archives, heatmap, commerce and dictionaries: the same rows, in key order, in every organic arm."""
-    for table in ('wp_slim_stats_archive', 'wp_slim_events_archive', 'wp_slim_heatmap', 'wp_slim_ecommerce',
+    for table in ('wp_slim_stats_archive', 'wp_slim_events_archive', 'wp_slim_heatmap', 'wp_slim_ecommerce', 'wp_slim_ecommerce_items',
                   'wp_slim_user_agents', 'wp_slim_meta', 'wp_slim_heatmap_elements'):
         cols = ','.join(f'`{c}`' for c in s.columns(server, dst, table))
         server.sql(f'INSERT INTO {table} ({cols}) SELECT {cols} FROM `{src}`.{table}', dst)

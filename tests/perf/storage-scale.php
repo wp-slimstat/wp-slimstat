@@ -218,7 +218,7 @@ switch ($command) {
             }
             if ($k <= 4) {
                 foreach ($targets as $in) {
-                    $db->prepare("INSERT INTO {$in}wp_slim_ecommerce (order_id,item_id,kind,dt,created_utc,currency,status,stat_id,product_id,net,quantity) VALUES (?,0,0,?,?,'USD','completed',?,?,50,1)")->execute([$id, $now, $now, $id, $k]);
+                    $db->prepare("INSERT INTO {$in}wp_slim_ecommerce (order_id,dt,currency,status,stat_id,net,quantity) VALUES (?,?,'USD','completed',?,50,1)")->execute([$id, $now, $id]);
                 }
                 ++$totals['orders'];
             }
