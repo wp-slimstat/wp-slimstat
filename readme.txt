@@ -188,7 +188,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **New**
 
-* WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
+* WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Countries, customer types and categories load when you open More reports. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
 * Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
 
 **Improved**

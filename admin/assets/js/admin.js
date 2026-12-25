@@ -1521,8 +1521,8 @@ jQuery(function () {
             jQuery(operator).trigger('change');
         }
         if (store) {
-            searchableSelectInstance = new SlimStatSearchableSelect($textInput[0]);
-            searchableSelectInstance.setOptions(window.SlimStatEcommerce.filterOptions(dimension));
+            const select = searchableSelectInstance = new SlimStatSearchableSelect($textInput[0]);
+            select.setOptions(window.SlimStatEcommerce.filterOptions(dimension, options => { if (select === searchableSelectInstance) select.setOptions(options); }));
             return;
         }
 

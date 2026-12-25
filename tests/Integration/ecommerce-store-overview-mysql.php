@@ -3,6 +3,7 @@
 use SlimStat\Ecommerce\Integration;
 use SlimStat\Ecommerce\OrderData;
 use SlimStat\Ecommerce\Report;
+use SlimStat\Services\ProLicense;
 if (!defined('WP_CLI') || !WP_CLI || 'tests-wordpress' !== DB_NAME) { throw new RuntimeException('Disposable tests-wordpress required.'); }
 wp_set_current_user(1);
 require_once dirname(SLIMSTAT_FILE) . '/admin/index.php';
@@ -12,6 +13,14 @@ $ids = []; $statIds = []; $terms = []; $product = null; $checks = [];
 $check = static function ($condition, $name) use (&$checks) { $checks[$name] = (bool) $condition; if (!$condition) { throw new RuntimeException($name); } };
 $old = wp_slimstat::$settings;
 $oldFilters = wp_slimstat_db::$filters_normalized;
+// Several figures here belong to Pro. Without it (GitHub's Free lane) count as a licensed Pro site, for this process only.
+$verdict = get_option(ProLicense::OPTION);
+if (!wp_slimstat::pro_is_installed()) {
+    add_filter('option_active_plugins', static function ($plugins) { return array_merge((array) $plugins, ['wp-slimstat-pro/wp-slimstat-pro.php']); });
+    add_filter('option_slimstat_options', static function ($options) { return ['slimstat_pro_license_key' => 'test'] + (array) $options; });
+    ProLicense::record('test', 'valid');
+}
+$check(wp_slimstat::pro_is_installed(), 'fixture counts as a licensed Pro site');
 try {
     Integration::setup();
     $state = get_option(Integration::STATE); $state['complete'] = true; update_option(Integration::STATE, $state);
@@ -148,17 +157,52 @@ try {
     foreach (['US', 'GB', 'CA', 'DE', 'FR', 'IT', 'JP', 'JP', 'JP'] as $i => $country) {
         $rank = wc_create_order(); $ids[] = $rank->get_id();
         $rank->set_date_created($rankingStamp); $rank->set_status('completed'); $rank->set_currency('USD');
-        $rank->set_billing_country($country); $rank->set_total('JP' === $country ? '1' : (string) (80 + $i));
+        $rank->set_billing_country($country); $rank->add_product($product, 1); $rank->set_total('JP' === $country ? '1' : (string) (80 + $i));
         $rank->save(); Integration::sync($rank->get_id());
     }
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $rankingStamp - 1, 'end' => $rankingStamp + 1];
     wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', 'USD']];
-    $rankings = (new Report())->overview([], false, ['country' => ['metric' => 'orders']])->data();
+    $rankings = (new Report())->overview([], true, ['country' => ['metric' => 'orders']])->data();
     $check('JP' === $rankings['groups']['country'][0]['dimension'] && 3 === (int) $rankings['groups']['country'][0]['orders'], 'metric sorting ranks the entire dataset before limiting');
-    $rankings = (new Report())->overview([], false, ['country' => ['metric' => 'net', 'ascending' => true]])->data();
+    $rankings = (new Report())->overview([], true, ['country' => ['metric' => 'net', 'ascending' => true]])->data();
     $check('JP' === $rankings['groups']['country'][0]['dimension'] && '3.000000' === $rankings['groups']['country'][0]['net'], 'ascending ranking includes groups outside the initial top five');
+    // Countries, customer types and categories wait until "More reports" opens, which then asks only for what is missing.
+    $log = []; $spy = static function ($sql) use (&$log) { $log[] = $sql; return $sql; };
+    $asked = static function () use (&$log) {
+        $found = [];
+        foreach (['summary' => 'order_total FROM', 'trend' => ' bucket', 'channel' => "NULLIF(e.channel,'')", 'source' => 'e.source', 'product' => 'e.product_id dimension', 'country' => 'e.country dimension', 'returning' => "THEN 'returning'", 'category' => 'e.item_id dimension', 'device' => 'e.device'] as $name => $part) {
+            if (preg_grep('/' . preg_quote($part, '/') . '/', $log)) { $found[] = $name; }
+        }
+        $log = []; return $found;
+    };
+    $lifetime = static function () { return (int) $GLOBALS['wpdb']->get_var("SELECT MAX(option_value) FROM {$GLOBALS['wpdb']->options} WHERE option_name REGEXP '^_transient_timeout_slimstat_ec_[0-9a-f]{32}(_more)?$'"); };
+    // The page sends the order of every list, also the one it started with.
+    $sent = ['channel' => ['metric' => 'net', 'ascending' => 'false'], 'country' => ['metric' => 'net', 'ascending' => 'false'], 'coupon' => ['metric' => 'discount', 'ascending' => 'false']];
+    $late = ['country', 'returning', 'category'];
+    add_filter('query', $spy); add_filter('slimstat_ecommerce_dimensions', $extra = static function () { return ['device']; });
+    foreach (['all orders' => [], 'one customer country' => ['addon_ecommerce_country' => ['equals', 'JP']], 'one visitor country' => ['country' => ['equals', 'gb']]] as $name => $filter) {
+        wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', 'USD']] + $filter;
+        Integration::invalidate(); $GLOBALS['wpdb']->query("DELETE FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE '%transient%slimstat\_ec\_%'"); wp_cache_flush(); $asked();
+        $first = (new Report())->overview([], false)->data();
+        $check(['summary', 'trend', 'channel', 'source', 'product'] === $asked(), $name . ': first view asks for no later list');
+        $check(array_fill_keys(array_merge($late, ['device']), true) === $first['group_pending'] && [] === array_merge(...array_values(array_intersect_key($first['groups'], $first['group_pending']))), $name . ': later lists are marked as not loaded');
+        $until = $lifetime(); sleep(2);
+        $more = (new Report())->overview([], true, $sent)->data();
+        $check(['country', 'returning', 'category', 'device'] === $asked(), $name . ': opening More reports asks only for the missing lists');
+        $check($lifetime() <= $until + 1, $name . ': figures of the first view are not kept longer than a minute');
+        (new Report())->overview([], true, $sent)->data();
+        $check([] === $asked(), $name . ': the same view is not asked twice');
+        Integration::invalidate();
+        $fresh = (new Report())->overview([], true)->data();
+        $check($fresh === $more && [] === $more['group_pending'], $name . ': both ways give the same report');
+        $check($first['current'] === $more['current'] && $first['series'] === $more['series'] && ('one visitor country' === $name || ($more['groups']['country'] && $more['groups']['returning'] && 2 === count($more['groups']['category']))), $name . ': real rows, same totals');
+        $one = (new Report())->overview(['country'], false)->data();
+        $check(array_slice($one['groups']['country'], 0, 5) === $more['groups']['country'] && ['returning', 'category', 'device'] === array_keys($one['group_pending']), $name . ': one requested list loads without the others');
+    }
+    remove_filter('query', $spy); remove_filter('slimstat_ecommerce_dimensions', $extra);
     echo wp_json_encode(['result' => 'pass', 'checks' => $checks]);
 } finally {
+    false === $verdict ? delete_option(ProLicense::OPTION) : update_option(ProLicense::OPTION, $verdict, true);
     foreach ($ids as $id) { $o = wc_get_order($id); if ($o) { $o->delete(true); } Integration::sync($id); }
     foreach ($statIds as $id) { Integration::db()->delete($GLOBALS['wpdb']->prefix . 'slim_stats', ['id' => $id]); }
     if ($product) { $product->delete(true); }

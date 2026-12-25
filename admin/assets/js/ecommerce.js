@@ -268,14 +268,20 @@
             state.interval = JSON.parse(series.dataset.series).interval;
             root().querySelector('[data-interval]').value = state.interval;
         }
+        root().querySelectorAll('[data-pending]').forEach(text => { text.textContent = text.dataset.pending; });
         clearTimeout(feedbackTimer);
         root().querySelector('.ss-ec-feedback')?.classList.remove('screen-reader-text', 'ss-ec-toast');
         announce(__('Could not refresh. Any displayed figures are from the previous response. Retry to get current data.', 'wp-slimstat'));
     }
     window.SlimStatEcommerce = {
         // Use the report's exact values and labels without another order query.
-        filterOptions: function (dimension) {
+        filterOptions: function (dimension, later) {
             const panel = root()?.querySelector('[data-ec-filter="' + CSS.escape(dimension) + '"]');
+            // A list under "More reports" may not be loaded yet: load it now and hand its values over.
+            if (later && panel?.querySelector('[data-pending]')) {
+                state.more = true;
+                this.refresh().then(() => later(this.filterOptions(dimension)));
+            }
             const options = [];
             panel?.querySelectorAll('a.slimstat-filter-link').forEach(link => {
                 const expression = new URL(link.href).searchParams.get('fs[' + dimension + ']');
@@ -309,6 +315,7 @@
             const focusInterval = active && active.matches('[data-interval]');
             const focusRefresh = active && active.matches('.ss-ec .refresh');
             const focusDisclosure = active?.matches('details[id]') ? active.id : null;
+            const focusMore = active?.matches('#ss-ec-more > summary');
             const focusRank = active?.matches('[data-rank-metric],[data-sort]') ? { dimension: active.closest('[data-dimension]').dataset.dimension, selector: active.matches('[data-sort]') ? '[data-sort]' : '[data-rank-metric]' } : null;
             const focusExpanded = active?.matches('[data-expand]') ? active.closest('[data-dimension]').dataset.dimension : null;
             const manual = Boolean(root());
@@ -344,6 +351,7 @@
                     if (focusInterval) root().querySelector('[data-interval]')?.focus();
                     if (focusRefresh) root().querySelector('.refresh')?.focus();
                     if (focusDisclosure) { const detail = document.getElementById(focusDisclosure); if (detail) { detail.tabIndex = -1; detail.focus({ preventScroll: true }); detail.scrollIntoView({ block: 'center' }); } }
+                    if (focusMore) root().querySelector('#ss-ec-more > summary')?.focus({ preventScroll: true });
                     if (focusRank) root().querySelector('[data-dimension="' + focusRank.dimension + '"] ' + focusRank.selector)?.focus();
                     if (focusExpanded) root().querySelector('[data-dimension="' + focusExpanded + '"] [data-expand]')?.focus();
                 })

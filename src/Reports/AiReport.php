@@ -163,7 +163,8 @@ final class AiReport {
 	private static function ecommerce(array $context): array {
 		$selection = $context['ecommerce'];
 		$reader = new Ecommerce();
-		$reader = $reader->overview([$selection['view']], !in_array($selection['view'], self::STORE_PRIMARY, true), [$selection['view'] => $selection]);
+		$lists = 'summary' === $selection['view'] ? array('returning', 'country') : array($selection['view']);
+		$reader = $reader->overview($lists, !in_array($selection['view'], self::STORE_PRIMARY, true), [$selection['view'] => $selection]);
 		$data = $reader->data($context['gran']) + $reader->context();
 		$view = $selection['view'];
 		$metric = $selection['metric'];

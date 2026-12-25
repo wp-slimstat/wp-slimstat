@@ -122,7 +122,10 @@ final class Report
 		$report->more = $more;
 		foreach (self::DIMENSIONS as $dimension) {
 			$sort = $ranking[$dimension] ?? [];
-			if (is_array($sort) && in_array($sort['metric'] ?? '', ['net', 'orders', 'discount'], true)) { $report->ranking[$dimension] = ['metric' => $sort['metric'], 'ascending' => in_array($sort['ascending'] ?? false, [true, 'true', '1'], true)]; }
+			if (!is_array($sort) || !in_array($sort['metric'] ?? '', ['net', 'orders', 'discount'], true)) { continue; }
+			$ascending = in_array($sort['ascending'] ?? false, [true, 'true', '1'], true);
+			// The screen also sends the order it started with. Leaving that out keeps its next request on the same stored figures.
+			if ($ascending || ('coupon' === $dimension ? 'discount' : 'net') !== $sort['metric']) { $report->ranking[$dimension] = ['metric' => $sort['metric'], 'ascending' => $ascending]; }
 		}
 		return $report;
 	}
@@ -591,42 +594,64 @@ final class Report
 		// Bound response size even for a manually requested all-time range.
 		if ($days > 366 && 'daily' === $interval) { $interval = 'weekly'; }
 		if ($days > 2562) { $interval = 'monthly'; }
-		$key = 'slimstat_ec_' . md5(wp_json_encode([
-			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, $rankings, 11, $this->converted, $this->statuses, $this->orderScope, \wp_slimstat::pro_is_installed(), $this->expanded, $this->more, $this->ranking,
-		]));
+		$identity = [
+			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, $rankings, 12, $this->converted, $this->statuses, $this->orderScope, \wp_slimstat::pro_is_installed(), $this->expanded, $this->ranking,
+		];
+		$firstKey = 'slimstat_ec_' . md5(wp_json_encode($identity));
+		$key = $this->more ? $firstKey . '_more' : $firstKey;
 		$signature = [get_option('slimstat_ecommerce_generation', ''), $state, \wp_slimstat::$settings['auto_purge'] ?? 420];
-		$cached = get_transient($key);
-		if (is_array($cached) && ($cached['signature'] ?? []) === $signature) {
+		$stored = static function (string $key) use ($signature): ?array {
+			$entry = get_transient($key);
+			return is_array($entry) && ($entry['signature'] ?? []) === $signature ? $entry : null;
+		};
+		$cached = $stored($key);
+		// Opening "More reports" adds to the figures the first view just stored.
+		$first = !$cached && $this->more && null !== $this->expanded ? $stored($firstKey) : null;
+		if ($cached) {
 			$data = $cached['data'];
 		} else {
-			$start = (int) $this->range['start'];
-			$end = (int) $this->range['end'];
-			$span = $end - $start + 1;
-			$data = [
-				'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
-				'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
-				'filtered' => '1=1' !== $this->scope,
-				'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency"),
-				'journey' => '1=1' === $this->orderScope ? $this->journey($this->more) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [],
-				'order_filtered' => '1=1' !== $this->orderScope,
-			];
-			$data['unconverted_orders'] = 0;
-			if ($this->converted) {
-				$all = $this->where($start, $end, 0, true, false);
-				$missing = Integration::db()->prepare('(e.base_currency <> %s OR e.base_net IS NULL)', $this->currency);
-				$data['unconverted_orders'] = (int) $this->query("SELECT COUNT(*) missing FROM {$this->table} e {$this->join} WHERE {$all} AND {$missing}")[0]['missing'];
-			}
-			$data['excluded_orders'] = $data['unlinked_orders'] = 0;
-			if ($data['filtered']) {
-				$all = $this->where($start, $end, 0, false);
-				$coverage = $this->query("SELECT COUNT(*) orders, COUNT(CASE WHEN s.id IS NULL THEN 1 END) unlinked FROM {$this->table} e {$this->join} WHERE {$all}")[0];
-				$data['excluded_orders'] = max(0, (int) $coverage['orders'] - (int) $data['current']['orders']);
-				$data['unlinked_orders'] = (int) $coverage['unlinked'];
+			// Only Pro shows the steps of the purchase journey.
+			$steps = $this->more && \wp_slimstat::pro_is_installed();
+			if ($first) {
+				$data = $first['data'];
+				[$this->range['start'], $this->range['end']] = $data['range'];
+				if ($steps && !$data['order_filtered']) { $data['journey'] = $this->journey(); }
+			} else {
+				$start = (int) $this->range['start'];
+				$end = (int) $this->range['end'];
+				$span = $end - $start + 1;
+				$data = [
+					'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
+					'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
+					'filtered' => '1=1' !== $this->scope,
+					'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency"),
+					'journey' => '1=1' === $this->orderScope ? $this->journey($steps) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [], 'group_pending' => [],
+					'order_filtered' => '1=1' !== $this->orderScope,
+				];
+				$data['unconverted_orders'] = 0;
+				if ($this->converted) {
+					$all = $this->where($start, $end, 0, true, false);
+					$missing = Integration::db()->prepare('(e.base_currency <> %s OR e.base_net IS NULL)', $this->currency);
+					$data['unconverted_orders'] = (int) $this->query("SELECT COUNT(*) missing FROM {$this->table} e {$this->join} WHERE {$all} AND {$missing}")[0]['missing'];
+				}
+				$data['excluded_orders'] = $data['unlinked_orders'] = 0;
+				if ($data['filtered']) {
+					$all = $this->where($start, $end, 0, false);
+					$coverage = $this->query("SELECT COUNT(*) orders, COUNT(CASE WHEN s.id IS NULL THEN 1 END) unlinked FROM {$this->table} e {$this->join} WHERE {$all}")[0];
+					$data['excluded_orders'] = max(0, (int) $coverage['orders'] - (int) $data['current']['orders']);
+					$data['unlinked_orders'] = (int) $coverage['unlinked'];
+				}
 			}
 			foreach ($details && $rankings ? array_unique(array_merge(['channel', 'product', 'source', 'country', 'returning', 'category'], $extra)) : [] as $dimension) {
+				if (isset($data['groups'][$dimension]) && empty($data['group_pending'][$dimension]) && empty($data['group_errors'][$dimension])) { continue; }
+				unset($data['group_pending'][$dimension], $data['group_errors'][$dimension]);
 				$limit = null === $this->expanded || in_array($dimension, $this->expanded, true) ? 1000 : 5;
 				$data['group_limits'][$dimension] = $limit;
-				if (!$this->more && !in_array($dimension, ['channel', 'source', 'product', 'category', 'country', 'returning'], true)) { $data['groups'][$dimension] = []; continue; }
+				if (!$this->more && !in_array($dimension, array_merge(['channel', 'source', 'product'], $this->expanded ?? []), true)) {
+					$data['groups'][$dimension] = [];
+					$data['group_pending'][$dimension] = true;
+					continue;
+				}
 				try {
 					$sort = \wp_slimstat::pro_is_installed() ? ($this->ranking[$dimension] ?? []) : [];
 					$data['groups'][$dimension] = $this->queryRows($dimension, \wp_slimstat::pro_is_installed() ? $limit : 2, $sort['metric'] ?? 'net', $sort['ascending'] ?? false);
@@ -635,7 +660,9 @@ final class Report
 					$data['group_errors'][$dimension] = true;
 				}
 			}
-			set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+			// Added lists end with the first view, so no figure is shown for longer than a minute.
+			$ends = $first['ends'] ?? time() + MINUTE_IN_SECONDS;
+			set_transient($key, ['signature' => $signature, 'data' => $data, 'ends' => $ends], max(1, $ends - time()));
 		}
 		// Active WooPayments currencies can have no orders yet; historical order currencies remain available.
 		$currencies = array_column($data['currencies'], 'currency');
@@ -653,7 +680,7 @@ final class Report
 		// Interval changes reuse summaries/rankings and query only their own trend.
 		$this->range['start'] = $data['range'][0]; $this->range['end'] = $data['range'][1];
 		$locale = is_locale_switched() ? get_locale() : determine_locale();
-		$seriesKey = $key . '_' . $interval . '_' . (int) get_option('start_of_week', 1) . '_' . $locale;
+		$seriesKey = $firstKey . '_' . $interval . '_' . (int) get_option('start_of_week', 1) . '_' . $locale;
 		$cachedSeries = get_transient($seriesKey);
 		if (is_array($cachedSeries) && ($cachedSeries['signature'] ?? []) === $signature && ($cachedSeries['range'] ?? []) === $data['range']) {
 			$data['series'] = $cachedSeries['data'];
