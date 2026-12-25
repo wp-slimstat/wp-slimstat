@@ -378,15 +378,15 @@ class wp_slimstat_db
         $key   = $table . '|' . $from . '|' . $to;
         if (!isset(self::$window_ids[$key])) {
             self::$window_ids[$key] = '';
-            // Only InnoDB stores rows in id order.
-            if (0 === strcasecmp('InnoDB', Schema::tableEngine(wp_slimstat::$wpdb, $table))) {
-                // When the window holds more than half of the ids, reading by id can be slower than the plain
-                // query. The subquery sees that from four index entries and ends the search.
+            // When the window holds more than half of the ids, reading by id can be slower than the plain query.
+            // Four index entries answer that, so a long window costs this one statement.
+            $narrow = Query::select("2 * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
+                . " <= 2 * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id)")->from($table)->getVar();
+            // Only InnoDB stores rows in id order. Schema::tableEngine() has the server collect table statistics first.
+            // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The name is the site's table prefix and a constant; the answer is kept for the request in self::$window_ids.
+            if ($narrow && false !== stripos((string) wp_slimstat::$wpdb->get_var("SHOW CREATE TABLE `{$table}`", 1), ') ENGINE=InnoDB')) {
                 $edges = (array) Query::select('MIN(id) AS first_id, MAX(id) AS last_id')->from($table)
-                    ->where('dt', 'BETWEEN', [$from, $to])
-                    ->whereRaw("(SELECT 2 * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
-                        . " <= 2 * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id) FROM {$table})")
-                    ->getRow();
+                    ->where('dt', 'BETWEEN', [$from, $to])->getRow();
                 if (!empty($edges['first_id'])) {
                     // Pageviews keep arriving in a window that has not ended.
                     self::$window_ids[$key] = 'id >= ' . (int) $edges['first_id']

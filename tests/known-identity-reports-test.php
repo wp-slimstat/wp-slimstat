@@ -57,8 +57,8 @@ $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new class($sqlite) extends wpdb {
     }
     public function suppress_errors($suppress = true) { return false; }
     public function esc_like($text) { return addcslashes($text, '_%\\\\'); }
-    // SQLite has no table status: the engine stays unknown.
-    public function get_row($sql, $format = null) { return null; }
+    // SQLite has no SHOW CREATE TABLE: the date range lookup gets no answer, so no report uses one.
+    public function get_var($sql, $x = 0) { return null; }
     public function get_results($sql, $format)
     {
         $result = $this->db->query($sql);

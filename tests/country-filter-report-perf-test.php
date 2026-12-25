@@ -14,13 +14,12 @@ declare(strict_types=1);
 namespace CountryFilter;
 require __DIR__ . '/lib/source-scan.php';
 
-class wpdb {}
+class wpdb { public function get_var($sql, $x = 0) { return ") ENGINE=InnoDB"; } }
 class wp_slimstat { public static $wpdb; public static function now() { return 1000; } }
 class NetworkMerge { public static function isMerging() { return false; } }
 class Schema
 {
     public static function columns($suffix) { return ['id' => '', 'dt' => '', 'country' => '', 'resource' => '']; }
-    public static function tableEngine($db, $table) { return 'InnoDB'; }
 }
 class Query
 {
@@ -29,6 +28,7 @@ class Query
     public function from($t) { return $this; }
     public function where(...$a) { return $this; }
     public function whereRaw($c) { return $this; }
+    public function getVar() { ++self::$reads; return '1'; }
     public function getRow() { ++self::$reads; return (object) ['first_id' => 10, 'last_id' => 20]; }
 }
 wp_slimstat::$wpdb = new wpdb();

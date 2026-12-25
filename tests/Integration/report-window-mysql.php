@@ -92,21 +92,27 @@ try {
     $check($before + 1 === wp_slimstat_db::count_records('ip', 'resource = "/new"'), 'New pageviews stay visible');
 
     // No range: network reports, the whole history, an engine that stores rows in another order.
-    $none = static function ($from, $to, $message) use ($check, $memo) { $memo->setValue(null, []); $check('' === wp_slimstat_db::window_ids('resource', $from, $to), $message); };
+    // Without a range the lookup is pure cost, so it must stop at the first answer that rules one out.
+    $none = static function ($from, $to, $message, $statements = null) use ($check, $memo, $db) {
+        $memo->setValue(null, []);
+        $asked = $db->num_queries;
+        $check('' === wp_slimstat_db::window_ids('resource', $from, $to), $message);
+        $check(null === $statements || $statements === $db->num_queries - $asked, "{$message}: " . ($db->num_queries - $asked) . ' statements');
+    };
     add_filter('slimstat_network_merge_active', '__return_true');
-    $none($start, $end, 'A network report covers more than one table');
+    $none($start, $end, 'A network report covers more than one table', 0);
     remove_filter('slimstat_network_merge_active', '__return_true');
-    $none($start - 30 * DAY_IN_SECONDS, $now + 60, 'The whole history has no range');
+    $none($start - 30 * DAY_IN_SECONDS, $now + 60, 'The whole history has no range', 1);
     $most = $start - 20 * DAY_IN_SECONDS;
-    $none($most + 40, $now + 60, 'Most of the history has no range');
+    $none($most + 40, $now + 60, 'Most of the history has no range', 1);
     $memo->setValue(null, []);
     $check(0 === strpos(wp_slimstat_db::window_ids('resource', $most, $most + 99), 'id >= 1 AND id <= 100'), 'A window that ended long ago keeps its range');
     $none($start + 6 * DAY_IN_SECONDS, $start + 7 * DAY_IN_SECONDS, 'An empty window has no range');
     wp_slimstat_db::$filters_normalized['columns'] = ['country'=>['equals', 'ir']];
-    $none($start, $end, 'One country is read from its own index');
+    $none($start, $end, 'One country is read from its own index', 0);
     wp_slimstat_db::$filters_normalized['columns'] = [];
     $run("ALTER TABLE {$table} ENGINE=MyISAM");
-    $none($start, $end, 'MyISAM does not store rows in id order');
+    $none($start, $end, 'MyISAM does not store rows in id order', 2);
     echo "PASS: {$checks} checks, reports read only the selected dates and answer the same\n";
 } finally {
     remove_filter('query', $capture);

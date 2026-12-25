@@ -3,7 +3,8 @@
 // Then it saves nothing, and it takes away the index a filter has: 182 days of a 2M-pageview site,
 // compared with the 182 days before, put 99.7% of the ids in the range and the Search Terms query
 // (slim_p1_19_01) went from 674 ms to 1301 ms. Finding the range must not cost much either: over
-// half of the table the lookup ends before it reads the window.
+// half of the table the lookup ends before it reads the window or asks for the storage engine. That
+// question alone was 0.6 ms: a report over the whole history of a 10,000-pageview site went from 8.1 to 9.0 ms.
 // The range is speed only, so results are the same with and without it.
 // Runs the real chart query builder and the real window_ids() body against an in-memory table.
 declare(strict_types=1);
@@ -17,19 +18,22 @@ namespace SlimStat\Utils {
         public function whereRaw($c, $values = []) { $this->raw[] = $c; return $this; }
         public function getSqlQuery() { return "SELECT {$this->columns} FROM {$this->table}" . ($this->raw ? ' WHERE ' . implode(' AND ', $this->raw) : ''); }
         public function getRow() { ++self::$lookups; return self::$db->query($this->getSqlQuery())->fetch(\PDO::FETCH_OBJ); }
+        public function getVar() { ++self::$lookups; return self::$db->query($this->getSqlQuery())->fetchColumn(); }
     }
 }
 namespace SlimStat\Schema {
     class Schema {
         public static function columns($suffix) { return ['id' => '', 'dt' => '', 'ip' => '', 'resource' => '', 'searchterms' => '']; }
-        public static function tableEngine($db, $table) { return 'InnoDB'; }
     }
 }
 namespace {
     use SlimStat\Utils\Query;
     require __DIR__ . '/lib/source-scan.php';
     define('ABSPATH', __DIR__);
-    class wpdb { public $prefix = 'wp_'; }
+    class wpdb {
+        public $prefix = 'wp_', $asked = [];
+        public function get_var($sql, $x = 0) { $this->asked[] = [$sql, $x]; return "CREATE TABLE `wp_slim_stats` (\n  `id` int unsigned NOT NULL\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"; }
+    }
     $GLOBALS['wpdb'] = new wpdb();
     function absint($v) { return abs((int) $v); } function esc_sql($v) { return $v; } function __($t, $d = '') { return $t; }
     function get_option($k, $d = false) { return $d; } function add_query_arg(...$a) { return ''; }
@@ -84,9 +88,12 @@ namespace {
         ['a short window that ended long ago keeps the range', 'id >= 1100 AND id <= 1300', [1100, 1300, '']],
     ] as [$why, $expected, $args]) {
         Query::$lookups = 0;
+        $GLOBALS['wpdb']->asked = [];
         $got = $range(...$args);
-        if ($expected !== $got || 1 !== Query::$lookups) {
-            fwrite(STDERR, "FAIL: {$why}: got '{$got}' after " . Query::$lookups . " lookups\n"); exit(1);
+        // More than half of the table: one lookup says so and nothing else is asked.
+        [$lookups, $asked] = '' === $expected ? [1, []] : [2, [['SHOW CREATE TABLE `wp_slim_stats`', 1]]];
+        if ($expected !== $got || $lookups !== Query::$lookups || $asked !== $GLOBALS['wpdb']->asked) {
+            fwrite(STDERR, "FAIL: {$why}: got '{$got}' after " . Query::$lookups . ' lookups and ' . json_encode($GLOBALS['wpdb']->asked) . "\n"); exit(1);
         }
     }
     echo "PASS: the id range is left out when the window holds more than half of the table\n";
