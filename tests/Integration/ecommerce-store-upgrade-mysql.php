@@ -26,10 +26,14 @@ try {
     foreach (array_unique(array_column(array_filter($indexes, static function ($index) { return in_array($index['Column_name'], ['cohort_id', 'base_currency'], true); }), 'Key_name')) as $name) {
         $exec("ALTER TABLE {$table} DROP INDEX `{$name}`");
     }
+    $exec("ALTER TABLE {$table} DROP INDEX idx_ecommerce_sales");
     $columns = ['country','returning','landing','device','cohort_id','base_currency','fx_rate','fx_divide','fx_provider','base_net','base_refund','base_discount','base_tax','base_shipping'];
     $exec("ALTER TABLE {$table} DROP PRIMARY KEY, ADD PRIMARY KEY (order_id,item_id), " . implode(', ', array_map(static function ($name) { return "DROP COLUMN `{$name}`"; }, $columns)));
     $old = $state; $old['version'] = 1; update_option(Integration::STATE, $old);
     $check(!Integration::ready(), 'old version requests upgrade');
+    // The first admin request after an update runs ensure(); a large shop must not wait there for an index.
+    Schema::ensure($db, $GLOBALS['wpdb']->prefix, static function () { return Schema::targetCollation($GLOBALS['wpdb']); });
+    $check(in_array('idx_ecommerce_sales', Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix)['missing'], true), 'plugin update leaves the shop indexes to the shop update button');
     $before = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
     $existing = $order->get_id();
     $retained = $db->get_results($db->prepare("SELECT * FROM {$table} WHERE order_id = %d ORDER BY item_id", $existing), ARRAY_A);
@@ -78,6 +82,8 @@ PHP;
     $columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
     $primary = $db->get_results("SHOW INDEX FROM {$table} WHERE Key_name = 'PRIMARY'", ARRAY_A);
     $check(Integration::ready() && !$columns['missing'] && !$columns['narrow'] && Schema::indexMatches($primary, 'order_id, item_id, kind', true), 'retry completes additive columns and category-safe primary key');
+    $built = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+    $check(in_array('idx_ecommerce_sales', $built['present'], true) && !$built['missing'] && !$built['malformed'], 'the shop update button builds every index');
     $after = $db->get_results("SELECT order_id, item_id, kind, net, refund, tax, shipping, erased FROM {$table} ORDER BY order_id,item_id,kind", ARRAY_A);
     $check($before === $after, 'upgrade preserves every original financial row and erasure marker');
     $check(get_option('slimstat_options') === $settings, 'upgrade preserves existing privacy and retention choices');

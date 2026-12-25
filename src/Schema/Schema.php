@@ -147,8 +147,11 @@ final class Schema
             ],
             'indexes' => [
                 'idx_ecommerce_period' => 'kind, currency, dt',
-                'idx_ecommerce_base' => 'kind, base_currency, dt',
-                'idx_ecommerce_cohort' => 'kind, cohort_id, dt, order_id',
+                // Never start these with `kind`: the server would use them by kind alone and read every order.
+                'idx_ecommerce_base' => 'base_currency, kind, dt',
+                'idx_ecommerce_cohort' => 'cohort_id, kind, dt, order_id',
+                // Everything the visit and trend queries read, so they skip the wide rows of the table.
+                'idx_ecommerce_sales' => 'currency, kind, dt, status, stat_id, net',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],
@@ -1459,8 +1462,10 @@ final class Schema
 
                 // An index can only be built from columns the table has. The manifest may
                 // declare both together while a migration delivers the column later, so
-                // "column not there yet" is a skip with a name, never an attempt.
-                $unbuildable = '';
+                // "column not there yet" is a skip with a name, never an attempt. A shop table that
+                // lacks any column waits as a whole for the shop report's update button, which adds
+                // the columns and then builds every index (Integration::setup()).
+                $unbuildable = 'slim_ecommerce' === $suffix ? (string) key($columns_absent) : '';
                 foreach (self::indexColumnNames($suffix, $index) as $column) {
                     if (isset($columns_absent[$column])) {
                         $unbuildable = $column;

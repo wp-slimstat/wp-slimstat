@@ -308,9 +308,9 @@ final class Report
 		$where = $this->where($start, $end, null);
 		$net = $this->amount('net'); $refund = $this->amount('refund'); $discount = $this->amount('discount');
 		$tax = $this->amount('tax'); $shipping = $this->amount('shipping');
-		$rows = $this->query("SELECT
+		// The order total adds the four finished sums, not four amounts on every row. Converted amounts are all known or all missing.
+		$rows = $this->query("SELECT t.*, t.net + t.refund + t.tax + t.shipping order_total FROM (SELECT
 			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$net} ELSE 0 END),0) net,
-			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$net} + {$refund} + {$tax} + {$shipping} ELSE 0 END),0) order_total,
 			COUNT(CASE WHEN e.kind = 0 THEN 1 END) orders,
 			COUNT(CASE WHEN e.kind = 0 AND s.id IS NOT NULL THEN 1 END) matched,
 			COUNT(CASE WHEN e.kind = 0 AND s.id IS NULL AND e.channel <> '' THEN 1 END) wc_attributed,
@@ -320,7 +320,7 @@ final class Report
 			COALESCE(SUM(CASE WHEN e.kind = 0 THEN {$shipping} ELSE 0 END),0) shipping,
 			COALESCE(SUM(CASE WHEN e.kind = 1 THEN {$net} ELSE 0 END),0) product_net,
 			COALESCE(SUM(CASE WHEN e.kind = 1 THEN e.quantity ELSE 0 END),0) quantity
-			FROM {$this->table} e {$this->join} WHERE {$where}");
+			FROM {$this->table} e {$this->join} WHERE {$where}) t");
 		return $rows[0];
 	}
 
@@ -456,8 +456,10 @@ final class Report
         }
         $where = $this->where($start, $end, 0, false);
         $purchases = "SELECT s.visit_id, MAX(e.dt) purchased FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where} GROUP BY s.visit_id";
-        $order = $rank ? 'buyers / NULLIF(visits, 0) DESC, visits DESC, v.dimension' : 'visits DESC, v.dimension';
-        $sql = "SELECT v.dimension, COUNT(*) visits, COUNT(CASE WHEN b.purchased >= v.viewed THEN 1 END) buyers FROM ({$visits}) v LEFT JOIN ({$purchases}) b ON b.visit_id = v.visit_id GROUP BY v.dimension ORDER BY {$order} LIMIT 1000";
+        $buyers = 'COUNT(CASE WHEN b.purchased >= v.viewed THEN 1 END)';
+        // MariaDB refuses to calculate with the column names `buyers` and `visits` here.
+        $order = $rank ? "{$buyers} / COUNT(*) DESC, visits DESC, v.dimension" : 'visits DESC, v.dimension';
+        $sql = "SELECT v.dimension, COUNT(*) visits, {$buyers} buyers FROM ({$visits}) v LEFT JOIN ({$purchases}) b ON b.visit_id = v.visit_id GROUP BY v.dimension ORDER BY {$order} LIMIT 1000";
         $key = 'slimstat_ec_rates_' . Query::cacheHash(Integration::db(), $sql . get_option('slimstat_ecommerce_generation', ''));
         $rows = get_transient($key);
         if (!is_array($rows)) { $rows = $this->query($sql); set_transient($key, $rows, MINUTE_IN_SECONDS); }
@@ -523,7 +525,9 @@ final class Report
 			$retainedFrom = max($from, Integration::retentionStart());
 			$where = $this->where($from, $to);
 			$orderBucket = $bucket('e.dt', $offset); $visitBucket = $bucket('p.dt', $offset);
-			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM({$netColumn}) net, COUNT(*) orders FROM {$this->table} e {$this->join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
+			// Sales per day need the visit row only when a filter reads it.
+			$join = false === strpos($where, 's.') ? '' : $this->join;
+			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM({$netColumn}) net, COUNT(*) orders FROM {$this->table} e {$join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
 			// Distinct visits per bucket, not summed daily rates. Multiple purchases count once.
 			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY bucket, p.visit_id";
 			$purchasesWhere = $this->where($from, $to, 0, false);

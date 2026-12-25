@@ -217,9 +217,10 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
-        // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
+        // Ecommerce enabled: six projection indexes (idx_ecommerce_sales is the sixth); the opt-in
+        // visit index is unmanaged here.
         // Heatmaps enabled: three capture indexes (including dictionary cleanup); the element dictionary has none.
-        $this->assertCount(29, $report['present']);
+        $this->assertCount(30, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -539,6 +540,41 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     {
         $this->assertStringContainsString('`returning` TINYINT', Schema::createTableSql('slim_ecommerce', 'wp_', 'utf8mb4_unicode_ci'));
         $this->assertStringContainsString('ADD COLUMN `returning` TINYINT', Schema::addColumnSql('slim_ecommerce', 'returning', 'wp_'));
+    }
+
+    /** An index that starts with the row kind can be used by kind alone, and then reads every order for a short period. */
+    public function testOnlyThePeriodIndexOfTheShopTableStartsWithTheRowKind(): void
+    {
+        $byKind = array_filter(Schema::indexes('slim_ecommerce'), static function (string $columns): bool {
+            return 0 === strpos($columns, 'kind');
+        });
+        $this->assertSame(['idx_ecommerce_period' => 'kind, currency, dt'], $byKind);
+    }
+
+    /** The visit and trend queries of the shop report must find every order column in one index, or they read the whole table. */
+    public function testTheShopTableHasAnIndexThatAnswersTheTrendQueriesAlone(): void
+    {
+        $this->assertSame('currency, kind, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
+    }
+
+    /**
+     * A shop table from 6.1.5 lacks columns that only the shop report's update button adds. The button
+     * builds the indexes too, so the first admin request after an update must build none of them, not
+     * even one whose own columns are already there. With the columns in place ensure() repairs it.
+     */
+    public function testAShopTableFromAnOlderReleaseWaitsForItsOwnUpdateButton(): void
+    {
+        [$tables, $indexes] = $this->healthy();
+        $indexes['wp_slim_ecommerce'] = array_values(array_diff($indexes['wp_slim_ecommerce'], ['idx_ecommerce_sales']));
+        $columns = array_map(static fn($definition) => strtolower(explode(' ', $definition)[0]), Schema::columns('slim_ecommerce'));
+        $older   = array_diff_key($columns, ['base_currency' => 1, 'cohort_id' => 1]);
+
+        $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $older]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
+        $this->assertSame([], $this->queries);
+        $this->assertArrayHasKey('wp_slim_ecommerce.idx_ecommerce_sales', $report['indexes_skipped_missing_column']);
+
+        $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $columns]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
+        $this->assertSame(['idx_ecommerce_sales'], $report['indexes']);
     }
 
     public function testCreationOrderSatisfiesEveryDeclaredDependency(): void

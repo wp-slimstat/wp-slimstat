@@ -531,7 +531,9 @@ final class Integration
 	{
 		if ('' !== $alias && !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $alias)) { throw new \InvalidArgumentException('Invalid pageview alias.'); }
 		$prefix = '' === $alias ? '' : $alias . '.';
-		return self::db()->prepare("COALESCE({$prefix}content_type,'') <> %s AND LOWER(COALESCE({$prefix}resource,'')) NOT REGEXP %s", '404', Utils::NON_PAGE_RESOURCE_REGEX);
+		$resource = "COALESCE({$prefix}resource,'')";
+		// Every match of the pattern has a dot or the store API path. Two plain searches spare most addresses the slow pattern.
+		return self::db()->prepare("COALESCE({$prefix}content_type,'') <> %s AND ((INSTR({$resource},'.') = 0 AND INSTR(LOWER({$resource}),'wc/store/v') = 0) OR LOWER({$resource}) NOT REGEXP %s)", '404', Utils::NON_PAGE_RESOURCE_REGEX);
 	}
 
 	/** Match only a verified retained visit; never guess from IP or email. */

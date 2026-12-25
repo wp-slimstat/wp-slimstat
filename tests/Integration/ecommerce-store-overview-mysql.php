@@ -100,6 +100,15 @@ try {
     $check($filtered['current']['net'] === $traffic[0]['net'] && (int) $filtered['current']['orders'] === (int) $traffic[0]['orders'], 'native traffic sales equal applying the row filter');
     $ranked = $report->rows('category', 5, 'rate');
     $check((string) $terms[0] === (string) $ranked[0]['dimension'] && abs($ranked[0]['rate'] - 200 / 3) < 0.0001, 'conversion widget ranks observed categories');
+    // The page filter skips its slow pattern for most addresses. The answer must be the tracker's, and the pattern's own.
+    // Long s: newer databases read it as an s, the tracker does not, and no store API path has it.
+    $visits = $GLOBALS['wpdb']->prefix . 'slim_stats';
+    Integration::db()->insert($visits, ['dt' => 1, 'content_type' => 'page']); $statIds[] = $pageId = (int) Integration::db()->insert_id;
+    foreach (['', '/', '/shop/', '/a.b/', '/v1.2/shop', '/x.JPG', '/x.jpeg?w=1', '/x.jpg.html', '/x.zip#a', '/x.woff2', '/a?f=x.pdf', '/a#x.pdf', '/WC/Store/V1/cart', '/wc/store/v1', '/wc/store/v', '/wc/store/', '/wc/store/v1x', '/a/undefinedwc/store/v2/cart/', '/xwc/store/v1/', '/?rest_route=/wc/store/v1/cart', '/?a=1&REST_ROUTE=/wc/store/v1&b', '/?rest_route=/wp/v2/posts', '/?q=wc/store/v1', '/straße/ü.PNG', '/wc/ſtore/v1/', null] as $address) {
+        Integration::db()->update($visits, ['resource' => $address], ['id' => $pageId]);
+        $answer = Integration::db()->get_row(Integration::db()->prepare('SELECT p.resource, (' . Integration::pageviewScope('p') . ") quick, LOWER(COALESCE(p.resource,'')) NOT REGEXP %s pattern FROM {$visits} p WHERE p.id = %d", \SlimStat\Tracker\Utils::NON_PAGE_RESOURCE_REGEX, $pageId), ARRAY_A);
+        $check($address === $answer['resource'] && (int) $answer['quick'] === (int) !\SlimStat\Tracker\Utils::isNonPageResource((string) $address) && ('/wc/ſtore/v1/' === $address || $answer['quick'] === $answer['pattern']), 'page filter agrees with its pattern: ' . var_export($address, true));
+    }
     // Repeat purchase in a later calendar month retains the original acquisition channel.
     $repeat = wc_create_order(); $ids[] = $repeat->get_id(); $fxIds[] = $repeat->get_id();
     $repeat->set_date_created(strtotime('2026-04-15 12:00:00 UTC')); $repeat->set_status('completed'); $repeat->set_currency('USD');
@@ -120,6 +129,20 @@ try {
     foreach ($fxIds as $id) { Integration::sync($id); }
     $check([] === (new Report())->cohorts(), 'erasure removes customer grouping and rebuild cannot restore it');
     $check('260.000000' === (new Report())->data()['current']['net'], 'privacy erasure retains nonpersonal financial totals');
+    // Every part of the order total is present, in the order currency and in the converted one.
+    $parts = wc_create_order(); $ids[] = $parts->get_id(); $partsStamp = strtotime('2026-05-01 12:00:00 UTC');
+    $parts->set_date_created($partsStamp); $parts->set_status('completed'); $parts->set_currency('EUR'); $parts->add_product($product, 1, ['subtotal' => '100', 'total' => '100']);
+    $delivery = new WC_Order_Item_Shipping(); $delivery->set_method_title('Fixture'); $delivery->set_total('6'); $parts->add_item($delivery);
+    $parts->calculate_totals(false); $parts->set_cart_tax('4'); $parts->set_total('110');
+    $parts->update_meta_data('_wcpay_multi_currency_order_exchange_rate', '0.5'); $parts->update_meta_data('_wcpay_multi_currency_order_default_currency', 'USD'); $parts->save();
+    $refund = wc_create_refund(['order_id' => $parts->get_id(), 'amount' => 30, 'refund_payment' => false, 'restock_items' => false]);
+    $check(!is_wp_error($refund), 'fixture refund'); Integration::sync($parts->get_id());
+    wp_slimstat_db::$filters_normalized['utime'] = ['start' => $partsStamp - 1, 'end' => $partsStamp + 1];
+    foreach (['EUR' => ['70.000000', '30.000000', '4.000000', '6.000000', '110.000000'], Report::CONVERTED => ['140.000000', '60.000000', '8.000000', '12.000000', '220.000000']] as $currency => $expected) {
+        wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', $currency]];
+        $current = (new Report())->data()['current'];
+        $check($expected === [$current['net'], $current['refund'], $current['tax'], $current['shipping'], $current['order_total']], 'order total is net, refund, tax and shipping: ' . $currency . ' ' . wp_json_encode($current));
+    }
     // The highest order-count group is outside the initial five revenue leaders.
     $rankingStamp = strtotime('2026-05-15 12:00:00 UTC');
     foreach (['US', 'GB', 'CA', 'DE', 'FR', 'IT', 'JP', 'JP', 'JP'] as $i => $country) {
