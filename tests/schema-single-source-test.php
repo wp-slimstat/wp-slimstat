@@ -194,13 +194,11 @@ if (!preg_match('/CREATE TABLE/i', $schema_src)) {
 // that actually shipped interpolates the table and carries no literal `slim_` for a window to
 // find. Requiring one would reproduce the exact blind spot this section exists to close.
 //
-// Three files legitimately ALTER without declaring a schema. They are NAMED, with the reason, not
+// Two files legitimately ALTER without declaring a schema. They are NAMED, with the reason, not
 // pattern-matched: a pattern loose enough to admit them is loose enough to admit a column.
 $alter_exempt = [
     'src/Migration/Migrations/ConvertTablesToUtf8mb4.php' => 'CONVERT TO CHARACTER SET, over the '
         . 'tables the manifest names, to the collation the manifest targets. Declares nothing.',
-    'admin/view/wp-slimstat-db.php' => 'RENAME TO, between two temp tables of its own making '
-        . 'inside one function. Names no persistent object.',
     'admin/config/index.php' => 'DROP INDEX with both the table and the index arriving as %s from '
         . 'the manifest — the runner for a declaration, the same exemption AbstractIndexMigration '
         . 'has in section 1.',

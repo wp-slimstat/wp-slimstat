@@ -101,6 +101,12 @@ foreach (['id >= 10 AND id <= 20' => 'te.id >= 10 AND te.id <= 20', 'id >= 10' =
             $fail("funnel event step {$i}: keep the step, date and order conditions, add the window range on te.id ({$bound})");
         }
     }
+    // The next step joins the table the last step wrote. A RENAME would copy that whole table.
+    $written = array_map(static function ($q) { return explode(' ', $q)[3]; }, $creates);
+    if (preg_grep('/RENAME/', $sql) || $written[0] === $written[1] || $written[0] !== $written[2]
+        || false === strpos($creates[1], "JOIN {$written[0]} ") || false === strpos($creates[2], "JOIN {$written[1]} ")) {
+        $fail('each funnel step reads the table the step before it wrote, without a RENAME');
+    }
     foreach ($joined($sql) as $q) {
         if (preg_match('/(?<![.\w])id\s*[<>=]/', $q)) {
             $fail('an unqualified id condition is ambiguous in the events/stats join');
