@@ -306,9 +306,9 @@ namespace {
     $dom = xpath($html);
     check($dom->query('//input[@name="confirm_backup"]')->length === 1 && $dom->query('//input[@name="confirm_space" and @value="1000"]')->length === 1, 'backup and unknown free space are asked');
     check($dom->query('//input[@name="rollback_days" and @type="number" and @min="1" and @max="90" and @value="7"]')->length === 1, 'the period has a safe default');
-    check(strpos($html, 'cannot measure the free space') !== false && strpos($html, '280.0 MB to 450.0 MB') !== false, 'sizes are explained');
-    // Regression: random rows converted to 70% of their size, not the 28-45% the page promised for every site.
-    check(strpos($html, 'typical sites need about 280.0 MB to 450.0 MB') !== false && strpos($html, 'already compressed or encrypted saves less') !== false, 'the estimate is for typical data and names data that does not shrink');
+    check(strpos($html, 'cannot measure the free space') !== false && strpos($html, '550.0 MB to 750.0 MB') !== false, 'sizes are explained');
+    // Regression: random rows converted to 70% of their size, not the 28-45% the page once promised for every site.
+    check(strpos($html, 'typical sites need about 550.0 MB to 750.0 MB') !== false && strpos($html, 'very small sites save little or nothing') !== false, 'the estimate is for typical data and names sites that gain nothing');
     foreach (['', '0', '-1', '91', '7.5', '7e1', ' 7', '07', "7\n", ['7'], null] as $days) {
         $page = page();
         check($page->perform(ask('start', ['rollback_days' => $days, 'confirm_backup' => '1', 'confirm_space' => '1000']), 'POST') === 'invalid_period' && $journal->writes === 0, 'period refused');
@@ -345,12 +345,16 @@ namespace {
     MigrationService::$db->compact = false;
 
     // ── Progress ──────────────────────────────────────────────────────────────
-    foreach ([['copying', 40, 0, 20.0], ['verifying', 100, 40, 70.0], ['verifying', 100, 100, 99], ['copying', 300, 0, 50.0], ['cutting_over', 100, 100, 99], ['rolling_back', 100, 40, 40.0], ['cleaning', 100, 40, 40.0], ['cancelling', 40, 0, null], ['preparing', 0, 0, 0]] as [$phase, $copied, $verified, $percent]) {
+    foreach ([['preparing', 40, 0, 12.0], ['copying', 40, 0, 44.0], ['verifying', 100, 40, 79.0], ['verifying', 100, 100, 99], ['copying', 300, 0, 65.0], ['cutting_over', 100, 100, 99], ['rolling_back', 100, 40, 40.0], ['cleaning', 100, 40, 40.0], ['cancelling', 40, 0, null], ['preparing', 0, 0, 0]] as [$phase, $copied, $verified, $percent]) {
         $progress = StorageOptimization::progress(state($phase) + ['completed_rows' => $copied, 'verified_rows' => $verified, 'total_rows' => 100]);
         check(null === $percent ? null === $progress['percent'] : (float) $progress['percent'] === (float) $percent, "$phase $copied/$verified shows " . var_export($progress['percent'], true));
         check($progress['running'] && $progress['label'] !== '', "$phase has a name");
     }
-    check(StorageOptimization::progress(state('copying') + ['completed_rows' => 5, 'total_rows' => 0])['percent'] === 0.0, 'an unknown total is not a finished job');
+    check(StorageOptimization::progress(state('copying') + ['completed_rows' => 5, 'total_rows' => 0])['percent'] === 30.0, 'an unknown total is not a finished job');
+    foreach (['cancelling', 'cleaning'] as $phase) {
+        $progress = StorageOptimization::progress(state($phase) + ['completed_rows' => 40, 'total_rows' => 100, 'back' => true]);
+        check($progress['percent'] === 40.0 && $progress['label'] === 'Returning to the previous layout' && $progress['rows'] === '40 of about 100 rows', "$phase shows the texts returning");
+    }
     check(StorageOptimization::progress(state('copying') + ['completed_rows' => 1500, 'total_rows' => 1000])['rows'] === '1,500 rows', 'an estimate that was too low is not shown');
 
     // ── Work done for the open page ───────────────────────────────────────────

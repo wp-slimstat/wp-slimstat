@@ -55,6 +55,7 @@ class DataEraser
 			$failed = $failed || false === $deleted;
 			if ($deleted > 0) {
 				$items_removed = true;
+				\SlimStat\Schema\Agents::forget();
 				\wp_slimstat::bump_data_version();
 				$messages[] = sprintf(
 					/* translators: %d: number of pageview records removed. */

@@ -169,7 +169,8 @@ foreach ($schemaTargets as [$constant, $table]) {
     }
 
     $unarchived = array_values(array_diff($inSchema, $declared));
-    $phantom    = array_values(array_diff($declared, $inSchema));
+    // agent_id exists on the smaller layout only. The statement names what both live tables have (2b).
+    $phantom    = array_values(array_diff($declared, $inSchema, ['agent_id']));
 
     if ($unarchived !== []) {
         $failures[] = "{$table} has column(s) " . implode(', ', $unarchived) . ' that '

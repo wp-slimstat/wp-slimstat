@@ -10,6 +10,7 @@ namespace SlimStat\Schema {
 }
 namespace {
     if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
+    require_once __DIR__ . '/lib/agents-stub.php';
     function __($text, $domain) { return $text; }
     class wp_slimstat { public static $wpdb; public static $settings; public static $bumps = 0; public static function bump_data_version() { self::$bumps++; } }
     class wp_slimstat_admin {

@@ -13,6 +13,7 @@ namespace SlimStat\StorageOptimization;
 use PDO;
 use RuntimeException;
 use SlimStat\Migration\MigrationService;
+use SlimStat\Schema\Agents;
 use SlimStat\Schema\Schema;
 use Throwable;
 /**
@@ -224,6 +225,7 @@ final class SiteStorage {
 				},
 				self::disabledIndexes()
 			);
+			Agents::sync();
 		}
 		return $state;
 	}
@@ -278,7 +280,10 @@ final class SiteStorage {
 					? Schema::standardTableSql( $tables[ $table ], $prefix, $ddl, self::disabledIndexes() )
 					: Schema::compactTableSql( $tables[ $table ], $prefix, $ddl );
 			};
-			$this->engine = new MigrationEngine( new MySqlGroupDriver( $pdo, array_keys( $tables ), $layout ), new MySqlJournal( $pdo, $prefix . Schema::STORAGE_JOURNAL, $wait ), null, fn(): ?int => $this->freeSpace() );
+			$texts        = static function ( PDO $db, bool $store, array $at, int $limit ) use ( $prefix ): array {
+				return Agents::move( $db, $prefix, $store, $at, $limit );
+			};
+			$this->engine = new MigrationEngine( new MySqlGroupDriver( $pdo, array_keys( $tables ), $layout, $texts ), new MySqlJournal( $pdo, $prefix . Schema::STORAGE_JOURNAL, $wait ), null, fn(): ?int => $this->freeSpace() );
 		}
 		return $this->engine;
 	}

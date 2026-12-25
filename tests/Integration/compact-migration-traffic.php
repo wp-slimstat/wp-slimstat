@@ -52,7 +52,7 @@ for ($i = 1; $i <= 3; ++$i) {
 $now = 1000; $busy = 0;
 $e = slimstatEngine($db, 'live_', static function () use (&$now): int { return $now; });
 $to = static function (string $phase) use ($e, &$busy): void {
-    for ($i = 0; $i < 3000 && $e->status()['phase'] !== $phase; ++$i) {
+    for ($i = 0; $i < 1000 && $e->status()['phase'] !== $phase; ++$i) {
         try { $e->advance(); }
         catch (PDOException $error) { check($e->status()['last_error'] === 'busy', 'only lock waits may interrupt: ' . $error->getMessage()); ++$busy; }
     }

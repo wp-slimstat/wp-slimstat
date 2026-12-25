@@ -101,7 +101,7 @@ $slimstat_storage_check   = $model['check'];
 				<?php
 				// ponytail: a fixed range from measured data sets; a sample of the site's own rows would narrow it.
 				/* translators: 1: smallest expected size, 2: largest expected size. */
-				echo esc_html( sprintf( __( 'With the smaller layout, typical sites need about %1$s to %2$s. The real size depends on your data: very small sites save little or nothing, and data that is already compressed or encrypted saves less.', 'wp-slimstat' ), size_format( (int) round( 0.28 * $model['size'] ), 1 ), size_format( (int) round( 0.45 * $model['size'] ), 1 ) ) );
+				echo esc_html( sprintf( __( 'With the smaller layout, typical sites need about %1$s to %2$s. The real size depends on your data: very small sites save little or nothing.', 'wp-slimstat' ), size_format( (int) round( 0.55 * $model['size'] ), 1 ), size_format( (int) round( 0.75 * $model['size'] ), 1 ) ) );
 				?>
 			<?php endif; ?>
 		</p>

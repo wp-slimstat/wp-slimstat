@@ -101,6 +101,9 @@ class QueryBuilderTest extends WpSlimstatTestCase
                 }, $query);
             });
 
+        // A database without slim_stats_agents: every browser text is in its row.
+        $this->wpdb->shouldReceive('suppress_errors')->andReturn(false)->byDefault();
+        $this->wpdb->shouldReceive('query')->andReturn(false)->byDefault();
         $this->wpdb->shouldReceive('esc_like')->andReturnUsing(static fn ($value) => addcslashes($value, '_%\\'));
 
         $GLOBALS['wpdb'] = $this->wpdb;

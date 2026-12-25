@@ -6,7 +6,7 @@ rationale: Old schemas without an email column must not break the other storage 
 ---
 --- a/src/Services/Privacy/DataExporter.php
 +++ b/src/Services/Privacy/DataExporter.php
-@@ -42,7 +42,7 @@
+@@ -45,7 +45,7 @@
  			$email_column = $db->get_var("SHOW COLUMNS FROM {$stats_table} LIKE 'email'");
  			$metadata_error = $db->last_error;
  			if ($metadata_error) { return new \WP_Error('slimstat_privacy_export_failed', __('An error occurred while fetching data', 'wp-slimstat')); }
@@ -14,4 +14,4 @@ rationale: Old schemas without an email column must not break the other storage 
 +			// mutation: query absent legacy email column
  			$sql = $events
  				? "SELECT e.* FROM {$table} e INNER JOIN {$stats_table} s ON e.id = s.id WHERE s.email = %s ORDER BY e.dt DESC, e.event_id DESC LIMIT %d OFFSET %d"
- 				: "SELECT * FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
+ 				: "SELECT *{$text} FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";

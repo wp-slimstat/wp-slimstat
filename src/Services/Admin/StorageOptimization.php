@@ -256,28 +256,33 @@ final class StorageOptimization {
 	public static function progress( array $state ): array {
 		$phase  = $state['phase'] ?? '';
 		$labels = array(
-			'preparing'    => __( 'Preparing the new copy', 'wp-slimstat' ),
-			'copying'      => __( 'Step 1 of 2: copying your analytics', 'wp-slimstat' ),
-			'verifying'    => __( 'Step 2 of 2: comparing every row with the original', 'wp-slimstat' ),
+			'preparing'    => __( 'Step 1 of 3: preparing your analytics', 'wp-slimstat' ),
+			'copying'      => __( 'Step 2 of 3: copying your analytics', 'wp-slimstat' ),
+			'verifying'    => __( 'Step 3 of 3: comparing every row with the original', 'wp-slimstat' ),
 			'cutting_over' => __( 'Switching to the new copy', 'wp-slimstat' ),
 			'rolling_back' => __( 'Comparing both copies before switching back', 'wp-slimstat' ),
 			'cancelling'   => __( 'Removing the unfinished copy', 'wp-slimstat' ),
 			'cleaning'     => __( 'Comparing both copies before removing the one that is not used', 'wp-slimstat' ),
 		);
 		$phase  = 'paused' === $phase ? $state['resume_phase'] : $phase;
+		$back   = ! empty( $state['back'] ); // The copy is gone; the first step is being undone.
 		$total  = (int) ( $state['total_rows'] ?? 0 ); // An estimate of the database.
-		$rows   = (int) ( $state[ 'copying' === $phase ? 'completed_rows' : 'verified_rows' ] ?? 0 );
+		$rows   = (int) ( $state[ $back || in_array( $phase, array( 'preparing', 'copying' ), true ) ? 'completed_rows' : 'verified_rows' ] ?? 0 );
 		$part   = $total > 0 ? min( 1, $rows / $total ) : 0;
 		$scale  = array(
-			'preparing'    => 0,
-			'copying'      => 50 * $part,
-			'verifying'    => 50 + 50 * $part,
+			'preparing'    => 30 * $part,
+			'copying'      => 30 + 35 * $part,
+			'verifying'    => 65 + 35 * $part,
 			'cutting_over' => 99,
 			'rolling_back' => 100 * $part,
 			'cleaning'     => 100 * $part,
 		);
-		$text   = '';
-		if ( $rows > 0 && in_array( $phase, array( 'copying', 'verifying', 'rolling_back', 'cleaning' ), true ) ) {
+		if ( $back ) {
+			$labels[ $phase ] = __( 'Returning to the previous layout', 'wp-slimstat' );
+			$scale[ $phase ]  = 100 * $part;
+		}
+		$text = '';
+		if ( $rows > 0 && ( $back || in_array( $phase, array( 'preparing', 'copying', 'verifying', 'rolling_back', 'cleaning' ), true ) ) ) {
 			/* translators: 1: rows done, 2: estimated number of rows. */
 			$text = $rows < $total ? sprintf( __( '%1$s of about %2$s rows', 'wp-slimstat' ), number_format_i18n( $rows ), number_format_i18n( $total ) )
 				/* translators: %s: rows done. */

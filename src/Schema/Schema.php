@@ -275,6 +275,18 @@ final class Schema
          * Not archived and not reconciled into slim_stats_archive: a dimension is small,
          * append-only and shared by live and archived facts alike.
          */
+        // Browser texts of the smaller layout, each stored once: see SlimStat\Schema\Agents. New sites
+        // get it at once, existing sites when their storage is made smaller.
+        'slim_stats_agents' => [
+            'on_demand' => true,
+            'columns' => [
+                'hash'       => 'BINARY(8) NOT NULL',
+                'last_used'  => 'INT(10) UNSIGNED NOT NULL',
+                'user_agent' => 'VARCHAR(2048) NOT NULL',
+            ],
+            'primary' => 'hash',
+            'indexes' => [],
+        ],
         'slim_user_agents' => [
             'columns' => [
                 'ua_id'           => 'BINARY(8) NOT NULL',
@@ -511,6 +523,12 @@ final class Schema
 
     /** Progress of an optional layout change. Exists only after an administrator started one. */
     public const STORAGE_JOURNAL = 'slim_storage_journal';
+
+    /**
+     * The visit's key into `slim_stats_agents`. Only the smaller layout has it, so it is not one of the
+     * columns() every site must have.
+     */
+    public const AGENT_COLUMN = 'agent_id BINARY(8) DEFAULT NULL';
 
     /** The archive is read by date (retention), email (privacy erasure) and id only. */
     private const COMPACT_ARCHIVE_INDEXES = ['{prefix}slim_stats_dt_idx', 'idx_privacy_email'];
@@ -1151,6 +1169,9 @@ final class Schema
         // Normally the archive is created LIKE the pageviews table, which would copy its keys.
         $ddl = 'slim_stats_archive' !== $suffix ? self::createTableSql($suffix, $prefix, $collation)
             : str_replace("`{$prefix}slim_stats`", "`{$prefix}slim_stats_archive`", self::createTableSql('slim_stats', $prefix, $collation));
+        if (in_array($suffix, ['slim_stats', 'slim_stats_archive'], true)) {
+            $ddl = str_replace("\n    CONSTRAINT PRIMARY KEY", "\n    " . self::AGENT_COLUMN . ",\n    CONSTRAINT PRIMARY KEY", $ddl);
+        }
 
         return self::compactTableSql($suffix, $prefix, $ddl);
     }
@@ -1295,10 +1316,10 @@ final class Schema
         return self::addColumnsSql($suffix, [$column], $prefix) . ('' === $after ? '' : ' AFTER ' . $after);
     }
 
-    /** Preserve all rows while expanding a manifest primary key for new row kinds. */
-    public static function replacePrimaryKeySql(string $suffix, string $prefix): string
+    /** The key of a browser text, which only the smaller layout has; the manifest describes the standard one. */
+    public static function addAgentColumnSql(string $suffix, string $prefix): string
     {
-        return 'ALTER TABLE ' . self::tableName($suffix, $prefix) . ' DROP PRIMARY KEY, ADD PRIMARY KEY (' . self::TABLES[$suffix]['primary'] . ')';
+        return sprintf('ALTER TABLE `%s` ADD COLUMN %s', $prefix . $suffix, self::AGENT_COLUMN);
     }
 
     /** One table rebuild for a group of new fields; the manifest owns every definition. */
@@ -1415,7 +1436,7 @@ final class Schema
         foreach (self::creationOrder() as $suffix) {
             $table = $prefix . $suffix;
 
-            if (!empty(self::TABLES[$suffix]['on_demand']) && !isset($existing[$table])) {
+            if (!empty(self::TABLES[$suffix]['on_demand']) && !isset($existing[$table]) && !($new && Agents::SUFFIX === $suffix)) {
                 continue;
             }
 
@@ -1655,6 +1676,9 @@ final class Schema
             ]));
         }
 
+        // The shop report asks for its own update; its earlier table is expected, not a fault.
+        $drift['missing'] = array_values(preg_grep('/^slim_ecommerce\./', $drift['missing'], PREG_GREP_INVERT));
+
         return $drift;
     }
 
@@ -1676,9 +1700,6 @@ final class Schema
         foreach ($columns['missing'] as $column) {
             $drift['missing'][] = $suffix . '.' . $column;
         }
-        // The shop report asks for its own update; its earlier table is expected, not a fault.
-        $drift['missing'] = array_values(preg_grep('/^slim_ecommerce\./', $drift['missing'], PREG_GREP_INVERT));
-
 
         foreach ($columns['narrow'] as $column => $widths) {
             $drift['narrow'][$suffix . '.' . $column] = $widths;

@@ -49,6 +49,7 @@ class ExportDb {
         return array_map(static function ($row) { return (object) $row; }, array_slice($rows, (int) $page[2], (int) $page[1]));
     }
 }
+require_once __DIR__ . '/lib/agents-stub.php';
 require dirname(__DIR__) . '/src/Services/Privacy/DataExporter.php';
 require dirname(__DIR__) . '/src/Reports/ReportPrivacy.php';
 $check = static function ($ok, $message) { if (!$ok) { throw new RuntimeException($message); } };

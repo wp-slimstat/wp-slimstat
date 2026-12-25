@@ -100,7 +100,7 @@ final class MigrationEngine {
 	 */
 	public function status(): array {
 		$state = $this->read();
-		foreach ( array( 'completed_rows', 'verified_rows', 'total_rows' ) as $metric ) {
+		foreach ( array( 'completed_rows', 'verified_rows', 'total_rows', 'back' ) as $metric ) {
 			if ( isset( $state['checkpoint'][ $metric ] ) ) {
 				$state[ $metric ] = $state['checkpoint'][ $metric ];
 			}

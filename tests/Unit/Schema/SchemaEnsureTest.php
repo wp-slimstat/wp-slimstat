@@ -217,10 +217,10 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
-        // Ecommerce enabled: six projection indexes (idx_ecommerce_sales is the sixth); the opt-in
-        // visit index is unmanaged here.
+        // Ecommerce enabled: four indexes on the orders table, none on the lines table (its primary
+        // key serves every query); the opt-in visit index is unmanaged here.
         // Heatmaps enabled: three capture indexes (including dictionary cleanup); the element dictionary has none.
-        $this->assertCount(30, $report['present']);
+        $this->assertCount(28, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -242,8 +242,10 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // always discarded; that is still gone. If this number rises again, ask those same two
         // questions before changing it. 12 to 15 for heatmaps (6.1.2): only on sites that enabled
         // heatmap tracking, on the same two non-per-request paths; ordinary sites keep 10 (below).
+        // 16 to 17 for slim_ecommerce_items: only on sites that turned the store reports on.
+        // 17 to 18 for slim_stats_agents: only on sites that have the smaller layout.
         $this->assertCount(
-            16,
+            18,
             $this->probes,
             'a healthy install must cost one table probe plus one index probe and one column '
                 . 'probe per reconciled table: ' . implode(' | ', $this->probes)
@@ -253,7 +255,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     public function testCommerceIsNotCreatedOrIndexedBeforeOptIn(): void
     {
         [$tables, $indexes] = $this->healthy();
-        $tables = array_values(array_diff($tables, ['wp_slim_ecommerce', 'wp_slim_heatmap', 'wp_slim_heatmap_elements']));
+        $tables = array_values(array_diff($tables, ['wp_slim_ecommerce', 'wp_slim_ecommerce_items', 'wp_slim_heatmap', 'wp_slim_heatmap_elements', 'wp_slim_stats_agents']));
         $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], ['idx_ecommerce_visit']));
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
         $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce or heatmap DDL');
@@ -313,7 +315,8 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['tables']);
         // Five: slim_events, slim_events_archive, slim_stats, slim_stats_archive and the
         // slim_user_agents dimension. Updated when Layer 1 landed, and again for C48 (slim_meta).
-        $this->assertCount(6, $report['failed']);
+        // Seven: a new site also gets slim_stats_agents, which an existing site does not.
+        $this->assertCount(7, $report['failed']);
 
         $create = implode("\n", $this->queries);
         $this->assertStringContainsString('ENGINE=InnoDB', $create);
@@ -566,19 +569,25 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertStringContainsString('ADD COLUMN `returning` TINYINT', Schema::addColumnSql('slim_ecommerce', 'returning', 'wp_'));
     }
 
-    /** An index that starts with the row kind can be used by kind alone, and then reads every order for a short period. */
-    public function testOnlyThePeriodIndexOfTheShopTableStartsWithTheRowKind(): void
+    /** One row per order, and the lines of an order together: every query finds an order by its id alone. */
+    public function testShopOrdersAndTheirLinesHaveTheirOwnTables(): void
     {
-        $byKind = array_filter(Schema::indexes('slim_ecommerce'), static function (string $columns): bool {
-            return 0 === strpos($columns, 'kind');
-        });
-        $this->assertSame(['idx_ecommerce_period' => 'kind, currency, dt'], $byKind);
+        $orders = Schema::createTableSql('slim_ecommerce', 'wp_', 'utf8mb4_unicode_ci');
+        $lines  = Schema::createTableSql('slim_ecommerce_items', 'wp_', 'utf8mb4_unicode_ci');
+        $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id\)/', $orders);
+        $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id, item_id, kind\)/', $lines);
+        $this->assertStringNotContainsString('item_id', $orders);
+        $this->assertStringNotContainsString('FOREIGN KEY', $lines, 'the layout change of the visit tables refuses a key that points at slim_ecommerce');
+        foreach (['net', 'refund', 'discount'] as $money) {
+            $this->assertMatchesRegularExpression('/\b' . $money . ' DECIMAL\(19,6\)/', $orders);
+            $this->assertMatchesRegularExpression('/\b' . $money . ' DECIMAL\(19,6\)/', $lines);
+        }
     }
 
     /** The visit and trend queries of the shop report must find every order column in one index, or they read the whole table. */
     public function testTheShopTableHasAnIndexThatAnswersTheTrendQueriesAlone(): void
     {
-        $this->assertSame('currency, kind, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
+        $this->assertSame('currency, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
     }
 
     /**
@@ -599,6 +608,24 @@ class SchemaEnsureTest extends WpSlimstatTestCase
 
         $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $columns]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
         $this->assertSame(['idx_ecommerce_sales'], $report['indexes']);
+    }
+
+    /** Orders and lines in one table: nothing is built, and the old meaning of an index name is not reported as damage. */
+    public function testAShopTableWithOrdersAndLinesTogetherIsLeftToItsUpdateButton(): void
+    {
+        [$tables, $indexes] = $this->healthy();
+        $tables  = array_values(array_diff($tables, ['wp_slim_ecommerce_items']));
+        $columns = array_map(static fn($definition) => strtolower(explode(' ', $definition)[0]), Schema::columns('slim_ecommerce'));
+        $columns = array_merge($columns, ['item_id' => 'bigint unsigned', 'kind' => 'tinyint unsigned']);
+        $indexes['wp_slim_ecommerce'] = [];
+        foreach (['currency', 'kind', 'dt', 'status', 'stat_id', 'net'] as $position => $column) {
+            $indexes['wp_slim_ecommerce'][] = ['Key_name' => 'idx_ecommerce_sales', 'Seq_in_index' => $position + 1, 'Column_name' => $column, 'Sub_part' => null, 'Non_unique' => 1, 'Index_type' => 'BTREE', 'Collation' => 'A'];
+        }
+
+        $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $columns]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
+        $this->assertSame([], $this->queries);
+        $this->assertSame([], $report['failed']);
+        $this->assertSame([], $report['tables'], 'the lines table is made by the update, not here');
     }
 
     public function testCreationOrderSatisfiesEveryDeclaredDependency(): void

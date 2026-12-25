@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/lib/source-scan.php';
+require_once __DIR__ . '/lib/agents-stub.php';
 function apply_filters($hook, $value) { return $value; }
 function get_userdata($id) { return $id === 7 ? (object) ['user_login' => 'verified-login'] : false; }
 class wp_slimstat { public static $bumps = 0; public static function bump_data_version() { ++self::$bumps; } public static $wpdb; }

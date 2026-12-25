@@ -919,6 +919,7 @@ class wp_slimstat_admin
         self::record_column_drift($report);
         if ($_wpdb instanceof \wpdb) {
             \SlimStat\Tracker\Acquisition::checkSchema();
+            \SlimStat\Schema\Agents::sync();
         }
 
         // C48 — mint the install's identity beside its data, first-writer-wins. Here and
@@ -1661,6 +1662,7 @@ class wp_slimstat_admin
             $params[] = $user->user_login;
         }
         if ($my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where, $params)) > 0) {
+            \SlimStat\Schema\Agents::forget();
             wp_slimstat::bump_data_version();
         }
     }
@@ -3605,6 +3607,7 @@ class wp_slimstat_admin
             return;
         }
         if ($my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE id = %d', $pageview_id)) > 0) {
+            \SlimStat\Schema\Agents::forget();
             wp_slimstat::bump_data_version();
         }
         exit();

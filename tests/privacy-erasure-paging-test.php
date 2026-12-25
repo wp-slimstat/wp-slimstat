@@ -52,6 +52,7 @@ class EraserDb {
         return $before - count($this->rows[$table]);
     }
 }
+require_once __DIR__ . '/lib/agents-stub.php';
 require dirname(__DIR__) . '/src/Utils/Query.php';
 require dirname(__DIR__) . '/src/Services/Privacy/DataEraser.php';
 $db = $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new EraserDb();

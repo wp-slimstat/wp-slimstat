@@ -27,6 +27,19 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	private const ENGINE = 3;
 	/** Another plugin has triggers on a table. */
 	private const TRIGGERS = 4;
+	/** What a checkpoint holds while there is no table plan. */
+	private const UNPLANNED = array(
+		'standard'       => true,
+		'texts'          => true,
+		'back'           => true,
+		'completed_rows' => true,
+		'total_rows'     => true,
+	);
+	/** What stays known from before the plan until after it. */
+	private const KEPT = array(
+		'standard' => true,
+		'texts'    => true,
+	);
 	/**
 	 * Dedicated migration database session.
 	 *
@@ -52,6 +65,12 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	private $layout;
 	/**
+	 * Moves browser texts out of the rows, or back; null when the tables hold none.
+	 *
+	 * @var callable|null
+	 */
+	private $texts;
+	/**
 	 * Start of the names of this site's copies, so sites can share one database.
 	 *
 	 * @var string
@@ -63,9 +82,10 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @param PDO      $db Dedicated migration database session.
 	 * @param array    $tables Tables that may take part, parents first; the first must exist.
 	 * @param callable $layout Makes the new CREATE TABLE statement of one table.
+	 * @param callable $texts Moves some browser texts out of the rows, or back: Agents::move() without the prefix.
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
-	public function __construct( PDO $db, array $tables, callable $layout ) {
+	public function __construct( PDO $db, array $tables, callable $layout, ?callable $texts = null ) {
 		if ( ! $tables || count( $tables ) !== count( array_unique( $tables ) ) || count( $tables ) > 16 ) {
 			throw new RuntimeException( 'Invalid table group.' );
 		}
@@ -76,6 +96,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 		$this->sql    = new MySqlPrimitives( $db );
 		$this->tables = array_values( $tables );
 		$this->layout = $layout;
+		$this->texts  = $texts;
 		$this->site   = Schema::storageSite( $this->tables[0] );
 		$db->exec( 'SET SESSION lock_wait_timeout=2' );
 		$db->exec( 'SET SESSION innodb_lock_wait_timeout=2' );
@@ -128,9 +149,9 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				$reasons[] = 'leftovers';
 			}
 			// ponytail: factors measured on 2M and 5M pageviews (see README), not a formula per site.
-			$required = MigrationEngine::RESERVE + (int) ( $bytes * ( $standard ? 5 : 0.45 ) );
+			$required = MigrationEngine::RESERVE + (int) ( $bytes * ( $standard ? 2.5 : 0.8 ) );
 			if ( 1 === (int) $this->db->query( 'SELECT @@log_bin' )->fetchColumn() ) {
-				$required += $standard ? $bytes * 3 : $data; // The copied rows are also written to the binary log.
+				$required += $data * 4; // The binary log holds the copied rows and, before that, each row whose browser text moves.
 			}
 			$available = $evidence['available_bytes'] ?? null;
 			if ( null !== $available && $available < $required ) {
@@ -239,15 +260,23 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * @throws RuntimeException When operation safety or required state cannot be verified.
 	 */
 	public function step( string $operation, array $cp, int $rowLimit ): array {
-		// Only the requested direction is known before there is a plan.
-		$planned = array() !== array_diff_key( $cp, array( 'standard' => true ) );
+		$planned = $this->planned( $cp );
 		if ( $planned ) {
 			$this->validatePlan( $cp );
 		}
 		if ( 'prepare' === $operation ) {
+			if ( ! $planned && $this->texts && empty( $cp['texts']['done'] ) ) {
+				return array(
+					'done'       => false,
+					'checkpoint' => $this->moveTexts( $cp, empty( $cp['standard'] ), $rowLimit ),
+				);
+			}
 			return $this->prepare( $cp );
 		}
 		if ( ! $planned ) {
+			if ( ! empty( $cp['texts'] ) && in_array( $operation, array( 'cancel', 'cleanup' ), true ) ) {
+				return $this->returnTexts( $cp, $rowLimit );
+			}
 			if ( 'cancel' === $operation ) {
 				return array(
 					'done'       => true,
@@ -274,7 +303,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				}
 				return $this->swap( $cp, true );
 			case 'cancel':
-				return $this->discard( $cp, 'shadow' );
+				return $this->giveUp( $cp );
 			case 'cleanup':
 				$other = empty( $cp['cleanup_after_rollback'] ) ? 'backup' : 'shadow';
 				if ( empty( $cp['cleanup_verified'] ) ) {
@@ -291,9 +320,66 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 					}
 					return $result;
 				}
-				return $this->discard( $cp, $other );
+				return 'shadow' === $other ? $this->giveUp( $cp ) : $this->discard( $cp, $other );
 		}
 		throw new RuntimeException( 'Unknown group operation.' );
+	}
+	/**
+	 * Is there a table plan? Before it, and after giving up, only the direction and the texts are known.
+	 *
+	 * @param array $cp Persisted physical-operation checkpoint.
+	 * @return bool Whether the checkpoint has to hold a valid plan.
+	 */
+	private function planned( array $cp ): bool {
+		return array() !== array_diff_key( $cp, self::UNPLANNED );
+	}
+	/**
+	 * Move some browser texts in the tables visitors use. Reports read both places.
+	 *
+	 * @param array $cp Checkpoint without a plan.
+	 * @param bool  $store Into their own table, or back into the rows.
+	 * @param int   $rowLimit Maximum rows permitted for this step.
+	 * @return array The checkpoint with new progress.
+	 */
+	private function moveTexts( array $cp, bool $store, int $rowLimit ): array {
+		$cp['texts']          = ( $this->texts )( $this->db, $store, $cp['texts'] ?? array(), $rowLimit );
+		$cp['completed_rows'] = $cp['texts']['rows'];
+		$cp['total_rows']     = $cp['texts']['total'];
+		return $cp;
+	}
+	/**
+	 * Undo the first step of a change that was cancelled or switched back.
+	 *
+	 * @param array $cp Checkpoint without a plan.
+	 * @param int   $rowLimit Maximum rows permitted for this step.
+	 * @return array Operation result.
+	 */
+	private function returnTexts( array $cp, int $rowLimit ): array {
+		if ( empty( $cp['back'] ) ) {
+			$cp['back']  = true;
+			$cp['texts'] = array();
+		}
+		$cp = $this->moveTexts( $cp, ! empty( $cp['standard'] ), $rowLimit );
+		return array(
+			'done'       => $cp['texts']['done'],
+			'checkpoint' => $cp,
+		);
+	}
+	/**
+	 * Remove the copy that did not become the site's own, then let the texts return.
+	 *
+	 * @param array $cp Persisted physical-operation checkpoint.
+	 * @return array Operation result.
+	 */
+	private function giveUp( array $cp ): array {
+		$result = $this->discard( $cp, 'shadow' );
+		if ( empty( $cp['texts'] ) ) {
+			return $result;
+		}
+		return array(
+			'done'       => false,
+			'checkpoint' => array_intersect_key( $cp, self::KEPT ),
+		);
 	}
 	/**
 	 * Persist a table plan before creating shadow storage and capture.
@@ -323,13 +409,13 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			// Return plan without DDL: the engine persists it before the first CREATE.
 			return array(
 				'done'       => false,
-				'checkpoint' => array(
+				'checkpoint' => array_intersect_key( $cp, self::KEPT ) + array(
 					'run'            => $run,
 					'plan'           => $plan,
 					'plan_hash'      => $this->planHash( $plan ),
 					'created'        => 0,
 					'triggers'       => 0,
-					'completed_rows' => 0,
+					'completed_rows' => $total, // Of this phase; the copy starts at 0.
 					'total_rows'     => $total, // An estimate, good enough for a progress bar.
 					'server_id'      => (string) $this->db->query( 'SELECT @@server_uuid' )->fetchColumn(),
 					'database'       => (string) $this->db->query( 'SELECT DATABASE()' )->fetchColumn(),
@@ -377,6 +463,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				'checkpoint' => $cp,
 			);
 		}
+		$cp['completed_rows'] = 0;
 		return array(
 			'done'       => true,
 			'checkpoint' => $cp,
@@ -533,7 +620,8 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 					. ' AND (' . $keys . ') > (' . implode( ',', $position['after'] ) . ')';
 			}
 			// Always walk the primary key: these locks must cover the gaps between its values.
-			$from    = ' FORCE INDEX (PRIMARY) WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . max( 1, min( 1000, $limit ) );
+			$limit   = max( 1, min( 1000, $limit ) );
+			$from    = ' FORCE INDEX (PRIMARY) WHERE ' . $where . ' ORDER BY ' . $keys . ' LIMIT ' . $limit;
 			$columns = implode( ',', array_map( array( $this, 'q' ), $p['columns'] ) );
 			$rows    = $this->db->query( 'SELECT ' . ( $verify ? $columns : $keys ) . ' FROM ' . $this->q( $table ) . $from . ' FOR UPDATE' )->fetchAll( PDO::FETCH_ASSOC );
 			if ( $verify ) {
@@ -556,7 +644,9 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 				$this->db->exec( 'INSERT INTO ' . $this->q( $target ) . ' (' . $columns . ') SELECT ' . $columns . ' FROM ' . $this->q( $table ) . $from . ' ON DUPLICATE KEY UPDATE ' . $assign );
 				$cp['completed_rows'] += count( $rows );
 			}
-			if ( ! $rows ) {
+			if ( count( $rows ) < $limit ) {
+				// The end was inside these locks, and capture handles later rows. Waiting for a step
+				// without any row would never end while visitors add rows faster than one step takes.
 				++$position['table'];
 				$position['after'] = null;
 			} else {
@@ -689,7 +779,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 */
 	public function recover( array $state ): array {
 		$cp = $state['checkpoint'];
-		if ( $cp ) {
+		if ( $this->planned( $cp ) ) {
 			$this->validatePlan( $cp );
 		}
 		if ( empty( $cp['plan'] ) ) {

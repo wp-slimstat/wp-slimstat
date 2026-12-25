@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace SlimStat\Services\Privacy;
 
+use SlimStat\Schema\Agents;
+
 /**
  * WordPress Privacy API Data Exporter for SlimStat
  *
@@ -27,6 +29,9 @@ class DataExporter
 		if (!is_string($email_address) || !is_email($email_address)) { return ['rows' => [], 'done' => true]; }
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
+		// Only where the texts have their own table: an archive from an old version can lack the column itself.
+		$text = Agents::sql();
+		$text = 'user_agent' === $text ? '' : ", {$text} AS user_agent";
 		$number = 500;
 		$offset = (max(1, (int) $page) - 1) * $number;
 		$rows = [];
@@ -46,7 +51,7 @@ class DataExporter
 			if (!$email_column) { continue; }
 			$sql = $events
 				? "SELECT e.* FROM {$table} e INNER JOIN {$stats_table} s ON e.id = s.id WHERE s.email = %s ORDER BY e.dt DESC, e.event_id DESC LIMIT %d OFFSET %d"
-				: "SELECT * FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
+				: "SELECT *{$text} FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
 			$records = $db->get_results($db->prepare($sql, $email_address, $number, $offset));
 			if ($db->last_error || !is_array($records)) { return new \WP_Error('slimstat_privacy_export_failed', __('An error occurred while fetching data', 'wp-slimstat')); }
 			$done = $done && count($records) < $number;

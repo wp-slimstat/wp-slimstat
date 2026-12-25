@@ -2,6 +2,7 @@
 
 namespace SlimStat\Tracker;
 
+use SlimStat\Schema\Agents;
 use SlimStat\Utils\Query;
 
 class Storage
@@ -35,7 +36,9 @@ class Storage
 			unset($data['vid_hash']);
 		}
 
-		$result = self::write($table, $data);
+		// The row as stored: on the smaller layout a key stands in for the browser text.
+		$row    = Agents::pack($table, $data);
+		$result = self::write($table, $row);
 
 		// S6 — the window where the code is v6 and the schema is still v5.
 		//
@@ -53,18 +56,24 @@ class Storage
 		// wp_options writes, and neither may move on the path that always runs.
 		if ($result->isFailed() && self::isUnknownColumnError($result->error())) {
 			$present  = self::presentColumns($table);
+			// From $data, not $row: the retry carries the browser text itself.
 			$writable = array_intersect_key($data, array_flip($present));
 
 			// Empty means every wanted column is absent, or the probe could not read the
-			// table — nothing to retry with. Equal counts mean nothing was dropped, so the
-			// retry would be the identical failing statement. array_intersect_key can only
-			// shrink, hence `<`.
-			if ($writable !== [] && count($writable) < count($data)) {
+			// table — nothing to retry with. Nothing absent means the retry would be the
+			// identical failing statement.
+			if ($writable !== [] && array_diff(array_keys($row), $present)) {
+				$dropped = array_diff(array_keys($data), $present);
 				// A restored pre-upgrade table must not pay this failed insert on every hit.
-				if (preg_grep('/^(utm_|traffic_)/', array_diff(array_keys($data), $present))) {
+				if (preg_grep('/^(utm_|traffic_)/', $dropped)) {
 					update_option(Acquisition::readinessKey(), '0', true);
 				}
-				self::recordColumnDegradation($table, array_diff(array_keys($data), $present));
+				if (isset($row['agent_id']) && !in_array('agent_id', $present, true)) {
+					Agents::mark(false);
+				}
+				if ($dropped) {
+					self::recordColumnDegradation($table, $dropped);
+				}
 				$result = self::write($table, $writable);
 			}
 		}
@@ -112,7 +121,7 @@ class Storage
 	{
 		$outcome = Query::insert($table)
 			->ignore()
-			->values($data, ['vid_hash'])
+			->values($data, ['vid_hash', 'agent_id'])
 			->execute();
 
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];

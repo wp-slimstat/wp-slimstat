@@ -1,7 +1,8 @@
 # Optional storage optimization
 
 Copies SlimStat's tables into a smaller layout, compares every row, then swaps the names. Tracking
-goes on the whole time. Nothing here runs on activation, on an update or for visitors: a person
+goes on the whole time. The smaller layout has fewer and shorter indexes and stores each browser
+text (`user_agent`) once, in `slim_stats_agents`. Nothing here runs on activation, on an update or for visitors: a person
 starts it under SlimStat → Storage Optimization. The standard layout stays fully supported, and the
 same steps lead back to it.
 
@@ -59,6 +60,11 @@ need the same things.
 
 - Every step is a short transaction or one table statement, and can be repeated. The open page and
   a scheduled event both do steps; either is enough. Batches shrink after an error and grow again.
+- `preparing` first moves the browser texts out of the rows of the live tables
+  (`Schema\Agents::move()`), or back into them on the way to the standard layout. Reports, tracking
+  and exports read both forms, so this needs no swap and can stop anywhere.
+- A table is done after a step that found fewer rows than it asked for. Waiting for an empty step
+  would follow new visitors for ever on a busy site; the triggers bring those rows.
 - Triggers on the live tables carry each change to the copy in the same transaction. The copy never
   misses an erased visitor, and an error in the trigger also stops the visitor's own statement, so
   the two sides cannot drift apart.
@@ -66,6 +72,7 @@ need the same things.
   tables stay as they are. The swap is one `RENAME TABLE` of the whole group.
 - After five failures of one step the work stops, SlimStat's screens show a notice, and a person
   chooses between trying again and cancelling. Database errors and values never reach the screen.
+- Cancelling, and removing the smaller copy after a rollback, also return the texts to the rows.
 
 ## Old copy, rollback and cleanup
 
