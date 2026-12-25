@@ -486,12 +486,11 @@ final class Integration
 			$foreign = $rows && $summary['currency'] !== $summary['base_currency'];
 			$products = ['net' => 0, 'quantity' => 0];
 			$coupons = in_array(2, array_column($rows, 'kind'), true);
-			$lineColumns = array_flip(['order_id', 'item_id', 'kind', 'product_id', 'label', 'net', 'refund', 'discount', 'quantity']);
 			foreach (array_slice($rows, 1) as $row) {
 				if (1 === $row['kind']) {
 					foreach ($products as $metric => $sum) { $products[$metric] = $sum + Money::units((string) $row[$metric]); }
 				}
-				if (false === $db->insert($items, array_intersect_key(self::withoutZeros($row), $lineColumns))) {
+				if (false === $db->insert($items, self::withoutZeros($row))) {
 					throw new \RuntimeException('Ecommerce write failed.');
 				}
 			}
@@ -811,8 +810,8 @@ final class Integration
 		if (self::available()) {
 			$state = get_option(self::STATE, []);
 			// The request that ran the update was killed; go on from what it finished.
-			if (!empty($state['upgrading']) && !as_has_scheduled_action('slimstat_ecommerce_import', [], self::GROUP)) {
-				as_enqueue_async_action('slimstat_ecommerce_import', [], self::GROUP);
+			if (!empty($state['upgrading'])) {
+				as_enqueue_async_action('slimstat_ecommerce_import', [], self::GROUP, true);
 			}
 			$failed = array_keys($state['failed_orders'] ?? []);
 			if (!$failed && !empty($state['failed_order'])) { $failed[] = (int) $state['failed_order']; }

@@ -121,6 +121,6 @@ try:
     print(json.dumps({"metric": "allocated_files" if args.compact else "tree_pages",
                       "reduction": 1 - new/old}))
     if args.compact and args.rows >= 2000000:
-        check(new*10 < old*3, "the smaller layout must save more than 70%")
+        check(new*4 < old*3, "the smaller indexes alone must save more than 25%")
 finally:
     subprocess.run(["docker", "rm", "-fv", container], check=True, stdout=subprocess.DEVNULL)

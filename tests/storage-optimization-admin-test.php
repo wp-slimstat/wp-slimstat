@@ -101,8 +101,12 @@ namespace {
         public function db_server_info() { return '8.0.46'; }
         public function get_var($sql) {
             if ($this->fail) { throw new RuntimeException('SELECT secret_table visitor@example.test'); }
-            if (0 === strpos($sql, 'SHOW INDEX')) { return $this->compact ? 'wp_slim_stats' : null; }
             return '1048576000';
+        }
+        public $last_error = '';
+        public function get_results($sql) {
+            check(0 === strpos($sql, 'SHOW INDEX FROM `wp_slim_stats`'), 'the page lists nothing but the indexes');
+            return $this->compact ? [(object) []] : [];
         }
     }
     $GLOBALS['wpdb'] = MigrationService::$db = new wpdb();

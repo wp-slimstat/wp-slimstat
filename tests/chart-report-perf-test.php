@@ -50,6 +50,7 @@ namespace {
         public static function get_single_where_clause($c, $o, $v) { return "{$c} {$o} \'{$v}\'"; }
         public static function window_ids(string $sql, $from = null, $to = null): string {' . $body . '}
     }');
+    require __DIR__ . '/lib/agents-stub.php';
     require dirname(__DIR__) . '/src/Modules/Chart.php';
 
     // Ids 1001 to 2001 are stored, as after a retention purge: half of them is a span of 500. dt = id.

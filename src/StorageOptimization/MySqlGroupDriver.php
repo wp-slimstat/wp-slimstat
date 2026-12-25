@@ -151,7 +151,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			// ponytail: factors measured on 2M and 5M pageviews (see README), not a formula per site.
 			$required = MigrationEngine::RESERVE + (int) ( $bytes * ( $standard ? 2.5 : 0.8 ) );
 			if ( 1 === (int) $this->db->query( 'SELECT @@log_bin' )->fetchColumn() ) {
-				$required += $data * 4; // The binary log holds the copied rows and, before that, each row whose browser text moves.
+				$required += $data * 3; // Measured 1.7 there and 2.1 back: the copied rows, and each row whose browser text moves.
 			}
 			$available = $evidence['available_bytes'] ?? null;
 			if ( null !== $available && $available < $required ) {

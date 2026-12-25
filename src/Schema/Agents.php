@@ -27,9 +27,6 @@ final class Agents
     /** Longest time, in seconds, a text in use goes without a new `last_used`. */
     private const FRESH = 7 * 86400;
 
-    /** Every key in this class is made from the bytes of the text as utf8mb4, in PHP and SQL alike. */
-    private const KEY = 'UNHEX(LEFT(MD5(CONVERT(%s USING utf8mb4)),16))';
-
     /** @var array<string,array{db:object,usable:bool}> */
     private static $usable = [];
 
@@ -44,12 +41,10 @@ final class Agents
     public static function sync(): void
     {
         $db     = self::db();
-        $table  = $GLOBALS['wpdb']->prefix . 'slim_stats';
         $silent = $db->suppress_errors(true);
-        $small  = $db->get_results("SHOW INDEX FROM `{$table}` WHERE Key_name = 'idx_compact_report'");
-        $failed = '' !== (string) $db->last_error;
+        $small  = Schema::isCompact($db, $GLOBALS['wpdb']->prefix);
         $db->suppress_errors($silent);
-        if ($failed) {
+        if (null === $small) {
             return;
         }
         self::$usable = [];
@@ -124,6 +119,19 @@ final class Agents
             : $alias . 'user_agent';
     }
 
+    /** A pageview column as reports read it: the browser text through sql(), any other as it is. */
+    public static function column(string $column, string $alias = ''): string
+    {
+        return 'user_agent' === $column ? self::sql($alias) : ('' === $alias ? '' : $alias . '.') . $column;
+    }
+
+    /** The same for a list of columns, where the text keeps its column name. */
+    public static function select(string $column): string
+    {
+        $sql = self::column($column);
+        return $sql === $column ? $column : $sql . ' AS ' . $column;
+    }
+
     /** Take the lookup out again for each site in a network query that stores texts in the row. */
     public static function resolve($query)
     {
@@ -141,16 +149,28 @@ final class Agents
     }
 
     /**
-     * Pageviews were deleted on request, so their texts may have no pageview left.
+     * Pageviews are deleted on request, so their texts may have no pageview left.
      *
      * Finding out reads every pageview. The clean-up does that later, not this request.
+     *
+     * With ids, call it before the deletion: only the texts of these pageviews are marked. Without,
+     * call it after: every text is, except the ones that wait already. Starting those again would
+     * keep an unused text for ever on a site that deletes something between every two clean-ups.
+     *
+     * @param int[]|string[] $ids Pageviews of $table.
      */
-    public static function forget(): void
+    public static function forget(string $table = '', array $ids = []): void
     {
-        if (self::usable($GLOBALS['wpdb']->prefix)) {
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared -- Internal table name, no values.
-            self::db()->query('UPDATE `' . $GLOBALS['wpdb']->prefix . self::SUFFIX . '` SET last_used = 0');
+        if (!self::usable($GLOBALS['wpdb']->prefix)) {
+            return;
         }
+        $db     = self::db();
+        $agents = '`' . $GLOBALS['wpdb']->prefix . self::SUFFIX . '`';
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Internal table names and integer ids.
+        if (!$ids || false === $db->query("UPDATE {$agents} a JOIN `{$table}` s ON s.agent_id = a.hash AND s.id IN (" . implode(',', array_map('intval', $ids)) . ') SET a.last_used = 0')) {
+            $db->query("UPDATE {$agents} SET last_used = 0 WHERE last_used > 1");
+        }
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter
     }
 
     /**
@@ -169,43 +189,38 @@ final class Agents
         }
         $db     = self::db();
         $agents = '`' . $prefix . self::SUFFIX . '`';
-        $rows   = array_filter([$prefix . 'slim_stats', $prefix . 'slim_stats_archive'], static function (string $table) use ($db): bool {
-            return (bool) $db->get_var($db->prepare('SHOW TABLES LIKE %s', $db->esc_like($table)));
-        });
-        if (!$rows || '' !== (string) $db->last_error) {
+        $rows   = [$prefix . 'slim_stats'];
+        // A failed read must never look like a text that nobody uses.
+        if ($db->get_var($db->prepare('SHOW TABLES LIKE %s', $db->esc_like($prefix . 'slim_stats_archive')))) {
+            $rows[] = $prefix . 'slim_stats_archive';
+        } elseif ('' !== (string) $db->last_error) {
             return;
         }
 
         // phpcs:disable WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,PluginCheck.Security.DirectDB.UnescapedDBParameter -- Internal table names; every value is bound or a fixed number.
         $oldest = time();
         foreach ($rows as $table) {
-            $first = $db->get_var("SELECT MIN(dt) FROM `{$table}`");
-            if ('' !== (string) $db->last_error) {
+            $first = $db->get_var("SELECT COALESCE(MIN(dt), {$oldest}) FROM `{$table}`");
+            if (null === $first) {
                 return;
             }
-            $oldest = null === $first ? $oldest : min($oldest, (int) $first);
+            $oldest = min($oldest, (int) $first);
         }
         $db->query($db->prepare("DELETE FROM {$agents} WHERE last_used > 1 AND last_used < %d", max(0, $oldest - self::FRESH - 86400)));
 
-        if ($db->get_var("SELECT 1 FROM {$agents} WHERE last_used = 1 LIMIT 1")) {
+        $waiting = (array) $db->get_col("SELECT HEX(hash) FROM {$agents} WHERE last_used = 1");
+        if ($waiting) {
             $used = [];
             foreach ($rows as $table) {
-                foreach ((array) $db->get_col("SELECT DISTINCT HEX(agent_id) FROM `{$table}` WHERE agent_id IS NOT NULL") as $key) {
-                    $used[$key] = true;
-                }
-                if ('' !== (string) $db->last_error) {
+                if (false === $db->query("SELECT DISTINCT HEX(s.agent_id) FROM `{$table}` s JOIN {$agents} a ON a.hash = s.agent_id AND a.last_used = 1")) {
                     return;
                 }
+                $used = array_merge($used, (array) $db->get_col());
             }
-            foreach (array_chunk((array) $db->get_col("SELECT HEX(hash) FROM {$agents} WHERE last_used = 1"), 500) as $keys) {
-                foreach ([true, false] as $keep) {
-                    $some = array_filter($keys, static function (string $key) use ($used, $keep): bool {
-                        return isset($used[$key]) === $keep;
-                    });
-                    if ($some) {
-                        $in = "hash IN (UNHEX('" . implode("'),UNHEX('", $some) . "')) AND last_used = 1";
-                        $db->query($keep ? $db->prepare("UPDATE {$agents} SET last_used = %d WHERE {$in}", time()) : "DELETE FROM {$agents} WHERE {$in}");
-                    }
+            $renew = $db->prepare("UPDATE {$agents} SET last_used = %d", time());
+            foreach ([[$renew, array_intersect($waiting, $used)], ["DELETE FROM {$agents}", array_diff($waiting, $used)]] as [$sql, $keys]) {
+                foreach (array_chunk($keys, 500) as $some) {
+                    $db->query("{$sql} WHERE hash IN (UNHEX('" . implode("'),UNHEX('", $some) . "')) AND last_used = 1");
                 }
             }
         }
@@ -273,7 +288,8 @@ final class Agents
             return $next + $at;
         }
         $range = 's.id > ' . (int) $at['after'] . ' AND s.id <= ' . (int) $last;
-        $key   = sprintf(self::KEY, 's.user_agent');
+        // The key pack() makes in PHP: from the bytes of the text as utf8mb4.
+        $key   = 'UNHEX(LEFT(MD5(CONVERT(s.user_agent USING utf8mb4)),16))';
         if ($store) {
             // 0 and 1 mean "in use?" to the clean-up, so a stored text starts at 2.
             $db->exec("INSERT INTO {$agents} (hash, last_used, user_agent)

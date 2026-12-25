@@ -265,9 +265,10 @@ final class SplitUpgrade
 	private static function write(string $sql): void
 	{
 		$db = Integration::db();
-		$db->query('SET SESSION lock_wait_timeout = 5');
+		$wait = (int) $db->get_var('SELECT @@SESSION.lock_wait_timeout');
+		$db->query('SET SESSION lock_wait_timeout = ' . min(5, $wait ?: 5));
 		$done = $db->query($sql);
-		$db->query('SET SESSION lock_wait_timeout = DEFAULT');
+		$db->query('SET SESSION lock_wait_timeout = ' . ($wait ?: 'DEFAULT'));
 		if (false === $done) { self::stopped(); }
 	}
 

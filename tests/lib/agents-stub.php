@@ -7,7 +7,9 @@ class Agents
 {
     public static function pack(string $table, array $data): array { return $data; }
     public static function sql(string $alias = ''): string { return ('' === $alias ? '' : rtrim($alias, '.') . '.') . 'user_agent'; }
-    public static function forget(): void {}
+    public static function column(string $column, string $alias = ''): string { return ('' === $alias ? '' : $alias . '.') . $column; }
+    public static function select(string $column): string { return $column; }
+    public static function forget(string $table = '', array $ids = []): void {}
     public static function sync(): void {}
     public static function mark(bool $on): void {}
 }

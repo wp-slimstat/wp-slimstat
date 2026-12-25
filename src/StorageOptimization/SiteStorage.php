@@ -166,9 +166,7 @@ final class SiteStorage {
 	 * @return bool
 	 */
 	public function compact(): bool {
-		$db = MigrationService::analyticsConnection();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Reads this table's own keys.
-		return null !== $db->get_var( "SHOW INDEX FROM `{$GLOBALS['wpdb']->prefix}slim_stats` WHERE Key_name='idx_compact_report'" );
+		return true === Schema::isCompact( MigrationService::analyticsConnection(), $GLOBALS['wpdb']->prefix );
 	}
 	/**
 	 * Space the database reports for SlimStat's tables.

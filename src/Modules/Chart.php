@@ -592,7 +592,7 @@ class Chart
             }
 
             // Use esc_sql as additional protection (though column is whitelisted)
-            return $function . '( ' . ('user_agent' === $column ? Agents::sql() : esc_sql($column)) . ' )';
+            return $function . '( ' . Agents::column($column) . ' )';
         }
 
         // Pattern 3: COUNT(DISTINCT column) or COUNT( DISTINCT column )
@@ -613,7 +613,7 @@ class Chart
             }
 
             // Use esc_sql as additional protection (though column is whitelisted)
-            return $function . '( DISTINCT ' . ('user_agent' === $column ? Agents::sql() : esc_sql($column)) . ' )';
+            return $function . '( DISTINCT ' . Agents::column($column) . ' )';
         }
 
         // If none of the patterns match, reject the expression

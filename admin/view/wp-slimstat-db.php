@@ -510,7 +510,7 @@ class wp_slimstat_db
         }
 
         if (!empty($_column) && !empty(self::$columns_names[$_column])) {
-            $column_with_alias = self::column_sql($_column, (string) $_slim_stats_table_alias);
+            $column_with_alias = Agents::column($_column, (string) $_slim_stats_table_alias);
 
             $filter_empty     = $column_with_alias . ' ' . (('varchar' == self::$columns_names[$_column][1]) ? 'IS NULL' : '= 0');
             $filter_not_empty = $column_with_alias . ' ' . (('varchar' == self::$columns_names[$_column][1]) ? 'IS NOT NULL' : '<> 0');
@@ -569,7 +569,7 @@ class wp_slimstat_db
         $filter_empty     = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NULL' : '= 0';
         $filter_not_empty = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NOT NULL' : '<> 0';
 
-        $column_with_alias = self::column_sql($_dimension, (string) $_slim_stats_table_alias);
+        $column_with_alias = Agents::column($_dimension, (string) $_slim_stats_table_alias);
         $regex = in_array($_operator, ['matches', 'does_not_match'], true);
         // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
         $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
@@ -696,16 +696,6 @@ class wp_slimstat_db
         } else {
             return $where[0];
         }
-    }
-
-    /** A column as SQL reads it. The smaller layout keeps browser texts in a table of their own. */
-    private static function column_sql(string $_column, string $_alias = ''): string
-    {
-        if ('user_agent' === $_column) {
-            return Agents::sql($_alias);
-        }
-
-        return '' === $_alias ? $_column : $_alias . '.' . $_column;
     }
 
     /**
@@ -1284,8 +1274,8 @@ class wp_slimstat_db
         $intent  = NetworkMerge::intentForColumn($_column);
 
         $select = $merging
-            ? NetworkMerge::innerSelect($intent, 'user_agent' === $_column ? Agents::sql() . ' AS user_agent' : $_column)
-            : sprintf('COUNT(%s) as counthits', ('id' != $_column) ? 'DISTINCT ' . self::column_sql($_column) : $_column);
+            ? NetworkMerge::innerSelect($intent, Agents::select($_column))
+            : sprintf('COUNT(%s) as counthits', ('id' != $_column) ? 'DISTINCT ' . Agents::column($_column) : $_column);
 
         $query = Query::select($select)->from($table);
 
@@ -1715,7 +1705,7 @@ class wp_slimstat_db
             ? self::recent_columns()
             : array_map('trim', explode(',', $_column));
         if (!empty($_as_column)) {
-            $columns[0] = self::column_sql($columns[0]) . ' AS ' . $_as_column;
+            $columns[0] = Agents::column($columns[0]) . ' AS ' . $_as_column;
         }
 
         if (!empty($_more_columns)) {
@@ -1723,10 +1713,7 @@ class wp_slimstat_db
             $columns   = array_merge($columns, $more_cols);
         }
 
-        $agent = array_search('user_agent', $columns, true);
-        if (false !== $agent && 'user_agent' !== Agents::sql()) {
-            $columns[$agent] = Agents::sql() . ' AS user_agent';
-        }
+        $columns = array_map([Agents::class, 'select'], $columns);
 
         if (!in_array('dt', $columns)) {
             $columns[] = 'dt';

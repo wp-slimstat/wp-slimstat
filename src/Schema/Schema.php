@@ -275,18 +275,6 @@ final class Schema
          * Not archived and not reconciled into slim_stats_archive: a dimension is small,
          * append-only and shared by live and archived facts alike.
          */
-        // Browser texts of the smaller layout, each stored once: see SlimStat\Schema\Agents. New sites
-        // get it at once, existing sites when their storage is made smaller.
-        'slim_stats_agents' => [
-            'on_demand' => true,
-            'columns' => [
-                'hash'       => 'BINARY(8) NOT NULL',
-                'last_used'  => 'INT(10) UNSIGNED NOT NULL',
-                'user_agent' => 'VARCHAR(2048) NOT NULL',
-            ],
-            'primary' => 'hash',
-            'indexes' => [],
-        ],
         'slim_user_agents' => [
             'columns' => [
                 'ua_id'           => 'BINARY(8) NOT NULL',
@@ -303,6 +291,19 @@ final class Schema
                 'idx_ua_browser' => 'browser, browser_version',
                 'idx_ua_platform' => 'platform',
             ],
+        ],
+
+        // Browser texts of the smaller layout, each stored once: see SlimStat\Schema\Agents. New sites
+        // get it at once, existing sites when their storage is made smaller.
+        'slim_stats_agents' => [
+            'on_demand' => true,
+            'columns' => [
+                'hash'       => 'BINARY(8) NOT NULL',
+                'last_used'  => 'INT(10) UNSIGNED NOT NULL',
+                'user_agent' => 'VARCHAR(2048) NOT NULL',
+            ],
+            'primary' => 'hash',
+            'indexes' => [],
         ],
 
         // C48 — the install's identity and leases, ON THE CONNECTION THEY DESCRIBE. When
@@ -528,7 +529,7 @@ final class Schema
      * The visit's key into `slim_stats_agents`. Only the smaller layout has it, so it is not one of the
      * columns() every site must have.
      */
-    public const AGENT_COLUMN = 'agent_id BINARY(8) DEFAULT NULL';
+    private const AGENT_COLUMN = 'agent_id BINARY(8) DEFAULT NULL';
 
     /** The archive is read by date (retention), email (privacy erasure) and id only. */
     private const COMPACT_ARCHIVE_INDEXES = ['{prefix}slim_stats_dt_idx', 'idx_privacy_email'];
@@ -1858,6 +1859,14 @@ final class Schema
         }
 
         return $state;
+    }
+
+    /** Does this site use the smaller layout? Null when the database gave no answer. */
+    public static function isCompact(wpdb $db, string $prefix): ?bool
+    {
+        $rows = $db->get_results("SHOW INDEX FROM `{$prefix}slim_stats` WHERE Key_name = '" . array_key_last(self::COMPACT_INDEXES['slim_stats']) . "'");
+
+        return '' === (string) $db->last_error ? (bool) $rows : null;
     }
 
     private static function hasCompactIndexes(string $suffix, array $have): bool

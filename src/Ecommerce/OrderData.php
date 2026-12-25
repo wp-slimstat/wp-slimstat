@@ -103,7 +103,7 @@ final class OrderData
 		$base['shipping'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_shipping_total()) - $shippingRefunded);
 		$rows = [$base];
 		// Order facts live on the order row only; reports read them there.
-		$base = array_intersect_key($base, array_flip(['order_id', 'item_id', 'kind', 'dt', 'currency', 'status', 'base_currency']));
+		$base = array_intersect_key($base, array_flip(['order_id', 'item_id', 'kind']));
 		$categories = [];
 		foreach ($order->get_items('line_item') as $id => $item) {
 			$line = $base;

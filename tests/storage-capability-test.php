@@ -2,7 +2,7 @@
 /**
  * What the storage check proves about a database server before it offers the smaller layout.
  * No database: a scripted connection answers like MySQL 8, and each case changes one answer.
- * Every case fails when the check it names is removed from MySqlPrimitives or MySqlGroupDriver.
+ * Every case fails when the check it names is removed from MySqlPrimitives.
  */
 declare(strict_types=1);
 
@@ -11,14 +11,13 @@ namespace SlimStat\Migration {
 }
 
 namespace {
-    use SlimStat\StorageOptimization\MySqlGroupDriver;
     use SlimStat\StorageOptimization\MySqlJournal;
     use SlimStat\StorageOptimization\MySqlPrimitives;
 
     if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
     define('ABSPATH', '/');
     function __($value, $domain = '') { return $value; }
-    foreach (['ConnectionBound', 'MigrationState', 'Journal', 'MigrationDriver', 'MigrationEngine', 'MySqlPrimitives', 'MySqlJournal', 'MySqlGroupDriver'] as $file) {
+    foreach (['ConnectionBound', 'MigrationState', 'Journal', 'MigrationDriver', 'MigrationEngine', 'MySqlPrimitives', 'MySqlJournal'] as $file) {
         require_once dirname(__DIR__) . '/src/StorageOptimization/' . $file . '.php';
     }
     require_once dirname(__DIR__) . '/src/Schema/Schema.php';

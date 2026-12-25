@@ -163,8 +163,9 @@ try {
     $gone = $wpdb->get_col($wpdb->prepare("SELECT s.id FROM {$prefix}slim_stats s JOIN {$agents} a ON a.hash = s.agent_id WHERE a.user_agent = %s", $agent(5)));
     // One of its pageviews is in the archive: still in use.
     $run("INSERT INTO {$prefix}slim_stats_archive SELECT * FROM {$prefix}slim_stats WHERE id = " . (int) $gone[0]);
+    Agents::forget("{$prefix}slim_stats", $gone);
+    $check(1 === (int) $one("SELECT COUNT(*) FROM {$agents} WHERE last_used = 0"), 'only the text of the deleted pageviews is looked at');
     $run("DELETE FROM {$prefix}slim_stats WHERE id IN (" . implode(',', array_map('intval', $gone)) . ')');
-    Agents::forget();
     Agents::purge();
     $check($kept === (int) $one("SELECT COUNT(*) FROM {$agents}"), 'the first clean-up after a deletion only marks');
     Agents::purge();
@@ -180,7 +181,13 @@ try {
     $check($kept === (int) $one("SELECT COUNT(*) FROM {$agents}"), 'the unused text is gone, the new one is there'); // -1 +1
     $check('0' === $one($wpdb->prepare("SELECT COUNT(*) FROM {$agents} WHERE user_agent = %s", $agent(5))), 'the erased text left no copy');
     $check(0 === (int) $one("SELECT COUNT(*) FROM {$prefix}slim_stats s LEFT JOIN {$agents} a ON a.hash = s.agent_id WHERE s.agent_id IS NOT NULL AND a.hash IS NULL"), 'no pageview lost its text');
+    // Deletions between every two clean-ups must not keep an unused text.
     $run("DELETE FROM {$prefix}slim_stats WHERE id IN (" . (int) $id . ',' . (int) $renewed . ')');
+    for ($i = 0; $i < 3; ++$i) {
+        Agents::forget();
+        Agents::purge();
+    }
+    $check('0' === $one($wpdb->prepare("SELECT COUNT(*) FROM {$agents} WHERE user_agent = %s", $agent(77))), 'an unused text goes although pageviews keep being deleted');
 
     // ------------------------------------------------------------------ back into the rows, interrupted anywhere
     $read = static function ($prefix) use ($wpdb) {

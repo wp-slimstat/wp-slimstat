@@ -423,7 +423,7 @@ final class Report
 		// The orders table has exactly one row per order. Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';
-		$matched = 0 === $kind ? 'COUNT(CASE WHEN s.id IS NOT NULL THEN 1 END)' : 'COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.order_id END)';
+		$matched = 0 === $kind ? 'COUNT(s.id)' : 'COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.order_id END)';
 		$rows = $this->query("SELECT {$expression} dimension, {$label} label, SUM({$net}) net, SUM({$net}) / NULLIF({$count}, 0) aov,
 			{$count} orders, {$quantity} quantity, COALESCE(SUM({$refund}), 0) refund, COALESCE(SUM({$discount}), 0) discount,
 			{$matched} matched

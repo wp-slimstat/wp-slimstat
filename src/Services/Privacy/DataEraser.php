@@ -55,7 +55,6 @@ class DataEraser
 			$failed = $failed || false === $deleted;
 			if ($deleted > 0) {
 				$items_removed = true;
-				\SlimStat\Schema\Agents::forget();
 				\wp_slimstat::bump_data_version();
 				$messages[] = sprintf(
 					/* translators: %d: number of pageview records removed. */
@@ -98,6 +97,7 @@ class DataEraser
 		$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500", $email));
 		$query_error = (string) $db->last_error;
 		if ('' !== $query_error) { return [false, false, []]; }
+		if ($ids) { \SlimStat\Schema\Agents::forget($table, $ids); }
 		$batch = 'id IN (' . implode(',', array_fill(0, count($ids), '%d')) . ') AND email = %s';
 		$args = array_merge(array_map('intval', $ids), [$email]);
 		if (!$heatmaps) {

@@ -3,7 +3,6 @@ declare(strict_types=1);
 // What different hosts allow. The runner picks the case that belongs to the server it started.
 require __DIR__ . '/compact-migration-lib.php';
 use SlimStat\StorageOptimization\MigrationEngine;
-use SlimStat\StorageOptimization\MySqlPrimitives;
 
 $db = connect();
 switch ($argv[1] ?? '') {

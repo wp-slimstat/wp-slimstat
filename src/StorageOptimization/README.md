@@ -113,5 +113,4 @@ python3 tests/Integration/compact-migration-run.py     # real servers in throwaw
 ```
 
 The last one covers copying under live traffic, a killed connection, a missing right, a full disk,
-damaged copies and the full trip there and back. Sizes and timings are in
-`tests/perf/compact.md`.
+damaged copies and the full trip there and back. Sizes are in `tests/perf/compact.md`.
