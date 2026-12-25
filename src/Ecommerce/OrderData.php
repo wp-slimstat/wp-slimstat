@@ -7,6 +7,36 @@ use SlimStat\Tracker\Acquisition;
 /** Pure projection of WC CRUD objects. WooCommerce remains the source of truth. */
 final class OrderData
 {
+	/** Order facts only; URL credentials, query strings and fragments never enter the copy. */
+	public static function dimensions($order): array
+	{
+		$country = strtoupper((string) ($order->get_billing_country() ?: $order->get_shipping_country()));
+		$entry = (string) $order->get_meta('_wc_order_attribution_session_entry');
+		$path = wp_parse_url($entry, PHP_URL_PATH);
+		$device = strtolower((string) $order->get_meta('_wc_order_attribution_device_type'));
+		return [
+			'country' => preg_match('/\A[A-Z]{2}\z/', $country) ? $country : '',
+			'landing' => is_string($path) && '/' === substr($path, 0, 1) ? mb_substr($path, 0, 255) : '',
+			'device' => in_array($device, ['desktop', 'mobile', 'tablet'], true) ? $device : '',
+		];
+	}
+
+	/** Reuse WooCommerce's own classification; missing analytics history stays unknown. */
+	private static function customerHistory($order): array
+	{
+		$db = $GLOBALS['wpdb'];
+		$table = $GLOBALS['wpdb']->prefix . 'wc_order_stats';
+		$previous = $db->suppress_errors(true);
+		try {
+			$row = $db->get_row($db->prepare("SELECT returning_customer, customer_id FROM {$table} WHERE order_id = %d", $order->get_id()), ARRAY_A);
+			return !$db->last_error && is_array($row) && in_array((string) $row['returning_customer'], ['0', '1'], true)
+				? ['returning' => (int) $row['returning_customer'], 'cohort_id' => max(0, (int) $row['customer_id'])]
+				: ['returning' => null, 'cohort_id' => 0];
+		} finally {
+			$db->suppress_errors($previous);
+		}
+	}
+
 	/** One summary plus product/coupon rows; IDs make repeated synchronization idempotent. */
 	public static function rows($order): array
 	{
@@ -25,6 +55,9 @@ final class OrderData
 		];
 		// Expired orders need no item/refund reads, including invalid legacy metadata.
 		if ($base['dt'] < Integration::retentionStart()) { return []; }
+		$base += self::dimensions($order);
+		$base += HistoricalRate::read($order, get_woocommerce_currency());
+		$base += self::customerHistory($order);
 		$type = $order->get_meta('_wc_order_attribution_source_type');
 		if (in_array($type, ['utm', 'organic', 'referral', 'typein'], true)) {
 			$tags = [];
@@ -70,6 +103,7 @@ final class OrderData
 		$base['tax'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_total_tax()) - $taxRefunded);
 		$base['shipping'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_shipping_total()) - $shippingRefunded);
 		$rows = [$base];
+		$categories = [];
 		foreach ($order->get_items('line_item') as $id => $item) {
 			$line = $base;
 			$line['item_id'] = $id;
@@ -85,6 +119,21 @@ final class OrderData
 			}
 			$line['discount'] = Money::decimal(Money::units((string) $item->get_subtotal()) - Money::units((string) $item->get_total()));
 			$rows[] = $line;
+			foreach (wc_get_product_term_ids($item->get_product_id(), 'product_cat') as $categoryId) {
+				$term = get_term($categoryId, 'product_cat');
+				if (!$term || is_wp_error($term)) { continue; }
+				if (!isset($categories[$categoryId])) {
+					$category = $base;
+					$category['kind'] = 3;
+					$category['item_id'] = $categoryId;
+					$category['label'] = self::text($term->name, 255);
+					$category['net'] = $category['quantity'] = $category['refund'] = $category['discount'] = '0';
+					$categories[$categoryId] = $category;
+				}
+				foreach (['net', 'quantity', 'refund', 'discount'] as $metric) {
+					$categories[$categoryId][$metric] = Money::decimal(Money::units($categories[$categoryId][$metric]) + Money::units($line[$metric]));
+				}
+			}
 		}
 		foreach ($order->get_items('coupon') as $id => $item) {
 			$line = $base;
@@ -95,7 +144,7 @@ final class OrderData
 			$line['discount'] = (string) $item->get_discount();
 			$rows[] = $line;
 		}
-		return $rows;
+		return array_merge($rows, array_values($categories));
 	}
 
 	/** Bounded plain text only; no order/customer identifiers in dimension labels. */

@@ -141,6 +141,12 @@ class PurgeArchive
         $live    = self::presentColumns($db, $liveSuffix, $prefix, $declared);
         $archive = self::presentColumns($db, $pair['archive'], $prefix, $declared);
 
+        // `plugins` was retired in 4.8.4.1 and is in no manifest, but an older install still has it
+        // in both tables. Archive it with its row; naming it lost would pause retention there.
+        if ('slim_stats' === $liveSuffix && in_array('plugins', $live, true)) {
+            $declared[] = 'plugins';
+        }
+
         // array_intersect keeps the FIRST array's order, so declared order survives both steps
         // even though the tables report their own.
         $onLive = array_intersect($declared, $live);
@@ -254,11 +260,12 @@ class PurgeArchive
      *
      * @return array{stats:int,events:int,error:string}
      */
-    public static function purgeBatch($db, string $prefix, int $from, int $to, bool $archive, array $eventColumns, array $statsColumns): array
+    public static function purgeBatch($db, string $prefix, int $from, int $to, bool $archive, array $eventColumns, array $statsColumns, bool $archiveTables = false): array
     {
         $result = ['stats' => 0, 'events' => 0, 'error' => ''];
-        $stats = $prefix . 'slim_stats';
-        $events = $prefix . 'slim_events';
+        $stats = $prefix . 'slim_stats' . ($archiveTables ? '_archive' : '');
+        $events = $prefix . 'slim_events' . ($archiveTables ? '_archive' : '');
+        if ($archiveTables) { $archive = false; }
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core-prefix tables; bound dates; database keys validated as decimal strings before interpolation.
         try {
             foreach (['events', 'stats'] as $kind) {

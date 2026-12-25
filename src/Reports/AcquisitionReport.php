@@ -96,6 +96,12 @@ class AcquisitionReport
             // Raw report consumers (including Pro author emails) supply an extra SQL scope.
             $query->whereRaw($args['where']);
         }
+        // The window's id range: the same rows, without reading every pageview ever stored
+        // ('' when it would not help: whole table, MyISAM, network merge).
+        $ids = \wp_slimstat_db::window_ids($query->getSqlQuery());
+        if ('' !== $ids) {
+            $query->whereRaw($ids);
+        }
         if (!NetworkMerge::isMerging()) {
             $query->limit($limit);
         }
@@ -158,6 +164,7 @@ class AcquisitionReport
             echo '<td class="slimstat-acquisition__number">' . esc_html(number_format_i18n((int) $row['counthits'])) . '</td><td class="slimstat-acquisition__number">';
             self::share((int) $row['counthits'], $total);
             echo '</td></tr>';
+            if (isset($row['commerce'])) { echo '<tr><td colspan="' . esc_attr((string) (count($columns) + 2)) . '">' . esc_html(\SlimStat\Ecommerce\SalesColumns::text($row['commerce'])) . '</td></tr>'; }
         }
         echo '</tbody></table></div>';
     }
@@ -269,6 +276,8 @@ class AcquisitionReport
             echo '<p role="status">' . esc_html__('This report could not be loaded. Check the database connection and report setup, then refresh.', 'wp-slimstat') . '</p></div>';
             return;
         }
+        $rows = \SlimStat\Ecommerce\SalesColumns::attach($rows, [$groupField]);
+        $details = \SlimStat\Ecommerce\SalesColumns::attach($details, array_keys($fields));
         $helpId = wp_unique_id('ss-acquisition-help-' . $mode . '-');
         $helpLabel = 'utm' === $mode ? __('What are campaigns? How do they work?', 'wp-slimstat') : __('What are channels?', 'wp-slimstat');
         $groupCount = count($all);
@@ -321,6 +330,7 @@ class AcquisitionReport
                 if ($network) {
                     echo '<small>' . esc_html(get_blog_option((int) ($row['blog_id'] ?? 0), 'blogname')) . '</small>';
                 }
+                if (isset($row['commerce'])) { echo '<small>' . esc_html(\SlimStat\Ecommerce\SalesColumns::text($row['commerce'])) . '</small>'; }
                 echo '</span><strong class="slimstat-acquisition__number">' . esc_html(number_format_i18n($count)) . '<span class="screen-reader-text"> ' . esc_html__('Pageviews', 'wp-slimstat') . '</span></strong>';
                 self::share($count, $total);
                 echo '</summary><div class="slimstat-acquisition__breakdown">';
@@ -333,7 +343,7 @@ class AcquisitionReport
                     }
                     echo '</div>';
                     if (null !== $commerceFilters) {
-                        echo '<p class="slimstat-acquisition__note">' . esc_html__('Linked orders uses these dates and filters to find orders associated with matching tracked visits. Orders without a visit link are excluded; pageview share is not a purchase rate.', 'wp-slimstat') . '</p>';
+                        echo '<p class="slimstat-acquisition__note">' . esc_html__('Sales use orders linked to visits matching these pageview groups, dates and filters. A visit can appear in several groups, so sales rows may overlap. Unlinked orders are excluded. Conversion uses measured visits; pageview share is separate.', 'wp-slimstat') . '</p>';
                     }
                 }
                 if ($groupRows) {

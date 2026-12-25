@@ -39,6 +39,33 @@ try {
     wp_slimstat::$wpdb = $db;
     wp_slimstat_db::init();
     $readyKey = Acquisition::readinessKey();
+    // dt stores site wall-clock seconds, not a UTC instant. Both midnight boundaries count.
+    foreach (['Europe/Berlin', 'America/Toronto', 'Asia/Kolkata', 'Pacific/Auckland'] as $zone) {
+        $timezone = new DateTimeZone($zone);
+        $zoneFilter = static function () use ($zone) { return $zone; };
+        $offsetFilter = static function () use ($timezone) { return $timezone->getOffset(new DateTimeImmutable('now')) / 3600; };
+        add_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+        add_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+        try {
+            $today = new DateTimeImmutable('today', $timezone);
+            $midnight = strtotime($today->format('Y-m-d') . ' 00:00:00 UTC');
+            foreach ([-86401, -86400, -1, 0, 1, 1800] as $offset) {
+                $check(false !== $db->insert($table, ['dt' => $midnight + $offset, 'resource' => '/midnight', 'ip' => '192.0.2.1', 'browser_type' => 0]), 'Insert midnight boundary fixture');
+            }
+            wp_slimstat_db::$filters_normalized['utime'] = ['start' => $midnight - 2 * DAY_IN_SECONDS, 'end' => $midnight + DAY_IN_SECONDS - 1];
+            wp_slimstat_db::$pageviews = 0;
+            $summary = wp_slimstat_db::get_overview_summary();
+            $check(3 === (int) $summary[6]['value'], $zone . ' Today includes exactly midnight and 00:30 in the stored site clock');
+            $check(2 === (int) $summary[7]['value'], $zone . ' Yesterday includes both endpoints without overlapping Today');
+        } finally {
+            remove_filter('pre_option_timezone_string', $zoneFilter, PHP_INT_MAX);
+            remove_filter('pre_option_gmt_offset', $offsetFilter, PHP_INT_MAX);
+            $db->query("DELETE FROM `$table`");
+            $clear();
+        }
+    }
+    wp_slimstat_db::init();
+    wp_slimstat_db::$pageviews = 0;
     $now = wp_slimstat::now();
     $start = $now - 10 * DAY_IN_SECONDS;
     $fixture = [
@@ -93,11 +120,12 @@ try {
                 3 => wp_slimstat_db::count_records('username'),
                 5 => wp_slimstat_db::count_records('id', 'browser_type = 1'),
             ];
-            $overview = [3 => wp_slimstat_db::count_records('id', 'searchterms IS NOT NULL'), 4 => wp_slimstat_db::count_records('ip')];
-            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 3], 'overview' => [$overview, 5]] as $name => [$expected, $budget]) {
+            $overview = [0 => wp_slimstat_db::$pageviews, 3 => wp_slimstat_db::count_records('id', 'searchterms IS NOT NULL'), 4 => wp_slimstat_db::count_records('ip')];
+            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 3], 'overview' => [$overview, 4]] as $name => [$expected, $budget]) {
                 $clear();
                 $selects = [];
                 $method = 'get_' . $name . '_summary';
+                if ('overview' === $name) { wp_slimstat_db::$pageviews = 0; }
                 $actual = wp_slimstat_db::$method();
                 foreach ($expected as $index => $value) {
                     $check(number_format_i18n($value) === $actual[$index]['value'], "$ready/$label/$name metric $index differs from scalar oracle");
@@ -167,12 +195,18 @@ try {
 
     // A new request can reuse the same end second while tracking inserts arrive.
     $summaries = static function () {
+        // Every request starts with init(). Only then may the id range of an ended window be read again.
+        $selected = wp_slimstat_db::$filters_normalized;
+        if ($selected['utime']['end'] < wp_slimstat::now()) { wp_slimstat_db::init(); }
+        wp_slimstat_db::$filters_normalized = $selected;
         wp_slimstat_db::$pageviews = wp_slimstat_db::count_records();
         return [wp_slimstat_db::get_visitors_summary(), wp_slimstat_db::get_traffic_sources_summary(), wp_slimstat_db::get_overview_summary()];
     };
-    foreach ([$now, $start] as $i => $from) {
+    // Each start once while the window is open and once after its last second has passed.
+    foreach ([[$now, $now + HOUR_IN_SECONDS], [$start, $now + HOUR_IN_SECONDS], [$now, $now], [$start, $now]] as $i => [$from, $to]) {
+        while ($to === $now && wp_slimstat::now() <= $now) { usleep(50000); }
         $clear();
-        wp_slimstat_db::$filters_normalized['utime'] = ['start' => $from, 'end' => $now];
+        wp_slimstat_db::$filters_normalized['utime'] = ['start' => $from, 'end' => $to];
         wp_slimstat_db::$filters_normalized['columns'] = [];
         $before = $summaries();
         $row = ['dt' => $now, 'visit_id' => 999 + $i, 'ip' => '192.0.2.' . (98 + $i), 'browser_type' => 0,
@@ -187,6 +221,8 @@ try {
         $after = $summaries();
         $clear();
         $check($after === $summaries(), 'Live/mixed bounce numerators update when a visit stops bouncing');
+        // Keep each window small: an id range is only used when it covers less than half of the table.
+        $check(2 === $db->delete($table, ['visit_id' => $row['visit_id']]), 'Remove the live visitor again');
     }
     // The current-search metric remains live even when the report range is historical.
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 6];

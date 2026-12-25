@@ -80,6 +80,15 @@ if (false === strpos($body, 'notes IS NOT NULL')) {
         . 'an implicit rule';
 }
 
+// ── 2b. It never writes a value the column cannot hold ──────────────────────
+// WordPress clears STRICT_TRANS_TABLES, so an over-long UPDATE is cut without an error. A
+// 2048-character note from 4.8.0 lost its end this way (historical upgrade H1b, 2026-12-23).
+if (!preg_match("/CHAR_LENGTH\(\s*REPLACE\(\s*notes,\s*';',\s*'\]\['\s*\)\s*\)\s*\+\s*2\s*<=\s*%d/", $body)
+    || !preg_match('/SHOW COLUMNS FROM \{\$table\} LIKE \'notes\'/', $body)) {
+    $failures[] = 'the UPDATE does not skip notes that would outgrow the column. The brackets add '
+        . 'characters, and without strict SQL mode MySQL silently cuts the end off';
+}
+
 // ── 3. Progress survives a timeout ──────────────────────────────────────────
 if (!preg_match('/update_option\(\s*self::NOTES_CURSOR_OPTION/', $body)) {
     $failures[] = 'progress is not persisted. Without a stored cursor a timeout restarts the '
@@ -158,5 +167,5 @@ if ($failures !== []) {
     exit(1);
 }
 
-echo "PASS: notes migration bounded, resumable and correctly scoped (11 properties)\n";
+echo "PASS: notes migration bounded, resumable and correctly scoped (12 properties)\n";
 exit(0);

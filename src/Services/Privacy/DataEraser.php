@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace SlimStat\Services\Privacy;
 
 use SlimStat\Utils\Query;
+use SlimStat\Heatmap\Store;
 
 /**
  * WordPress Privacy API Data Eraser for SlimStat
@@ -11,12 +12,12 @@ use SlimStat\Utils\Query;
  * Implements GDPR Article 17 - Right to Erasure (Right to be Forgotten)
  *
  * This class erases all personal data collected by SlimStat for a given
- * email address or IP address, complying with WordPress Privacy Tools.
+ * email address through WordPress Privacy Tools. The IP helper is for verified
+ * administrator requests; WordPress itself verifies requests by email only.
  *
- * Erasure strategy:
- * - Deletes pageviews and events associated with the email
- * - Removes personal identifiers (email, username, IP) from remaining records
- * - Preserves anonymized aggregated data for statistics
+ * Email erasure deletes matching pageviews and events, including archives.
+ * The separate IP helper clears selected identity fields and retains pageviews;
+ * it does not inspect arbitrary personal content in URLs, events or labels.
  *
  * @since 5.4.0
  */
@@ -31,6 +32,9 @@ class DataEraser
 	 */
 	public static function erasePageviews($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$items_removed = false;
 		$messages = [];
@@ -45,7 +49,9 @@ class DataEraser
 
 		// Each call drains the first batch; archives may outlive every live pageview.
 		foreach ($tables as $table) {
-			$deleted = Query::delete($table)->where('email', '=', $email_address)->limit(500)->execute();
+			[$deleted, $heatmaps_done, $heatmap_messages] = self::eraseBatch($email_address, $table, $table === $tables[0] && Store::ready());
+			$done = $done && $heatmaps_done;
+			$messages = array_merge($messages, $heatmap_messages);
 			$failed = $failed || false === $deleted;
 			if ($deleted > 0) {
 				$items_removed = true;
@@ -74,6 +80,48 @@ class DataEraser
 	}
 
 	/**
+	 * Find the batch with a plain read, then lock and delete it by primary key. Without the
+	 * optional email index, a locking search would lock every row it scans and hold back
+	 * tracking until the batch ends. Rows stored after the search are found by the next call.
+	 *
+	 * A visitor can click between WordPress's separate privacy callbacks. With heatmaps, lock the
+	 * parent batch, erase its heatmap rows and labels again by those ids and delete the same parents
+	 * before releasing the locks. Pending inserts then fail their locked parent existence check.
+	 *
+	 * @return array{0: int|false, 1: bool, 2: array}
+	 */
+	private static function eraseBatch(string $email, string $table, bool $heatmaps): array
+	{
+		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared email, fixed batch limit.
+		$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500", $email));
+		$query_error = (string) $db->last_error;
+		if ('' !== $query_error) { return [false, false, []]; }
+		$batch = 'id IN (' . implode(',', array_fill(0, count($ids), '%d')) . ') AND email = %s';
+		$args = array_merge(array_map('intval', $ids), [$email]);
+		if (!$heatmaps) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+			return [$ids ? $db->query($db->prepare("DELETE FROM {$table} WHERE {$batch}", ...$args)) : 0, true, []];
+		}
+		if (false === $db->query('START TRANSACTION')) { return [false, false, []]; }
+		try {
+			if ($ids) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+				$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE {$batch} FOR UPDATE", ...$args));
+				if ('' !== (string) $db->last_error) { throw new \RuntimeException('Pageview erasure lookup failed.'); }
+			}
+			$clicks = Store::erase($email, 1, $ids);
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Internal table name, prepared ids and email.
+			$deleted = $ids ? $db->query($db->prepare("DELETE FROM {$table} WHERE {$batch}", ...$args)) : 0;
+			if (false === $deleted || false === $db->query('COMMIT')) { throw new \RuntimeException('Pageview erasure failed.'); }
+			return [$deleted, $clicks['done'], $clicks['messages']];
+		} catch (\Throwable $error) {
+			$db->query('ROLLBACK');
+			return [false, false, []];
+		}
+	}
+
+	/**
 	 * Erase event data for a user
 	 *
 	 * @param string $email_address The user's email address
@@ -82,6 +130,9 @@ class DataEraser
 	 */
 	public static function eraseEvents($email_address, $page = 1)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) {
+			return ['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true];
+		}
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
 		$items_removed = false;
@@ -138,15 +189,15 @@ class DataEraser
 	}
 
 	/**
-	 * Anonymize data by IP address
+	 * Anonymize the records stored with one full IP address.
 	 *
-	 * This is an additional eraser that handles IP-based erasure requests.
-	 * It anonymizes the IP instead of deleting the record entirely,
-	 * preserving aggregate statistics.
+	 * Not a registered WordPress eraser: those are keyed by email. An administrator runs it from
+	 * Settings, Privacy (action anonymize-ip). It clears the identifiers and keeps the pageview,
+	 * 500 rows per table and call. Rows stored with an anonymized or hashed IP cannot be matched.
 	 *
 	 * @param string $ip_address The IP address to anonymize
 	 * @param int    $page       Page number for pagination
-	 * @return array|\WP_Error WordPress Privacy API formatted erase response
+	 * @return array|\WP_Error Privacy API shaped response, plus 'count': rows anonymized by this call
 	 */
 	public static function anonymizeByIp($ip_address, $page = 1)
 	{
@@ -169,6 +220,7 @@ class DataEraser
         $items_removed = false;
         $done = true;
         $messages = [];
+        $count = 0;
         foreach ($tables as $table) {
             // Older archives may predate identity columns or store IPv4 as an integer.
             // Read the actual schema so a missing optional field cannot disable erasure.
@@ -201,10 +253,11 @@ class DataEraser
             if (false === $updated) { $failed = true; break; }
             if ($updated > 0) {
                 $items_removed = true;
+                $count += $updated;
                 \wp_slimstat::bump_data_version();
                 $messages[] = sprintf(
                     /* translators: 1: anonymized record count, 2: IP address. */
-                    __('Anonymized %1$d record(s) with IP %2$s in SlimStat.', 'wp-slimstat'),
+                    __('Cleared IP and visitor identity fields in %1$d pageview record(s) matching %2$s.', 'wp-slimstat'),
                     $updated, $ip_address
                 );
             }
@@ -216,7 +269,7 @@ class DataEraser
         if ($failed) {
             return new \WP_Error('slimstat_erasure_failed', __('SlimStat could not finish erasing the data. Please try again.', 'wp-slimstat'));
         }
-        return ['items_removed' => $items_removed, 'items_retained' => false, 'messages' => $messages, 'done' => $done];
+        return ['items_removed' => $items_removed, 'items_retained' => false, 'messages' => $messages, 'done' => $done, 'count' => $count];
 	}
 
 	/**

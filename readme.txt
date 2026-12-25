@@ -10,57 +10,37 @@ Stable tag: 6.1.5
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Self-hosted, GDPR-ready Google Analytics alternative: cookieless or server-side tracking, visitor statistics, UTM campaigns, goals and funnels.
+Self-hosted analytics with privacy controls, cookieless tracking, visitor statistics, campaigns, goals and funnels.
 
 == Description ==
-SlimStat Analytics is the real-time WordPress analytics plugin that keeps every visitor on your own server. Most analytics tools quietly hand your audience to someone else's cloud. SlimStat doesn't. Every pageview, click and visitor lands in your WordPress database and stays there: yours to read the moment it happens, yours to purge whenever you like, never shipped off to Google or anyone else.
+SlimStat Analytics helps you understand your WordPress traffic without sending visitor analytics to a hosted reporting service. Pageviews and interactions stay in your WordPress database. You control consent, identifiers, access and retention.
 
-**SlimStat 6** turns that data into answers. A **WooCommerce revenue dashboard** puts net sales, orders and top products right beside your traffic. **Heatmaps** show which pages and buttons people actually click. **Channels and UTM Campaigns** tell you whether a visit came from search, social, email, paid ads or an AI assistant, and which campaign earned it. Set a **goal** and watch it convert, or chain steps into a **funnel** and see exactly where people slip away. And it is all **faster**: SlimStat 6 reads half as many database rows for its charts and writes far less on every pageview, so your site stays quick while you learn more.
+= What you can do with Free =
 
-**New in SlimStat 6.1:** **Copy Prompt** turns any report into a ready-to-paste prompt for ChatGPT, Claude or any AI assistant, unlimited in the free plugin. Click a country on the Audience Location map to follow it down to its cities. SlimStat → Videos brings video tutorials, loaded only when you ask. With SlimStat Pro, **AI Analysis** writes the findings for you right inside SlimStat.
+* **Understand your audience:** real-time visits, referrers, countries, devices, returning visitors and a searchable access log.
+* **Find traffic that converts:** channels, UTM campaigns and one conversion goal. Build campaign links inside the report.
+* **See where people click:** page-level click counts, device breakdowns and the five most-clicked links and buttons.
+* **Measure your store:** WooCommerce net sales, period comparisons and compact revenue-driver reports. Enable Ecommerce when needed; WooCommerce 8.3+ and HPOS are supported.
+* **Share and explore reports:** CSV downloads, shortcodes and a Shortcode Playground. Copy Prompt prepares report context for an AI assistant you choose; nothing is sent by copying it.
+* **Control privacy:** consent integration, a built-in banner, IP protection, cookie controls, Do Not Track, Global Privacy Control, report masking, retention and personal-data requests. These controls are included in Free.
+* **Fit your site:** client-side tracking for cached pages or server-side tracking for requests that reach WordPress, plus filters for team members, bots and other traffic you exclude.
 
-Best of all, privacy isn't a setting you have to hunt for. Anonymized IPs, Do Not Track, a consent banner and scheduled data cleanup are GDPR-ready from the first activation. Thousands of WordPress sites already trust SlimStat to keep their analytics honest, fast and entirely their own.
-
-See SlimStat 6 in action:
+See SlimStat in action:
 
 https://www.youtube.com/watch?v=cW3xr-0bMMc
 
-= Main Features =
-* **Real-time analytics** — Your site's pulse, live. Watch each visit land the instant it happens: the page, the spot on the map, the search or link that sent them, how quickly your server replied, human or bot. No sampling, no 24-hour delay.
-* **WooCommerce revenue dashboard** — Net sales, orders, period comparisons, top products and where your buyers came from, in one page next to your traffic. Switch it on when you're ready; order sync runs quietly in the background and supports HPOS. WooCommerce 8.3+ required.
-* **Heatmaps** — See which pages get clicked, how often, on which devices, and the five most clicked links and buttons on each page. SlimStat Pro paints full click and scroll heatmaps over your live pages.
-* **Channels and UTM campaigns** — Know where every visit really came from: search, social, email, paid, AI assistants and crawlers, or a campaign you tagged. Build and copy campaign links straight from the report.
-* **Copy Prompt for AI** — Turn any report into a ready-to-paste prompt for ChatGPT, Claude, Grok or any AI assistant: its rows, period and filters, copied to your clipboard and nowhere else. Unlimited in the free plugin; SlimStat Pro's AI Analysis reads the report for you inside SlimStat.
-* **Goals & funnels** — Turn raw traffic into answers. Define a goal (a WooCommerce sale, a signup, a key pageview) and see uniques, totals and conversion rate. Chain steps into a funnel to spot exactly where visitors drop off. One goal is free; up to five goals and full funnels unlock with Pro.
-* **Built for performance** — A light tracker that writes far less per pageview, charts that read half as many database rows, and a choice of client-side tracking for cached sites or server-side to catch every request.
-* **Complete access log** — Every visit in one searchable table. Drill into the full history and break it down by date, country, browser, OS, referrer, search term or content type to answer the questions the summary charts can't.
-* **Outbound links & downloads** — See which external links and files actually earn clicks, so you know what sends traffic off your site and which partnerships pull their weight.
-* **Know your visitors** — Go past pageviews to the people behind them: returning readers, logged-in users, and a full audience breakdown by country, language, browser, OS and screen size. (Pro's User Overview adds per-visitor journeys, time on site and Gravatars.)
-* **Your data, your server** — No third-party cloud, no Google looking over your shoulder. Every byte lives in your WordPress database, and one-way IP hashing lets you count unique visitors without ever storing who they are.
-* **GDPR, sorted** — Anonymize or hash IPs, honor Do Not Track, auto-purge old records on a schedule, and drop in a translatable consent banner that snaps straight into the WP Consent API (WPML and Polylang welcome). Compliance by design, not an afterthought.
-* **Geolocation & world map** — Put a city and country to every visitor, plus their browser and operating system, powered by [MaxMind](https://www.maxmind.com/) and [Browscap](https://browscap.org). Watch your audience light up across the globe, even from your phone, and click a country to follow it down to its top cities (map by [jsVectorMap](https://github.com/themustafaomar/jsvectormap)).
-* **Shortcodes & Shortcode Playground** — Drop any report, live counter or Ecommerce KPI into a post, page or widget. Browse, preview with your own data and copy the shortcode under SlimStat → Shortcodes.
-* **Admin bar stats** — Keep an eye on the numbers without leaving your work. Online visitors, pageviews and top pages sit one glance away in the WordPress admin bar, on every screen.
-* **Make every report yours** — Rearrange, add or hide widgets across Real-Time, Overview, Audience, Site Analysis and Traffic Sources until each screen shows exactly what you care about.
-* **Filters** — Decide who counts. Skip your own team, known bots, whole IP ranges, admin pages or entire countries so your stats reflect real visitors, not noise.
-* **Export & email** — Download your reports as CSV files, or get the numbers that matter in your inbox each morning (email reports and Excel export via Pro).
-* **Cache-friendly** — Plays nicely with W3 Total Cache, WP Super Cache, Cloudflare and most caching plugins.
+= When Pro is useful =
 
-= Pro Pack Features =
-Love the free plugin? [SlimStat Pro](https://wp-slimstat.com/) is for sites that live by their numbers. It adds the heavier tools without changing a thing about how SlimStat respects your data:
+Keep Free for everyday traffic, privacy controls and a first conversion goal. [SlimStat Pro](https://wp-slimstat.com/pricing/) adds tools for deeper analysis and repeat reporting:
 
-* **AI Analysis** — Ask for plain-language findings on any report you can view, including Ecommerce views and page heatmaps, through an AI provider connected in WordPress 7.0 or newer. Visitor identifiers, URLs and free-text labels are never sent, results stay in a private, searchable library, and provider charges may apply.
-* **City-level insights** — The country-to-city drilldown lists every city, not just the top one.
-* **Heatmaps that show you what to fix** — Click and scroll heatmaps on a phone, tablet or desktop preview, with plain-language insights on dead clicks, rage clicks and scroll drop-off, and an overlay painted right over your live pages.
-* **WooCommerce, deeper** — Campaigns, landing pages, devices, guest and account buyers, coupons and product refunds added to the revenue dashboard, plus filtered CSV export.
-* **Email reports** — Wake up to the numbers that matter. Schedule the reports you care about, including store revenue and heatmap insights, and have them land in your inbox as clean HTML tables or CSV.
-* **More goals & funnels** — Up to five conversion goals and three full funnels, with ready-made templates for WooCommerce checkout, signups and content engagement.
-* **User overview** — Follow individual registered users: what they viewed, how long they stayed and how fast your server answered, with Gravatars to put a face to the visit.
-* **Extended overview** — Add your own columns to the User Overview report and export file, so it tracks exactly what your site cares about.
-* **Network analytics** — Run reports and settings across an entire multisite network from one place.
-* **MaxMind integration** — Connect MaxMind's geolocation API for richer, more precise detail on where your visitors come from.
-* **Custom database** — Store all your analytics in a separate, external database to keep your main WordPress DB lean.
-* **Export to Excel** — Download any report as a ready-to-share Excel file.
+* **Find page friction:** visual click and scroll heatmaps for desktop, tablet and phone, with dead-click and rage-click insights.
+* **Follow conversion paths:** up to five goals and three funnels; identify the step where visitors drop off.
+* **Save reporting time:** schedule selected reports as email tables or CSV attachments, or export to Excel.
+* **Understand store performance:** add order and conversion metrics, detailed breakdowns, group comparisons, historical currency conversion, saved views, report boxes and customer cohorts.
+* **Explore further:** all cities in country drilldowns, registered-user journeys, network-wide reports and an external analytics database.
+* **Use AI when you choose:** request findings inside SlimStat through a provider connected in WordPress 7.0+. Visitor identifiers, URLs and free-text labels are excluded from outbound context. Provider charges may apply.
+
+Pro uses the same privacy controls. Upgrading keeps saved settings and history; it does not establish a legal basis or grant visitor consent. Optional email, AI and external storage have additional data flows described below and in the Pro readme.
 
 = Requirements =
 * WordPress 5.6+
@@ -69,6 +49,16 @@ Love the free plugin? [SlimStat Pro](https://wp-slimstat.com/) is for sites that
 * At least 5 MB of free web space (240 MB if you plan on using the external libraries for geolocation and browser detection)
 * At least 10 MB of free DB space
 * At least 32 Mb of free PHP memory for the tracker (peak memory usage)
+
+= Privacy setup for new and existing sites =
+
+Go to SlimStat > Settings > Privacy & GDPR. The summary describes saved settings, not a scan of stored personal data or a legal approval. New installs use reduced collection; updates keep your choices and existing history.
+
+If all analytics must wait for consent, turn on Require visitor consent and Wait for consent before any analytics, then select a working consent source. This includes cookieless counts and Pro activity. A missing source stops all counting in this mode. The option is off until you choose it; the reduced-collection preset does not turn it on. Without it, limited counts may continue before consent or after decline. Cookieless analytics, truncated IPs and daily hashes are not automatically exempt from consent requirements.
+
+Test your banner in a private window before choosing, after Decline, after Accept and after withdrawing. Repeat with page caching enabled. Clear cached pages and tracker assets after updating; already-open pages need a reload. WP Consent API needs a banner that sends statistics decisions.
+
+Choose live and archive retention separately; archiving is not deletion. Shortening retention can erase older records during cleanup. Masking only changes report visibility, and turning collection off does not erase history. Use WordPress privacy tools for email-linked data and the Privacy tab for an IP request after verifying the requester. Review backups, downloaded reports, Pro email recipients and external providers separately. The Privacy tab includes a setup guide and links to the WordPress privacy policy guide.
 
 == Installation ==
 1. In your WordPress admin, go to Plugins > Add New
@@ -83,8 +73,8 @@ Love the free plugin? [SlimStat Pro](https://wp-slimstat.com/) is for sites that
 * **Optional video tutorials:** SlimStat → Videos lists tutorials published on wp-slimstat.com, our website. Nothing is requested until you choose **Show videos**, or turn on the new-video marker, on that screen. Your browser then downloads the list (https://wp-slimstat.com/videos/videos.json) and its thumbnails directly from wp-slimstat.com, with no referrer and no analytics or account data, and the list request without cookies; your WordPress server sends nothing. Like any web request, this shows wp-slimstat.com your IP address and browser, and the list request also names this site's address (the browser's standard Origin header). Show videos also turns the marker on, and it can be turned off on the same screen. With the marker on, your browser checks the list at most once a day. Your choices are kept in your browser only, and videos play on wp-slimstat.com in a new tab. See the [wp-slimstat.com privacy policy](https://wp-slimstat.com/privacy-policy/).
 * **SlimStat Pro license check:** Only when SlimStat Pro is active and a license key is saved, SlimStat asks the license server (https://my.wp-slimstat.com) through SlimStat Pro whether the license is valid for this site: about every 12 hours, and at once when an administrator saves License settings. It sends the license key and this site's domain, never analytics data. Without SlimStat Pro, nothing is sent. See the [wp-slimstat.com privacy policy](https://wp-slimstat.com/privacy-policy/).
 * **Your stats survive uninstalling.** Deleting Slimstat Analytics keeps every visit, setting and table in your database, so reinstalling picks up exactly where you left off.
-* If you *want* the data gone — decommissioning a site, or honouring a data-erasure request — turn on **Settings → Maintenance → "Delete Data on Uninstall"** *before* deleting the plugin, then delete it. That is the only one-step option that removes **everything**, archive tables included. Deleting the plugin on its own will not clear the database.
-* **Delete Records** (Settings → Maintenance) clears your live records but **not** the archived ones in `wp_slim_stats_archive` / `wp_slim_events_archive`, which still count as retained data under GDPR. If you are handling an erasure request and want to keep the plugin installed, clear the records *and* empty those archive tables.
+* To decommission a site and remove all SlimStat data, turn on **Settings → Data & maintenance → "Delete data on uninstall"** before deleting the plugin. This includes archives and affects every visitor; it is not the normal process for one person's privacy request. Deleting the plugin with this setting off keeps the database.
+* **Delete Active Records** (Settings → Data & maintenance) clears live pageviews and events, not archives or Ecommerce order summaries. For one person's email-linked data, use WordPress **Tools → Export Personal Data / Erase Personal Data**; a WordPress account is not required. The Privacy tab's IP tool clears selected identity fields on matching pageviews but does not erase every possible personal value. Do not delete all visitors' history to handle one person's request.
 * Slimstat's browser-detection cache (in `wp-content/uploads/wp-slimstat`) is always removed on uninstall — it is a rebuildable cache, not your analytics. The geolocation database there is removed only if you opted into full deletion, because some hosts require it to be uploaded by hand.
 
 = Report Bugs =
@@ -92,13 +82,23 @@ Found a bug, or want to suggest a feature? Please [open an issue](https://github
 
 For security vulnerabilities, please report them through the [Patchstack Vulnerability Disclosure Program](https://patchstack.com/database/wordpress/plugin/wp-slimstat/vdp). The Patchstack team will validate, triage, and handle any security issues.
 
+== Privacy and external services ==
+
+Tracking cookies and browser fingerprints are collected only when identifying analytics is allowed by the selected consent settings. FingerprintJS monitoring is disabled. The built-in banner provides Privacy settings to change a choice, and the `[slimstat_privacy_settings]` shortcode can place the same control elsewhere. Existing consent preferences use a one-year cookie. Anonymous counts use daily protected IP identifiers; these are not a guarantee of legal anonymization.
+
+After installing the privacy update, clear full-page and CDN caches so visitors receive the current tracker. Pageview tokens now have a separate signature from visit cookies. Pages already open with an old token stop follow-up tracking until navigation; their recorded pageviews remain unchanged and are not replayed. Existing visit cookies remain valid.
+
+Geolocation database downloads can contact DB-IP through jsDelivr or MaxMind. Browscap updates download browser-detection data from GitHub. Enabled news/notification and add-on listings contact SlimStat services, and some requests include the site URL. These maintenance requests do not upload visitor analytics. Default local database geolocation does not make a remote request for each visitor. Review optional Pro email, AI, external database and geolocation features separately.
+
+The Mask personal data setting hides visitor identity from report viewers without administrator settings permission, including CSV exports and scheduled reports. It is enabled on new installations; existing installations keep their saved report access. Identity and raw URL filters are unavailable to masked viewers, so counts cannot reveal hidden URL values. Overall aggregate counts and saved goal definitions are unchanged. Report avatars are off by default. A developer can explicitly enable WordPress avatars using the `slimstat_report_avatars` filter; the selected avatar provider may then receive viewer requests and email hashes. WordPress privacy export/erasure can locate records linked to a verified email address. Anonymous records cannot be located by an email address that was never collected. Archive retention is configured separately from live-data retention; upgrading preserves existing settings and archives until the administrator chooses their lifetime.
+
 == Frequently Asked Questions ==
 
 = Where is my analytics data stored? =
-In your own WordPress database, full stop. Core tracking makes no external calls, so your numbers never go to Google, to us, or to any third-party cloud.
+Core analytics is stored in your WordPress database. FingerprintJS monitoring is disabled. Optional services and Pro features have separate data flows, listed below and in the Pro readme.
 
 = Is SlimStat a good alternative to Google Analytics or Jetpack Stats? =
-Yes, if you care about ownership and timing. Your data never leaves your server, there is no sampling and no 24-hour delay, and you decide how long to keep it. You see visits the moment they happen, with the depth you'd expect from a hosted service.
+Yes, if you care about ownership and timing. Core analytics is self-hosted, with no reporting delay, and you choose how long to keep it. You see visits the moment they happen, with the depth you'd expect from a hosted service.
 
 = Does SlimStat work with WooCommerce? =
 Yes. SlimStat 6 adds a WooCommerce revenue dashboard with net sales, orders, period comparisons, top products and where your buyers came from, all next to your traffic reports. Switch it on in the Ecommerce page; order sync runs in small background jobs and supports HPOS. WooCommerce 8.3 or newer is required.
@@ -137,11 +137,11 @@ Use the URLs in your site's rendered tracker settings, including any site subdir
 
 Apply exclusions before purging cached tracking responses. Then check that an ordinary frontend page still gets a cache HIT and that tracking returns a pageview ID instead of HTML, including when bypass is the only available transport. Plugin no-store headers cannot fix a response already served by an earlier cache. Purge outdated tracker assets when updating; a query parameter alone may not bypass caches configured to ignore it. Compatibility depends on the cache version and configuration.
 
-= Is it really GDPR-ready out of the box? =
-Yes. IP anonymization and hashing, Do Not Track, a translatable consent banner, WP Consent API integration and scheduled data purging are all built in, no extra plugins required.
+= How do I configure analytics privacy? =
+New installations protect IP addresses and do not set analytics cookies or create browser fingerprints before consent. Select a consent integration before enabling identifying analytics. Review the settings and suggested privacy-policy text for your use case; the plugin cannot determine your legal obligations. Existing settings and archives are preserved on upgrade. Use Archive retention under Settings → Privacy & GDPR to set an expiration period for archived records.
 
 = Can SlimStat track without cookies? =
-Yes. Turn off **Set tracking cookie** and turn on **Hash IP addresses** under Settings → Tracker, and SlimStat counts unique visitors with a daily one-way hash instead of a cookie. Prefer server-side tracking? Set **Tracking mode** to Server under Settings → General to record every visit without JavaScript (best on sites without page caching).
+Yes. Turn off **Use cookies to recognize returning visitors** and turn on **Hash IP addresses** under Settings → Privacy & GDPR, and SlimStat counts unique visitors with a daily one-way hash instead of a cookie. Prefer server-side tracking? Set **Tracking mode** to Server under Settings → Tracking to record every visit without JavaScript (best on sites without page caching).
 
 = Is it safe to update to SlimStat 6? =
 Yes, and we designed the update to be boring in the best way. Your settings and data carry over. The database steps only add columns and indexes, remove no rows, and run only when you click them on the new Migration screen. Older versions keep working on the updated tables if you ever go back. As with any major release, back up your database first.
@@ -183,6 +183,32 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 
 == Changelog ==
+
+= 6.1.6 - Unreleased =
+
+**New**
+
+* WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Countries, customer types and categories load when you open More reports. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
+* Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
+
+**Improved**
+
+* Settings are grouped by goal, with an Advanced tab, search and an unsaved-changes bar. Every saved setting keeps its value and old links still work. Notices are quieter, and reworded labels show in English until translations update.
+* Reports on large sites read only the rows of the chosen dates, and Dashboard widgets need one query fewer.
+* Fewer database writes: spam checks no longer write to the options table for each new visitor, and an optional Migration step removes two pageview indexes that newer ones already cover.
+* Personal data erasure no longer holds up tracking. An optional Migration step adds an email index that makes export and erasure faster on large sites; nothing is required after updating.
+* Updating from 4.8.4 or older no longer deletes the old browser plugins column, and an interrupted database upgrade continues with the steps that are left.
+* New installations use privacy-focused defaults: Global Privacy Control is honored alongside Do Not Track and report avatars are off. Existing settings are kept.
+
+**Fixed**
+
+* Consent withdrawal removes the tracking cookie even when a banner reloads a cached page right away.
+* Charts keep every view across database time zone and daylight-saving changes, and hourly charts line up when a period starts or ends partway through an hour.
+* Background requests such as missing assets and Store API calls no longer count as Server-mode pageviews or appear in order journeys. ([#469](https://github.com/wp-slimstat/wp-slimstat/issues/469), [#470](https://github.com/wp-slimstat/wp-slimstat/issues/470))
+
+**Security**
+
+* Report viewers with masked personal data can no longer reveal hidden values through filters. Consent now gates visitor identifiers, fingerprints and queued events on every request, and privacy exports and erasure cover more stored data, including heatmap labels.
 
 = 6.1.5 - 2026-12-17 =
 

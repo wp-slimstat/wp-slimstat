@@ -491,6 +491,11 @@ function slimstat_uninstall($_wpdb = '')
     // 3.x-era per-blog naming scheme. Both lists come from Schema, so this file holds no table
     // name of its own. It held three after the first pass at C16, in a second hardcoded loop
     // the gate could not see, which is the whole defect reappearing at half size.
+    foreach (SlimStat\Schema\Schema::storageTables($_wpdb, $GLOBALS['wpdb']->prefix) as $slimstat_table) {
+        $_wpdb->query(sprintf('DROP TABLE IF EXISTS %s', $slimstat_table));
+    }
+    delete_option('slimstat_storage_operation');
+
     $slimstat_drop = array_merge(
         SlimStat\Schema\Schema::tables(),
         SlimStat\Schema\Schema::legacyTables('prefix')

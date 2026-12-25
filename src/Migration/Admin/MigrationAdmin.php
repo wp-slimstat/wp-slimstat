@@ -232,6 +232,7 @@ class MigrationAdmin
         $counter_initialized = VisitIdGenerator::isInitialized();
         $stored_settings = is_network_admin() ? get_site_option('slimstat_options', []) : get_option('slimstat_options', []);
         $upgrade_pending = ($stored_settings['version'] ?? '') !== SLIMSTAT_ANALYTICS_VERSION;
+        $upgrade_wait_seconds = wp_slimstat_admin::schema_lock_wait();
 
 		// Nothing owed AND nothing offered — only then is there no page to show. Testing the
 		// required set alone redirected the admin away from the one screen an optional
@@ -278,6 +279,7 @@ class MigrationAdmin
 		$analytics_myisam = $has_required_migrations && (bool) array_filter(['slim_stats', 'slim_events'], static function (string $table) use ($db): bool {
 			return 0 === strcasecmp(Schema::tableEngine($db, $GLOBALS['wpdb']->prefix . $table), 'MyISAM');
 		});
+		$manual_required_repairs = $has_required_migrations ? $this->manager->getRequiredRepairGuidance($db, $GLOBALS['wpdb']->prefix) : [];
 
 		include plugin_dir_path(__FILE__) . '/../../view/migration-page.php';
 	}
@@ -383,6 +385,10 @@ class MigrationAdmin
 							$remaining = $migration->shouldRun();
 							if ($migration instanceof RepairLegacyColumnWidths && '' !== $migration->getFailureMessage()) {
 								$message = $migration->getFailureMessage();
+							}
+							if (!$ok && !$migration->isOptional() && '' === $this->manager->getRunRefusal()
+								&& $this->manager->getRequiredRepairGuidance($analytics, $GLOBALS['wpdb']->prefix)) {
+								$message = __('This step cannot run online on this table type. No data was changed. Reload this page and follow "If a required step cannot run online".', 'wp-slimstat');
 							}
 							break;
 						}

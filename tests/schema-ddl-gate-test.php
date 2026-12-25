@@ -7,7 +7,7 @@
  * path had no capability check anywhere on it: `wp-slimstat.php` gates only on
  * `is_user_logged_in()`, and `wp_slimstat_admin::init()` gates on nothing. So a
  * SUBSCRIBER opening /wp-admin/profile.php, or any Heartbeat tick, or any autosave,
- * could trigger the whole schema upgrade — `DROP COLUMN plugins`, four full-rebuild
+ * could trigger the whole schema upgrade — four full-rebuild
  * `ADD COLUMN`s, up to nine index builds, and a full-table UPDATE.
  *
  * It also had no mutual exclusion, and the version stamp is the LAST statement of the
@@ -67,7 +67,7 @@ if ('' === $guard) {
 if ('' !== $guard && !preg_match("/current_user_can\(\s*'manage_options'\s*\)/", $guard)) {
     $failures[] = "the DDL gate does not require 'manage_options'. admin_init fires on "
         . 'admin-ajax.php, so without it a subscriber loading their profile page triggers '
-        . 'DROP COLUMN, four table rebuilds and a full-table UPDATE';
+        . 'four table rebuilds, index builds and a full-table UPDATE';
 }
 
 // ── 2. Request type ─────────────────────────────────────────────────────────

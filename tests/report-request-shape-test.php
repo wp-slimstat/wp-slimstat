@@ -1,6 +1,7 @@
 <?php
 // Execute the real shared request parser; isolate date normalization and SQL reads.
 require __DIR__ . '/lib/source-scan.php';
+require dirname(__DIR__) . '/src/Ecommerce/Report.php';
 class wp_slimstat { public static function now() { return 1767227400; } public static $settings = ['geolocation_country' => 'off', 'restrict_authors_view' => 'on']; }
 function __($text, $domain) { return $text; }
 function apply_filters($hook, $value) { return $value; }
@@ -12,6 +13,7 @@ function absint($value) { return abs((int) $value); }
 $body = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/admin/view/wp-slimstat-db.php'), 'init');
 eval('class wp_slimstat_db {
  public static $columns_names, $operator_names, $all_columns_names, $filters_normalized, $pageviews;
+ private static $window_ids = [];
  public static function init_filters($raw) { return $raw; }
  public static $queries = []; public static function count_records(...$args) { self::$queries[] = $args; return 7; }
  public static function count_records_having(...$args) { return 1; }

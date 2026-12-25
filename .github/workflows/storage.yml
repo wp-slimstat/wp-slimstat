@@ -1,0 +1,47 @@
+name: Pageview storage benchmark
+on:
+  workflow_dispatch:
+    inputs:
+      rows:
+        type: choice
+        description: Synthetic pageviews with 30 events per 100 pageviews
+        options: ['100000', '1000000', '1500000', '2000000', '5000000']
+        required: true
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['mysql:5.7.44', 'mysql:8.0.46', 'mysql:8.4.7', 'mariadb:10.11.14', 'mariadb:11.4.8']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Compare layouts and verify checksums
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+          ROWS: ${{ inputs.rows }}
+        run: python3 tests/perf/storage.py "$ENGINE" "$ROWS" | tee storage.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: storage-${{ strategy.job-index }}-${{ inputs.rows }}
+          path: storage.jsonl
+  compact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify compact file allocation and content on MySQL 8
+        shell: bash
+        env:
+          ROWS: ${{ inputs.rows }}
+        run: python3 tests/perf/storage.py mysql:8.0.46 "$ROWS" --compact | tee compact.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: compact-mysql8-${{ inputs.rows }}
+          path: compact.jsonl

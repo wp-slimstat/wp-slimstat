@@ -7,6 +7,14 @@ use SlimStat\Utils\Query;
 
 class Utils
 {
+	/** Shared PHP/SQL pattern: request paths only, plus the explicit REST query route. */
+	public const NON_PAGE_RESOURCE_REGEX = '^[^?#]*[.](avif|bmp|css|eot|gif|ico|jpe?g|js|mjs|map|mp3|mp4|ogg|ogv|otf|pdf|png|svg|ttf|wav|webm|webp|woff2?|zip)([?#]|$)|^([^?#]*/)?(undefined)?wc/store/v[0-9]+(/|[?#]|$)|[?&]rest_route=/wc/store/v[0-9]+(/|&|$)';
+
+	public static function isNonPageResource(string $resource): bool
+	{
+		return 1 === preg_match('~' . self::NON_PAGE_RESOURCE_REGEX . '~i', rawurldecode($resource));
+	}
+
 	/**
 	 * How often an unchanged diagnostic refreshes its stored timestamp, in seconds.
 	 *
@@ -206,11 +214,24 @@ class Utils
 	 */
 	public static function recordErrorDetail(string $detail): void
 	{
-		$detail = \sanitize_text_field($detail);
+		// Database messages can embed visitor values; persist only a fixed diagnostic code.
+		$codes = ['duplicate_key', 'constraint_failed', 'missing_column', 'missing_table', 'value_too_long', 'deadlock', 'timeout', 'no_row_stored', 'write_failed'];
+		$code = in_array($detail, $codes, true) ? $detail : 'write_failed';
+		foreach (['duplicate' => 'duplicate_key', 'foreign key' => 'constraint_failed', 'unknown column' => 'missing_column', 'doesn\'t exist' => 'missing_table', 'data too long' => 'value_too_long', 'deadlock' => 'deadlock', 'timeout' => 'timeout', 'insert stored no row' => 'no_row_stored'] as $needle => $category) {
+			if (false !== stripos($detail, $needle)) { $code = $category; break; }
+		}
+		$detail = $code;
 
 		if ($detail !== (string) \get_option('slimstat_tracker_error_detail', '')) {
 			\wp_slimstat::update_option('slimstat_tracker_error_detail', $detail, self::DIAGNOSTIC_AUTOLOAD);
 		}
+	}
+
+	/** Remove diagnostic values persisted by older releases on the next admin visit. */
+	public static function sanitizeStoredErrorDetail(): void
+	{
+		$detail = (string) \get_option('slimstat_tracker_error_detail', '');
+		if ('' !== $detail) { self::recordErrorDetail($detail); }
 	}
 
 	/**
@@ -666,25 +687,12 @@ class Utils
 			$content_info['content_type'] = 'singular';
 		} elseif (is_post_type_archive()) {
 			$content_info['content_type'] = 'post_type_archive';
-		} elseif (is_tag()) {
-			$content_info['content_type'] = 'tag';
-			$list_tags                    = get_the_tags();
-			if (is_array($list_tags)) {
-				$tag_info = array_pop($list_tags);
-				if (!empty($tag_info)) {
-					$content_info['category'] = $tag_info->term_id;
-				}
-			}
-		} elseif (is_tax()) {
-			$content_info['content_type'] = 'taxonomy';
-		} elseif (is_category()) {
-			$content_info['content_type'] = 'category';
-			$list_categories              = get_the_category();
-			if (is_array($list_categories)) {
-				$cat_info = array_pop($list_categories);
-				if (!empty($cat_info)) {
-					$content_info['category'] = $cat_info->term_id;
-				}
+		} elseif (is_tag() || is_tax() || is_category()) {
+			$term = get_queried_object();
+			$content_info['content_type'] = is_tag() ? 'tag' : (is_category() ? 'category' : 'taxonomy');
+			if (is_object($term) && isset($term->term_id, $term->taxonomy)) {
+				$content_info['category'] = (string) (int) $term->term_id;
+				if ('taxonomy' === $content_info['content_type']) { $content_info['content_type'] .= ':' . $term->taxonomy; }
 			}
 		} elseif (is_date()) {
 			$content_info['content_type'] = 'date';
@@ -751,7 +759,7 @@ class Utils
 				$isAnonymousTracking = ('on' === (\wp_slimstat::$settings['anonymous_tracking'] ?? 'off'));
 				$piiAllowed = Consent::piiAllowed();
 
-				if ($piiAllowed || $isAnonymousTracking) {
+				if ($piiAllowed) {
 					// Guard against array injection (e.g. fh[]=...) from untrusted input
 					$rawFh = is_scalar($dataJs['fh']) ? (string) $dataJs['fh'] : '';
 					$fingerprint = preg_replace('/[^a-zA-Z0-9\-_]/', '', $rawFh);

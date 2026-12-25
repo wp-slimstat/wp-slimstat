@@ -74,7 +74,7 @@ class wp_slimstat_admin
     public static function enqueue_notification_assets(): void
     {
         // Enqueue notification assets if notifications are enabled
-        if (wp_slimstat::$settings['display_notifications'] == 'on') {
+        if (wp_slimstat::$settings['display_notifications'] == 'on' && current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')) {
             wp_enqueue_style('slimstat_notifications', plugins_url('/admin/assets/css/notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('slimstat_header_notifications', plugins_url('/admin/assets/css/header-notifications.css', __DIR__), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_script('slimstat_notifications', plugins_url('/admin/assets/js/notifications.js', __DIR__), ['jquery'], SLIMSTAT_ANALYTICS_VERSION, false);
@@ -454,11 +454,10 @@ class wp_slimstat_admin
         // 'daily', …) — i.e. to whenever the plugin was activated — so it fired at an
         // arbitrary hour, by which point the day's salt already existed and the run was a
         // no-op. The salt is minted on demand instead, under a compare-and-swap, by the
-        // first hash or maintenance request of each UTC day (IPHashProvider::generateDailySalt()).
+        // first request that needs a hash each UTC day (IPHashProvider::generateDailySalt()).
         //
         // Not re-anchored to midnight: WP-Cron is request-triggered, so "due at 00:00 UTC"
-        // means "runs inside the first request after 00:00 UTC" — the same request that
-        // already mints. The name is the actual hazard: it promises a rotation the code no
+        // need not coincide with the first hash. The name promises a rotation the code no
         // longer performs, so whoever makes it rotate again would re-deliver the
         // split-population bug from a scheduler, mid-day.
         if (wp_next_scheduled('wp_slimstat_generate_daily_salt')) {
@@ -818,6 +817,9 @@ class wp_slimstat_admin
         // — deleting a subsite would leave its analytics behind forever, on the one code path
         // where nobody looks afterwards. Schema::tables() is already in FK-safe order (children
         // first), which core preserves when it issues the DROPs.
+        foreach (Schema::storageTables($GLOBALS['wpdb'], $GLOBALS['wpdb']->prefix) as $table) {
+            $_tables[$table] = $table;
+        }
         foreach (Schema::tables() as $suffix) {
             $_tables[$suffix] = $GLOBALS['wpdb']->prefix . $suffix;
         }
@@ -1213,7 +1215,7 @@ class wp_slimstat_admin
      * nothing else on the path checked a capability — wp-slimstat.php gates only on
      * is_user_logged_in(), and wp_slimstat_admin::init() on nothing. So a subscriber
      * opening /wp-admin/profile.php, a Heartbeat tick or an autosave could trigger
-     * DROP COLUMN, four table rebuilds, up to nine index builds and a full-table UPDATE.
+     * ADD COLUMN, four table rebuilds, up to nine index builds and a full-table UPDATE.
      *
      * Cron and REST are excluded for a different reason than capability: they are
      * background and third-party surfaces where nobody sees the outcome, and the
@@ -1322,6 +1324,14 @@ class wp_slimstat_admin
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
+    /** Seconds until claim_schema_lock() accepts a new attempt; 0 when no upgrade holds the lock. */
+    public static function schema_lock_wait(): int
+    {
+        $held = (int) get_option(self::SCHEMA_LOCK_OPTION, 0);
+
+        return $held > 0 ? max(0, self::SCHEMA_LOCK_STALE_AFTER - (time() - $held)) : 0;
+    }
+
     /**
      * Convert pre-4.8.8 semicolon-separated `notes` to the bracketed `[k:v]` form.
      *
@@ -1379,6 +1389,11 @@ class wp_slimstat_admin
             }
         }
 
+        // The brackets make the value longer and WordPress turns strict SQL mode off, so a note that
+        // no longer fits would lose its end without an error. Such a row keeps its original text.
+        $type  = (string) $my_wpdb->get_var("SHOW COLUMNS FROM {$table} LIKE 'notes'", 1);
+        $width = preg_match('/^(?:var)?char\((\d+)\)/i', $type, $match) ? (int) $match[1] : PHP_INT_MAX;
+
         while ($cursor < $ceiling) {
             // Walk ROWS, not id space. `id` is sparse after years of purges — measured
             // on the reference table, MAX(id) is 19,125,340 against 443,535 rows, a 43x
@@ -1401,9 +1416,11 @@ class wp_slimstat_admin
             $result = $my_wpdb->query($my_wpdb->prepare(
                 "UPDATE {$table} SET notes = CONCAT( '[', REPLACE( notes, ';', '][' ), ']' )
                   WHERE id > %d AND id <= %d
-                    AND notes IS NOT NULL AND notes <> '' AND notes NOT LIKE '[%%'",
+                    AND notes IS NOT NULL AND notes <> '' AND notes NOT LIKE '[%%'
+                    AND CHAR_LENGTH( REPLACE( notes, ';', '][' ) ) + 2 <= %d",
                 $cursor,
-                $upper
+                $upper,
+                $width
             ));
 
             if (false === $result) {
@@ -1444,49 +1461,24 @@ class wp_slimstat_admin
             return false;
         }
 
-        // --- Updates for version 4.8.2 ---
-        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.2', '<')) {
-            // Add new email column to database.
-            //
-            // The width comes from the manifest, and it did not used to: this block declared
-            // VARCHAR(255) while Schema declares VARCHAR(256), so an install upgraded from below
-            // 4.8.2 and a fresh one had differently shaped `slim_stats` — C39's finding, on a
-            // column instead of an index, and invisible to the gate because the gate knew every
-            // DDL keyword except ADD COLUMN. See Schema::addColumnSql().
-            // Written out rather than looped, and that is the point rather than an oversight:
-            // the gate resolves each (table, column) pair against the loaded manifest, and it can
-            // only do that for LITERAL arguments. A loop over `$suffix` is tidier source and
-            // statically unreadable — which is precisely how a column nobody declared got added.
-            $prefix = $GLOBALS['wpdb']->prefix;
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'email', $prefix, 'username'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'email', $prefix, 'username'));
-        }
-
-        // --- END: Updates for version 4.8.2 ---
-
         // Legacy option names are mapped using the raw saved options in init(). Keep obsolete extension
         // keys and the saved db_indexes choice; schema reconciliation below owns indexes.
 
-        // --- Updates for version 4.8.4.1 ---
-        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.4.1', '<')) {
-            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
-            // Goodbye, browser plugins. Rendered from Schema, which refuses to drop anything the
-            // manifest still declares — the same guard as the ADD side, pointing the other way.
-            wp_slimstat::$wpdb->query(Schema::dropColumnSql('slim_stats', 'plugins', $GLOBALS['wpdb']->prefix));
-            // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
-
-            // Hello there, fingerprint and timezone offset.
-            //
-            // `fingerprint` was VARCHAR(256) on slim_stats and VARCHAR(255) on its own archive,
-            // in two adjacent lines of this block. Both now render from the one declaration.
-            $prefix = $GLOBALS['wpdb']->prefix;
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'fingerprint', $prefix, 'language'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'fingerprint', $prefix, 'language'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats', 'tz_offset', $prefix, 'outbound_resource'));
-            $my_wpdb->query(Schema::addColumnSql('slim_stats_archive', 'tz_offset', $prefix, 'outbound_resource'));
+        // --- Updates for versions 4.8.2 and 4.8.4.1 ---
+        // Three columns those versions introduced. Only the ones the tables really lack are added:
+        // an upgrade that was killed starts over from here, and the steps it had finished must not
+        // run twice. The definitions come from the manifest, so every install converges (C39).
+        //
+        // `plugins`, retired in 4.8.4.1, is not dropped. Nothing writes or reports it any more, but
+        // it holds the site owner's data: it stays in its row, is archived with it, and goes when
+        // retention or an erasure request deletes that row.
+        if (!$recover_settings && version_compare(wp_slimstat::$settings['version'], '4.8.4.1', '<')
+            && !\SlimStat\Migration\MissingSettingsRecovery::repairLegacyColumns($my_wpdb, $GLOBALS['wpdb']->prefix, $upgrade_began + self::SCHEMA_UPGRADE_TIME_BUDGET)) {
+            wp_slimstat::record_degradation('schema upgrade', 'The columns added in 4.8.2 and 4.8.4.1 are not complete yet. SlimStat continues on the next admin page. ' . $my_wpdb->last_error, wp_slimstat::DEGRADATION_OPERATIONAL);
+            return false;
         }
 
-        // --- END: Updates for version 4.8.4.1 ---
+        // --- END: Updates for versions 4.8.2 and 4.8.4.1 ---
 
         // --- Updates for version 4.8.8 ---
         if ($recover_settings || version_compare(wp_slimstat::$settings['version'], '4.8.8', '<')) {
@@ -1718,6 +1710,12 @@ class wp_slimstat_admin
         if ('slimpro' === self::$current_screen) {
             wp_enqueue_style('slimstat-insight-panel', plugins_url('admin/assets/css/insight-panel.css', SLIMSTAT_FILE), [], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_style('wp-slimstat-pro-overview', plugins_url('/admin/assets/css/pro.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
+        }
+        if ('slimconfig' === self::$current_screen) {
+            // Settings search, status panels and the save bar; nothing else loads it.
+            wp_enqueue_style('wp-slimstat-settings', plugins_url('/admin/assets/css/settings.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
+            wp_enqueue_script('slimstat-settings', plugins_url('/admin/assets/js/settings.js', __DIR__), ['slimstat-i18n'], SLIMSTAT_ANALYTICS_VERSION, true);
+            self::set_slimstat_script_translations('slimstat-settings');
         }
         if (VideoTutorials::SCREEN === self::$current_screen) {
             VideoTutorials::enqueue_page();
@@ -2218,6 +2216,9 @@ class wp_slimstat_admin
                 true
             );
 
+            // Older WordPress keeps the footer fallback; 6.3+ defers execution until parsing completes.
+            wp_script_add_data('slimstat-adminbar-realtime', 'strategy', 'defer');
+
             wp_localize_script('slimstat-adminbar-realtime', 'SlimStatAdminBar', [
                 'ajax_url'  => admin_url('admin-ajax.php'),
                 'security'  => wp_create_nonce('meta-box-order'),
@@ -2709,7 +2710,7 @@ class wp_slimstat_admin
         $stamp = isset($_POST['stamp']) && is_string($_POST['stamp']) ? wp_unslash($_POST['stamp']) : '';
         // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact whitelist validation below preserves the nonce-bound value without lossy sanitization.
         $snooze = isset($_POST['snooze']) && is_string($_POST['snooze']) ? wp_unslash($_POST['snooze']) : '';
-        if (!preg_match('/^[a-z0-9_-]{1,80}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $stamp) || !in_array($snooze, ['0', '86400'], true)) {
+        if (!preg_match('/^[a-z0-9_-]{1,80}$/D', $key) || !preg_match('/^[a-f0-9]{64}$/D', $stamp) || !in_array($snooze, ['0', '86400', '604800'], true)) {
             wp_send_json_error(__('Invalid notice.', 'wp-slimstat'), 400);
         }
         check_ajax_referer('slimstat_dismiss_notice|' . $key . '|' . $stamp . '|' . $snooze, 'nonce');
@@ -3733,7 +3734,7 @@ class wp_slimstat_admin
                                 break;
                             }
                             // Preserve literal URL/attribution values through the filter grammar.
-                            $is_literal    = 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
+                            $is_literal    = \SlimStat\Ecommerce\Report::isFilter($a_filter_label) || 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true);
                             $raw_value     = (string) $a_filter_details[1];
                             $encoded_value = htmlentities($is_literal ? $raw_value : str_replace('\\', '', $raw_value), ENT_QUOTES, 'UTF-8');
                             $filter_html[]    = self::saved_filter_display_html($a_filter_label, $a_filter_details[0], $encoded_value);
@@ -3781,7 +3782,7 @@ class wp_slimstat_admin
             return false;
         }
 
-        $is_literal = 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
+        $is_literal = \SlimStat\Ecommerce\Report::isFilter($label) || 0 === strpos($label, 'utm_') || in_array($label, ['traffic_source', 'resource'], true);
         $value = $is_literal ? (string) $details[1] : urldecode(str_replace('\\', '', (string) $details[1]));
         // The filter grammar cannot preserve line breaks or non-literal separators.
         if (false !== strpbrk($value, "\r\n") || (!$is_literal && false !== strpos($value, '&&&'))) {
@@ -3814,7 +3815,7 @@ class wp_slimstat_admin
      */
     private static function saved_filter_display_html($label, $operator, $encoded_value)
     {
-        $column_name   = strtolower((string) (wp_slimstat_db::$all_columns_names[$label][0] ?? '') ?: $label);
+        $column_name   = strtolower((string) (wp_slimstat_db::$all_columns_names[$label][0] ?? \SlimStat\Ecommerce\Report::filterNames()[$label][0] ?? '') ?: $label);
         $operator_name = wp_slimstat_db::$operator_names[$operator];
 
         return esc_html($column_name) . ' ' . esc_html($operator_name) . ' ' . esc_html($encoded_value);
@@ -4228,6 +4229,10 @@ class wp_slimstat_admin
 
         $dimension = isset($_POST['dimension']) && is_string($_POST['dimension']) ? sanitize_text_field(wp_unslash($_POST['dimension'])) : '';
 
+        if (!\SlimStat\Reports\ReportPrivacy::canFilter($dimension)) {
+            wp_send_json_success([]);
+        }
+
         // Validate dimension exists in columns_names
         include_once(plugin_dir_path(__FILE__) . 'view/wp-slimstat-db.php');
 
@@ -4509,7 +4514,7 @@ class wp_slimstat_admin
                     $icon_url = self::get_filter_icon_url($dimension, $sanitized_value);
 
                     // For username, get user gravatar
-                    if ($dimension === 'username' && empty($icon_url)) {
+                    if ($dimension === 'username' && empty($icon_url) && \SlimStat\Reports\ReportPrivacy::avatars()) {
                         $user = get_user_by('login', $sanitized_value);
                         if ($user) {
                             $icon_url = get_avatar_url($user->ID, ['size' => 32]);
@@ -5086,7 +5091,7 @@ class wp_slimstat_admin
         $pending = [];
 
         foreach (self::get_index_definitions() as $def) {
-            if ('yes' !== get_option($def['option'])) {
+            if (!in_array(get_option($def['option']), ['yes', 'compact'], true)) {
                 $pending[] = $def['index'];
             }
         }
@@ -5100,6 +5105,11 @@ class wp_slimstat_admin
         $missing = [];
 
         foreach ($pending as $index) {
+            if (in_array($index, $state['omitted'] ?? [], true)) {
+                // Avoid probing again on every admin-ajax hit. Only actual keys get 'yes'.
+                update_option(Schema::indexOption($index), 'compact');
+                continue;
+            }
             if (isset($present[Schema::resolve($index, $GLOBALS['wpdb']->prefix)])) {
                 update_option(Schema::indexOption($index), 'yes');
                 continue;
@@ -5223,6 +5233,8 @@ class wp_slimstat_admin
             'anonymous visit reuse'      => __('Cookieless visit grouping', 'wp-slimstat'),
             'purge (lock limits)'         => __('Retention: database lock limits', 'wp-slimstat'),
             'purge (verified retention)'  => __('Retention: verified archive and deletion', 'wp-slimstat'),
+            'archive retention' => __('Retention: deleting expired archives', 'wp-slimstat'),
+            'purge (heatmap labels)' => __('Retention: deleting unused heatmap labels', 'wp-slimstat'),
             'purge (heatmap rows)'        => __('Retention: deleting heatmap clicks', 'wp-slimstat'),
             'heatmap insert'              => __('Tracking: saving heatmap clicks', 'wp-slimstat'),
             'heatmap delete'              => __('Heatmaps: deleting heatmap data', 'wp-slimstat'),

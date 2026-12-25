@@ -581,10 +581,15 @@ jobs:
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/acquisition-reports-db-test.php
 
       - name: Native SQL top list accuracy
-        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/query-topn-mysql.php
+        run: |
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/query-topn-mysql.php
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/report-window-mysql.php
 
       - name: Verify metadata-lock timeout and online migration safety
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/schema-online-mysql.php
+
+      - name: Verify optional index cleanup, interrupted upgrade and rollback
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/redundant-indexes-mysql.php
 
       - name: Verified retention, concurrency and resumption
         run: |
@@ -1246,7 +1251,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.46
         env:
           MYSQL_ROOT_PASSWORD: password
           MYSQL_DATABASE: test_slimstat_minimum

@@ -50,6 +50,8 @@ test.describe.serial("FingerprintJS v4 integration", () => {
   test("tracking payload sends non-empty fh= parameter", async ({ page }) => {
     const marker = `fp-test-${Date.now()}`;
     let capturedFh: string | null = null;
+    let fingerprintRequests = 0;
+    page.on("request", req => { if (new URL(req.url()).pathname.endsWith("/wp-slimstat-fingerprint.min.js")) fingerprintRequests++; });
 
     page.on("request", (req) => {
       const url = req.url();
@@ -69,6 +71,7 @@ test.describe.serial("FingerprintJS v4 integration", () => {
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(5000);
 
+    expect(fingerprintRequests, "identity library loads once for full tracking").toBe(1);
     expect(capturedFh, "fh= parameter must be non-empty").toBeTruthy();
     expect(capturedFh!.length, "visitorId should be ~32 chars").toBeGreaterThanOrEqual(20);
     expect(capturedFh, "visitorId should be alphanumeric").toMatch(/^[a-zA-Z0-9]+$/);
@@ -121,6 +124,8 @@ test.describe.serial("FingerprintJS v4 integration", () => {
 
     const marker = `fp-anon-${Date.now()}`;
     let sawSlimtrackRequest = false;
+    let fingerprintRequests = 0;
+    page.on("request", req => { if (new URL(req.url()).pathname.endsWith("/wp-slimstat-fingerprint.min.js")) fingerprintRequests++; });
     let capturedFh: string | null = null;
 
     page.on("request", (req) => {
@@ -141,6 +146,7 @@ test.describe.serial("FingerprintJS v4 integration", () => {
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(5000);
 
+    expect(fingerprintRequests, "anonymous visits never download the identity library").toBe(0);
     expect(sawSlimtrackRequest, "a slimtrack request with fh= must be observed").toBe(true);
     expect(capturedFh, "fh= should be empty in anonymous mode").toBe("");
 

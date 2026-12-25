@@ -34,6 +34,7 @@ class wp_slimstat
 }
 
 require_once dirname(__DIR__) . '/src/Utils/NetworkMerge.php';
+require_once dirname(__DIR__) . '/src/Schema/Schema.php';
 require_once dirname(__DIR__) . '/src/Utils/Query.php';
 require_once dirname(__DIR__) . '/admin/view/wp-slimstat-db.php';
 require_once dirname(__DIR__) . '/admin/view/wp-slimstat-reports.php';
@@ -41,7 +42,8 @@ require_once dirname(__DIR__) . '/admin/view/wp-slimstat-reports.php';
 $sqlite = new SQLite3(':memory:');
 $sqlite->enableExceptions(true);
 $sqlite->exec('CREATE TABLE wp_slim_stats (id INTEGER PRIMARY KEY, username TEXT, author TEXT, language TEXT, dt INTEGER)');
-$GLOBALS['wpdb'] = wp_slimstat::$wpdb = new class($sqlite) {
+class wpdb {}
+$GLOBALS['wpdb'] = wp_slimstat::$wpdb = new class($sqlite) extends wpdb {
     public $prefix = 'wp_';
     private $db;
     public function __construct($db) { $this->db = $db; }
@@ -53,6 +55,10 @@ $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new class($sqlite) {
             return '%d' === $match[0] ? (string) (int) $value : "'" . SQLite3::escapeString((string) $value) . "'";
         }, $sql);
     }
+    public function suppress_errors($suppress = true) { return false; }
+    public function esc_like($text) { return addcslashes($text, '_%\\\\'); }
+    // SQLite has no SHOW CREATE TABLE: the date range lookup gets no answer, so no report uses one.
+    public function get_var($sql, $x = 0) { return null; }
     public function get_results($sql, $format)
     {
         $result = $this->db->query($sql);

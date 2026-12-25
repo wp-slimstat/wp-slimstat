@@ -63,6 +63,15 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         });
         $wpdb->shouldReceive('suppress_errors')->andReturn(false);
 
+        // tableEngine(), asked only before an index build. Counted as a probe, so the budgets
+        // below still prove a healthy install never pays for it.
+        $wpdb->shouldReceive('esc_like')->andReturnUsing(static fn($text) => addcslashes($text, '_%\\'));
+        $wpdb->shouldReceive('get_row')->andReturnUsing(static function ($sql) use (&$probes) {
+            $probes[] = $sql;
+
+            return ['Engine' => 'InnoDB'];
+        });
+
         $wpdb->shouldReceive('get_col')->andReturnUsing(
             static function ($sql, $column = 0) use ($tables, $indexes, &$probes) {
                 $probes[] = $sql;
@@ -201,16 +210,17 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['tables']);
         $this->assertSame([], $report['indexes']);
         $this->assertSame([], $report['failed']);
-        // 14 on slim_stats (idx_vid_hash_dt joined for D68) + 2 on slim_events + 1 on
+        // 14 on slim_stats (idx_vid_hash_dt joined for D68) + 2 on slim_events + 2 on
         // slim_events_archive + 2 on slim_user_agents. slim_stats_archive inherits
         // slim_stats' set via `like` but is not reconciled, so it contributes none.
         //
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
-        // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
-        // Heatmaps enabled: two capture indexes; the element dictionary has none.
-        $this->assertCount(24, $report['present']);
+        // Ecommerce enabled: six projection indexes (idx_ecommerce_sales is the sixth); the opt-in
+        // visit index is unmanaged here.
+        // Heatmaps enabled: three capture indexes (including dictionary cleanup); the element dictionary has none.
+        $this->assertCount(30, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -248,7 +258,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
         $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce or heatmap DDL');
         $this->assertSame([], $report['failed']);
-        $this->assertCount(19, $report['present']);
+        $this->assertCount(21, $report['present']);
         $this->assertCount(11, $this->probes, 'one additional archive metadata probe on activation/upgrade, never per request');
     }
 
@@ -327,6 +337,174 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['present'], 'and must not be reported as reconciled');
     }
 
+    public function testIndexCleanupRefusesUnreadableMetadata(): void
+    {
+        $db = $this->db([], ['wp_slim_stats' => [['Column_name' => 'id']]]);
+        $db->prefix = 'wp_';
+        $migration = new \SlimStat\Migration\Migrations\RemoveRedundantIndexes($db);
+        $this->assertFalse($migration->run());
+        $this->assertSame([], $this->queries);
+    }
+
+    public function testShortKeysAreFallbacksOnlyWithVerifiedLeadingColumns(): void
+    {
+        $sql = Schema::createTableSql('slim_stats', 'wp_', 'utf8mb4_unicode_ci');
+        $this->assertStringNotContainsString('INDEX wp_stats_resource_idx ', $sql);
+        $this->assertStringNotContainsString('INDEX wp_stats_fingerprint_idx ', $sql);
+        $this->assertStringContainsString('INDEX idx_goal_queries (resource(191), dt, fingerprint(20))', $sql);
+        $this->assertStringContainsString('INDEX idx_funnel_queries (fingerprint(20), dt, resource(191))', $sql);
+        [$tables, $indexes] = $this->healthy();
+        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], [
+            'wp_stats_resource_idx', 'wp_stats_fingerprint_idx',
+        ]));
+        Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => '');
+        $this->assertSame([], $this->queries);
+        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], [
+            'idx_goal_queries', 'idx_funnel_queries',
+        ]));
+        $indexes['wp_slim_stats'][] = ['Key_name' => 'idx_goal_queries', 'Column_name' => 'id'];
+        $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+        $this->assertContains('{prefix}stats_resource_idx', $state['missing']);
+        $this->assertContains('{prefix}stats_fingerprint_idx', $state['missing']);
+        $this->assertContains('idx_goal_queries', $state['malformed']);
+    }
+
+    public function testCompactLayoutKeepsEveryColumnAndUnknownParts(): void
+    {
+        $standard = Schema::createTableSql('slim_stats', 'wp_', 'utf8mb4_unicode_ci');
+        $ddl = Schema::compactTableSql('slim_stats', 'wp_', $standard);
+        $this->assertStringEndsWith("ROW_FORMAT=DYNAMIC COMPRESSION='zlib'", $ddl);
+        $this->assertStringContainsString('INDEX idx_compact_resource (resource(64), dt)', $ddl);
+        $this->assertStringContainsString('INDEX idx_compact_fingerprint (fingerprint(6))', $ddl);
+        $this->assertStringContainsString('INDEX idx_compact_report (dt, visit_id, browser, browser_version, platform, screen_width, screen_height)', $ddl);
+        foreach (['wp_slim_stats_dt_idx', 'wp_stats_searchterms_idx', 'idx_country_dt', 'idx_dt_out', 'idx_vid_hash_dt', 'idx_privacy_email'] as $kept) {
+            $this->assertSame(1, substr_count($ddl, "INDEX $kept "), $kept);
+        }
+        foreach (['idx_goal_queries', 'idx_funnel_queries', 'idx_dt_platform', 'wp_stats_dt_visit_idx', 'wp_stats_browser_idx'] as $gone) {
+            $this->assertStringNotContainsString("INDEX $gone ", $ddl);
+        }
+        foreach (Schema::columns('slim_stats') as $column => $type) {
+            $this->assertSame(1, substr_count($ddl, "\n    $column $type,"), $column);
+        }
+
+        // SHOW CREATE TABLE of a real site: its own types, an extra column, an extra key, an
+        // on-demand key and old table options. Only the options and SlimStat's own keys change.
+        $live = implode("\n", [
+            'CREATE TABLE `wp_slim_stats` (',
+            '  `id` int unsigned NOT NULL AUTO_INCREMENT,',
+            "  `dt` int unsigned DEFAULT '0',",
+            '  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,',
+            "  `my_note` varchar(9) DEFAULT 'a,b' COMMENT 'KEY `x` (y)',",
+            '  `country` varchar(16) DEFAULT NULL,',
+            '  PRIMARY KEY (`id`),',
+            '  KEY `WP_stats_resource_idx` (`resource`(20)),',
+            '  KEY `idx_dt_out` (`dt`),',
+            '  KEY `my_key` (`my_note`),',
+            '  KEY `idx_ecommerce_visit` (`visit_id`,`dt`,`id`)',
+            ') ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=COMPACT KEY_BLOCK_SIZE=8',
+        ]);
+        $ddl = Schema::compactTableSql('slim_stats', 'wp_', $live);
+        $this->assertSame([
+            'CREATE TABLE `wp_slim_stats` (',
+            '  `id` int unsigned NOT NULL AUTO_INCREMENT,',
+            '  `country` varchar(16) DEFAULT NULL,',
+            '  `email` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,',
+            "  `dt` int unsigned DEFAULT '0',",
+            "  `my_note` varchar(9) DEFAULT 'a,b' COMMENT 'KEY `x` (y)',",
+            '  PRIMARY KEY (`id`),',
+            '  KEY `my_key` (`my_note`),',
+            '  KEY `idx_ecommerce_visit` (`visit_id`,`dt`,`id`),',
+        ], array_slice(explode("\n", $ddl), 0, 9));
+        $this->assertStringContainsString("INDEX idx_dt_out (dt_out),\n", $ddl);
+        $this->assertStringEndsWith(") ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC COMPRESSION='zlib'", $ddl);
+        $this->assertSame($ddl, Schema::compactTableSql('slim_stats', 'wp_', $ddl), 'converting twice changes nothing');
+
+        $archive = Schema::compactTableSql('slim_stats_archive', 'wp_', str_replace('wp_slim_stats`', 'wp_slim_stats_archive`', $live));
+        preg_match_all('/(?:INDEX|KEY) `?(\w+)`? \(/', substr($archive, strpos($archive, 'PRIMARY')), $names);
+        $this->assertSame(['my_key', 'wp_slim_stats_dt_idx', 'idx_privacy_email'], $names[1]);
+        $this->assertStringEndsWith('ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4', $archive);
+
+        $events = Schema::createTableSql('slim_events', 'wp_', 'utf8mb4_unicode_ci');
+        $small = Schema::compactTableSql('slim_events', 'wp_', $events);
+        $this->assertStringEndsWith("ROW_FORMAT=DYNAMIC COMPRESSION='zlib'", $small);
+        $this->assertStringContainsString('INDEX idx_compact_events (dt, notes(64))', $small);
+        $this->assertStringNotContainsString('INDEX wp_slim_stat_events_idx ', $small);
+        $this->assertStringNotContainsString('INDEX idx_events_notes_dt ', $small);
+        $this->assertStringContainsString('CONSTRAINT ', $small);
+
+        // And back: the standard keys and options return, everything else stays.
+        $this->assertSame($live, Schema::standardTableSql('slim_stats', 'wp_', $live), 'a standard table is left alone');
+        $lines = static function ($ddl) {
+            return array_map(static fn($line) => trim($line, ' ,'), explode("\n", $ddl));
+        };
+        // Same columns, keys and foreign key; the foreign key is simply listed before the keys.
+        $this->assertEqualsCanonicalizing($lines($events), $lines(Schema::standardTableSql('slim_events', 'wp_', $small)));
+        $this->assertSame($lines($standard), $lines(Schema::standardTableSql('slim_stats', 'wp_', Schema::compactTableSql('slim_stats', 'wp_', $standard))));
+        $back = Schema::standardTableSql('slim_stats', 'wp_', $ddl, ['db_indexes']);
+        preg_match_all('/(?:INDEX|KEY) `?(\w+)`? \(/', substr($back, strpos($back, 'PRIMARY')), $names);
+        $this->assertContains('my_key', $names[1]);
+        $this->assertContains('idx_ecommerce_visit', $names[1]);
+        $this->assertContains('idx_goal_queries', $names[1]);
+        $this->assertNotContains('wp_stats_browser_idx', $names[1], 'a key group the owner switched off stays off');
+        $this->assertStringNotContainsString('idx_compact_', $back);
+        $this->assertStringNotContainsString('COMPRESSION', $back);
+
+        $this->expectException(\InvalidArgumentException::class);
+        Schema::compactTableSql('slim_meta', 'wp_', Schema::createTableSql('slim_meta', 'wp_', 'utf8mb4_unicode_ci'));
+    }
+
+    public function testCompactLayoutIsRecognizedOnlyByItsExactKeys(): void
+    {
+        [$tables, $indexes] = $this->healthy();
+        $keys = ['wp_slim_stats_dt_idx', 'idx_country_dt', 'wp_stats_searchterms_idx', 'idx_dt_out', 'idx_vid_hash_dt', 'idx_privacy_email'];
+        $compact = [
+            'resource'    => [['resource', 64], ['dt', null]],
+            'fingerprint' => [['fingerprint', 6]],
+            'report'      => array_map(static fn($column) => [$column, null], ['dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height']),
+        ];
+        $first = [];
+        foreach ($compact as $name => $parts) {
+            $first[] = count($keys);
+            foreach ($parts as $position => [$column, $length]) {
+                $keys[] = ['Key_name' => 'idx_compact_' . $name, 'Seq_in_index' => $position + 1,
+                    'Column_name' => $column, 'Sub_part' => $length, 'Non_unique' => 1,
+                    'Index_type' => 'BTREE', 'Collation' => 'A'];
+            }
+        }
+        $indexes['wp_slim_stats'] = $keys;
+        $indexes['wp_slim_events'] = [];
+        foreach ([['dt', null], ['notes', 64]] as $position => [$column, $length]) {
+            $indexes['wp_slim_events'][] = ['Key_name' => 'idx_compact_events', 'Seq_in_index' => $position + 1,
+                'Column_name' => $column, 'Sub_part' => $length, 'Non_unique' => 1,
+                'Index_type' => 'BTREE', 'Collation' => 'A'];
+        }
+        $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => '');
+        $this->assertSame([], $this->queries);
+        $this->assertSame([], $report['indexes_deferred_to_migration']);
+        $this->assertNotContains('idx_goal_queries', $report['present']);
+
+        // A restored layout may also have the long keys. Cleanup verifies coverage after a drop.
+        $indexes['wp_slim_stats'][] = 'idx_goal_queries';
+        $mixed = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+        $this->assertContains('{prefix}stats_resource_idx', $mixed['covered']);
+        $this->assertNotContains('{prefix}stats_resource_idx', $mixed['omitted']);
+        foreach ([1 => 'idx_country_dt', 2 => '{prefix}stats_searchterms_idx', 5 => 'idx_privacy_email'] as $at => $name) {
+            $indexes['wp_slim_stats'] = $keys;
+            unset($indexes['wp_slim_stats'][$at]);
+            $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+            $this->assertSame([$name], $state['missing']);
+        }
+        foreach ($first as $at) {
+            foreach (['Visible' => 'NO', 'Sub_part' => 5, 'Non_unique' => 0, 'Column_name' => 'email'] as $field => $bad) {
+                $indexes['wp_slim_stats'] = $keys;
+                $indexes['wp_slim_stats'][$at][$field] = $bad;
+                $state = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
+                $this->assertContains('idx_goal_queries', $state['missing']);
+                $this->assertContains('{prefix}stats_dt_visit_idx', $state['missing']);
+            }
+        }
+    }
+
     public function testDisabledOptionalGroupIsNotRebuilt(): void
     {
         [$tables, $indexes] = $this->healthy();
@@ -356,6 +534,47 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         foreach ($group as $index) {
             $this->assertNotContains($index, $report['present']);
         }
+    }
+
+    public function testReturningDimensionIsQuotedForMariaDbOnFreshAndUpgradedInstalls(): void
+    {
+        $this->assertStringContainsString('`returning` TINYINT', Schema::createTableSql('slim_ecommerce', 'wp_', 'utf8mb4_unicode_ci'));
+        $this->assertStringContainsString('ADD COLUMN `returning` TINYINT', Schema::addColumnSql('slim_ecommerce', 'returning', 'wp_'));
+    }
+
+    /** An index that starts with the row kind can be used by kind alone, and then reads every order for a short period. */
+    public function testOnlyThePeriodIndexOfTheShopTableStartsWithTheRowKind(): void
+    {
+        $byKind = array_filter(Schema::indexes('slim_ecommerce'), static function (string $columns): bool {
+            return 0 === strpos($columns, 'kind');
+        });
+        $this->assertSame(['idx_ecommerce_period' => 'kind, currency, dt'], $byKind);
+    }
+
+    /** The visit and trend queries of the shop report must find every order column in one index, or they read the whole table. */
+    public function testTheShopTableHasAnIndexThatAnswersTheTrendQueriesAlone(): void
+    {
+        $this->assertSame('currency, kind, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
+    }
+
+    /**
+     * A shop table from 6.1.5 lacks columns that only the shop report's update button adds. The button
+     * builds the indexes too, so the first admin request after an update must build none of them, not
+     * even one whose own columns are already there. With the columns in place ensure() repairs it.
+     */
+    public function testAShopTableFromAnOlderReleaseWaitsForItsOwnUpdateButton(): void
+    {
+        [$tables, $indexes] = $this->healthy();
+        $indexes['wp_slim_ecommerce'] = array_values(array_diff($indexes['wp_slim_ecommerce'], ['idx_ecommerce_sales']));
+        $columns = array_map(static fn($definition) => strtolower(explode(' ', $definition)[0]), Schema::columns('slim_ecommerce'));
+        $older   = array_diff_key($columns, ['base_currency' => 1, 'cohort_id' => 1]);
+
+        $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $older]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
+        $this->assertSame([], $this->queries);
+        $this->assertArrayHasKey('wp_slim_ecommerce.idx_ecommerce_sales', $report['indexes_skipped_missing_column']);
+
+        $report = Schema::ensure($this->db($tables, $indexes, '', ['wp_slim_ecommerce' => $columns]), 'wp_', static fn() => 'utf8mb4_unicode_ci');
+        $this->assertSame(['idx_ecommerce_sales'], $report['indexes']);
     }
 
     public function testCreationOrderSatisfiesEveryDeclaredDependency(): void
@@ -449,11 +668,11 @@ class SchemaEnsureTest extends WpSlimstatTestCase
 
     public function testEnsureDefersMigrationOwnedIndexes(): void
     {
-        // B2 (release review 2026-10-13): these three are prefix indexes over the whole fact
+        // B2 (release review 2026-10-13): these are prefix indexes over the whole fact
         // table, and ensure() runs on admin_init right after the update. Built there, the
         // first admin page after updating sits through them; the Migration page owns them.
         [$tables, $indexes] = $this->healthy();
-        $deferred = ['idx_goal_queries', 'idx_funnel_queries'];
+        $deferred = ['idx_goal_queries', 'idx_funnel_queries', 'idx_privacy_email'];
         $indexes['wp_slim_stats']  = array_values(array_diff($indexes['wp_slim_stats'], $deferred));
         $indexes['wp_slim_events'] = array_values(array_diff($indexes['wp_slim_events'], ['idx_events_notes_dt']));
 
@@ -687,22 +906,6 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         Schema::addColumnSql('slim_stats', 'no_such_column', 'wp_');
     }
 
-    public function testDroppingADeclaredColumnIsRefused(): void
-    {
-        // The inverse, and just as silent: the upgrade path would remove a column every fresh
-        // install is created with.
-        $this->expectException(\InvalidArgumentException::class);
-        Schema::dropColumnSql('slim_stats', 'fingerprint', 'wp_');
-    }
-
-    public function testDroppingARetiredColumnIsAllowed(): void
-    {
-        $this->assertSame(
-            'ALTER TABLE `wp_slim_stats` DROP COLUMN plugins',
-            Schema::dropColumnSql('slim_stats', 'plugins', 'wp_'),
-            '`plugins` was retired in 4.8.4.1 and the manifest correctly does not declare it'
-        );
-    }
     public function test_failed_column_observation_is_not_a_healthy_schema(): void
     {
         $db = $this->db([], [], 'access denied');

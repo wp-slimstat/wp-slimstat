@@ -65,7 +65,7 @@ class Session
 		// which is both the stranger-merging collision X3 measured and the new-id-per-
 		// bucket churn D68 names.
 		$piiAllowed = Consent::piiAllowed($isConsentUpgrade);
-		if ($isAnonymousTracking && !$piiAllowed && !$hasCmpConsent) {
+		if (!$piiAllowed) {
 			$stat = \wp_slimstat::get_stat();
 
 			// Hex, not raw bytes: $stat travels through sanitize_text_field() at both
@@ -194,6 +194,47 @@ class Session
 		return false;
 	}
 
+	/** Detach a signed current pageview once, including on pre-vid_hash schemas. */
+	public static function upgradePageview(int $pageview_id, array $updates): int
+	{
+		if ($pageview_id <= 0 || !Consent::piiAllowed()) { return 0; }
+		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+		$has_hash = in_array('vid_hash', Storage::presentColumns($table), true);
+		for ($attempt = 0; $attempt < 3; $attempt++) {
+			$current = $db->get_row($db->prepare("SELECT * FROM {$table} WHERE id = %d", $pageview_id), ARRAY_A);
+			if (!$current || !empty($db->last_error)) { return 0; }
+			// Null hashes also occur on historical rows; only our authenticated annotation proves separation.
+			$notes = (string) ($current['notes'] ?? '');
+			$detached = false !== strpos($notes, self::consentMarker($pageview_id, (int) $current['visit_id']));
+			$visit_id = $detached ? (int) $current['visit_id'] : VisitIdGenerator::generateNextVisitId();
+			if ($visit_id <= 0) { return 0; }
+			if (!$detached) { $notes .= self::consentMarker($pageview_id, $visit_id); }
+			if (!empty($updates['notes']) && false === strpos($notes, $updates['notes'])) { $notes .= $updates['notes']; }
+			$write = array_merge($updates, ['notes' => $notes, 'visit_id' => $visit_id]);
+			if ($has_hash) { $write['vid_hash'] = null; }
+			$same = true;
+			foreach ($write as $key => $value) {
+				if (($current[$key] ?? null) !== $value && (string) ($current[$key] ?? '') !== (string) $value) { $same = false; break; }
+			}
+			if ($same) { return $visit_id; }
+			// Compare the read state so acknowledgements cannot overwrite another session or annotation.
+			$where = ['id' => $pageview_id, 'visit_id' => $current['visit_id'], 'notes' => $current['notes']];
+			if ($has_hash) { $where['vid_hash'] = $current['vid_hash']; }
+			$updated = $db->update($table, $write, $where);
+			if (false === $updated) { return 0; }
+			if ($updated > 0) { return $visit_id; }
+			// Reread the winner and retry our enrichment, preserving its session and annotations.
+		}
+		return 0;
+	}
+
+	/** Notes can contain visitor-supplied referrers, so a plain annotation cannot authorize reuse. */
+	private static function consentMarker(int $pageview_id, int $visit_id): string
+	{
+		return '[consent:accepted:' . hash_hmac('sha256', 'consent-upgrade|' . $pageview_id . '|' . $visit_id, \wp_slimstat::$settings['secret']) . ']';
+	}
+
 	/**
 	 * Set or extend the tracking cookie.
 	 *
@@ -213,9 +254,10 @@ class Session
 
 		$piiAllowed = Consent::piiAllowed($isConsentUpgrade);
 		$cookieEnabled = !empty(\wp_slimstat::$settings['set_tracker_cookie']) && 'on' == \wp_slimstat::$settings['set_tracker_cookie'];
-		$shouldSetCookie = apply_filters('slimstat_set_visit_cookie', ($force || ($piiAllowed && $cookieEnabled)));
+		// An upgrade cannot override consent or the site's cookieless setting.
+		$shouldSetCookie = apply_filters('slimstat_set_visit_cookie', $piiAllowed && $cookieEnabled);
 
-		if (!$shouldSetCookie) {
+		if (!$piiAllowed || !$cookieEnabled || !$shouldSetCookie) {
 			return false;
 		}
 
@@ -270,6 +312,19 @@ class Session
 	}
 
 	/**
+	 * Expire a tracking cookie that arrives while identifying analytics is not allowed.
+	 *
+	 * Also covers cookies from before the tracker remembered grants and browsers
+	 * that block storage or never ran the withdrawal script.
+	 */
+	public static function deleteTrackingCookieWithoutConsent(): void
+	{
+		if (isset($_COOKIE['slimstat_tracking_code']) && !Consent::piiAllowed()) {
+			self::deleteTrackingCookie();
+		}
+	}
+
+	/**
 	 * Find the visit this anonymous person is already in, by identity, within the window.
 	 *
 	 * The old probe matched request ATTRIBUTES — hashed ip (unindexed), the exact
@@ -307,15 +362,35 @@ class Session
 		// checked first. Memoising the check inside Schema is not the escape either:
 		// AddVisitIdentity::shouldRun() asks the same question before and after its own
 		// ALTER in one request, and a memo would freeze the migration screen.
-		$probe = Query::select('visit_id')
-			->from($GLOBALS['wpdb']->prefix . 'slim_stats')
+		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+		$fixed = 'on' !== (\wp_slimstat::$settings['extend_session'] ?? 'off');
+		$fields = 'visit_id';
+		if ($fixed) {
+			// The latest hit and its visit start must come from one snapshot. Both
+			// probes can use idx_vid_hash_dt. A start beyond two windows implies there
+			// is already a hit old enough in that range to prove expiry.
+			$start = Query::select('dt')
+				->from($table)
+				->whereRaw('vid_hash = UNHEX(%s)', [$vid_hash])
+				->whereRaw('visit_id = recent.visit_id')
+				->where('dt', '>=', $current_timestamp - 2 * $session_duration)
+				->where('dt', '<=', $current_timestamp)
+				->orderBy('dt', 'ASC')
+				->limit(1)
+				->getSqlQuery();
+			// probeVar distinguishes a failed read from an absent visit. CONCAT
+			// returns NULL if the start is missing and preserves both integers.
+			$fields = "CONCAT(visit_id, ':', ({$start}))";
+		}
+		$probe = Query::select($fields)
+			->from($table . ' recent')
 			// UNHEX in SQL rather than hex2bin in PHP so the comparison stays on the
 			// BINARY(16) column and the index — HEX(vid_hash) = %s would be a scan.
 			->whereRaw('vid_hash = UNHEX(%s)', [$vid_hash])
 			->where('visit_id', '>', 0)
 			->where('dt', '>=', $current_timestamp - $session_duration)
 			->where('dt', '<=', $current_timestamp)
-			->orderBy('dt', 'DESC')
+			->orderBy(['dt', 'id'], 'DESC') // Concurrent first hits can share a timestamp.
 			->limit(1);
 
 		$existing_visit_id = $probe->probeVar();
@@ -330,33 +405,18 @@ class Session
 			return -1;
 		}
 
-		if ($existing_visit_id > 0 && 'on' !== (\wp_slimstat::$settings['extend_session'] ?? 'off')) {
-			// The last hit bounds idle time; a fixed visit also expires from its first hit.
-			// Keep the identity predicate so idx_vid_hash_dt serves this oldest-row lookup.
-			// Consecutive hits of one visit are at most session_duration apart, so a visit
-			// with a hit in the idle window has a hit within 2x session_duration: either its
-			// start, or one old enough to read as expired. The bound only stops the range
-			// walking the identity's whole history; it never changes the verdict.
-			$start_probe = Query::select('dt')
-				->from($GLOBALS['wpdb']->prefix . 'slim_stats')
-				->whereRaw('vid_hash = UNHEX(%s)', [$vid_hash])
-				->where('visit_id', '=', intval($existing_visit_id))
-				->where('dt', '>=', $current_timestamp - 2 * $session_duration)
-				->where('dt', '<=', $current_timestamp)
-				->orderBy('dt', 'ASC')
-				->limit(1);
-			$started = $start_probe->probeVar();
-			if ($start_probe->probeFailed()) {
-				self::recordIdentityProbeFailure();
-				return -1;
-			}
-			if (null === $started || intval($started) <= $current_timestamp - $session_duration) {
+		if (null === $existing_visit_id) {
+			return 0;
+		}
+		if ($fixed) {
+			[$existing_visit_id, $started] = explode(':', $existing_visit_id, 2);
+			if (intval($started) <= $current_timestamp - $session_duration) {
 				return 0;
 			}
 			$remaining_duration = intval($started) + $session_duration - $current_timestamp;
 		}
 
-		return $existing_visit_id > 0 ? intval($existing_visit_id) : 0;
+		return intval($existing_visit_id);
 	}
 
 	/**

@@ -2,6 +2,7 @@
 /** #361: execute the real dispatcher with a query-producing report callback. */
 if (PHP_SAPI !== 'cli') { exit(1); }
 require __DIR__ . '/lib/source-scan.php';
+require __DIR__ . '/../src/Ecommerce/Report.php';
 function check($ok, $message) { if (!$ok) { throw new RuntimeException($message); } }
 function current_user_can($capability) { return $GLOBALS['allowed']; }
 function get_current_screen() { return $GLOBALS['screen']; }

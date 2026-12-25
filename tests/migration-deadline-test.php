@@ -69,6 +69,7 @@ $classification = [
 
     // ── bounded: a fixed number of statements ──
     'AddAcquisitionColumns.php' => 'bounded', // two batched ALTERs; no historical row walk
+    'RemoveRedundantIndexes.php' => 'bounded', // at most two online index drops, no row walk
     'RepairLegacyColumnWidths.php' => 'bounded', // at most two online ALTERs, with a between-table deadline
     'AddVisitIdentity.php'      => 'bounded',   // two ALTERs plus one index build
     'CreateCountryDtIndex.php'  => 'bounded',   // one CREATE INDEX
@@ -79,6 +80,7 @@ $classification = [
     'CreateEventsNotesDtIndex.php' => 'bounded',
     'CreateFunnelQueriesIndex.php' => 'bounded',
     'CreateGoalQueriesIndex.php'   => 'bounded',
+    'CreatePrivacyEmailIndex.php'  => 'bounded', // one online index build; no row loop
 ];
 
 $files = glob($plugin_root . '/src/Migration/Migrations/*.php') ?: [];

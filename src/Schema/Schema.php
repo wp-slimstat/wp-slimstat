@@ -115,6 +115,11 @@ final class Schema
                 'product_id'  => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
                 'label'       => "VARCHAR(255) NOT NULL DEFAULT ''",
                 'customer'    => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'country'     => "CHAR(2) NOT NULL DEFAULT ''",
+                'returning'   => 'TINYINT UNSIGNED DEFAULT NULL',
+                'cohort_id'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'landing'     => "VARCHAR(255) NOT NULL DEFAULT ''",
+                'device'      => "VARCHAR(16) NOT NULL DEFAULT ''",
                 'channel'     => "VARCHAR(32) NOT NULL DEFAULT ''",
                 'source'      => "VARCHAR(191) NOT NULL DEFAULT ''",
                 'campaign'    => "VARCHAR(191) NOT NULL DEFAULT ''",
@@ -124,8 +129,17 @@ final class Schema
                 'tax'         => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
                 'shipping'    => 'DECIMAL(26,6) NOT NULL DEFAULT 0',
                 'quantity'    => 'DECIMAL(20,6) NOT NULL DEFAULT 0',
+                'base_currency' => "VARCHAR(8) NOT NULL DEFAULT ''",
+                'fx_rate'     => 'DECIMAL(22,12) DEFAULT NULL',
+                'fx_divide'   => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'fx_provider' => "VARCHAR(24) NOT NULL DEFAULT ''",
+                'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_tax'    => 'DECIMAL(26,6) DEFAULT NULL',
+                'base_shipping' => 'DECIMAL(26,6) DEFAULT NULL',
             ],
-            'primary' => 'order_id, item_id',
+            'primary' => 'order_id, item_id, kind',
             'foreign_key' => [
                 'name' => 'fk_{prefix}slim_ecommerce_stat',
                 'column' => 'stat_id', 'references' => 'slim_stats', 'on' => 'id',
@@ -133,6 +147,11 @@ final class Schema
             ],
             'indexes' => [
                 'idx_ecommerce_period' => 'kind, currency, dt',
+                // Never start these with `kind`: the server would use them by kind alone and read every order.
+                'idx_ecommerce_base' => 'base_currency, kind, dt',
+                'idx_ecommerce_cohort' => 'cohort_id, kind, dt, order_id',
+                // Everything the visit and trend queries read, so they skip the wide rows of the table.
+                'idx_ecommerce_sales' => 'currency, kind, dt, status, stat_id, net',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],
@@ -167,10 +186,10 @@ final class Schema
             'indexes' => [
                 'idx_heatmap_page' => 'page, kind, device, dt',
                 'idx_heatmap_list' => 'kind, dt, page, flags',
+                'idx_heatmap_selector' => 'sel',
             ],
         ],
-        // Element dictionary for slim_heatmap.sel. Bounded by site structure, never purged.
-        // ponytail: no orphan cleanup; add one if a site grows this past ~100k rows.
+        // Element dictionary for slim_heatmap.sel; orphaned labels follow retention/erasure.
         'slim_heatmap_elements' => [
             'on_demand' => true,
             'columns' => [
@@ -210,6 +229,7 @@ final class Schema
             'primary'      => 'event_id',
             'indexes'      => [
                 '{prefix}slim_stat_events_archive_idx' => 'dt',
+                '{prefix}slim_stat_events_archive_id_idx' => 'id',
             ],
         ],
 
@@ -378,12 +398,15 @@ final class Schema
                 // index whose columns are missing (reported, not errored) until then.
                 'idx_vid_hash_dt'                   => 'vid_hash, dt',
                 'idx_ecommerce_visit'               => 'visit_id, dt, id',
+                // Scope privacy erasure locks to the matching email range. InnoDB
+                // includes the primary key; 191 characters fits legacy utf8mb4 limits.
+                'idx_privacy_email'                 => 'email(191)',
             ],
             'on_demand_indexes' => ['idx_ecommerce_visit'],
             // Built from the Migration page, never by ensure() on admin_init: each is a prefix
             // index over the whole fact table (release review 2026-10-13, B2). Fresh installs
             // still get them inline from createTableSql().
-            'migration_indexes' => ['idx_goal_queries', 'idx_funnel_queries'],
+            'migration_indexes' => ['idx_goal_queries', 'idx_funnel_queries', 'idx_privacy_email'],
         ],
 
         'slim_stats_archive' => [
@@ -429,6 +452,71 @@ final class Schema
         'slim_outbound'        => 'prefix',
         'slim_stats_3'         => 'prefix',
         'slim_stats_archive_3' => 'prefix',
+    ];
+
+    /** Keep the short keys on legacy tables until the longer leading prefixes are verified. */
+    public const FALLBACK_INDEXES = [
+        '{prefix}stats_resource_idx' => 'idx_goal_queries',
+        '{prefix}stats_fingerprint_idx' => 'idx_funnel_queries',
+    ];
+
+    /**
+     * The smaller layout an administrator can choose in SlimStat > Storage.
+     *
+     * These keys together identify it on the table itself, even after restoring a dump.
+     * Prefixes narrow the key, never the value tested by SQL. The report key replaces the
+     * separate browser, platform, screen size and visit keys; it answers all of those reports.
+     * The events key answers what the date key and the notes key did separately.
+     */
+    private const COMPACT_INDEXES = [
+        'slim_stats' => [
+            'idx_compact_resource'    => 'resource(64), dt',
+            'idx_compact_fingerprint' => 'fingerprint(6)',
+            'idx_compact_report'      => 'dt, visit_id, browser, browser_version, platform, screen_width, screen_height',
+        ],
+        'slim_events' => ['idx_compact_events' => 'dt, notes(64)'],
+    ];
+
+    // Only these accelerators may be omitted. Future indexes and the identity, time,
+    // country, retention and privacy keys still go through normal reconciliation.
+    private const COMPACT_OMISSIONS = [
+        '{prefix}stats_resource_idx', '{prefix}stats_fingerprint_idx',
+        '{prefix}stats_browser_idx', '{prefix}stats_dt_visit_idx',
+        'idx_dt_screen_width_screen_height', 'idx_dt_browser_browser_version', 'idx_dt_platform',
+        'idx_goal_queries', 'idx_funnel_queries',
+        '{prefix}slim_stat_events_idx', 'idx_events_notes_dt',
+    ];
+
+    /** Progress of an optional layout change. Exists only after an administrator started one. */
+    public const STORAGE_JOURNAL = 'slim_storage_journal';
+
+    /** The archive is read by date (retention), email (privacy erasure) and id only. */
+    private const COMPACT_ARCHIVE_INDEXES = ['{prefix}slim_stats_dt_idx', 'idx_privacy_email'];
+
+    /**
+     * Neighbouring values that compress together. Nothing reads these tables by position:
+     * wpdb returns associative rows and every INSERT names its columns.
+     */
+    private const COMPACT_COLUMN_ORDER = [
+        'id', 'country', 'language', 'author', 'resource', 'content_id', 'category', 'content_type',
+        'searchterms', 'notes', 'server_latency', 'page_performance', 'traffic_channel', 'traffic_source',
+        'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'utm_id', 'ip', 'other_ip',
+        'location', 'city', 'screen_width', 'screen_height', 'resolution', 'browser', 'platform', 'user_agent',
+        'browser_version', 'browser_type', 'tz_offset', 'ua_id', 'visit_id', 'fingerprint', 'vid_hash',
+        'username', 'email', 'referer', 'outbound_resource', 'dt_out', 'dt',
+    ];
+
+    /**
+     * Reports read whole ranges of pageviews and events: normal pages in memory, compressed on
+     * disk. The other tables are small or read rarely and take the smaller, slower format.
+     */
+    private const COMPACT_OPTIONS = [
+        'slim_stats'          => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
+        'slim_stats_archive'  => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_events'         => "ROW_FORMAT=DYNAMIC COMPRESSION='zlib'",
+        'slim_events_archive' => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_heatmap'        => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
+        'slim_ecommerce'      => 'ROW_FORMAT=COMPRESSED KEY_BLOCK_SIZE=4',
     ];
 
     /**
@@ -911,6 +999,9 @@ final class Schema
         $lines[] = sprintf('CONSTRAINT PRIMARY KEY (%s)', $def['primary']);
 
         foreach (self::wantedIndexes($suffix, $disabledGroups) as $name => $columns) {
+            if ('slim_stats' === $suffix && isset(self::FALLBACK_INDEXES[$name])) {
+                continue;
+            }
             $lines[] = sprintf('INDEX %s (%s)', self::resolve($name, $prefix), $columns);
         }
 
@@ -933,6 +1024,135 @@ final class Schema
             $collation,
             self::ENGINE
         );
+    }
+
+    /** The part of a layout copy's name that belongs to one site, from the full name of its first table. */
+    public static function storageSite(string $table): string
+    {
+        return substr(hash('sha256', $table), 0, 6);
+    }
+
+    /**
+     * What an optional layout change can leave behind for this site: copies, children first, and
+     * its progress. For uninstall and site deletion, which remove the analytics themselves too.
+     *
+     * @return string[] Full table names. The progress table may not exist.
+     */
+    public static function storageTables(wpdb $db, string $prefix): array
+    {
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Reads which copies exist right now.
+        $copies = $db->get_col($db->prepare(
+            'SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME REGEXP %s ORDER BY TABLE_NAME DESC',
+            '^scm_' . self::storageSite($prefix . self::compactTables()[0]) . '[a-f0-9]{6}_[0-9]_[sb]$'
+        ));
+
+        return array_merge((array) $copies, [$prefix . self::STORAGE_JOURNAL]);
+    }
+
+    /** @return string[] Suffixes of the tables that have a smaller layout. */
+    public static function compactTables(): array
+    {
+        return array_keys(self::COMPACT_OPTIONS);
+    }
+
+    /**
+     * The smaller version of one table, made from that table's own CREATE TABLE statement.
+     *
+     * Reads createTableSql() and SHOW CREATE TABLE alike, so every column keeps the exact
+     * type, charset and default this site has, and columns or keys that SlimStat did not add
+     * survive. Only column order, SlimStat's own keys and the storage options change.
+     * A table that already has the layout comes back as it was.
+     */
+    public static function compactTableSql(string $suffix, string $prefix, string $ddl): string
+    {
+        return self::layoutSql($suffix, $prefix, $ddl, true, []);
+    }
+
+    /**
+     * The way back: compactTableSql() in reverse, with the keys a new installation gets.
+     *
+     * @param string[] $disabledGroups
+     */
+    public static function standardTableSql(string $suffix, string $prefix, string $ddl, array $disabledGroups = []): string
+    {
+        return self::layoutSql($suffix, $prefix, $ddl, false, $disabledGroups);
+    }
+
+    /** @param string[] $disabledGroups */
+    private static function layoutSql(string $suffix, string $prefix, string $ddl, bool $compact, array $disabledGroups): string
+    {
+        if (!isset(self::COMPACT_OPTIONS[$suffix])
+            || !preg_match('/^(CREATE TABLE [^\n]+\(\n)(.+)\n(\)[^\n]*)$/sD', $ddl, $part)) {
+            throw new \InvalidArgumentException('Schema: no smaller layout for this table.');
+        }
+        $option  = strrchr(self::COMPACT_OPTIONS[$suffix], ' ');
+        $already = false !== strpos($part[3], $option)
+            && (!isset(self::COMPACT_INDEXES[$suffix])
+                || false !== strpos($part[2], (string) array_key_last(self::COMPACT_INDEXES[$suffix])));
+        if ($compact === $already) {
+            return $ddl;
+        }
+
+        $own  = array_keys(self::COMPACT_INDEXES[$suffix] ?? []);
+        $keys = [];
+        if (in_array($suffix, ['slim_stats', 'slim_stats_archive', 'slim_events'], true)) {
+            $wanted = self::wantedIndexes($suffix, []);
+            // Nothing reads the archive by an on-demand key, so there those go as well.
+            foreach (array_keys('slim_stats' === $suffix ? $wanted : self::indexes($suffix)) as $name) {
+                $own[] = self::resolve($name, $prefix);
+            }
+            if (!$compact) {
+                $wanted = array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES);
+            } elseif ('slim_stats_archive' === $suffix) {
+                $wanted = array_intersect_key($wanted, array_flip(self::COMPACT_ARCHIVE_INDEXES));
+            } else {
+                $wanted = array_diff_key($wanted, array_flip(self::COMPACT_OMISSIONS))
+                    + self::COMPACT_INDEXES[$suffix];
+            }
+            foreach ($wanted as $name => $definition) {
+                $keys[self::resolve($name, $prefix)] = $definition;
+            }
+        }
+        $own = array_map('strtolower', $own);
+
+        $columns = [];
+        $rest    = [];
+        foreach (explode("\n", $part[2]) as $line) {
+            $line = rtrim(rtrim($line), ',');
+            if (preg_match('/^\s*(?:INDEX|KEY)\s+`?([^`\s]+)`?\s*\(/', $line, $match)) {
+                if (!in_array(strtolower($match[1]), $own, true)) {
+                    $rest[] = $line;
+                }
+            } elseif (!preg_match('/^\s*(?:CONSTRAINT|PRIMARY|UNIQUE|FULLTEXT|SPATIAL|FOREIGN|CHECK)\b/', $line)
+                && preg_match('/^\s*`?([^`\s]+)`?\s/', $line, $match)) {
+                $columns[$match[1]] = $line;
+            } else {
+                $rest[] = $line;
+            }
+        }
+        if ($keys) {
+            // Columns SlimStat does not know keep their own order after the known ones.
+            $order   = $compact && 'slim_events' !== $suffix ? self::COMPACT_COLUMN_ORDER : array_keys(self::columns($suffix));
+            $columns = array_merge(array_intersect_key(array_flip($order), $columns), $columns);
+        }
+        foreach ($keys as $name => $definition) {
+            $rest[] = sprintf('    INDEX %s (%s)', $name, $definition);
+        }
+
+        return $part[1] . implode(",\n", array_merge(array_values($columns), $rest)) . "\n"
+            . preg_replace("/\\s+(?:ROW_FORMAT|KEY_BLOCK_SIZE|COMPRESSION)=(?:\\w+|'[^']*')/", '', $part[3])
+            . ($compact ? ' ' . self::COMPACT_OPTIONS[$suffix] : '');
+    }
+
+    /** @param string[] $names Resolved fallback keys verified on this table. */
+    public static function dropFallbackIndexesSql(string $suffix, string $prefix, array $names): string
+    {
+        $allowed = array_map(static fn($key) => self::resolve($key, $prefix), array_keys(self::FALLBACK_INDEXES));
+        if (!in_array($suffix, ['slim_stats', 'slim_stats_archive'], true) || !$names || array_diff($names, $allowed)) {
+            throw new \InvalidArgumentException('Unexpected table or index for pageview maintenance.');
+        }
+
+        return "ALTER TABLE `{$prefix}{$suffix}` DROP INDEX `" . implode('`, DROP INDEX `', $names) . '`';
     }
 
     /** The `CREATE INDEX` for one manifest entry. */
@@ -1057,11 +1277,17 @@ final class Schema
      *
      * @param string      $after Column to add after; empty for "append". Unvalidated on purpose:
      *                           the target may legitimately not be in the manifest any more
-     *                           (`plugins` was dropped in 4.8.4.1).
+     *                           (`plugins` was retired in 4.8.4.1).
      */
     public static function addColumnSql(string $suffix, string $column, string $prefix, string $after = ''): string
     {
         return self::addColumnsSql($suffix, [$column], $prefix) . ('' === $after ? '' : ' AFTER ' . $after);
+    }
+
+    /** Preserve all rows while expanding a manifest primary key for new row kinds. */
+    public static function replacePrimaryKeySql(string $suffix, string $prefix): string
+    {
+        return 'ALTER TABLE ' . self::tableName($suffix, $prefix) . ' DROP PRIMARY KEY, ADD PRIMARY KEY (' . self::TABLES[$suffix]['primary'] . ')';
     }
 
     /** One table rebuild for a group of new fields; the manifest owns every definition. */
@@ -1084,37 +1310,20 @@ final class Schema
     }
 
     /**
-     * The `ALTER TABLE … DROP COLUMN` for a column the manifest has deliberately forgotten.
+     * One copying ALTER for a host to run during maintenance; the plugin itself never runs it.
      *
-     * The inverse of addColumnSql(), and it refuses the inverse mistake. Dropping a column the
-     * manifest still declares gives an upgraded install a table missing something every fresh
-     * install is created with — C39 reached from the other side, and just as silent.
-     *
-     * Rendered here rather than written at the call site for one blunt reason: it is what lets
-     * the gate key on `ALTER TABLE` instead of on a list of keywords. MySQL's grammar is
-     * `ADD [COLUMN]`, `DROP [COLUMN]`, `MODIFY [COLUMN]`, `CHANGE [COLUMN]` — the word is
-     * OPTIONAL in all four, so a scan for `DROP COLUMN` is blind to `ALTER TABLE t DROP plugins`,
-     * which is valid, shorter, and reopens exactly the defect the scan exists to close. Keyword
-     * enumeration is the mechanism that failed the first time; `ALTER TABLE` has no optional
-     * spelling.
-     *
-     * The refusal is also worth more here than in the gate: a CI check runs on this repository,
-     * and this throws on the install.
+     * @param string[] $columns
+     * @param string[] $indexes At least one column or index.
      */
-    public static function dropColumnSql(string $suffix, string $column, string $prefix): string
+    public static function offlineRepairSql(string $suffix, array $columns, array $indexes, string $prefix): string
     {
-        if (isset(self::columns($suffix)[$column])) {
-            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain exception diagnostics, not HTML output; presentation layers escape or JSON-encode caught messages.
-            throw new \InvalidArgumentException(sprintf(
-                'Schema: refusing to drop "%s" from %s — the manifest still declares it, so an '
-                    . 'upgraded install would lose a column every fresh install is born with.',
-                $column,
-                $suffix
-            ));
-            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        $statements = $columns ? [self::addColumnsSql($suffix, $columns, $prefix)] : [];
+        foreach ($indexes as $index) {
+            $statements[] = self::addIndexSql($suffix, $index, $prefix);
         }
+        $clauses = array_map(static fn(string $sql): string => substr($sql, strpos($sql, ' ADD ') + 1), $statements);
 
-        return sprintf('ALTER TABLE `%s` DROP COLUMN %s', $prefix . $suffix, $column);
+        return 'ALTER TABLE `' . str_replace('`', '``', $prefix . $suffix) . '` ' . implode(', ', $clauses) . ', ALGORITHM=COPY;';
     }
 
     /**
@@ -1128,7 +1337,8 @@ final class Schema
      */
     private static function columnSql(string $column, string $definition): string
     {
-        return sprintf('%s %s', $column, $definition);
+        // RETURNING is reserved by MariaDB; fresh and additive schemas need the same quoting.
+        return sprintf('%s %s', 'returning' === $column ? '`returning`' : $column, $definition);
     }
 
     /**
@@ -1182,6 +1392,10 @@ final class Schema
             // lands, stamping failures for a state that is expected and self-healing.
             'indexes_skipped_missing_column' => [],
             'indexes_deferred_to_migration'  => [],
+            // The database user may not create indexes. Not failed: the server gives the same
+            // answer every time, so an update that waits for it never finishes and asks again on
+            // every admin page. An index only affects speed; the next update tries once more.
+            'indexes_refused' => [],
         ];
         $existing = self::existingTables($db, $prefix);
         $resolved = null;
@@ -1238,6 +1452,7 @@ final class Schema
             }
 
             $columns_absent = array_flip($columns['missing']);
+            $engine         = null;
 
             foreach ($state['missing'] as $index) {
                 if (self::isMigrationIndex($suffix, $index)) {
@@ -1247,8 +1462,10 @@ final class Schema
 
                 // An index can only be built from columns the table has. The manifest may
                 // declare both together while a migration delivers the column later, so
-                // "column not there yet" is a skip with a name, never an attempt.
-                $unbuildable = '';
+                // "column not there yet" is a skip with a name, never an attempt. A shop table that
+                // lacks any column waits as a whole for the shop report's update button, which adds
+                // the columns and then builds every index (Integration::setup()).
+                $unbuildable = 'slim_ecommerce' === $suffix ? (string) key($columns_absent) : '';
                 foreach (self::indexColumnNames($suffix, $index) as $column) {
                     if (isset($columns_absent[$column])) {
                         $unbuildable = $column;
@@ -1260,8 +1477,18 @@ final class Schema
                     continue;
                 }
 
+                // Only InnoDB builds an index online. Anywhere else CREATE INDEX copies the whole
+                // table under a write lock, once per index, inside the first admin request after
+                // an update. The Migration page shows the SQL instead. An unreadable engine is
+                // not evidence of MyISAM.
+                $engine = $engine ?? self::tableEngine($db, $table);
+                if ('' !== $engine && 0 !== strcasecmp($engine, 'InnoDB')) {
+                    $report['indexes_deferred_to_migration'][] = self::resolve($index, $prefix);
+                    continue;
+                }
+
                 if (false === $db->query(self::createIndexSql($suffix, $index, $prefix))) {
-                    $report['failed'][] = self::resolve($index, $prefix);
+                    $report[self::permissionDenied($db) ? 'indexes_refused' : 'failed'][] = self::resolve($index, $prefix);
                     continue;
                 }
 
@@ -1271,6 +1498,15 @@ final class Schema
         }
 
         return $report;
+    }
+
+    /** Did the server refuse the last statement because of the database user's privileges? */
+    private static function permissionDenied(wpdb $db): bool
+    {
+        $dbh = $db->dbh ?? null;
+        // phpcs:ignore WordPress.DB.RestrictedFunctions.mysql_mysqli_errno -- wpdb exposes error text only; the driver code recognizes translated refusals, the text supports wpdb drop-ins.
+        return in_array($dbh instanceof \mysqli ? mysqli_errno($dbh) : 0, [1044, 1142, 1143, 1227], true)
+            || (bool) preg_match('/command denied|access denied/i', (string) $db->last_error);
     }
 
     /**
@@ -1527,7 +1763,7 @@ final class Schema
      * explicit repair decision, and treating them as absent would issue duplicate-name DDL.
      *
      * @param  string[] $disabledGroups
-     * @return array{present:string[], missing:string[], malformed:string[]}
+     * @return array{present:string[], missing:string[], malformed:string[], covered?:string[], omitted?:string[]}
      */
     public static function indexState(wpdb $db, string $suffix, string $prefix, array $disabledGroups = []): array
     {
@@ -1568,11 +1804,34 @@ final class Schema
             }
         }
 
+        if ('slim_stats' === $suffix || 'slim_stats_archive' === $suffix) {
+            foreach (self::FALLBACK_INDEXES as $short => $composite) {
+                if (in_array($composite, $state['present'], true) && in_array($short, $state['missing'], true)) {
+                    $state['covered'][] = $short;
+                }
+            }
+            $state['missing'] = array_values(array_diff($state['missing'], $state['covered'] ?? []));
+        }
+        if (self::hasCompactIndexes($suffix, $have)) {
+            $state['omitted'] = array_values(array_intersect($state['missing'], self::COMPACT_OMISSIONS));
+            $state['missing'] = array_values(array_diff($state['missing'], $state['omitted']));
+        }
+
         return $state;
     }
 
+    private static function hasCompactIndexes(string $suffix, array $have): bool
+    {
+        foreach (self::COMPACT_INDEXES[$suffix] ?? [] as $name => $definition) {
+            if (!isset($have[$name]) || !self::indexMatches($have[$name], $definition)) {
+                return false;
+            }
+        }
+        return isset(self::COMPACT_INDEXES[$suffix]);
+    }
+
     /** Compare ordinary ascending, non-unique BTREE indexes declared in the manifest. */
-    public static function indexMatches(array $rows, string $definition): bool
+    public static function indexMatches(array $rows, string $definition, bool $unique = false): bool
     {
         $expected = [];
         foreach (explode(',', $definition) as $part) {
@@ -1592,7 +1851,7 @@ final class Schema
             if (!ctype_digit((string) $row['Seq_in_index']) || (int) $row['Seq_in_index'] < 1
                 || !is_string($row['Column_name']) || '' === $row['Column_name']
                 || (null !== $row['Sub_part'] && (!ctype_digit((string) $row['Sub_part']) || (int) $row['Sub_part'] < 1))
-                || '1' !== (string) $row['Non_unique'] || 'BTREE' !== strtoupper((string) $row['Index_type'])
+                || ($unique ? '0' : '1') !== (string) $row['Non_unique'] || 'BTREE' !== strtoupper((string) $row['Index_type'])
                 || 'A' !== strtoupper((string) $row['Collation'])
                 || (isset($row['Visible']) && 'YES' !== strtoupper((string) $row['Visible']))
                 || (isset($row['Ignored']) && 'NO' !== strtoupper((string) $row['Ignored']))

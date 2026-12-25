@@ -65,88 +65,8 @@ class IPHashProvider
         $isAnonymousTracking = 'on' === (\wp_slimstat::$settings['anonymous_tracking'] ?? 'off');
         $piiAllowed = Consent::piiAllowed($explicitConsentGiven);
 
-        // Handle consent granted in same request (cookie not set yet or invalid)
-        $hasCmpConsentButNoCookie = false;
-        if ($isAnonymousTracking && !$piiAllowed) {
-            $integrationKey = Consent::getIntegrationKey();
-
-            // Check CMP consent only if integration is configured
-            if (!empty($integrationKey)) {
-                if ('slimstat_banner' === $integrationKey) {
-                    if (Consent::bannerHasConsentSafe(\wp_slimstat::$settings)) {
-                        $hasCmpConsentButNoCookie = true;
-                    }
-                    } elseif ('wp_consent_api' === $integrationKey && function_exists('wp_has_consent')) {
-                    $wpConsentCategory = (string) (\wp_slimstat::$settings['consent_level_integration'] ?? 'statistics');
-                    try {
-                        if (\SlimStat\Utils\Consent::wpHasConsentSafe($wpConsentCategory)) {
-                            $hasCmpConsentButNoCookie = true;
-                        }
-                    } catch (\Throwable $e) {
-                        // Ignore errors
-                    }
-                } elseif ('real_cookie_banner' === $integrationKey) {
-                    // Real Cookie Banner fallback: try to read consent from cookie
-                    // This handles race conditions where tracking cookie isn't set yet but RCB cookie is present
-                    $wpConsentCategory = (string) (\wp_slimstat::$settings['consent_level_integration'] ?? 'statistics');
-                    $rcbCookies = ['real_cookie_banner', 'rcb_consent', 'rcb_acceptance', 'real_cookie_consent', 'rcb-consent'];
-
-                    foreach ($_COOKIE as $name => $value) {
-                        $isMatch = false;
-                        foreach ($rcbCookies as $rcbName) {
-                            if (strpos($name, $rcbName) === 0) {
-                                $isMatch = true;
-                                break;
-                            }
-                        }
-
-                        if ($isMatch) {
-                            // Try to decode value: handle both URL encoded and raw JSON
-                            // WP cookies are often slashed, so strip slashes first
-                            $sanitized_value = wp_unslash($value);
-                            $rawJson = stripslashes($sanitized_value);
-                            $data = json_decode($rawJson, true);
-
-                            if (json_last_error() !== JSON_ERROR_NONE) {
-                                // If failed, try urldecode first
-                                $data = json_decode(stripslashes(urldecode($sanitized_value)), true);
-                            }
-
-                            if (is_array($data)) {
-                                // Check various structures based on RCB versions
-
-                                // Structure 1: { "groups": { "statistics": true } }
-                                if (isset($data['groups'][$wpConsentCategory]) && true === $data['groups'][$wpConsentCategory]) {
-                                    $hasCmpConsentButNoCookie = true;
-                                    break;
-                                }
-
-                                // Structure 2: { "decision": { "statistics": true } } OR { "decision": "all" }
-                                if (isset($data['decision'])) {
-                                    if ('all' === $data['decision']) {
-                                        $hasCmpConsentButNoCookie = true;
-                                        break;
-                                    }
-                                    if (is_array($data['decision']) && isset($data['decision'][$wpConsentCategory]) && true === $data['decision'][$wpConsentCategory]) {
-                                        $hasCmpConsentButNoCookie = true;
-                                        break;
-                                    }
-                                }
-
-                                // Structure 3: { "statistics": true } (Legacy/Simplified)
-                                if (isset($data[$wpConsentCategory]) && true === $data[$wpConsentCategory]) {
-                                    $hasCmpConsentButNoCookie = true;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Anonymous mode without consent: hash IP (strictest privacy)
-        if ($isAnonymousTracking && !$piiAllowed && !$hasCmpConsentButNoCookie) {
+        if ($isAnonymousTracking && !$piiAllowed) {
             $stat = self::hashIP($stat, $originalIp, $originalOtherIp);
 
             // Validate hash (39 chars, hex, different from original)
@@ -171,52 +91,6 @@ class IPHashProvider
                     } else {
                         $stat['other_ip'] = '';
                     }
-                }
-            }
-
-            return $stat;
-        }
-
-        // MODE 2: Anonymous tracking mode WITH consent
-        // Consent was granted - but still respect anonymize_ip setting
-        // Also handle case where CMP consent exists but tracking cookie hasn't been set yet
-        if ($isAnonymousTracking && ($piiAllowed || $hasCmpConsentButNoCookie)) {
-            // Check if anonymize_ip setting is enabled
-            $shouldAnonymize = 'on' === (\wp_slimstat::$settings['anonymize_ip'] ?? 'off');
-
-            if ($shouldAnonymize) {
-                // Anonymize IP even with consent if setting is enabled
-                $stat['ip'] = self::anonymizeIP($originalIp);
-                if (!empty($originalOtherIp)) {
-                    $stat['other_ip'] = self::anonymizeIP($originalOtherIp);
-                } else {
-                    $stat['other_ip'] = '';
-                }
-            } else {
-                // Keep original IPs if anonymize_ip is not enabled
-            }
-            // Cookie will be set by ensureVisitId() in the same request
-            return $stat;
-        }
-
-        if ($isAnonymousTracking) {
-            // This should never happen, but as a safety fallback, hash the IP
-            // This ensures GDPR compliance even if there's a logic error
-            $stat = self::hashIP($stat, $originalIp, $originalOtherIp);
-
-            // Validate hash succeeded
-            $hashSucceeded = !empty($stat['ip'])
-                && strlen($stat['ip']) === self::HASH_LENGTH
-                && ctype_xdigit($stat['ip'])
-                && $stat['ip'] !== $originalIp;
-
-            if (!$hashSucceeded) {
-                // Hash failed - anonymize as fallback
-                $stat['ip'] = self::anonymizeIP($originalIp);
-                if (!empty($originalOtherIp)) {
-                    $stat['other_ip'] = self::anonymizeIP($originalOtherIp);
-                } else {
-                    $stat['other_ip'] = '';
                 }
             }
 
@@ -289,15 +163,8 @@ class IPHashProvider
         // Restore the original IP before updating records
         [$stat['ip'], $stat['other_ip']] = \SlimStat\Tracker\Utils::getRemoteIp();
 
-        // Check if anonymize_ip setting is enabled - it should always be respected
-        $shouldAnonymize = 'on' === (\wp_slimstat::$settings['anonymize_ip'] ?? 'off');
-        if ($shouldAnonymize) {
-            // Anonymize IP even after consent upgrade if setting is enabled
-            $stat['ip'] = self::anonymizeIP($stat['ip']);
-            if (!empty($stat['other_ip'])) {
-                $stat['other_ip'] = self::anonymizeIP($stat['other_ip']);
-            }
-        }
+        // Consent never overrides the administrator's IP protection settings.
+        $stat = self::processIp($stat);
 
         // Ensure the anonymous visit ID is carried over to the new cookie-based session
         $anonymousVisitId = \SlimStat\Tracker\Session::getVisitId();
@@ -329,7 +196,7 @@ class IPHashProvider
     }
 
     /**
-     * Hash IP address with daily salt for GDPR-compliant visitor identification.
+     * Hash IP address with daily salt for daily visitor counts.
      *
      * Creates a one-way hash from the original IP address + user agent + daily salt.
      * The hash changes daily, preventing long-term visitor tracking while allowing
@@ -362,9 +229,6 @@ class IPHashProvider
         // one already exists, so the old getDailySalt()-then-fall-back pair was an
         // extra get_option() on the tracking path for no behaviour.
         $dailySalt = self::generateDailySalt();
-        if (empty($dailySalt)) {
-            $dailySalt = self::generateDailySalt();
-        }
 
         // Try to generate hash using daily salt
         if (!empty($dailySalt)) {
@@ -445,9 +309,13 @@ class IPHashProvider
     public static function generateDailySalt(): string
     {
         $today  = gmdate('Y-m-d');
-        $stored = get_option(self::SALT_OPTION);
-
-        return self::saltFor($stored, $today) ?: self::claimSaltFor($today, $stored);
+        try {
+            $stored = get_option(self::SALT_OPTION);
+            return self::saltFor($stored, $today) ?: self::claimSaltFor($today, $stored);
+        } catch (\Throwable $e) {
+            \wp_slimstat::record_degradation('ip_hash_salt', $e);
+            return ''; // Both callers have a date-based fallback.
+        }
     }
 
     /**
@@ -486,8 +354,8 @@ class IPHashProvider
     /**
      * Mint today's salt, letting exactly one concurrent request win.
      *
-     * Concurrent tracking and maintenance requests can enter this together at UTC
-     * midnight. The old read-check-write let all of them mint
+     * The first tracking requests that need a hash after UTC midnight can arrive together.
+     * The old read-check-write let all of them mint
      * and all of them write, and the last writer won — so requests served in between
      * hashed against a salt that no longer existed a moment later, and the day's
      * hashes stopped being correlatable with each other, which is the one property a
@@ -512,7 +380,7 @@ class IPHashProvider
 
         if (false === $seen) {
             // IGNORE makes a concurrent first insert return 0, not a hard-error fallback salt.
-            // autoload stays 'yes': this is read on every page load, and moving it out
+            // autoload stays 'yes': busy sites hash every hit, and moving it out
             // of alloptions trades one write a day for a SELECT on every request.
             $won = $wpdb->query($wpdb->prepare(
                 "INSERT IGNORE INTO `{$wpdb->options}` (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, 'yes')",
@@ -532,19 +400,25 @@ class IPHashProvider
 
         // A hard error is not a lost race, and conflating them is expensive: on a
         // read-only replica or a full disk the write can never succeed, and this runs
-        // on every page load — so invalidating alloptions here would make every
+        // on every hash request — so invalidating alloptions here would make every
         // request pay a full rebuild (measured: 2.57 ms) forever. Nobody swapped the
         // row, so nothing is stale and there is nothing to re-read.
         if (false === $won) {
             return $salt;
         }
 
-        // The row moved behind the options API's back. 'alloptions' is the one that
-        // actually held it (the row is autoloaded); 'notoptions' matters on the first
-        // mint, where the pre-write miss cached its non-existence.
+        // The first mint also invalidates the cached miss.
         wp_cache_delete(self::SALT_OPTION, 'options');
         wp_cache_delete('notoptions', 'options');
-        wp_cache_delete('alloptions', 'options');
+        // Patch only the winner's request-local copy. Replacing a shared snapshot
+        // could undo unrelated option changes from another request.
+        $local = $won && !wp_using_ext_object_cache() ? wp_cache_get('alloptions', 'options') : false;
+        if (is_array($local)) {
+            $local[self::SALT_OPTION] = $candidate;
+            wp_cache_set('alloptions', $local, 'options');
+        } else {
+            wp_cache_delete('alloptions', 'options');
+        }
 
         if ($won) {
             // The legacy pair is provably retired: this is only reached once

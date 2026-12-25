@@ -157,7 +157,7 @@ $proAdds = read_or_die('admin/view/partials/pro-adds.php');
 preg_match('/<\?php if \(current_user_can\(\'manage_options\'\)\) : \?>(.*?)<\?php endif; \?>/s', $proAdds, $proAddsLinks);
 check(5 === substr_count($proAdds, '<a ') && 5 === substr_count($proAddsLinks[1] ?? '', '<a '), 'Pro adds: licence, purchase and alternative activation/comparison links stay inside manage_options');
 $ecommerce = read_or_die('admin/view/partials/ecommerce.php');
-check(false !== strpos($ecommerce, "'action' => __('Unlock Ecommerce insights with Pro', 'wp-slimstat')") && false !== strpos($ecommerce, "'campaign' => 'ecommerce', 'content' => 'kpi-blur'"), 'Ecommerce: the KPI unlock uses the shared capability-aware attributed action');
+check(false !== strpos($ecommerce, "'action' => __('Unlock Ecommerce insights with Pro', 'wp-slimstat')") && false !== strpos($ecommerce, "'campaign' => 'ecommerce', 'content' => 'store-overview'"), 'Ecommerce: the KPI unlock uses the shared capability-aware attributed action');
 // B1 (release review 2026-10-13): the setup-failure reason renders before the setup CTA, or the
 // admin is sent back to the same button with no explanation, forever.
 $setupError = strpos($ecommerce, 'elseif (!Integration::ready() && \'\' !== $error)');

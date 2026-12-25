@@ -1,5 +1,6 @@
 <?php
 
+use SlimStat\Schema\Schema;
 use SlimStat\Utils\Query;
 use SlimStat\Utils\NetworkMerge;
 use SlimStat\Components\DateRangeHelper;
@@ -50,11 +51,16 @@ class wp_slimstat_db
     // Useful data for the reports
     public static $pageviews = 0;
 
+    // window_ids() answers, until the next init()
+    private static $window_ids = [];
+
     /*
      * Sets the filters and other structures needed to store the data retrieved from the DB
      */
     public static function init($_filters = '', bool $_use_request = true, bool $_load_data = true)
     {
+        self::$window_ids = [];
+
         // List of supported filters and their user-friendly names
         self::$columns_names = [
             'browser'              => [__('Browser', 'wp-slimstat'), 'varchar'],
@@ -226,7 +232,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
+                if (\SlimStat\Ecommerce\Report::isFilter($safe_name) || 0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -253,7 +259,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
+            if (\SlimStat\Ecommerce\Report::isFilter($field) || 0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -321,6 +327,110 @@ class wp_slimstat_db
         }
 
         return '';
+    }
+
+    /**
+     * The id range that holds a date window, for queries that read columns no date index holds.
+     *
+     * Rows are stored in id order, so this lets the database read only the window's part of the
+     * table. Speed only: callers keep their own dt condition, which still selects the rows.
+     *
+     * @param string   $sql  What the query reads: its columns, conditions and filters.
+     * @param int|null $from First second of the window; the selected dates by default.
+     * @param int|null $to   Last second of the window; the selected dates by default.
+     * @return string A condition on `id`, or '' when a range would not help.
+     */
+    public static function window_ids(string $sql, $from = null, $to = null): string
+    {
+        $from = (int) ($from ?? self::$filters_normalized['utime']['start'] ?? 0);
+        $to   = (int) ($to ?? self::$filters_normalized['utime']['end'] ?? 0);
+        // As in fact_column_present(): without the autoloader (#325) or a wpdb handle, no range.
+        if ($from <= 0 || $to <= 0 || NetworkMerge::isMerging() || !class_exists(Schema::class) || !wp_slimstat::$wpdb instanceof \wpdb) {
+            return '';
+        }
+        // The indexes on these columns already find the few rows of one country, page, browser, search term, visitor
+        // or visit; the range would replace them. The same goes for the reports that read only rows with a search term.
+        if (false !== strpos($sql, 'searchterms <> ""')) {
+            return '';
+        }
+        foreach (['country', 'resource', 'browser', 'searchterms', 'email', 'fingerprint', 'visit_id'] as $column) {
+            $operator = self::$filters_normalized['columns'][$column][0] ?? '';
+            // Most rows have a visitor and a visit.
+            if (in_array($operator, ['equals', 'starts_with'], true)
+                || ('is_not_empty' === $operator && !in_array($column, ['fingerprint', 'visit_id'], true))) {
+                return '';
+            }
+        }
+        // A report of one page type is empty when the filter leaves that type out: the database answers without reading.
+        [$operator, $type] = (self::$filters_normalized['columns']['content_type'] ?? []) + ['', ''];
+        if (in_array($operator, ['equals', 'is_not_equal_to'], true) && preg_match('/\bcontent_type = "([^"]*)"/', $sql, $own)
+            && ('equals' === $operator) !== (0 === strcasecmp($own[1], (string) $type))) {
+            return '';
+        }
+        $wide = array_diff(array_keys(Schema::columns('slim_stats')), [
+            'id', 'dt', 'visit_id', 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height', 'country',
+        ]);
+        if (!preg_match('/\b(' . implode('|', $wide) . ')\b/', $sql)) {
+            return '';
+        }
+
+        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $key   = $table . '|' . $from . '|' . $to;
+        if (!isset(self::$window_ids[$key])) {
+            self::$window_ids[$key] = '';
+            // When the window holds more than half of the ids, reading by id can be slower than the plain query.
+            // Four index entries answer that, so a long window costs this one statement.
+            $narrow = Query::select("2 * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
+                . " <= 2 * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id)")->from($table)->getVar();
+            // Only InnoDB stores rows in id order. Schema::tableEngine() has the server collect table statistics first.
+            // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The name is the site's table prefix and a constant; the answer is kept for the request in self::$window_ids.
+            if ($narrow && false !== stripos((string) wp_slimstat::$wpdb->get_var("SHOW CREATE TABLE `{$table}`", 1), ') ENGINE=InnoDB')) {
+                $edges = (array) Query::select('MIN(id) AS first_id, MAX(id) AS last_id')->from($table)
+                    ->where('dt', 'BETWEEN', [$from, $to])->getRow();
+                if (!empty($edges['first_id'])) {
+                    // Pageviews keep arriving in a window that has not ended.
+                    self::$window_ids[$key] = 'id >= ' . (int) $edges['first_id']
+                        . ($to < wp_slimstat::now() ? ' AND id <= ' . (int) $edges['last_id'] : '');
+                }
+            }
+        }
+
+        return self::$window_ids[$key];
+    }
+
+    /** Add the id range to a built query, when it helps. */
+    private static function limit_to_window(Query $query): void
+    {
+        $ids = self::window_ids($query->getSqlQuery());
+        if ('' !== $ids) {
+            $query->whereRaw($ids);
+        }
+    }
+
+    /** The same for a WHERE clause written as text; $reads names what the query uses besides it. */
+    private static function where_in_window(string $where, string $reads): string
+    {
+        $ids = self::window_ids($reads . ' ' . $where);
+
+        return '' === $ids ? $where : '(' . $where . ') AND ' . $ids;
+    }
+
+    /**
+     * The same for a WHERE over `events te INNER JOIN stats t1 ON te.id = t1.id` filtered on t1.dt.
+     * An event shares its pageview's id, so the window's id range bounds the events read too:
+     * same rows, without reading every event ever recorded.
+     */
+    private static function events_in_window(string $where): string
+    {
+        // A filter picks pageviews, and the plain join starts from those few. The range would make it start
+        // from every event of the window.
+        if (!empty(self::$filters_normalized['columns'])) {
+            return $where;
+        }
+        // Any wide column: the join reads event rows no date index holds.
+        $ids = self::window_ids('t1.resource ' . $where);
+
+        return '' === $ids ? $where : '(' . $where . ') AND ' . preg_replace('/\bid\b/', 'te.id', $ids);
     }
 
     public static function get_combined_where($_where = '', $_column = '*', $_use_date_filters = true, $_slim_stats_table_alias = '', $where_params = null)
@@ -429,8 +539,12 @@ class wp_slimstat_db
     /**
      * Translates user-friendly operators into SQL conditions
      */
-    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '')
+    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false)
     {
+        // Selected filters (including charts) cannot probe identity. Saved goal/funnel
+        // criteria are server-owned aggregate definitions, not viewer-supplied filters.
+        if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !\SlimStat\Reports\ReportPrivacy::canFilter($_dimension)) { return '1=0'; }
+        // Preserve the selected filter for display/serialization; deny personal probes in SQL.
         // Keep extension columns (including Pro's user_login), but reject SQL syntax.
         if (!is_string($_dimension) || !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_dimension)
             || !is_string($_slim_stats_table_alias) || ('' !== $_slim_stats_table_alias && !preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $_slim_stats_table_alias))) {
@@ -897,7 +1011,7 @@ class wp_slimstat_db
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
                         // These values are stored literally, including entities and backslashes.
-                        if (0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
+                        if (!\SlimStat\Ecommerce\Report::isFilter($a_filter[1]) && 0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {
@@ -1128,7 +1242,7 @@ class wp_slimstat_db
      */
     public static function count_bouncing_pages()
     {
-        $where = self::get_combined_where('visit_id > 0 AND content_type <> "404"', 'resource');
+        $where = self::where_in_window(self::get_combined_where('visit_id > 0 AND content_type <> "404"', 'resource'), 'resource');
 
         return intval(self::get_var(
             "
@@ -1197,6 +1311,7 @@ class wp_slimstat_db
         }
 
         if ($_use_date_filters) {
+            self::limit_to_window($query);
             self::maybe_enable_query_cache($query);
         } elseif ('' === $_where) {
             // Preserve the existing all-time cache used by total-count shortcodes and Pro Whois.
@@ -1254,6 +1369,7 @@ class wp_slimstat_db
                 $query->where('dt', 'BETWEEN', [(int) $range['start'], (int) $range['end']]);
             }
             $query->whereRaw(self::get_combined_where('', '*', false));
+            self::limit_to_window($query);
             self::maybe_enable_query_cache($query);
             $row = (array) $query->getRow();
             if (!array_diff_key($counts, $row)) {
@@ -1284,7 +1400,7 @@ class wp_slimstat_db
             ->from("(
                 SELECT {$distinct_column}
                 FROM {$table}
-                WHERE " . self::get_combined_where($_where, $_column) . "
+                WHERE " . self::where_in_window(self::get_combined_where($_where, $_column), $_column . ' ' . $_having) . "
                 GROUP BY " . esc_sql($_column) . "
                 HAVING {$_having}
             ) AS ts1");
@@ -1365,6 +1481,7 @@ class wp_slimstat_db
 
         // Add IS NOT NULL condition
         $query->where($_args['group_by'], 'IS NOT', null);
+        self::limit_to_window($query);
 
         // GROUP BY — P3's per-blog key under a merge, same as get_top. P3 also DISSOLVED
         // M3's hard half: the planned cross-blog recombination (split the concat,
@@ -1500,15 +1617,18 @@ class wp_slimstat_db
         wp_slimstat::toggle_date_i18n_filters(false);
         try {
 
-        // Ensure pageviews is initialized for Dashboard widgets
-        if (0 === self::$pageviews) {
-            self::$pageviews = wp_slimstat_db::count_records();
-        }
-
-        $counts = self::summary_counts([
+        $metrics = [
             'searches' => ['id', 'searchterms IS NOT NULL'],
             'ips' => ['ip'],
-        ]);
+        ];
+        // Dashboard widgets can run without a precomputed range total.
+        if (0 === self::$pageviews) {
+            $metrics['pageviews'] = ['id'];
+        }
+        $counts = self::summary_counts($metrics);
+        if (isset($counts['pageviews'])) {
+            self::$pageviews = $counts['pageviews'];
+        }
 
         $results[0]['metric']  = __('Pageviews', 'wp-slimstat');
         $results[0]['value']   = number_format_i18n(self::$pageviews, 0);
@@ -1534,7 +1654,7 @@ class wp_slimstat_db
         $results[5]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::now() - 1800), false));
 
         $results[6]['metric'] = __('Today', 'wp-slimstat');
-        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
+        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt >= ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
 
         $results[7]['metric'] = __('Yesterday', 'wp-slimstat');
         $results[7]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt BETWEEN ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))) . ' AND ' . (wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))), false));
@@ -1651,11 +1771,13 @@ class wp_slimstat_db
 
     public static function get_recent_events()
     {
+        $where = self::events_in_window(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
+
         return self::get_results(
             "
 			SELECT te.*, t1.ip, t1.resource
 			FROM {$GLOBALS[ 'wpdb' ]->prefix}slim_events te INNER JOIN {$GLOBALS[ 'wpdb' ]->prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1') . '
+			WHERE " . $where . '
 			ORDER BY te.dt DESC',
             'te.*, t1.resource',
             'dt DESC'
@@ -1758,6 +1880,10 @@ class wp_slimstat_db
             if (!empty($where_clause)) {
                 $query->whereRaw($where_clause);
             }
+        }
+
+        if ($_use_date_filters) {
+            self::limit_to_window($query);
         }
 
         // GROUP BY
@@ -1899,6 +2025,9 @@ class wp_slimstat_db
         // because `empty()` reads a declared `false` as "not set" and flips it back to true,
         // which is the value a caller would be declaring on purpose.
         $_where = self::get_combined_where($_where, $_column, $_use_date_filters);
+        if ($_use_date_filters) {
+            $_where = self::where_in_window($_where, $_column);
+        }
         $table  = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
 		$subQuerySql = sprintf('SELECT %s, %s(id) as aggrid FROM %s WHERE %s GROUP BY %s', $_column, $_aggr_function, $table, $_where, $_column);
@@ -1935,7 +2064,7 @@ class wp_slimstat_db
                 ->whereRaw(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
         }
 
-        $query->groupBy('te.notes')->orderBy('counthits DESC');
+        $query->groupBy('te.notes')->orderBy('counthits DESC, te.notes ASC');
 
         $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
         $query->limit($limit);
@@ -2067,54 +2196,87 @@ class wp_slimstat_db
         return $results;
     }
 
+    /** Human visits: how many, and how many in each duration bucket. A visit without an end time is in no bucket. */
+    private static function visit_duration_counts(): array
+    {
+        $where   = 'visit_id > 0 AND browser_type <> 1';
+        $seconds = 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt )';
+        $buckets = ['0 AND 30', '31 AND 60', '61 AND 180', '181 AND 300', '301 AND 420', '421 AND 600', '601 AND 4294967295'];
+
+        if (NetworkMerge::isMerging()) {
+            // Only single counts can be added up over the sites of a network.
+            return [
+                (int) self::count_records('visit_id', $where),
+                array_map(static function ($bucket) use ($where, $seconds) {
+                    return self::count_records_having('visit_id', $where, "{$seconds} BETWEEN {$bucket}");
+                }, $buckets),
+            ];
+        }
+
+        $select = 'COUNT(*) AS total';
+        foreach ($buckets as $i => $bucket) {
+            $select .= ", COUNT(CASE WHEN seconds BETWEEN {$bucket} THEN 1 END) AS bucket_{$i}";
+        }
+        $query = Query::select($select)->from(sprintf(
+            '(SELECT %s AS seconds FROM %s WHERE %s GROUP BY visit_id) AS ts1',
+            $seconds,
+            $GLOBALS['wpdb']->prefix . 'slim_stats',
+            self::where_in_window(self::get_combined_where($where, 'visit_id'), $seconds)
+        ));
+        self::maybe_enable_query_cache($query);
+        $row    = array_map('intval', array_values((array) $query->getRow())) + array_fill(0, 8, 0);
+
+        return [$row[0], array_slice($row, 1)];
+    }
+
     public static function get_visits_duration()
     {
-        $total_human_visits = wp_slimstat_db::count_records('visit_id', 'visit_id > 0 AND browser_type <> 1');
+        [$total_human_visits, $visits] = self::visit_duration_counts();
         $results            = [];
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', '	GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30');
+        $count_results             = $visits[0];
         $average_time              = 30 * $count_results;
         $results[0]['metric']      = __('0 - 30 seconds', 'wp-slimstat');
         $results[0]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[0]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[0]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60');
+        $count_results             = $visits[1];
         $average_time             += 60 * $count_results;
         $results[1]['metric']      = __('31 - 60 seconds', 'wp-slimstat');
         $results[1]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[1]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[1]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180');
+        $count_results             = $visits[2];
         $average_time             += 180 * $count_results;
         $results[2]['metric']      = __('1 - 3 minutes', 'wp-slimstat');
         $results[2]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[2]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[2]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300');
+        $count_results             = $visits[3];
         $average_time             += 300 * $count_results;
         $results[3]['metric']      = __('3 - 5 minutes', 'wp-slimstat');
         $results[3]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[3]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[3]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420');
+        $count_results             = $visits[4];
         $average_time             += 420 * $count_results;
         $results[4]['metric']      = __('5 - 7 minutes', 'wp-slimstat');
         $results[4]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[4]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[4]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600');
+        $count_results             = $visits[5];
         $average_time             += 600 * $count_results;
         $results[5]['metric']      = __('7 - 10 minutes', 'wp-slimstat');
         $results[5]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
         $results[5]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
         $results[5]['counthits']   = $count_results;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600');
+        $count_results             = $visits[6];
         $average_time             += 900 * $count_results;
         $results[6]['metric']      = __('More than 10 minutes', 'wp-slimstat');
         $results[6]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
@@ -2318,7 +2480,7 @@ class wp_slimstat_db
             }
         }
 
-        return self::get_single_where_clause($dimension, $operator, $value, $alias);
+        return self::get_single_where_clause($dimension, $operator, $value, $alias, true);
     }
 
     /**
@@ -2505,9 +2667,13 @@ class wp_slimstat_db
             $where_combined = self::and_extra_where($goal_where . ' AND ' . $filters_where, $extra_where);
 
             if ($is_event) {
-                $from = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
+                $from           = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
+                $where_combined = self::events_in_window($where_combined);
             } else {
                 $from = sprintf('%s t1', $table_stats);
+                // The unique count reads the visitor columns, and a contains-rule cannot use an
+                // index: without the window's id range both reads scan the whole table.
+                $where_combined = self::where_in_window($where_combined, 't1.fingerprint');
             }
 
             $total   = intval(wp_slimstat::$wpdb->get_var("SELECT COUNT(*) FROM $from WHERE $where_combined"));
@@ -2580,9 +2746,10 @@ class wp_slimstat_db
         // Same NULL-safe visitor identity as the goal numerator (count_unique_visitors)
         // so the conversion-rate denominator and numerator stay consistent. (#3)
         // The WHERE is built only past the cache check — it drives the query, not the key.
+        // The visitor columns are in no date index: the window's id range keeps the read to the window.
         $total = self::count_unique_visitors(
             sprintf('%s t1', $GLOBALS['wpdb']->prefix . 'slim_stats'),
-            self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where)
+            self::where_in_window(self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where), 't1.fingerprint')
         );
 
         if ($cacheable) {
@@ -2736,7 +2903,7 @@ class wp_slimstat_db
         $range = $start . ':' . (int) floor($end / self::CACHE_RANGE_BUCKET_SECONDS);
 
         return 'slimstat_' . $prefix . '_' . ('' === $scope ? '' : $scope . '_')
-            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver);
+            . md5($range . '|' . self::filters_signature() . '|' . $cache_ver . '|masked=' . (int) ('on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && \SlimStat\Reports\ReportPrivacy::enabled()));
     }
 
     /**
@@ -2904,13 +3071,14 @@ class wp_slimstat_db
             $from_sql = $is_event
                 ? sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats)
                 : sprintf('%s t1', $table_stats);
+            $step_date_where = $is_event ? self::events_in_window($date_where) : $date_where;
 
             if ($step_index === 0) {
                 // Step 1: per-visitor MIN(dt) within the date window, carrying the row that
                 // achieved it.
                 $select_sql = sprintf(
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s WHERE %s AND %s GROUP BY vid",
-                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $date_where
+                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $step_date_where
                 );
             } else {
                 // Step N>1: JOIN temp_read and require the new row's dt at or after the
@@ -2931,7 +3099,7 @@ class wp_slimstat_db
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s INNER JOIN %s r ON r.vid = %s"
                         . " WHERE %s AND %s AND %s >= r.t%s GROUP BY vid",
                     $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $temp_read, $visitor_id,
-                    $step_where, $date_where, $dt_expr, $exclude_prev
+                    $step_where, $step_date_where, $dt_expr, $exclude_prev
                 );
             }
 
