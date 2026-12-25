@@ -3086,7 +3086,10 @@ class wp_slimstat_db
             $from_sql = $is_event
                 ? sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats)
                 : sprintf('%s t1', $table_stats);
-            $step_date_where = $is_event ? self::events_in_window($date_where) : $date_where;
+            // Every visit's visitor columns are read: without the window's id range a small table is scanned whole.
+            $step_date_where = $is_event
+                ? self::events_in_window($date_where)
+                : self::where_in_window($date_where, $step_where . ' t1.fingerprint');
 
             if ($step_index === 0) {
                 // Step 1: per-visitor MIN(dt) within the date window, carrying the row that

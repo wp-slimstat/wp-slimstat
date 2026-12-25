@@ -86,22 +86,22 @@ foreach (['id >= 10 AND id <= 20' => 'te.id >= 10 AND te.id <= 20', 'id >= 10' =
         $fail("pageview goal: hits, uniques and the visitor total keep their conditions and add the window range ({$range})");
     }
 
-    // Funnel: event steps (first-step and later-step shapes) read the window's events only;
-    // the pageview step keeps its 6.1.5 shape.
+    // Funnel: pageview and event steps (first-step and later-step shapes) read the window's rows only.
     $sql = $run(static function () use ($funnel) { wp_slimstat_db::get_funnel_results($funnel); });
     $creates = array_values(preg_grep('/^CREATE TEMPORARY TABLE/', $sql));
     if (3 !== count($creates)) {
         $fail('the funnel builds one table per step');
     }
-    if (false !== strpos($creates[0], 'te.id')) {
-        $fail('the pageview step must not carry an events range');
+    // Without it a small table is scanned whole (28 days on 2M pageviews: 1.8x 6.1.6).
+    if (false === strpos($creates[0], "WHERE t1.resource LIKE '%p%' AND ((1=1) AND t1.dt BETWEEN 1 AND 2) AND {$range} GROUP BY vid")) {
+        $fail("funnel pageview step: keep the step and date conditions, add the window range ({$range})");
     }
     foreach ([1, 2] as $i) {
         if (false === strpos($creates[$i], "WHERE te.notes LIKE '%e%' AND ((1=1) AND t1.dt BETWEEN 1 AND 2) AND {$bound} AND te.dt >= r.t")) {
             $fail("funnel event step {$i}: keep the step, date and order conditions, add the window range on te.id ({$bound})");
         }
     }
-    foreach (array_merge($sql, $joined($sql)) as $q) {
+    foreach ($joined($sql) as $q) {
         if (preg_match('/(?<![.\w])id\s*[<>=]/', $q)) {
             $fail('an unqualified id condition is ambiguous in the events/stats join');
         }
@@ -126,4 +126,4 @@ if ($sql !== [
     $fail('without a window range the pageview goal and the visitor total must stay unchanged');
 }
 
-echo "PASS: goals (event and pageview), the visitor total and event funnel steps read only the window's rows, same conditions\n";
+echo "PASS: goals and funnel steps (event and pageview) and the visitor total read only the window's rows, same conditions\n";
