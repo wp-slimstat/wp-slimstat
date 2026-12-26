@@ -34,6 +34,14 @@ class IPHashProvider
     /** Pre-W5 companion option; read during the one-day upgrade window, never written. */
     private const LEGACY_DATE_OPTION = 'slimstat_daily_salt_date';
 
+    /** Initial inserts in this PHP process. Rotations and lost races do not count. */
+    private static int $initialSaltWrites = 0;
+
+    public static function initialSaltWrites(): int
+    {
+        return self::$initialSaltWrites;
+    }
+
     /**
      * Process IP address according to privacy settings and consent status.
      *
@@ -421,6 +429,9 @@ class IPHashProvider
         }
 
         if ($won) {
+            if (false === $seen) {
+                ++self::$initialSaltWrites;
+            }
             // The legacy pair is provably retired: this is only reached once
             // legacySaltFor() has declined, so no request can still be using it.
             if (is_string($seen)) {

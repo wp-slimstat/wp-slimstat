@@ -47,8 +47,15 @@ try {
     $texts = $wpdb->prefix . Agents::SUFFIX;
     $check('1' === get_option(Agents::optionKey()), 'a new site stores browser texts once');
 
+    $before = $writes();
+    $initial = Storage::insertRow(['resource' => '/first', 'dt' => time(), 'user_agent' => $agent(1)], $wpdb->prefix . 'slim_stats', false)->id();
+    $check(1 === $writes() - $before && $initial > 0, 'a pageview that initialized the salt needs only its own insert');
+    $check($raw($initial)->user_agent === $agent(1) && null === $raw($initial)->agent_id, 'initial text remains complete inline');
+
     $first = $insert($agent(1));
     $check($first > 0 && '' === $raw($first)->user_agent && 16 === strlen($raw($first)->agent_id), 'the row holds a key');
+    $resolved = $wpdb->get_col("SELECT " . Agents::sql('s') . " FROM {$wpdb->prefix}slim_stats s ORDER BY id");
+    $check([$agent(1), $agent(1)] === $resolved, 'the inline and keyed pageviews resolve to the same full text');
     $check($agent(1) === $one("SELECT user_agent FROM {$texts}"), 'the table holds the text, byte for byte');
     $before = $writes();
     $second = $insert($agent(1));

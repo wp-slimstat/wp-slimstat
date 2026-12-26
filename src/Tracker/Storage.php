@@ -13,7 +13,7 @@ class Storage
 	 * @return WriteResult Never a bare int: see WriteResult for why 0 and false could not
 	 *                     be told apart, and what that cost (C30).
 	 */
-	public static function insertRow($data = [], $table = '')
+	public static function insertRow($data = [], $table = '', bool $shareAgent = true)
 	{
 		if (empty($data) || empty($table)) {
 			return WriteResult::ignored();
@@ -37,7 +37,7 @@ class Storage
 		}
 
 		// The row as stored: on the smaller layout a key stands in for the browser text.
-		$row    = Agents::pack($table, $data);
+		$row    = $shareAgent ? Agents::pack($table, $data) : $data;
 		$result = self::write($table, $row);
 
 		// S6 — the window where the code is v6 and the schema is still v5.

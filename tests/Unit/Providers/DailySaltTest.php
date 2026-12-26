@@ -113,6 +113,7 @@ class DailySaltTest extends WpSlimstatTestCase
      */
     public function test_a_request_that_loses_the_mint_race_adopts_the_winners_salt(): void
     {
+        $initialWrites = IPHashProvider::initialSaltWrites();
         $this->options['slimstat_daily_salt'] = ['date' => '2020-01-01', 'salt' => 'yesterday'];
 
         // The conditional write matches zero rows: someone else already swapped it.
@@ -126,6 +127,7 @@ class DailySaltTest extends WpSlimstatTestCase
             IPHashProvider::generateDailySalt(),
             'Every request in a day must agree on the salt, or the day\'s hashes split in two'
         );
+        $this->assertSame($initialWrites, IPHashProvider::initialSaltWrites());
     }
 
     /**
@@ -134,10 +136,12 @@ class DailySaltTest extends WpSlimstatTestCase
      */
     public function test_the_mint_is_a_conditional_write_against_the_value_it_read(): void
     {
+        $initialWrites = IPHashProvider::initialSaltWrites();
         $this->options['slimstat_daily_salt'] = ['date' => '2020-01-01', 'salt' => 'yesterday'];
 
         IPHashProvider::generateDailySalt();
 
+        $this->assertSame($initialWrites, IPHashProvider::initialSaltWrites());
         $this->assertNotEmpty($this->statements, 'the salt was replaced without a raw statement');
         $sql = $this->statements[0];
 
@@ -162,8 +166,13 @@ class DailySaltTest extends WpSlimstatTestCase
      */
     public function test_the_first_ever_mint_cannot_replace_a_concurrent_winner(): void
     {
+        $initialWrites = IPHashProvider::initialSaltWrites();
         $salt = IPHashProvider::generateDailySalt();
 
+        $this->assertSame($initialWrites + 1, IPHashProvider::initialSaltWrites());
+        $this->options['slimstat_daily_salt'] = ['date' => $this->today(), 'salt' => $salt];
+        $this->assertSame($salt, IPHashProvider::generateDailySalt());
+        $this->assertSame($initialWrites + 1, IPHashProvider::initialSaltWrites());
         $this->assertNotEmpty($this->statements);
         $this->assertStringContainsString('INSERT IGNORE INTO', $this->statements[0]);
         $this->assertStringNotContainsString('ON DUPLICATE KEY', $this->statements[0]);

@@ -597,7 +597,10 @@ jobs:
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/purge-selection-mysql.php
 
       - name: Browser texts stored once, read back and moved both ways
-        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/browser-texts-mysql.php
+        # wp-env's CLI image has mysqli, but the migration uses PDO MySQL.
+        run: |
+          npx wp-env run tests-cli -- sudo --preserve-env=PHP_INI_DIR docker-php-ext-install pdo_mysql
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/browser-texts-mysql.php
 
       - name: Privacy export database boundaries
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/privacy-export-mysql.php

@@ -19,10 +19,10 @@ if ('without-woocommerce' === ($args[0] ?? '')) {
 	wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', 'USD']];
 	$where = new ReflectionMethod(Report::class, 'where');
 	$where->setAccessible(true);
-	$sql = $where->invoke(new Report(), $now - 60, $now, 0, false);
+	$sql = $where->invoke(new Report(), $now - 60, $now);
 	$db = Integration::db(); $rows = [];
 	foreach (['processing', 'completed', 'refunded', 'pending', 'shipped'] as $status) {
-		$rows[] = $db->prepare('SELECT %s status, %s currency, %d dt, 0 kind', $status, 'USD', $now);
+		$rows[] = $db->prepare('SELECT %s status, %s currency, %d dt, 0 kind, 0 coupon', $status, 'USD', $now);
 	}
 	$actual = $db->get_col('SELECT e.status FROM (' . implode(' UNION ALL ', $rows) . ") e WHERE {$sql} ORDER BY e.status");
 	if (['completed', 'processing', 'refunded'] !== $actual) { throw new RuntimeException('WooCommerce-absent fallback differs: ' . wp_json_encode($actual)); }
