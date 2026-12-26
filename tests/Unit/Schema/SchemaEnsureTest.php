@@ -217,10 +217,11 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
-        // Ecommerce enabled: four indexes on the orders table, none on the lines table (its primary
-        // key serves every query); the opt-in visit index is unmanaged here.
+        // Both line lookups must be present exactly once. Keep the existing contract for all other keys.
+        $lineKeys = ['idx_ecommerce_item', 'idx_ecommerce_product'];
+        $this->assertEqualsCanonicalizing($lineKeys, array_values(array_intersect($report['present'], $lineKeys)));
         // Heatmaps enabled: three capture indexes (including dictionary cleanup); the element dictionary has none.
-        $this->assertCount(28, $report['present']);
+        $this->assertCount(28, array_diff($report['present'], $lineKeys));
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -244,9 +245,12 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // heatmap tracking, on the same two non-per-request paths; ordinary sites keep 10 (below).
         // 16 to 17 for slim_ecommerce_items: only on sites that turned the store reports on.
         // 17 to 18 for slim_stats_agents: only on sites that have the smaller layout.
+        // The two line indexes share a single SHOW INDEX on stores that enabled Ecommerce.
+        $lineProbe = 'SHOW INDEX FROM `wp_slim_ecommerce_items`';
+        $this->assertSame([$lineProbe], array_values(array_intersect($this->probes, [$lineProbe])));
         $this->assertCount(
             18,
-            $this->probes,
+            array_diff($this->probes, [$lineProbe]),
             'a healthy install must cost one table probe plus one index probe and one column '
                 . 'probe per reconciled table: ' . implode(' | ', $this->probes)
         );

@@ -665,7 +665,7 @@ final class Report
 					'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
 					'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
 					'filtered' => '1=1' !== $this->scope,
-					'currencies' => array_map(static fn($currency) => ['currency' => $currency], array_values(array_filter($this->currencies(), 'strlen'))),
+					'currencies' => array_map(static fn($currency) => ['currency' => $currency], array_values(array_filter($this->currencies(), static fn( $currency ): bool => is_string( $currency ) && '' !== $currency))),
 					'journey' => '1=1' === $this->orderScope ? $this->journey($steps) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [], 'group_pending' => [],
 					'order_filtered' => '1=1' !== $this->orderScope,
 				];
