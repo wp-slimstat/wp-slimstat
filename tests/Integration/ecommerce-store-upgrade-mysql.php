@@ -214,6 +214,8 @@ try {
 		$check(Integration::ready() && [$table, $items] === $tables(), "{$shape}: only the two tables remain");
 		$indexes = Schema::indexState($db, 'slim_ecommerce', $prefix);
 		$check(!$indexes['missing'] && !$indexes['malformed'], "{$shape}: the orders table has every index");
+		$itemsIndexes = Schema::indexState($db, 'slim_ecommerce_items', $prefix);
+		$check(!$itemsIndexes['missing'] && !$itemsIndexes['malformed'], "{$shape}: the line table has both lookup indexes");
 		$linked = (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE stat_id = {$visits[1]}");
 		$exec("DELETE FROM {$stats} WHERE id = {$visits[1]}");
 		$check($linked > 0 && 0 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} e LEFT JOIN {$stats} s ON s.id = e.stat_id WHERE e.stat_id IS NOT NULL AND s.id IS NULL"), "{$shape}: a removed visit still clears its order link");

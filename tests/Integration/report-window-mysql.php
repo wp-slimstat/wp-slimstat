@@ -34,7 +34,7 @@ $answers = static function () use ($private) {
         'count'=>wp_slimstat_db::count_records('ip', 'browser_type <> 1'), 'having'=>wp_slimstat_db::count_records_having('ip', '', 'COUNT(id) = 1'),
         'bounce'=>wp_slimstat_db::count_bouncing_pages(), 'visitors'=>wp_slimstat_db::get_visitors_summary(),
         'sources'=>wp_slimstat_db::get_traffic_sources_summary(), 'durations'=>wp_slimstat_db::get_visits_duration(),
-        'seconds'=>$private('visit_duration_counts'), 'events'=>wp_slimstat_db::get_recent_events(), 'pages per visit'=>wp_slimstat_db::get_max_and_average_pages_per_visit(),
+        'seconds'=>$private('visit_duration_counts'), 'events'=>wp_slimstat_db::get_recent_events(), 'top events'=>wp_slimstat_db::get_top_events(), 'pages per visit'=>wp_slimstat_db::get_max_and_average_pages_per_visit(),
     ];
 };
 add_filter('query', $capture);
@@ -59,6 +59,8 @@ try {
     $cases = ['ended'=>[$start, $end, []], 'open'=>[$start, $now + 60, []], 'filtered'=>[$start, $end, ['language'=>['equals', 'fa-ir']]], 'one second'=>[$start, $start, []],
         'most visitors'=>[$start, $end, ['fingerprint'=>['is_not_empty', '']]], 'all but one'=>[$start, $end, ['language'=>['is_not_equal_to', 'fa-ir']]]];
     foreach ($cases as $label => [$from, $to, $columns]) {
+        // A masked viewer cannot filter by fingerprint. Exercise both policies on the same rows.
+        wp_slimstat::$settings['mask_personal_data'] = 'most visitors' === $label ? 'off' : ($original[2]['mask_personal_data'] ?? 'off');
         wp_slimstat_db::$filters_normalized['utime'] = ['start'=>$from, 'end'=>$to];
         wp_slimstat_db::$filters_normalized['columns'] = $columns;
         $memo->setValue(null, []);
@@ -69,13 +71,20 @@ try {
         $ranged = 0;
         $with = $answers();
         // A filter on a wide column makes pages per visit read the rows; one that keeps most visits lets events start from the dates.
-        $check($ranged >= ('filtered' === $label || [] === $columns ? 13 : 14), "{$label}: reports must read only the selected dates, {$ranged} did");
+        $check($ranged >= ('filtered' === $label || [] === $columns ? 13 : 15), "{$label}: reports must read only the selected dates, {$ranged} did");
+        if ('most visitors' === $label) { $check(!empty($with['top events']), 'Filtered Top Custom Events must be populated'); }
         $forget();
         $memo->setValue(null, [$table . '|' . $from . '|' . $to => '']);
         $ranged = 0;
         $without = $answers();
         $check(0 === $ranged, "{$label}: the comparison run reads the whole table");
         foreach ($without as $report => $answer) { $check($answer === $with[$report], "{$label} {$report}: the answer changed"); }
+        if ('most visitors' === $label && !current_user_can('manage_options')) {
+            wp_slimstat::$settings['mask_personal_data'] = 'on';
+            $forget();
+            $memo->setValue(null, []);
+            $check([] === wp_slimstat_db::get_top_events(), 'Masked visitors cannot be probed by fingerprint');
+        }
     }
     // The old report asked once per bucket. That is the independent answer for the single query.
     wp_slimstat_db::$filters_normalized['utime'] = ['start'=>$start, 'end'=>$end];

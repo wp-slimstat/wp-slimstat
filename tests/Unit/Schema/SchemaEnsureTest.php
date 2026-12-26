@@ -576,6 +576,8 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $lines  = Schema::createTableSql('slim_ecommerce_items', 'wp_', 'utf8mb4_unicode_ci');
         $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id\)/', $orders);
         $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id, kind, item_id\)/', $lines);
+        $this->assertSame('item_id', Schema::indexes('slim_ecommerce_items')['idx_ecommerce_item'] ?? '');
+        $this->assertSame('product_id', Schema::indexes('slim_ecommerce_items')['idx_ecommerce_product'] ?? '');
         $this->assertStringNotContainsString('item_id', $orders);
         $this->assertStringNotContainsString('FOREIGN KEY', $lines, 'the layout change of the visit tables refuses a key that points at slim_ecommerce');
         foreach (['net', 'refund', 'discount'] as $money) {

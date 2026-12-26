@@ -186,7 +186,7 @@ final class Report
 		$earlier = str_replace('f.status', 'prior.status', $paid);
 		$first = $db->prepare("f.cohort_id > 0 AND f.returning = 0 AND f.erased = 0 AND f.dt BETWEEN %d AND %d AND {$paid}", $start, $end);
 		$first .= " AND NOT EXISTS (SELECT 1 FROM {$this->table} prior WHERE prior.cohort_id = f.cohort_id AND {$earlier} AND (prior.dt < f.dt OR (prior.dt = f.dt AND prior.order_id < f.order_id)))";
-		$first .= ' AND (' . str_replace(['e.', 's.'], ['f.', 'fs.'], $this->where($start, $end)) . ')';
+		$first .= ' AND (' . str_replace(['e.', 's.'], ['f.', 'fs.'], $this->where($start, $end, true, true, true, false, 'first')) . ')';
 		$where = $this->where($start, $end, false, true, false);
 		$net = $this->amount('net');
 		$month = "DATE_FORMAT(DATE_ADD('1970-01-01', INTERVAL f.dt SECOND), '%Y-%m')";
@@ -227,7 +227,7 @@ final class Report
 		if (0 === $kind) {
 			$this->orderScope .= Integration::db()->prepare(" AND ({$expression}) = %s", $value);
 		} else {
-			// Over long ranges one pass over the lines beats one lookup per order; short ranges read only their own orders.
+			// For long periods read the matching line keys once, for short ones probe each order.
 			$once = (int) $this->range['end'] - (int) $this->range['start'] > 31 * DAY_IN_SECONDS ? self::ONCE : '';
 			$column = 'product' === $dimension ? 'product_id' : ('category' === $dimension ? 'item_id' : 'label');
 			$this->orderScope .= Integration::db()->prepare(" AND EXISTS (SELECT {$once} 1 FROM {$this->items} item WHERE item.order_id = e.order_id AND item.kind = %d AND item.{$column} = %s)", $kind, $value);
@@ -253,7 +253,7 @@ final class Report
 		$entry = $entryOnly ? " INNER JOIN (SELECT MIN(p.id) id FROM {$this->stats} p WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) GROUP BY p.visit_id) first_page ON first_page.id = p.id " : '';
 		$members = "SELECT p.visit_id, {$select}, MAX(p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%') measured FROM {$this->stats} p {$entry}
 			WHERE p.visit_id > 0 AND p.dt BETWEEN {$start} AND {$end} AND ({$this->scope}) AND ({$this->pageScope}) AND ({$conditions}) GROUP BY p.visit_id, {$group}";
-		$where = $this->where($start, $end, false); $net = $this->amount('net');
+		$where = $this->where($start, $end, false, true, true, false, 'traffic'); $net = $this->amount('net');
 		$purchases = "SELECT s.visit_id, e.order_id, {$net} net FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$where}";
 		$columns = 'm.' . implode(', m.', $fields);
 		$sql = "SELECT {$columns}, COALESCE(SUM(o.net),0) net, COUNT(o.order_id) orders,
@@ -273,7 +273,7 @@ final class Report
 	}
 
 	/** Date/currency/status always scope money; traffic filters select associated visits. */
-	private function where(int $start, int $end, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true, bool $coupons = false): string
+	private function where(int $start, int $end, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true, bool $coupons = false, string $source = ''): string
 	{
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
@@ -286,11 +286,14 @@ final class Report
 		if ($coupons && $this->converted) {
 			// Few orders have a coupon. With every currency named, the sales index finds just those.
 			$where .= $db->prepare(' AND e.currency IN (' . implode(',', array_fill(0, count($this->currencies()), '%s')) . ')', $this->currencies());
-		} elseif (!$currencyScope || $this->converted) {
+		} elseif ('traffic' !== $source && (!$currencyScope || $this->converted)) {
+			// Visible traffic rows already find orders by stat_id. Only date-led scans need order bounds.
 			$where .= $this->orderIds($start, $end);
 		}
 		if ($trafficScope && '1=1' !== $this->scope) {
-			$where .= $db->prepare(' AND EXISTS (SELECT ' . self::ONCE . " 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
+			// First purchases and short periods can match very few visits. Avoid building the full visit set.
+			$once = 'first' !== $source && $end - $start > 31 * DAY_IN_SECONDS ? self::ONCE : '';
+			$where .= $db->prepare(" AND EXISTS (SELECT {$once} 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
 		}
 		return $where . ($orderScope ? ' AND (' . $this->orderScope . ')' : '');
 	}

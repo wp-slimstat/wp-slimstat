@@ -262,11 +262,13 @@ final class Integration
 		if (!$columns['present'] || $columns['missing'] || $columns['narrow'] || $db->last_error) {
 			self::fail(__('The Ecommerce reporting table needs repair.', 'wp-slimstat'));
 		}
-		$indexes = Schema::indexState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
-		if ($indexes['malformed'] || (!$indexes['present'] && !$indexes['missing'])) { self::fail(__('The Ecommerce reporting indexes need repair.', 'wp-slimstat')); }
-		foreach ($indexes['missing'] as $name) {
-			if (false === Schema::alterOnline($db, Schema::addIndexSql('slim_ecommerce', $name, $GLOBALS['wpdb']->prefix))) {
-				self::fail(__('An Ecommerce reporting index could not be created.', 'wp-slimstat'));
+		foreach (['slim_ecommerce', 'slim_ecommerce_items'] as $suffix) {
+			$indexes = Schema::indexState($db, $suffix, $GLOBALS['wpdb']->prefix);
+			if ($indexes['malformed'] || (!$indexes['present'] && !$indexes['missing'])) { self::fail(__('The Ecommerce reporting indexes need repair.', 'wp-slimstat')); }
+			foreach ($indexes['missing'] as $name) {
+				if (false === Schema::alterOnline($db, Schema::addIndexSql($suffix, $name, $GLOBALS['wpdb']->prefix))) {
+					self::fail(__('An Ecommerce reporting index could not be created.', 'wp-slimstat'));
+				}
 			}
 		}
 		$index = $db->get_results("SHOW INDEX FROM {$stats} WHERE Key_name = 'idx_ecommerce_visit'", ARRAY_A);

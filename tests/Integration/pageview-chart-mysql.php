@@ -19,9 +19,10 @@ try {
     foreach (['whole table'=>0, 'selected dates'=>40] as $access=>$outside) {
         $prefix = 'slimstat_chart_' . bin2hex(random_bytes(6)) . '_';
         $tables[] = $table = $prefix . 'slim_stats';
-        $run("CREATE TABLE {$table} (id BIGINT PRIMARY KEY AUTO_INCREMENT, ip VARCHAR(39) NULL, browser_type INT, dt BIGINT, KEY (dt))");
+        $run("CREATE TABLE {$table} (id BIGINT PRIMARY KEY AUTO_INCREMENT, ip VARCHAR(39) NULL, outbound_resource TEXT NULL, browser_type INT, dt BIGINT, KEY (dt))");
         // One second before the previous period and one after the current period catch an off-by-one in the range.
-        foreach ($outside ? array_merge(range(1, $outside), [-2 * DAY_IN_SECONDS]) : [] as $i) {
+        // With two older rows, five current rows fit the half-table cutoff but both periods (eight rows) do not.
+        foreach ($outside ? array_merge(range(1, $outside), [-2 * DAY_IN_SECONDS]) : [1, 2] as $i) {
             if (!$db->insert($table, ['ip'=>'198.51.100.1', 'browser_type'=>0, 'dt'=>$start - DAY_IN_SECONDS - $i])) { throw new RuntimeException($db->last_error); }
         }
         // Previous-period values also retain their addressless pageviews.
@@ -30,7 +31,7 @@ try {
         }
         foreach ([null, null, '', '192.0.2.1', '192.0.2.1'] as $i => $ip) {
             // The last row sits on the period's final second.
-            if (!$db->insert($table, ['ip'=>$ip, 'browser_type'=>$i === 1 ? 1 : 0, 'dt'=>$i === 4 ? $start + DAY_IN_SECONDS - 1 : $start + $i])) { throw new RuntimeException($db->last_error); }
+            if (!$db->insert($table, ['ip'=>$ip, 'outbound_resource'=>$ip, 'browser_type'=>$i === 1 ? 1 : 0, 'dt'=>$i === 4 ? $start + DAY_IN_SECONDS - 1 : $start + $i])) { throw new RuntimeException($db->last_error); }
         }
         $wpdb->prefix = $prefix;
         wp_slimstat_db::$filters_normalized['utime'] = ['start'=>$start, 'end'=>$start + DAY_IN_SECONDS - 1, 'range'=>DAY_IN_SECONDS - 1];
@@ -43,6 +44,18 @@ try {
             wp_slimstat::$settings['comparison_chart'] = $comparison;
             foreach ([false, true] as $filtered) {
                 wp_slimstat_db::$filters_normalized['columns'] = $filtered ? ['browser_type'=>['equals', '0']] : [];
+                // Current period has NULLs, an empty string and a duplicate. Previous period is entirely NULL.
+                foreach (['hourly', 'monthly'] as $granularity) {
+                    $args = wp_slimstat_reports::$reports['slim_p4_26_01']['callback_args'];
+                    $args['granularity'] = $granularity;
+                    $outbound = $fetch->invoke($chart, $normalize->invoke($chart, $args));
+                    unset($args['chart_data']['where']);
+                    $reference = $fetch->invoke($chart, $normalize->invoke($chart, $args));
+                    if ($outbound['datasets'] !== $reference['datasets'] || $outbound['datasets_prev'] !== $reference['datasets_prev']
+                        || $outbound['totals'] != $reference['totals'] || 3 !== $outbound['totals'][0]->v1 || 2 !== $outbound['totals'][0]->v2) {
+                        throw new RuntimeException("{$access} {$granularity}: outbound counts, zero buckets or comparison totals changed");
+                    }
+                }
                 foreach (['registered'=>wp_slimstat_reports::$reports['slim_p1_01']['callback_args'], 'default'=>[]] as $origin=>$args) {
                     foreach (['hourly', 'daily', 'weekly', 'monthly', 'yearly'] as $granularity) {
                         $args['granularity'] = $granularity;

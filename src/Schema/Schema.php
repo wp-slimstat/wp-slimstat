@@ -119,7 +119,11 @@ final class Schema
             ],
             // Lines of one kind together: a coupon list reads one line of an order, not all of them.
             'primary' => 'order_id, kind, item_id',
-            'indexes' => [],
+            // Look up matching orders without scanning all lines. InnoDB includes the primary key.
+            'indexes' => [
+                'idx_ecommerce_item'    => 'item_id',
+                'idx_ecommerce_product' => 'product_id',
+            ],
         ],
         // Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
         // declaring it here keeps inventory, recovery and uninstall consistent.

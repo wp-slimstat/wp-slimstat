@@ -9,6 +9,13 @@ require __DIR__ . '/lib/source-scan.php';
 $GLOBALS['wpdb'] = (object) ['prefix' => 'wp_'];
 $src  = file_get_contents(dirname(__DIR__) . '/admin/view/wp-slimstat-db.php');
 $body = slimstat_function_body($src, 'get_recent_events');
+class Query {
+    public static function select($fields) { return new self(); }
+    public function __call($method, $args) {
+        if ('whereRaw' === $method) { wp_slimstat_db::$sql = $args[0]; }
+        return $this;
+    }
+}
 eval('class wp_slimstat_db {
     public static $ids = "", $reads = null, $sql = null, $filters_normalized = ["columns" => []];
     public static function get_combined_where($_where = "", $_column = "*", $_use_date_filters = true, $_alias = "") {
@@ -18,6 +25,8 @@ eval('class wp_slimstat_db {
     public static function get_results($sql, $select = "", $order = "") { self::$sql = preg_replace("/\s+/", " ", $sql); return []; }
     private static function events_in_window(string $where): string {' . slimstat_function_body($src, 'events_in_window') . '}
     public static function get_recent_events() {' . $body . '}
+    protected static function maybe_enable_query_cache($query) {}
+    public static function get_top_events() {' . slimstat_function_body($src, 'get_top_events') . '}
 }');
 
 $fail = static function (string $why) { fwrite(STDERR, "FAIL: {$why}\nSQL: " . wp_slimstat_db::$sql . "\n"); exit(1); };
@@ -57,6 +66,11 @@ foreach (['fingerprint' => ['is_not_empty', ''], 'language' => ['is_not_equal_to
     if (false === strpos((string) wp_slimstat_db::$sql, 'te.id >')) {
         $fail("Events with '{$column} {$filter[0]}' must read only the window's events");
     }
+    wp_slimstat_db::$filters_normalized['misc'] = ['limit_results' => 20];
+    wp_slimstat_db::get_top_events();
+    if ('(' . $where . ') AND te.id >= 10' !== wp_slimstat_db::$sql) {
+        $fail("Top Custom Events with '{$column} {$filter[0]}' must keep the original conditions and use the window");
+    }
     // Most pageviews have no username, so this one picks few. The date index holds the platform.
     foreach (['ip' => ['equals', '192.0.2.1'], 'username' => ['is_not_empty', ''], 'platform' => ['is_not_equal_to', 'win10']] as $other => $few) {
         wp_slimstat_db::$filters_normalized = ['columns' => [$column => $filter, $other => $few]];
@@ -64,6 +78,9 @@ foreach (['fingerprint' => ['is_not_empty', ''], 'language' => ['is_not_equal_to
         if (false === strpos((string) wp_slimstat_db::$sql, $plain)) {
             $fail("'{$other} {$few[0]}' keeps the plain join");
         }
+        wp_slimstat_db::$filters_normalized['misc'] = ['limit_results' => 20];
+        wp_slimstat_db::get_top_events();
+        if ($where !== wp_slimstat_db::$sql) { $fail("Top Custom Events must keep the selective join for {$other}"); }
     }
 }
 wp_slimstat_db::$filters_normalized = ['columns' => []];

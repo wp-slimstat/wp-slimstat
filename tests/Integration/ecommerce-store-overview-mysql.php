@@ -86,6 +86,8 @@ try {
 
     $cohorts = (new Report())->cohorts();
     $check(1 === count($cohorts) && 1 === (int) $cohorts[0]['customers'] && 3 === (int) $cohorts[0]['orders'] && '260.000000' === $cohorts[0]['net'], 'cohort first customer and repeat purchases are exact');
+    $check($cohorts === (new Report())->segment('product', (string) $product->get_id())->cohorts(), 'matching product preserves first purchases and cohort revenue');
+    $check([] === (new Report())->segment('product', '0')->cohorts(), 'a different product excludes every first purchase');
     foreach ([0, 1, 2] as $i) {
         Integration::db()->insert($GLOBALS['wpdb']->prefix . 'slim_stats', ['dt' => $stamp + DAY_IN_SECONDS + 1, 'visit_id' => 990000 + $product->get_id() * 10 + $i, 'browser_type' => 0, 'resource' => '/product-category/fixture/', 'content_type' => 'taxonomy:product_cat', 'category' => (string) $terms[0], 'notes' => '[ec:eligible][ec:category:' . $terms[0] . ']']);
         $statIds[] = (int) Integration::db()->insert_id;

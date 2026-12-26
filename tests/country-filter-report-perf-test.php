@@ -31,7 +31,8 @@ class Query
     public function where(...$a) { return $this; }
     public function whereRaw($c) { return $this; }
     public function getVar() { ++self::$reads; return self::$fits; }
-    public function getRow() { ++self::$reads; return (object) ['first_id' => 10, 'last_id' => 20]; }
+    public static $edges = ['first_id' => 10, 'last_id' => 20];
+    public function getRow() { ++self::$reads; return (object) self::$edges; }
 }
 wp_slimstat::$wpdb = new wpdb();
 $GLOBALS['wpdb'] = (object) ['prefix' => 'wp_'];
@@ -113,6 +114,20 @@ foreach ([
     Db::$filters_normalized = ['utime' => ['start' => 100, 'end' => 200], 'columns' => ['content_type' => $filter]];
     if ($expected !== ($ids = Db::window_ids($sql)) || ('' === $expected) !== (0 === Query::$reads)) {
         fwrite(STDERR, "FAIL: {$why}: got '{$ids}' after " . Query::$reads . " lookups\n");
+        exit(1);
+    }
+}
+// MySQL can return unsigned IDs as decimal strings beyond PHP_INT_MAX.
+Db::$filters_normalized = [];
+foreach ([
+    ['2147483648', '4294967295', 'id >= 2147483648 AND id <= 4294967295'],
+    ['10', '20 OR 1=1', ''],
+    ['10', null, ''],
+] as [$first, $last, $expected]) {
+    Db::$window_ids = [];
+    Query::$edges = ['first_id' => $first, 'last_id' => $last];
+    if ($expected !== Db::window_ids('SELECT resource FROM t', 100, 200)) {
+        fwrite(STDERR, "FAIL: preserve unsigned IDs exactly and skip invalid bounds\n");
         exit(1);
     }
 }

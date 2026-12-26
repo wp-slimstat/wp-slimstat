@@ -44,7 +44,16 @@ $results = array_slice(
     wp_slimstat::$settings['number_results_raw_data']
 );
 
-$count_all_results  = min(wp_slimstat_db::count_records('id'), intval(wp_slimstat::$settings['limit_results']));
+$count_all_results = intval(wp_slimstat::$settings['limit_results']);
+// A full Access Log already proves the capped total. Avoid counting a whole year of visits again.
+$range = wp_slimstat_db::$filters_normalized['utime'] ?? [];
+if (count($all_results) < $count_all_results
+    || (int) ($range['end'] ?? 0) - (int) ($range['start'] ?? 0) <= 180 * DAY_IN_SECONDS
+    || !empty(wp_slimstat_db::$filters_normalized['columns'])
+    || !(wp_slimstat_reports::$reports['slim_p7_02']['callback_args']['use_date_filters'] ?? true)
+    || \SlimStat\Utils\NetworkMerge::isMerging()) {
+    $count_all_results = min(wp_slimstat_db::count_records('id'), $count_all_results);
+}
 $count_page_results = count($results);
 
 // Echo the debug message

@@ -393,10 +393,13 @@ class wp_slimstat_db
             if ($narrow && false !== stripos((string) wp_slimstat::$wpdb->get_var("SHOW CREATE TABLE `{$table}`", 1), ') ENGINE=InnoDB')) {
                 $edges = (array) Query::select('MIN(id) AS first_id, MAX(id) AS last_id')->from($table)
                     ->where('dt', 'BETWEEN', [$from, $to])->getRow();
-                if (!empty($edges['first_id'])) {
+                // Unsigned pageview IDs can exceed PHP_INT_MAX on 32-bit hosts.
+                $first = (string) ($edges['first_id'] ?? '');
+                $last  = (string) ($edges['last_id'] ?? '');
+                if (preg_match('/^[1-9][0-9]*$/D', $first) && preg_match('/^[1-9][0-9]*$/D', $last)) {
                     // Pageviews keep arriving in a window that has not ended.
-                    self::$window_ids[$key] = 'id >= ' . (int) $edges['first_id']
-                        . ($to < wp_slimstat::now() ? ' AND id <= ' . (int) $edges['last_id'] : '');
+                    self::$window_ids[$key] = 'id >= ' . $first
+                        . ($to < wp_slimstat::now() ? ' AND id <= ' . $last : '');
                     self::$window_ids[$key . '|country'] = 2 === $narrow ? self::$window_ids[$key] : '';
                 }
             }
@@ -2086,7 +2089,7 @@ class wp_slimstat_db
             $query = Query::select('te.notes, COUNT(*) as counthits')
                 ->from($table_events . ' te')
                 ->join($table_stats . ' t1', 'te.id', 't1.id')
-                ->whereRaw(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
+                ->whereRaw(self::events_in_window(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1')));
         }
 
         $query->groupBy('te.notes')->orderBy('counthits DESC, te.notes ASC');
