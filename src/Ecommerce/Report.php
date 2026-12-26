@@ -308,7 +308,8 @@ final class Report
 	private function orderIds(int $start, int $end): string
 	{
 		if ($end - $start > 62 * DAY_IN_SECONDS) { return ''; }
-		$ids = $this->orderIds["{$start}-{$end}"] ??= $this->query("SELECT /*+ NO_SKIP_SCAN(o) */ MIN(order_id) low, MAX(order_id) high FROM {$this->table} o WHERE dt BETWEEN {$start} AND {$end}")[0];
+		// The one-row table keeps MySQL 8 on the date index: it skips through the sales index, which is slower, only when a query has one table.
+		$ids = $this->orderIds["{$start}-{$end}"] ??= $this->query("SELECT MIN(order_id) low, MAX(order_id) high FROM {$this->table} JOIN (SELECT 1 one) x WHERE dt BETWEEN {$start} AND {$end}")[0];
 		return sprintf(' AND e.order_id BETWEEN %d AND %d', $ids['low'], $ids['high']);
 	}
 
