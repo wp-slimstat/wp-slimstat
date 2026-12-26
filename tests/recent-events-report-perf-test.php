@@ -50,6 +50,22 @@ wp_slimstat_db::get_recent_events();
 if (false === strpos((string) wp_slimstat_db::$sql, $plain)) {
     $fail('a filtered Events query must stay the 6.1.5 shape, without the range');
 }
+// A filter that keeps most pageviews is like no filter: without the range the whole table is read.
+foreach (['fingerprint' => ['is_not_empty', ''], 'language' => ['is_not_equal_to', 'fa-ir'], 'resource' => ['does_not_contain', '/a']] as $column => $filter) {
+    wp_slimstat_db::$filters_normalized = ['columns' => [$column => $filter]];
+    wp_slimstat_db::get_recent_events();
+    if (false === strpos((string) wp_slimstat_db::$sql, 'te.id >')) {
+        $fail("Events with '{$column} {$filter[0]}' must read only the window's events");
+    }
+    // Most pageviews have no username, so this one picks few. The date index holds the platform.
+    foreach (['ip' => ['equals', '192.0.2.1'], 'username' => ['is_not_empty', ''], 'platform' => ['is_not_equal_to', 'win10']] as $other => $few) {
+        wp_slimstat_db::$filters_normalized = ['columns' => [$column => $filter, $other => $few]];
+        wp_slimstat_db::get_recent_events();
+        if (false === strpos((string) wp_slimstat_db::$sql, $plain)) {
+            $fail("'{$other} {$few[0]}' keeps the plain join");
+        }
+    }
+}
 wp_slimstat_db::$filters_normalized = ['columns' => []];
 
 // No range (whole table, merging, MyISAM): the query is the 6.1.5 shape.
@@ -59,4 +75,4 @@ if (false !== strpos((string) wp_slimstat_db::$sql, 'te.id >') || false === strp
     $fail('without a window range the Events query must stay unchanged');
 }
 
-echo "PASS: Events report reads only the window's events (te.id range, none with a filter), same conditions, join and order\n";
+echo "PASS: Events report reads only the window's events (te.id range, none with a filter that picks few), same conditions, join and order\n";

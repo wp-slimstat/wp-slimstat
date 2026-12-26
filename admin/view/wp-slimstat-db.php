@@ -429,10 +429,14 @@ class wp_slimstat_db
      */
     private static function events_in_window(string $where): string
     {
-        // A filter picks pageviews, and the plain join starts from those few. The range would make it start
-        // from every event of the window.
-        if (!empty(self::$filters_normalized['columns'])) {
-            return $where;
+        // A filter that picks a few pageviews: the plain join starts from those, the range would make it start
+        // from every event of the window. A filter that only leaves some out keeps most of the window, on a column
+        // that nearly every pageview fills and the date index does not hold.
+        foreach (self::$filters_normalized['columns'] ?? [] as $column => $filter) {
+            if (!in_array($column, ['country', 'resource', 'fingerprint', 'language', 'content_type', 'ip'], true)
+                || !in_array($filter[0] ?? '', ['is_not_empty', 'is_not_equal_to', 'does_not_contain', 'does_not_match'], true)) {
+                return $where;
+            }
         }
         // Any wide column: the join reads event rows no date index holds.
         $ids = self::window_ids('t1.resource ' . $where);
@@ -1569,7 +1573,7 @@ class wp_slimstat_db
      */
     public static function get_max_and_average_pages_per_visit()
     {
-        $where = self::get_combined_where('visit_id > 0');
+        $where = self::where_in_window(self::get_combined_where('visit_id > 0'), 'visit_id');
         $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
         $subQuery = sprintf('SELECT count(*) counthits, visit_id FROM %s WHERE %s GROUP BY visit_id', $table, $where);

@@ -23,7 +23,7 @@ $start = $now - 20 * DAY_IN_SECONDS;
 $end = $start + 5 * DAY_IN_SECONDS;
 $row = static function ($i, $dt) {
     return ['dt'=>$dt, 'dt_out'=>$i % 4 ? $dt + 97 * $i : null, 'visit_id'=>1 + $i % 7, 'ip'=>$i % 6 ? '192.0.2.' . ($i % 9) : null,
-        'country'=>$i % 3 ? 'gb' : 'de', 'browser_type'=>$i % 5 ? 0 : 1, 'language'=>$i % 2 ? 'fa-ir' : 'de-de', 'resource'=>'/صفحه-' . $i % 4, 'content_type'=>$i % 8 ? 'post' : '404',
+        'country'=>$i % 3 ? 'gb' : 'de', 'browser_type'=>$i % 5 ? 0 : 1, 'language'=>$i % 2 ? 'fa-ir' : 'de-de', 'resource'=>'/صفحه-' . $i % 4, 'content_type'=>$i % 8 ? 'post' : '404', 'fingerprint'=>$i % 5 ? 'visitor-' . $i % 6 : null,
         'resolution'=>$i % 3 ? '1920x1080' : null, 'referer'=>$i % 2 ? 'https://example.org/' : null, 'username'=>$i % 3 ? '' : 'ali'];
 };
 $answers = static function () use ($private) {
@@ -34,7 +34,7 @@ $answers = static function () use ($private) {
         'count'=>wp_slimstat_db::count_records('ip', 'browser_type <> 1'), 'having'=>wp_slimstat_db::count_records_having('ip', '', 'COUNT(id) = 1'),
         'bounce'=>wp_slimstat_db::count_bouncing_pages(), 'visitors'=>wp_slimstat_db::get_visitors_summary(),
         'sources'=>wp_slimstat_db::get_traffic_sources_summary(), 'durations'=>wp_slimstat_db::get_visits_duration(),
-        'seconds'=>$private('visit_duration_counts'),
+        'seconds'=>$private('visit_duration_counts'), 'events'=>wp_slimstat_db::get_recent_events(), 'pages per visit'=>wp_slimstat_db::get_max_and_average_pages_per_visit(),
     ];
 };
 add_filter('query', $capture);
@@ -51,10 +51,13 @@ try {
     foreach ([30, 31, 60, 61, 180, 181, 300, 301, 420, 421, 600, 601] as $i => $seconds) {
         $check(false !== $db->insert($table, ['visit_id'=>100 + $i, 'browser_type'=>0, 'dt_out'=>$start + 50 + $seconds] + $row($i, $start + 50)), 'Insert a visit on the edge of a duration bucket');
     }
+    $run("CREATE TABLE {$prefix}slim_events LIKE {$original[0]}slim_events");
+    $run("INSERT INTO {$prefix}slim_events (id, dt, notes) SELECT id, id, CONCAT('event-', id % 5) FROM {$table} WHERE id % 3 = 0");
     $wpdb->prefix = $prefix;
     wp_slimstat_db::init();
     $check(array_sum(array_merge([], ...array_slice($private('visit_duration_counts'), 1))) <= $private('visit_duration_counts')[0], 'Buckets never exceed the visits');
-    $cases = ['ended'=>[$start, $end, []], 'open'=>[$start, $now + 60, []], 'filtered'=>[$start, $end, ['language'=>['equals', 'fa-ir']]], 'one second'=>[$start, $start, []]];
+    $cases = ['ended'=>[$start, $end, []], 'open'=>[$start, $now + 60, []], 'filtered'=>[$start, $end, ['language'=>['equals', 'fa-ir']]], 'one second'=>[$start, $start, []],
+        'most visitors'=>[$start, $end, ['fingerprint'=>['is_not_empty', '']]], 'all but one'=>[$start, $end, ['language'=>['is_not_equal_to', 'fa-ir']]]];
     foreach ($cases as $label => [$from, $to, $columns]) {
         wp_slimstat_db::$filters_normalized['utime'] = ['start'=>$from, 'end'=>$to];
         wp_slimstat_db::$filters_normalized['columns'] = $columns;
@@ -65,7 +68,8 @@ try {
         $forget();
         $ranged = 0;
         $with = $answers();
-        $check($ranged >= 12, "{$label}: reports must read only the selected dates, {$ranged} did");
+        // A filter on a wide column makes pages per visit read the rows; one that keeps most visits lets events start from the dates.
+        $check($ranged >= ('filtered' === $label || [] === $columns ? 13 : 14), "{$label}: reports must read only the selected dates, {$ranged} did");
         $forget();
         $memo->setValue(null, [$table . '|' . $from . '|' . $to => '']);
         $ranged = 0;
@@ -123,5 +127,5 @@ try {
     remove_action('setted_transient', $remember);
     [$wpdb->prefix, wp_slimstat_db::$filters_normalized, wp_slimstat::$settings] = $original;
     $memo->setValue(null, []);
-    $db->query("DROP TABLE IF EXISTS {$table}");
+    $db->query("DROP TABLE IF EXISTS {$table}, {$prefix}slim_events");
 }
