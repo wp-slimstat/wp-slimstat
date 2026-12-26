@@ -189,10 +189,12 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 **New**
 
 * WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Countries, customer types and categories load when you open More reports. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
+* SlimStat → Storage Optimization moves a site with data to a layout that needs less database space (MySQL 8.0.13 or newer). You start it, tracking continues while it works, every row is compared before the switch, and you can pause or go back. Sites that skip it keep working as before.
 * Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
 
 **Improved**
 
+* New sites need less database space: each browser text is stored once and reports use fewer indexes. Every visit is kept in full.
 * Settings are grouped by goal, with an Advanced tab, search and an unsaved-changes bar. Every saved setting keeps its value and old links still work. Notices are quieter, and reworded labels show in English until translations update.
 * Reports on large sites read only the rows of the chosen dates, and Dashboard widgets need one query fewer.
 * Fewer database writes: spam checks no longer write to the options table for each new visitor, and an optional Migration step removes two pageview indexes that newer ones already cover.

@@ -17,6 +17,7 @@ declare(strict_types=1);
 // SLIMSTAT_SCALE_USER connects as that user (password "disposable") instead of root.
 // SLIMSTAT_SCALE_AVAILABLE passes measured free bytes to preflight, as the settings page does.
 // SLIMSTAT_SCALE_STOP names a file whose existence ends write/read early.
+// SLIMSTAT_SCALE_MARK names the file that holds the "browser texts have a table" option.
 require dirname(__DIR__) . '/Integration/compact-migration-lib.php';
 define('ABSPATH', __DIR__); // PurgeArchive refuses to load outside WordPress.
 require_once dirname(__DIR__, 2) . '/src/Utils/PurgeArchive.php';
@@ -196,8 +197,24 @@ switch ($command) {
             $row = ['10.' . mt_rand(0, 255) . '.' . mt_rand(0, 255) . '.0', ['us', 'de', 'fr', 'gb', 'jp'][$k % 5], $k % 3 ? null : 'https://www.google.com/',
                 '/live/' . $seed . '/page-' . ($k % 37) . '/', 3000000000 + 10000000 * (int) $seed + intdiv($totals['pageviews'], 4), ['Chrome', 'Firefox', 'Safari'][$k % 3], (string) (120 + $k % 20), 0, ['win10', 'macos', 'android'][$k % 3],
                 'en-us', md5($seed . ':' . ++$attempt), 'Mozilla/5.0 live ' . $k, 1920, 1080, 'post', $k, mt_rand(40, 900), mt_rand(300, 6000), 0, $now];
+            $site = $row; // The mirror always keeps the text in the row.
+            $key = ['', ''];
+            if ('1' === @file_get_contents((string) getenv('SLIMSTAT_SCALE_MARK'))) { // What Agents::pack() does.
+                $known = $db->prepare('SELECT last_used,user_agent FROM wp_slim_stats_agents WHERE hash=UNHEX(LEFT(MD5(?),16))');
+                $known->execute([$row[11]]);
+                $stored = (bool) $known->fetchAll();
+                if (!$stored) {
+                    $new = $db->prepare('INSERT IGNORE INTO wp_slim_stats_agents (hash,last_used,user_agent) VALUES (UNHEX(LEFT(MD5(?),16)),?,?)');
+                    $new->execute([$row[11], $now, $row[11]]);
+                    $stored = 1 === $new->rowCount();
+                }
+                if ($stored) {
+                    $site[11] = '';
+                    $key = [',agent_id', ",UNHEX('" . substr(md5($row[11]), 0, 16) . "')"];
+                }
+            }
             $db->beginTransaction();
-            $db->prepare("INSERT INTO wp_slim_stats ($cols) VALUES ($marks)")->execute($row);
+            $db->prepare("INSERT INTO wp_slim_stats ($cols{$key[0]}) VALUES ($marks{$key[1]})")->execute($site);
             $id = (int) $db->lastInsertId();
             if ('-' !== $mirror) {
                 $db->prepare("INSERT INTO `$mirror`.wp_slim_stats (id,$cols) VALUES (?,$marks)")->execute(array_merge([$id], $row));

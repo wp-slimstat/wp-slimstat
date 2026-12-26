@@ -139,7 +139,7 @@ try:
                        'schema_sha256': hashlib.sha256((s.FREE / 'src/Schema/Schema.php').read_bytes()).hexdigest()[:16],
                        'baseline': args.baseline}
     db = s.database()
-    s.create(server, db, s.ddl(schema=args.baseline) if args.baseline else s.ddl('v6.1.5'))
+    s.create(server, db, s.updated_ddl(schema=args.baseline) if args.baseline else s.updated_ddl('v6.1.5'))
     heavy = s.Heavy(args.locks, f'storage-load fill and convert, {args.rows} rows', max(10, args.rows // 40000), agent=7) if args.rows > 500000 else None
     with heavy or contextlib.nullcontext():
         s.guard_disk(server, args.rows * 1800)

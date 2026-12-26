@@ -13,7 +13,11 @@ define('ABSPATH', __DIR__ . '/');
 final class wp_slimstat { public static $wpdb; }
 $GLOBALS['wpdb'] = (object) ['prefix' => ''];
 $GLOBALS['options'] = [];
-function update_option(string $name, $value): bool { $GLOBALS['options'][$name] = $value; return true; }
+function update_option(string $name, $value): bool {
+    $GLOBALS['options'][$name] = $value;
+    if ($file = getenv('SLIMSTAT_SCALE_MARK')) { file_put_contents($file, $value); } // Read by the tracking writers, other processes.
+    return true;
+}
 require_once dirname(__DIR__, 2) . '/src/Schema/Schema.php';
 require_once dirname(__DIR__, 2) . '/src/Schema/Agents.php';
 use SlimStat\Schema\Agents;

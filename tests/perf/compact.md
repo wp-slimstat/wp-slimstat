@@ -1,71 +1,35 @@
-# Optional compact layout for a new test installation
+# The smaller layout: size and speed checks
 
-This is an experimental storage profile for a dedicated InnoDB database. Normal activation and upgrades keep the standard layout. No automatic conversion runs. Validate on the target host before considering a rollout. The measured environment was MySQL 8.0.46 with 16 KiB native pages and file-per-table enabled.
+New sites start with the smaller layout: the same plain InnoDB tables, with the indexes reports use, each browser
+text stored once in `slim_stats_agents`, and a store order in one row with its lines in a table of their own. Every
+pageview, value and event is kept, and nothing is compressed. A site with data keeps its layout until a person
+changes it under SlimStat → Storage Optimization (`src/StorageOptimization/README.md`).
 
-Run the two-table comparison in a disposable network-disabled container from the plugin directory.
+An earlier version of this layout used compressed pages. It saved more disk space, but reports became slower at two
+million pageviews and it worked on MySQL 8 only, so it was dropped before release.
+
+## Size
+
+| Pageviews | 6.1.5 | 6.1.6 without the smaller layout | Smaller layout |
+| --- | ---: | ---: | ---: |
+| 200,000, new site | 240 MiB | 233 MiB | 164 MiB (32 % less than 6.1.5) |
+| 2,000,000, new site | 1,889 MiB | 1,761 MiB | 1,153 MiB (39 % less) |
+| 2,000,000, 6.1.5 site updated and changed | 1,889 MiB | | 1,152 MiB (39 % less) |
+| the last one after 200,000 more pageviews and a clean-up | 1,897 MiB | | 1,168 MiB (38 % less) |
+
+Sizes are allocated files of all SlimStat tables after rows arrived in date order, the way a site grows, not after a
+rebuild. How much a site saves depends on its data: long browser texts and many short visits save more.
+
+## Check the layout yourself
 
 ```sh
 python3 tests/perf/storage.py mysql:8.0.46 2000000 --compact
-python3 tests/perf/storage.py mysql:8.0.46 5000000 --compact
 ```
 
-This runner measures allocated files for pageviews and events, verifies compressed page sizes and compares row counts and table checksums. The manual workflow checks the two-file 75% budget at 2M and 5M. It does not qualify a complete installation.
-
-## Release qualification checkpoint: 21 December 2026
-
-**NO-GO for production optimization.** The current fresh-provision compact
-profile meets the storage target but fails the performance requirement. Keep
-normal installations on the standard layout; no automatic conversion is added.
-
-The independent nine-table fixture comparison includes live and archived
-pageviews/events, user agents, metadata, heatmaps/elements and Ecommerce, with
-all tables populated. Field-level ordered digests match on both layouts. The
-candidate is additionally charged 12,369,920 bytes for supporting storage:
-
-| Pageviews | Standard allocated bytes | Compact including allowance | Reduction |
-| --- | ---: | ---: | ---: |
-| 2,000,000 | 1,823,866,880 | 441,630,720 | 75.786% |
-| 5,000,000 | 4,403,363,840 | 999,473,152 | 77.302% |
-
-These are fresh-layout measurements on MySQL 8.0.46, not live-migration,
-retained-rollback-copy or sustained-churn storage claims. The inactive migration
-driver preserves existing indexes and has not established these savings.
-
-Five fresh 100k-pageview/30k-event runs per arm, with two identical standard
-controls, reproduced a median paired compact ingestion time of 3.056 times the
-controls and database CPU of 3.347 times the controls. Control B/A differed by
-3.94% at the median; the compact regression occurred in every run. Exact fixture
-counts, checksums and seven query answers matched. These are batch-ingestion
-measurements, not tracking HTTP latency. Browser, platform and screen queries
-also lose covering indexes; the country index is retained in the current profile.
-
-Restoring three covering indexes improves those query plans but increases write
-cost. Both tested 8 KiB variants still regress ingestion by approximately 60%.
-Transparent page compression preserves the full 2M fixture but saves only 66.942%
-with all tables and supporting storage included. None of these alternatives
-satisfies both mandatory targets. The full evidence, raw logs, reproduction
-scripts and remaining release gates are retained in the workspace qualification
-package under `jaan-to/outputs/dev/production-readiness-20261221/continued/`.
-
-The final integrated compatibility matrix, 60-minute sustained run and two
-full-scale live migration/recovery rehearsals remain unqualified. Small recovery
-tests and historical offline rehearsals cannot replace those gates.
-
-## Provisioning
-
-1. Select a new, empty test database. Confirm the actual WordPress prefix and collation. Check compression support, free space, backups and the host's DDL limits first.
-2. Before plugin activation, use the following command to **print** the proposed DDL. Substitute the installation's prefix and collation. Inspect all statements before applying them on the isolated target. Use a client that stops on the first error.
-
-   ```sh
-   php tests/perf/compact-ddl.php wp_ utf8mb4_unicode_520_ci
-   ```
-
-3. Verify the four created tables have 4,096-byte compressed pages in information_schema.innodb_tablespaces, and verify the live event foreign key. Stop if any statement or check fails. An archive created with LIKE inherits the pageview layout.
-4. Activate the plugin. Confirm the two compact keys on live and archive tables. Run schema reconciliation, export, erasure, retention and representative reports. Check accepted writes and compare against the standard layout. Capture both size and execution plans after the workload reaches steady state.
-
-Every pageview column and all event indexes remain available. The resource and fingerprint indexes use short prefixes for lookup. Queries still evaluate the complete stored values. New compact tables retain the country/date covering index. Previously provisioned compact tables remain supported without automatically building this index on update; the existing explicit index action can add it after checking resources. The compact profile omits several other covering indexes and can increase scanned rows and CPU during ingestion and reporting. Explicitly enabling additional indexes can reduce the saving. Restoring the standard code alone will not decompress a table.
-
-Do not apply this generator to an existing installation. For offline rehearsal, restore a consistent snapshot into a separately provisioned database. Preserve IDs, references, sequence state and every intervening update or deletion. Verify all tables in primary-key order. Never route writes to both copies without a reconciliation mechanism. A reverse restore must include all later writes and erasures. No online conversion or automated rollback for this profile is provided.
+This builds pageviews and events twice in a throwaway container without network, once with the 6.1.5 indexes and once
+with the smaller set, compares row counts and checksums, and fails when the files do not shrink enough. Browser texts
+stay in the rows here, so it measures the indexes only. `tests/Integration/browser-texts-mysql.php` covers the texts
+and `tests/Integration/ecommerce-store-upgrade-mysql.php` the store tables.
 
 ## Non-empty report coverage
 

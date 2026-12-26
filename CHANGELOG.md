@@ -1,5 +1,9 @@
 = 6.1.6 - Unreleased =
 
+* New sites need less database space. Pageviews, events and archives have fewer and shorter indexes, and each browser text is stored once in the new `slim_stats_agents` table. Every visit and value is kept, nothing is compressed, and it works on every supported MySQL and MariaDB version.
+* SlimStat → Storage Optimization moves a site that already has data to the same layout (MySQL 8.0.13 or newer). It never starts by itself. It checks free disk space first, works in small steps while tracking continues, compares every row before the switch, and can pause, cancel or go back. Other sites keep their layout, and nothing is required after updating.
+* WooCommerce analytics store one row per order and keep products, categories and coupons in their own table. The guided Store update moves existing orders in small steps, compares counts and exact sums, and removes the earlier table only after that.
+* For developers: on the smaller layout `slim_stats.user_agent` is empty and `agent_id` points to `slim_stats_agents`; `SlimStat\Schema\Agents::sql()` returns an expression that reads both. SlimStat 6.1.5 and older show an empty browser text for those pageviews, so return to the standard layout before you install an older version.
 * Avoid per-visitor option writes while checking spam exclusions on sites without a persistent object cache.
 * Keep WooCommerce order-deletion cleanup available while an existing Store schema is waiting for its upgrade.
 * Reports on InnoDB tables read only the rows of the chosen date range, so large sites load reports faster.
@@ -10,7 +14,7 @@
 * Hourly charts line up rows and labels when either period starts or ends partway through an hour.
 * Cookieless visitors with fixed-length sessions are matched to their visit in one consistent database read. The tracker no longer rescans the page's scripts on unrelated page changes.
 * Keep background assets and WooCommerce Store API requests out of automatic server pageviews. Exclude 404s and previously recorded background requests from commerce eligibility, conversion denominators and order journeys without deleting analytics history (#469, #470).
-* WooCommerce Store overview: four focused metrics, a shared trend, compact revenue drivers and secondary reports loaded on demand. Country, category and new/returning customer breakdowns load when you open More reports, and distinguish unknown history from observed results. New store indexes keep the report fast on large shops; they are added when you run the Store update, not by the plugin update.
+* WooCommerce Store overview: four focused metrics, a shared trend, compact revenue drivers and secondary reports loaded on demand. Country, category and new/returning customer breakdowns load when you open More reports, and distinguish unknown history from observed results. The Store update prepares the tables it needs; the plugin update does not.
 * Compatibility: preserve retention and deleted-order cleanup while the Store schema upgrade is pending; quote the returning-customer column for fresh and upgraded MariaDB installations.
 * Store accuracy and setup: show missing tracking coverage and excluded orders, reconcile net sales with discounts/refunds/tax/shipping, import the newest 90 days first and retry failed orders. Upgrades preserve existing privacy choices and erased order associations.
 * Connect sales to acquisition, country and entry-page reports; add reusable store report boxes to Overview. Pro adds comparisons, historical currency conversion, private saved views, configurable boxes and customer cohorts with the companion update.

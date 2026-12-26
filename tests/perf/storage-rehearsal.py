@@ -45,12 +45,11 @@ import subprocess
 import time
 from pathlib import Path
 
-from scalelib import GROUP, Heavy, Sampler, Server, columns, command, create, database, ddl, digest, engine, load, log, measure, tables
+from scalelib import (GROUP, UNCOMPARED, Heavy, Sampler, Server, columns, command, create, database, ddl, digest, engine, load, log, measure,
+                      row_md5, tables, updated_ddl)
 
 LIVE = "resource LIKE '/live/%'"
 MIB = 1024 ** 2
-# Created by the update to this build (heatmap) or by Pro (commerce), so with this build's definitions.
-BUILT_BY_UPDATE = ('wp_slim_heatmap', 'wp_slim_heatmap_elements', 'wp_slim_ecommerce', 'wp_slim_ecommerce_items')
 # The tables whose keys Schema::standardTableSql() sets: "with the keys a new installation gets".
 KEYED = ('wp_slim_stats', 'wp_slim_stats_archive', 'wp_slim_events')
 # Expected minutes per million rows of each stage, for the lock file (measured at 100k and 5M).
@@ -66,10 +65,6 @@ def lean(statement):
     body, _, tail = rest.rpartition('\n)')
     keep = [line.rstrip(',') for line in body.split('\n') if not re.match(r'\s*(?:INDEX|KEY)\s', line)]
     return head + sep + ',\n'.join(keep) + '\n)' + tail
-
-
-def table_name(statement):
-    return re.search(r'TABLE IF NOT EXISTS `?(\w+)', statement).group(1)
 
 
 def normalised(create_sql):
@@ -164,12 +159,18 @@ class Rehearsal:
     def creates(self, db):
         out = {}
         for t in tables(self.server, db):
-            if t.startswith('wp_slim_') and t != 'wp_slim_storage_journal':
+            if t.startswith('wp_slim_') and t not in UNCOMPARED:
                 out[t] = re.sub(r' AUTO_INCREMENT=\d+', '', self.server.sql(f'SHOW CREATE TABLE `{t}`', db).split('\t', 1)[1])
+                out[t] = re.sub(r'\n  `agent_id`[^\n]*', '', out[t])  # Stays, empty, after a way back: keyed() proves it.
         return out
 
     def names(self):
-        return [t for t in tables(self.server, self.mirror) if t.startswith('wp_slim_')]
+        return [t for t in tables(self.server, self.mirror) if t.startswith('wp_slim_') and t not in UNCOMPARED]
+
+    def keyed(self):
+        """Pageviews whose browser text is in the other table."""
+        return sum(int(self.sql(f'SELECT COUNT(agent_id) FROM `{t}`')) for t in ('wp_slim_stats', 'wp_slim_stats_archive')
+                   if 'agent_id' in columns(self.server, self.site, t))
 
     def running(self):
         return command('docker', 'inspect', '-f', '{{.State.Running}}', self.server.name) == 'true'
@@ -304,8 +305,7 @@ class Rehearsal:
         names, parts, cols = self.names(), [], {}
         for db in (self.site, self.mirror):
             for t in names:
-                cols[db, t] = columns(self.server, db, t, 'COLUMN_NAME')
-                row = 'MD5(CONCAT_WS(0x2c,' + ','.join(f"IFNULL(HEX(CAST(`{c}` AS BINARY)),'-')" for c in cols[db, t]) + '))'
+                cols[db, t], row = row_md5(self.server, db, t)
                 parts.append(f"SELECT '{db}','{t}',COUNT(*),IFNULL(BIT_XOR(CAST(CONV(LEFT(h,16),16,10) AS UNSIGNED)),0),"
                              f"IFNULL(SUM(CAST(CONV(RIGHT(h,15),16,10) AS UNSIGNED)),0) FROM (SELECT {row} h FROM `{db}`.`{t}`) d")
         started = time.time()
@@ -325,6 +325,9 @@ class Rehearsal:
 
     def checksums(self):
         names, out = self.names(), {}
+        for t in names:  # The last look at the rows: without the column keyed() found empty, both sides have the same ones.
+            if 'agent_id' in columns(self.server, self.site, t):
+                self.sql(f'ALTER TABLE `{t}` DROP COLUMN agent_id')
         for db in (self.site, self.mirror):
             for line in self.server.sql('CHECKSUM TABLE ' + ','.join(f'`{db}`.`{t}`' for t in names) + ' EXTENDED', timeout=self.a.timeout).splitlines():
                 full, value = line.split('\t')
@@ -357,12 +360,7 @@ class Rehearsal:
 
     def statements(self):
         """CREATE statements of the site before the run: this build's, or --baseline's own tables."""
-        now = ddl()
-        if not self.a.baseline:
-            return now
-        old = ddl(schema=self.a.baseline)
-        assert [table_name(q) for q in old] == [table_name(q) for q in now], 'creation order differs'
-        return [q if table_name(q) in BUILT_BY_UPDATE else o for o, q in zip(old, now)]
+        return updated_ddl(schema=self.a.baseline) if self.a.baseline else ddl()
 
     def stage_setup(self):
         a, s = self.a, self.server
@@ -543,6 +541,7 @@ class Rehearsal:
         self.event('cleanup_after_rollback_timed', seconds=round(time.time() - started, 1))
         self.check('rollback: cleaned up', code == 0 and self.journal().get('phase') == 'complete' and self.leftovers() == 0,
                    exit=code, lines=lines, stderr=err, leftovers=self.leftovers())
+        self.check('rollback: every browser text back in its row', self.keyed() == 0, keyed=self.keyed())
         self.traffic_stop()
         self.live_counts('rollback')
         self.compare('rolled back and cleaned up')
@@ -571,6 +570,7 @@ class Rehearsal:
         create_sql = self.creates(self.site)
         self.check('converted again: compact layout', 'idx_compact_report' in create_sql['wp_slim_stats']
                    and 'idx_compact_events' in create_sql['wp_slim_events'], stats=create_sql['wp_slim_stats'][-400:])
+        self.check('converted again: browser texts in their own table', self.keyed() > 0, keyed=self.keyed())
         self.compare('converted again')
         self.measure('compact')
 
@@ -579,6 +579,7 @@ class Rehearsal:
 
     def stage_final(self):
         self.compare('final')
+        self.check('final: every browser text back in its row', self.keyed() == 0, keyed=self.keyed())
         self.checksums()
         now = self.creates(self.site)
         self.event('definitions_raw_difference', diff={t: [line for line in difflib.unified_diff(self.before.get(t, '').splitlines(), v.splitlines(), lineterm='', n=0)

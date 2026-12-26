@@ -148,7 +148,7 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 			if ( $this->db->query( "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME REGEXP '^scm_{$this->site}[a-f0-9]{6}_[0-9]+_[sb]\$'" )->fetchColumn() > 0 ) {
 				$reasons[] = 'leftovers';
 			}
-			// ponytail: factors measured on 2M and 5M pageviews (see README), not a formula per site.
+			// ponytail: factors measured on 2 million pageviews (0.64 there), not a formula per site.
 			$required = MigrationEngine::RESERVE + (int) ( $bytes * ( $standard ? 2.5 : 0.8 ) );
 			if ( 1 === (int) $this->db->query( 'SELECT @@log_bin' )->fetchColumn() ) {
 				$required += $data * 3; // Measured 1.7 there and 2.1 back: the copied rows, and each row whose browser text moves.

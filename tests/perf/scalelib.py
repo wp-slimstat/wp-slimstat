@@ -23,6 +23,8 @@ HERE = Path(__file__).resolve().parent
 FREE = HERE.parents[1]
 ENGINE = HERE / 'storage-scale.php'
 GROUP = ['wp_slim_stats', 'wp_slim_stats_archive', 'wp_slim_events', 'wp_slim_events_archive', 'wp_slim_heatmap', 'wp_slim_ecommerce']
+# The conversion's own notes, and the texts row_md5() reads as part of their pageviews.
+UNCOMPARED = ('wp_slim_storage_journal', 'wp_slim_stats_agents')
 NETWORK = 'ssrc-3-net'
 GIB = 1024 ** 3
 
@@ -139,6 +141,21 @@ echo json_encode($out);'''
         scratch.write(command('git', '-C', str(FREE), 'show', ref + ':src/Schema/Schema.php') + '\n')
         scratch.flush()
         return json.loads(command('php', '-r', php, scratch.name))
+
+
+def table_name(statement):
+    return re.search(r'TABLE IF NOT EXISTS `?(\w+)', statement).group(1)
+
+
+# Created by the update to this build (heatmap) or by the Store update (commerce), so with this build's definitions.
+BUILT_BY_UPDATE = ('wp_slim_heatmap', 'wp_slim_heatmap_elements', 'wp_slim_ecommerce', 'wp_slim_ecommerce_items')
+
+
+def updated_ddl(ref=None, schema=None):
+    """CREATE statements of a site of an older build after the update to this one: its own tables, plus BUILT_BY_UPDATE."""
+    old = {table_name(q): q for q in ddl(ref, schema)}
+    return [q if table_name(q) in BUILT_BY_UPDATE else old[table_name(q)]
+            for q in ddl() if table_name(q) in BUILT_BY_UPDATE or table_name(q) in old]
 
 
 def create(server, db, statements):
@@ -329,10 +346,19 @@ def measure(server, db):
     return {'tables': out, 'total': total, 'artifacts': leftovers, 'du_bytes': server.du(f'{server.datadir}/{db}')[0]}
 
 
+def row_md5(server, db, table):
+    """The columns of a table by name and the MD5 of a row over them. The browser text counts wherever the
+    layout keeps it: a key without a text there makes the row differ. The key itself is left out."""
+    cols = columns(server, db, table, 'COLUMN_NAME')
+    value = {c: f'`{c}`' for c in cols if c != 'agent_id'}
+    if 'agent_id' in cols:
+        value['user_agent'] = f'IF(agent_id IS NULL,`user_agent`,(SELECT a.user_agent FROM `{db}`.wp_slim_stats_agents a WHERE a.hash=agent_id))'
+    return list(value), 'MD5(CONCAT_WS(0x2c,' + ','.join(f"IFNULL(HEX(CAST({v} AS BINARY)),'-')" for v in value.values()) + '))'
+
+
 def digest(server, db, table, chunk=None):
     """Order-independent and duplicate-sensitive: count, XOR and SUM of each row's MD5 over name-sorted columns."""
-    cols = columns(server, db, table, 'COLUMN_NAME')
-    row = 'MD5(CONCAT_WS(0x2c,' + ','.join(f"IFNULL(HEX(CAST(`{c}` AS BINARY)),'-')" for c in cols) + '))'
+    cols, row = row_md5(server, db, table)
     key = cols[0] if 'id' not in cols else 'id'
     group = f'`{key}` DIV {chunk}' if chunk else '0'
     query = (f'SELECT {group} g,COUNT(*),BIT_XOR(CAST(CONV(LEFT(h,16),16,10) AS UNSIGNED)),SUM(CAST(CONV(RIGHT(h,15),16,10) AS UNSIGNED)) '
@@ -341,13 +367,13 @@ def digest(server, db, table, chunk=None):
 
 
 def digests(server, db, names=None, chunk=None):
-    return {t: digest(server, db, t, chunk) for t in (names or [t for t in tables(server, db) if t.startswith('wp_slim_') and t != 'wp_slim_storage_journal'])}
+    return {t: digest(server, db, t, chunk) for t in (names or [t for t in tables(server, db) if t.startswith('wp_slim_') and t not in UNCOMPARED])}
 
 
 def engine(server, db, *args, offset=0, timeout=None, popen=None, env=None, stdin=None):
     """One storage-scale.php command. popen: a file to stream its output to, and the process is returned."""
     env = dict(os.environ, SLIMSTAT_COMPACT_DISPOSABLE='1', SLIMSTAT_COMPACT_DATABASE=db, SLIMSTAT_COMPACT_PORT=server.port(),
-               SLIMSTAT_SCALE_CLOCK_OFFSET=str(offset), **(env or {}))
+               SLIMSTAT_SCALE_CLOCK_OFFSET=str(offset), SLIMSTAT_SCALE_MARK=f'{tempfile.gettempdir()}/{db}.agents', **(env or {}))
     argv = ['php', '-d', 'display_errors=stderr', '-d', 'memory_limit=512M', str(ENGINE), *map(str, args)]
     if popen:
         return subprocess.Popen(argv, env=env, text=True, stdin=stdin, stdout=open(popen, 'a'), stderr=subprocess.STDOUT)
