@@ -133,7 +133,7 @@ final class SplitUpgrade
 			'refund' => 'NULLIF(o.refund, 0)', 'discount' => 'NULLIF(o.discount, 0)',
 		];
 		foreach (self::MONEY as $metric) { $order[$metric] = "NULLIF(o.{$metric}, 0)"; }
-		$order['coupon'] = "EXISTS (SELECT 1 FROM {$from} c WHERE c.order_id = o.order_id AND c.kind = 2)";
+		$order['coupon'] = "LEAST(2, (SELECT COUNT(*) FROM {$from} c WHERE c.order_id = o.order_id AND c.kind = 2))";
 		foreach (['currency', 'status', 'erased', 'customer', 'country', 'returning', 'cohort_id', 'landing', 'device', 'channel', 'source', 'campaign', 'base_currency'] as $column) {
 			if (in_array($column, $columns, true)) { $order[$column] = "o.`{$column}`"; }
 		}

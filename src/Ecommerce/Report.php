@@ -39,6 +39,9 @@ final class Report
 	private bool $more = true;
 	private array $ranking = [];
 	private array $range;
+	/** First and last order number of each period asked for. */
+	private array $orderIds = [];
+	private ?array $currencies = null;
 	private string $currency;
 	private array $statuses;
 	private string $scope;
@@ -270,20 +273,43 @@ final class Report
 	}
 
 	/** Date/currency/status always scope money; traffic filters select associated visits. */
-	private function where(int $start, int $end, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true): string
+	private function where(int $start, int $end, bool $trafficScope = true, bool $currencyScope = true, bool $orderScope = true, bool $coupons = false): string
 	{
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
 		$placeholders = implode(',', array_fill(0, count($this->statuses), '%s'));
-		// Both values of the coupon mark, so the database can use the sales index from its first column.
-		$where = $db->prepare("e.coupon IN (0,1) AND e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
+		// All values of the coupon mark, so the database can use the sales index from its first column.
+		$where = 'e.coupon IN (' . ($coupons ? '1,2' : '0,1,2') . ')' . $db->prepare(" AND e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
 		if ($currencyScope) {
 			$where .= $this->converted ? $db->prepare(' AND e.base_currency = %s AND (e.base_net IS NOT NULL OR e.currency = %s)', $this->currency, $this->currency) : $db->prepare(' AND e.currency = %s', $this->currency);
+		}
+		if ($coupons && $this->converted) {
+			// Few orders have a coupon. With every currency named, the sales index finds just those.
+			$where .= $db->prepare(' AND e.currency IN (' . implode(',', array_fill(0, count($this->currencies()), '%s')) . ')', $this->currencies());
+		} elseif (!$currencyScope || $this->converted) {
+			$where .= $this->orderIds($start, $end);
 		}
 		if ($trafficScope && '1=1' !== $this->scope) {
 			$where .= $db->prepare(' AND EXISTS (SELECT ' . self::ONCE . " 1 FROM {$this->stats} p WHERE p.visit_id = s.visit_id AND p.dt BETWEEN %d AND %d AND ({$this->scope}))", $start, $end);
 		}
 		return $where . ($orderScope ? ' AND (' . $this->orderScope . ')' : '');
+	}
+
+	/** Every currency of the stored orders; the sales index answers this without reading them. */
+	private function currencies(): array
+	{
+		return $this->currencies ??= array_column($this->query("SELECT DISTINCT currency FROM (SELECT DISTINCT coupon, currency FROM {$this->table}) c ORDER BY currency"), 'currency') ?: [''];
+	}
+
+	/**
+	 * The order numbers of a short period. The sales index finds dates within one currency only;
+	 * for all currencies the database would read every order. A long period needs most orders anyway.
+	 */
+	private function orderIds(int $start, int $end): string
+	{
+		if ($end - $start > 62 * DAY_IN_SECONDS) { return ''; }
+		$ids = $this->orderIds["{$start}-{$end}"] ??= $this->query("SELECT /*+ NO_SKIP_SCAN(o) */ MIN(order_id) low, MAX(order_id) high FROM {$this->table} o WHERE dt BETWEEN {$start} AND {$end}")[0];
+		return sprintf(' AND e.order_id BETWEEN %d AND %d', $ids['low'], $ids['high']);
 	}
 
 	/** Preserve database errors as unavailable data instead of turning them into zero. */
@@ -413,23 +439,33 @@ final class Report
 			unset($row);
 			return $rows;
 		}
-		$where = $this->where((int) $this->range['start'], (int) $this->range['end']);
+		$where = $this->where((int) $this->range['start'], (int) $this->range['end'], true, true, true, 2 === $kind);
 		$direction = $ascending ? 'ASC' : 'DESC';
 		$order = in_array($sort, ['net', 'orders', 'refund', 'discount', 'quantity', 'aov'], true) ? $sort : 'net';
 		if ('coupon' === $dimension && 'net' === $order) { $order = 'discount'; }
 		$row = 0 === $kind ? 'e' : 'i';
 		$net = $this->amount('net', $row); $refund = $this->amount('refund', $row); $discount = $this->amount('discount', $row);
 		$label = [0 => "''", 2 => 'i.label'][$kind] ?? 'MAX(i.label)'; $quantity = 0 === $kind ? 'CAST(0 AS DECIMAL(20,6))' : 'COALESCE(SUM(i.quantity), 0)';
-		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}" . (2 === $kind ? ' AND e.coupon = 1' : '');
+		// From the orders to their lines: in a grouped subquery the database would sort every stored line first.
+		$lines = 0 === $kind ? '' : "STRAIGHT_JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}";
 		// The orders table has exactly one row per order. Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';
-		$matched = 0 === $kind ? 'COUNT(s.id)' : 'COUNT(DISTINCT CASE WHEN s.id IS NOT NULL THEN e.order_id END)';
-		$rows = $this->query("SELECT {$expression} dimension, {$label} label, SUM({$net}) net, SUM({$net}) / NULLIF({$count}, 0) aov,
-			{$count} orders, {$quantity} quantity, COALESCE(SUM({$refund}), 0) refund, COALESCE(SUM({$discount}), 0) discount,
+		$matched = 0 === $kind ? 'COUNT(s.id)' : 'COUNT(DISTINCT CASE WHEN s.id IS NULL THEN e.order_id END)';
+		if (2 === $kind) {
+			// Nearly every order has one coupon at most, so its line counts without a look at the others.
+			// With more (mark 2), only the first line of each code counts the order.
+			$first = "e.coupon = 1 OR NOT EXISTS (SELECT 1 FROM {$this->items} d WHERE d.order_id = i.order_id AND d.kind = 2 AND d.label = i.label AND d.item_id < i.item_id)";
+			$count = "COUNT(CASE WHEN {$first} THEN 1 END)"; $matched = "COUNT(CASE WHEN {$first} THEN s.id END)";
+		}
+		// Few orders have no visit, so products and categories count those and subtract them.
+		$visits = in_array($kind, [0, 2], true) ? 'matched' : 'orders - matched';
+		// The average comes from the grouped rows, so the database counts the orders of a group only once.
+		$rows = $this->query("SELECT dimension, label, net, net / NULLIF(orders, 0) aov, orders, quantity, refund, discount, {$visits} matched FROM (
+			SELECT {$expression} dimension, {$label} label, SUM({$net}) net, {$count} orders, {$quantity} quantity, COALESCE(SUM({$refund}), 0) refund, COALESCE(SUM({$discount}), 0) discount,
 			{$matched} matched
 			FROM {$this->table} e {$lines} {$this->join} WHERE {$where}
-			GROUP BY {$expression} ORDER BY {$order} {$direction}, dimension LIMIT {$limit}");
+			GROUP BY {$expression}) g ORDER BY {$order} {$direction}, dimension LIMIT {$limit}");
         if (\wp_slimstat::pro_is_installed()) {
             $rates = ('category' === $dimension || 'rate' === $sort) ? $this->rates($dimension) : [];
             foreach ($rows as &$row) {
@@ -625,7 +661,7 @@ final class Report
 					'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
 					'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
 					'filtered' => '1=1' !== $this->scope,
-					'currencies' => $this->query("SELECT DISTINCT currency FROM (SELECT DISTINCT coupon, currency FROM {$this->table}) c WHERE currency <> '' ORDER BY currency"),
+					'currencies' => array_map(static fn($currency) => ['currency' => $currency], array_values(array_filter($this->currencies(), 'strlen'))),
 					'journey' => '1=1' === $this->orderScope ? $this->journey($steps) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [], 'group_pending' => [],
 					'order_filtered' => '1=1' !== $this->orderScope,
 				];

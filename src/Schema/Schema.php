@@ -174,7 +174,7 @@ final class Schema
             'indexes' => [
                 'idx_ecommerce_cohort' => 'cohort_id, dt',
                 // Everything the visit and trend queries read, so they skip the wide rows of the table.
-                // The coupon mark comes first: few orders have a coupon. Other queries name both values.
+                // The coupon mark comes first: few orders have a coupon. Other queries name all its values.
                 'idx_ecommerce_sales' => 'coupon, currency, dt, status, stat_id, net',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',

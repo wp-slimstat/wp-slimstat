@@ -495,7 +495,7 @@ final class Integration
 			}
 			if ($rows) {
 				$row = array_diff_key(self::withoutZeros($summary), ['item_id' => 1, 'kind' => 1]);
-				$row['coupon'] = (int) in_array(2, array_column($rows, 'kind'), true);
+				$row['coupon'] = min(2, count(array_keys(array_column($rows, 'kind'), 2, true)));
 				$row['product_net'] = Money::decimal($products['net']);
 				$row['quantity'] = Money::decimal($products['quantity']);
 				// The same limit as every single amount: the database would cut a larger sum without a word.

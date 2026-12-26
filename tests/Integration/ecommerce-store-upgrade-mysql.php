@@ -86,6 +86,8 @@ $fixture = static function (string $shape, array $visits) use ($dec) {
 		if (3 !== $n) { $parts[] = ['item_id' => $id * 4, 'kind' => 1, 'product_id' => 100 + $n % 9, 'label' => 'Product ' . $n % 9, 'net' => $one, 'refund' => 0 === $n % 11 ? $one : 0, 'quantity' => 1500000]; }
 		if ($two && 3 !== $n) { $parts[] = ['item_id' => $id * 4 + 1, 'kind' => 1, 'product_id' => 200, 'label' => '', 'net' => $two, 'quantity' => 0]; }
 		if (0 === $n % 6) { $parts[] = ['item_id' => $id * 4 + 2, 'kind' => 2, 'label' => 'SAVE', 'net' => 0, 'discount' => 500001]; }
+		// The same coupon once more, as another program can add it.
+		if (0 === $n % 12) { $parts[] = ['item_id' => $id * 4 + 3, 'kind' => 2, 'label' => 'SAVE', 'net' => 0, 'discount' => 1]; }
 		// A coupon for free delivery takes nothing off the price.
 		if (3 === $n % 12) { $parts[] = ['item_id' => $id * 4 + 2, 'kind' => 2, 'label' => 'FREEPOST', 'net' => 0]; }
 		if ($later && 0 === $n % 2) { $parts[] = ['item_id' => $id * 4, 'kind' => 3, 'label' => 'Shoes', 'net' => $one, 'quantity' => 1000000]; }
@@ -124,7 +126,7 @@ $expected = static function (array $list) use ($dec) {
 			+ ['product_id' => 1 === $row['kind'] ? $row['product_id'] : null, 'refund' => $empty('refund'), 'discount' => $empty('discount'), 'quantity' => $empty('quantity')];
 		foreach (['net', 'refund', 'discount'] as $metric) { $line['base_' . $metric] = $known ? $row['base_' . $metric] : null; }
 		$lines[] = $line;
-		if (2 === $row['kind']) { $orders[$row['order_id']]['coupon'] = 1; }
+		if (2 === $row['kind']) { $orders[$row['order_id']]['coupon'] = min(2, $orders[$row['order_id']]['coupon'] + 1); }
 		if (1 === $row['kind']) {
 			$orders[$row['order_id']]['product_net'] += $units($row['net']);
 			$orders[$row['order_id']]['quantity'] += $units($row['quantity']);

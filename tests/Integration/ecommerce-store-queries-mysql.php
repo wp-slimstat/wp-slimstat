@@ -48,6 +48,9 @@ try {
 		}
 		if ($id % 3) { $fact['lines'][] = ['item' => $id % 4 + 1, 'kind' => 3, 'key' => $id % 4 + 1, 'net' => mt_rand(0, 99999999), 'refund' => 0, 'discount' => 0, 'quantity' => 1000000]; }
 		if (0 === $id % 5) { $fact['lines'][] = ['item' => $id * 10, 'kind' => 2, 'key' => 'save' . $id % 2, 'net' => 0, 'refund' => 0, 'discount' => $id % 2 ? 990000 : 0, 'quantity' => 0]; }
+		// Another program can add a second coupon, or the same one again. The order still counts once for each code.
+		if (0 === $id % 15) { $fact['lines'][] = ['item' => $id * 10 + 5, 'kind' => 2, 'key' => 'save' . $id % 2, 'net' => 0, 'refund' => 0, 'discount' => 120000, 'quantity' => 0]; }
+		if (0 === $id % 25) { $fact['lines'][] = ['item' => $id * 10 + 6, 'kind' => 2, 'key' => 'save' . ($id + 1) % 2, 'net' => 0, 'refund' => 0, 'discount' => 130000, 'quantity' => 0]; }
 		$fact['product_net'] = $fact['quantity'] = 0;
 		foreach ($fact['lines'] as $line) { if (1 === $line['kind']) { $fact['product_net'] += $line['net']; $fact['quantity'] += $line['quantity']; } }
 		$facts[] = $fact;
@@ -57,7 +60,7 @@ try {
 			$order[$metric] = $fact[$metric] || 'net' === $metric || 'product_net' === $metric ? $dec($fact[$metric]) : null;
 			$order['base_' . $metric] = $known ? $dec($fact[$metric] * $rate) : null;
 		}
-		$order['coupon'] = (int) in_array(2, array_column($fact['lines'], 'kind'), true);
+		$order['coupon'] = min(2, count(array_keys(array_column($fact['lines'], 'kind'), 2, true)));
 		$orders[] = $order;
 		foreach ($fact['lines'] as $line) {
 			$row = ['order_id' => $fact['id'], 'item_id' => $line['item'], 'kind' => $line['kind'], 'product_id' => 1 === $line['kind'] ? $line['key'] : null, 'label' => 2 === $line['kind'] ? $line['key'] : 'L' . $line['key'], 'quantity' => $line['quantity'] ? $dec($line['quantity']) : null];
@@ -116,6 +119,14 @@ try {
 		}
 	}
 	remove_filter('query', $spy);
+	// A short view in all currencies names the order numbers of its dates, so the database never reads the whole table.
+	$insert($names[0], array_map(static function ($n) use ($home, $end) { return ['order_id' => 6000 + $n, 'dt' => $end + 1 + $n % 50, 'currency' => $home, 'base_currency' => $home, 'status' => 'completed', 'net' => '2.000000', 'product_net' => '0', 'quantity' => '0']; }, range(1, 100)));
+	wp_slimstat_db::$filters_normalized['utime'] = ['start' => $end + 1, 'end' => $end + 50]; wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', Report::CONVERTED]];
+	$forget(); $rows = (new Report())->rows('customer', 5); $sql = $db->last_query;
+	$same(['orders' => 100, 'net' => '200.000000'], ['orders' => (int) $rows[0]['orders'], 'net' => $rows[0]['net']], 'a short view in all currencies');
+	$same(true, false !== strpos($sql, 'e.order_id BETWEEN 6001 AND 6100'), 'a short view in all currencies names its order numbers: ' . $sql);
+	(new Report())->rows('coupon', 5); $sql = $db->last_query;
+	$same(true, false !== strpos($sql, 'e.coupon IN (1,2)') && false !== strpos($sql, 'e.currency IN ('), 'the coupon list in all currencies reads only orders with a coupon: ' . $sql);
 	$same(true, count($hinted) > 10, 'the store filters use the optimizer hint');
 	foreach (array_unique($hinted) as $sql) {
 		$with = $db->get_results($sql, ARRAY_A); $notes = $db->get_results('SHOW WARNINGS', ARRAY_A);
