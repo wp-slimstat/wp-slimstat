@@ -133,8 +133,7 @@ final class SplitUpgrade
 			'refund' => 'NULLIF(o.refund, 0)', 'discount' => 'NULLIF(o.discount, 0)',
 		];
 		foreach (self::MONEY as $metric) { $order[$metric] = "NULLIF(o.{$metric}, 0)"; }
-		// Zero stays on an order with a coupon, as in Integration::sync().
-		$order['discount'] = "IF(o.discount <> 0 OR EXISTS (SELECT 1 FROM {$from} c WHERE c.order_id = o.order_id AND c.kind = 2), o.discount, NULL)";
+		$order['coupon'] = "EXISTS (SELECT 1 FROM {$from} c WHERE c.order_id = o.order_id AND c.kind = 2)";
 		foreach (['currency', 'status', 'erased', 'customer', 'country', 'returning', 'cohort_id', 'landing', 'device', 'channel', 'source', 'campaign', 'base_currency'] as $column) {
 			if (in_array($column, $columns, true)) { $order[$column] = "o.`{$column}`"; }
 		}
@@ -150,7 +149,7 @@ final class SplitUpgrade
 			'START TRANSACTION',
 			// Lines can only be here already when the connection broke inside an earlier transaction.
 			"DELETE FROM {$items} WHERE order_id {$range}",
-			self::insert($items, $line) . " FROM {$from} o WHERE o.kind > 0 AND o.order_id {$range} AND " . self::hasOrder($from) . ' ORDER BY o.order_id, o.item_id, o.kind',
+			self::insert($items, $line) . " FROM {$from} o WHERE o.kind > 0 AND o.order_id {$range} AND " . self::hasOrder($from) . ' ORDER BY o.order_id, o.kind, o.item_id',
 			self::insert($to, $order) . " FROM {$from} o LEFT JOIN ({$products}) p ON p.order_id = o.order_id WHERE o.kind = 0 AND o.item_id = 0 AND o.order_id {$range} ORDER BY o.order_id",
 			'COMMIT',
 		];

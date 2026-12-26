@@ -275,7 +275,8 @@ final class Report
 		$db = Integration::db();
 		$start = max($start, Integration::retentionStart());
 		$placeholders = implode(',', array_fill(0, count($this->statuses), '%s'));
-		$where = $db->prepare("e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
+		// Both values of the coupon mark, so the database can use the sales index from its first column.
+		$where = $db->prepare("e.coupon IN (0,1) AND e.dt BETWEEN %d AND %d AND e.status IN ({$placeholders})", array_merge([$start, $end], $this->statuses));
 		if ($currencyScope) {
 			$where .= $this->converted ? $db->prepare(' AND e.base_currency = %s AND (e.base_net IS NOT NULL OR e.currency = %s)', $this->currency, $this->currency) : $db->prepare(' AND e.currency = %s', $this->currency);
 		}
@@ -418,8 +419,8 @@ final class Report
 		if ('coupon' === $dimension && 'net' === $order) { $order = 'discount'; }
 		$row = 0 === $kind ? 'e' : 'i';
 		$net = $this->amount('net', $row); $refund = $this->amount('refund', $row); $discount = $this->amount('discount', $row);
-		$label = 0 === $kind ? "''" : 'MAX(i.label)'; $quantity = 0 === $kind ? 'CAST(0 AS DECIMAL(20,6))' : 'COALESCE(SUM(i.quantity), 0)';
-		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}" . (2 === $kind ? ' AND e.discount IS NOT NULL' : '');
+		$label = [0 => "''", 2 => 'i.label'][$kind] ?? 'MAX(i.label)'; $quantity = 0 === $kind ? 'CAST(0 AS DECIMAL(20,6))' : 'COALESCE(SUM(i.quantity), 0)';
+		$lines = 0 === $kind ? '' : "INNER JOIN {$this->items} i ON i.order_id = e.order_id AND i.kind = {$kind}" . (2 === $kind ? ' AND e.coupon = 1' : '');
 		// The orders table has exactly one row per order. Only item
 		// dimensions need distinct-order aggregation across multiple line items.
 		$count = 0 === $kind ? 'COUNT(*)' : 'COUNT(DISTINCT e.order_id)';
@@ -624,7 +625,7 @@ final class Report
 					'currency' => $this->currency, 'converted' => $this->converted, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
 					'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
 					'filtered' => '1=1' !== $this->scope,
-					'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE currency <> '' ORDER BY currency"),
+					'currencies' => $this->query("SELECT DISTINCT currency FROM (SELECT DISTINCT coupon, currency FROM {$this->table}) c WHERE currency <> '' ORDER BY currency"),
 					'journey' => '1=1' === $this->orderScope ? $this->journey($steps) : array_fill_keys(['visits', 'buyers', 'products', 'carts', 'checkouts', 'completed'], 0), 'groups' => [], 'group_pending' => [],
 					'order_filtered' => '1=1' !== $this->orderScope,
 				];

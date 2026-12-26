@@ -111,7 +111,7 @@ $expected = static function (array $list) use ($dec) {
 		$empty = static function ($name) use ($row, $units) { return 0 === $units($row[$name]) ? null : $row[$name]; };
 		if (0 === $row['kind']) {
 			$order = array_intersect_key($row, array_flip(['order_id', 'dt', 'currency', 'status', 'stat_id', 'erased', 'customer', 'channel', 'source', 'campaign', 'net']))
-				+ ['product_net' => 0, 'quantity' => 0, 'base_product_net' => $known ? 0 : null, 'country' => $row['country'] ?? '', 'returning' => $row['returning'] ?? null, 'cohort_id' => $row['cohort_id'] ?? 0,
+				+ ['product_net' => 0, 'quantity' => 0, 'coupon' => 0, 'base_product_net' => $known ? 0 : null, 'country' => $row['country'] ?? '', 'returning' => $row['returning'] ?? null, 'cohort_id' => $row['cohort_id'] ?? 0,
 					'landing' => $row['landing'] ?? '', 'device' => $row['device'] ?? '', 'base_currency' => $row['base_currency'] ?? '',
 					'fx_rate' => $foreign ? $row['fx_rate'] ?? null : null, 'fx_divide' => $foreign ? $row['fx_divide'] ?? null : null, 'fx_provider' => $foreign ? $row['fx_provider'] ?? null : null];
 			foreach (['refund', 'discount', 'tax', 'shipping'] as $metric) { $order[$metric] = $empty($metric); }
@@ -124,8 +124,7 @@ $expected = static function (array $list) use ($dec) {
 			+ ['product_id' => 1 === $row['kind'] ? $row['product_id'] : null, 'refund' => $empty('refund'), 'discount' => $empty('discount'), 'quantity' => $empty('quantity')];
 		foreach (['net', 'refund', 'discount'] as $metric) { $line['base_' . $metric] = $known ? $row['base_' . $metric] : null; }
 		$lines[] = $line;
-		// An order with a coupon always has a discount, zero included, so the coupon list finds it in the index.
-		if (2 === $row['kind'] && !isset($orders[$row['order_id']]['discount'])) { $orders[$row['order_id']]['discount'] = '0.000000'; }
+		if (2 === $row['kind']) { $orders[$row['order_id']]['coupon'] = 1; }
 		if (1 === $row['kind']) {
 			$orders[$row['order_id']]['product_net'] += $units($row['net']);
 			$orders[$row['order_id']]['quantity'] += $units($row['quantity']);

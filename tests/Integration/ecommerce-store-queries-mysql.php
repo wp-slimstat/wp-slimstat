@@ -57,8 +57,7 @@ try {
 			$order[$metric] = $fact[$metric] || 'net' === $metric || 'product_net' === $metric ? $dec($fact[$metric]) : null;
 			$order['base_' . $metric] = $known ? $dec($fact[$metric] * $rate) : null;
 		}
-		// An order with a coupon always has a discount, zero included.
-		if (in_array(2, array_column($fact['lines'], 'kind'), true)) { $order['discount'] = $dec($fact['discount']); }
+		$order['coupon'] = (int) in_array(2, array_column($fact['lines'], 'kind'), true);
 		$orders[] = $order;
 		foreach ($fact['lines'] as $line) {
 			$row = ['order_id' => $fact['id'], 'item_id' => $line['item'], 'kind' => $line['kind'], 'product_id' => 1 === $line['kind'] ? $line['key'] : null, 'label' => 2 === $line['kind'] ? $line['key'] : 'L' . $line['key'], 'quantity' => $line['quantity'] ? $dec($line['quantity']) : null];

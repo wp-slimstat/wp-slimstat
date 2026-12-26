@@ -575,7 +575,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $orders = Schema::createTableSql('slim_ecommerce', 'wp_', 'utf8mb4_unicode_ci');
         $lines  = Schema::createTableSql('slim_ecommerce_items', 'wp_', 'utf8mb4_unicode_ci');
         $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id\)/', $orders);
-        $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id, item_id, kind\)/', $lines);
+        $this->assertMatchesRegularExpression('/PRIMARY KEY \(order_id, kind, item_id\)/', $lines);
         $this->assertStringNotContainsString('item_id', $orders);
         $this->assertStringNotContainsString('FOREIGN KEY', $lines, 'the layout change of the visit tables refuses a key that points at slim_ecommerce');
         foreach (['net', 'refund', 'discount'] as $money) {
@@ -587,7 +587,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     /** The visit and trend queries of the shop report must find every order column in one index, or they read the whole table. */
     public function testTheShopTableHasAnIndexThatAnswersTheTrendQueriesAlone(): void
     {
-        $this->assertSame('currency, dt, status, stat_id, net, discount', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
+        $this->assertSame('coupon, currency, dt, status, stat_id, net', Schema::indexes('slim_ecommerce')['idx_ecommerce_sales'] ?? '');
     }
 
     /**

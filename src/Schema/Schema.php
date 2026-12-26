@@ -117,7 +117,8 @@ final class Schema
                 'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
                 'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
             ],
-            'primary' => 'order_id, item_id, kind',
+            // Lines of one kind together: a coupon list reads one line of an order, not all of them.
+            'primary' => 'order_id, kind, item_id',
             'indexes' => [],
         ],
         // Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
@@ -137,6 +138,7 @@ final class Schema
                 'country'     => "CHAR(2) NOT NULL DEFAULT ''",
                 'returning'   => 'TINYINT UNSIGNED DEFAULT NULL',
                 'cohort_id'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'coupon'      => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
                 'landing'     => "VARCHAR(255) NOT NULL DEFAULT ''",
                 'device'      => "VARCHAR(16) NOT NULL DEFAULT ''",
                 'channel'     => "VARCHAR(32) NOT NULL DEFAULT ''",
@@ -172,7 +174,8 @@ final class Schema
             'indexes' => [
                 'idx_ecommerce_cohort' => 'cohort_id, dt',
                 // Everything the visit and trend queries read, so they skip the wide rows of the table.
-                'idx_ecommerce_sales' => 'currency, dt, status, stat_id, net, discount',
+                // The coupon mark comes first: few orders have a coupon. Other queries name both values.
+                'idx_ecommerce_sales' => 'coupon, currency, dt, status, stat_id, net',
                 'idx_ecommerce_stat'   => 'stat_id',
                 'idx_ecommerce_retention' => 'dt',
             ],

@@ -485,7 +485,6 @@ final class Integration
 			$summary = $rows[0] ?? [];
 			$foreign = $rows && $summary['currency'] !== $summary['base_currency'];
 			$products = ['net' => 0, 'quantity' => 0];
-			$coupons = in_array(2, array_column($rows, 'kind'), true);
 			foreach (array_slice($rows, 1) as $row) {
 				if (1 === $row['kind']) {
 					foreach ($products as $metric => $sum) { $products[$metric] = $sum + Money::units((string) $row[$metric]); }
@@ -496,8 +495,7 @@ final class Integration
 			}
 			if ($rows) {
 				$row = array_diff_key(self::withoutZeros($summary), ['item_id' => 1, 'kind' => 1]);
-				// Zero instead of empty tells the coupon list, from the index, that this order has a coupon (free delivery).
-				if ($coupons) { $row += ['discount' => '0']; }
+				$row['coupon'] = (int) in_array(2, array_column($rows, 'kind'), true);
 				$row['product_net'] = Money::decimal($products['net']);
 				$row['quantity'] = Money::decimal($products['quantity']);
 				// The same limit as every single amount: the database would cut a larger sum without a word.

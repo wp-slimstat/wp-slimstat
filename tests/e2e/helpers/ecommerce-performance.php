@@ -36,7 +36,7 @@ try {
     $db->query("INSERT INTO {$items} (order_id,item_id,kind,net,product_id,label) SELECT order_id,1,1,net,1+MOD(order_id-{$base},100),CONCAT('Product ',1+MOD(order_id-{$base},100)) FROM {$table} WHERE order_id >= {$base}");
     $db->query("INSERT INTO {$items} (order_id,item_id,kind,label,discount) SELECT order_id,2,2,'QA coupon',1 FROM {$table} WHERE order_id >= {$base} AND MOD(order_id-{$base},5)=0");
     // All synthetic orders deliberately have a known visit, exercising the expensive join path.
-    $db->query("UPDATE {$table} e INNER JOIN {$stats} s ON s.visit_id = e.order_id SET e.stat_id = s.id WHERE e.order_id >= {$base}");
+    $db->query("UPDATE {$table} e INNER JOIN {$stats} s ON s.visit_id = e.order_id SET e.stat_id = s.id, e.coupon = (MOD(e.order_id-{$base},5)=0) WHERE e.order_id >= {$base}");
     $seedSeconds = microtime(true) - $insertStart;
     wp_slimstat_db::init();
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + $days * DAY_IN_SECONDS - 1];
