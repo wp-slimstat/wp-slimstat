@@ -211,19 +211,19 @@
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT ip FROM {prefix}slim_stats WHERE ip IS NOT NULL AND ((visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY ip HAVING COUNT(visit_id) = 1 ) AS ts1",
+    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT ip FROM {prefix}slim_stats WHERE ip IS NOT NULL AND ((visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY ip HAVING COUNT(visit_id) = 1 ) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT COUNT(CASE WHEN (visit_id > 0 AND browser_type <> 1) THEN id END) AS human, COUNT(DISTINCT CASE WHEN (referer NOT LIKE '%{host}%') THEN referer END) AS referrers, COUNT(CASE WHEN ((traffic_channel = 'direct' OR (traffic_channel IS NULL AND referer IS NULL))) THEN id END) AS direct, COUNT(CASE WHEN ((traffic_channel = 'organic_search' OR (traffic_channel IS NULL AND searchterms IS NOT NULL AND referer IS NOT NULL AND referer NOT LIKE '%{home}%'))) THEN id END) AS searches, COUNT(DISTINCT resource) AS resources FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (1=1)",
+    "sql": "SELECT COUNT(ts1.resource) AS resources, COALESCE(SUM(CASE WHEN ts1.visit_hits = 1 THEN 1 ELSE 0 END), 0) AS bouncing_pages FROM (SELECT resource, SUM(CASE WHEN resource IS NOT NULL AND visit_id > 0 AND content_type <> '404' THEN 1 ELSE 0 END) AS visit_hits FROM {prefix}slim_stats WHERE resource IS NOT NULL AND ((1=1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY resource) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT * FROM ( SELECT COUNT(*) counthits FROM ( SELECT resource FROM {prefix}slim_stats WHERE resource IS NOT NULL AND ((visit_id > 0 AND content_type <> \"404\") AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY resource HAVING COUNT(visit_id) = 1 ) as ts1) as sub",
+    "sql": "SELECT COUNT(CASE WHEN (visit_id > 0 AND browser_type <> 1) THEN id END) AS human, COUNT(DISTINCT CASE WHEN (referer NOT LIKE '%{host}%') THEN referer END) AS referrers, COUNT(CASE WHEN ((traffic_channel = 'direct' OR (traffic_channel IS NULL AND referer IS NULL))) THEN id END) AS direct, COUNT(CASE WHEN ((traffic_channel = 'organic_search' OR (traffic_channel IS NULL AND searchterms IS NOT NULL AND referer IS NOT NULL AND referer NOT LIKE '%{home}%'))) THEN id END) AS searches FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (1=1)",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -367,7 +367,13 @@
   },
   {
     "report": "slim_p4_27",
-    "sql": "SELECT resource, COUNT(*) AS counthits, GROUP_CONCAT( DISTINCT username SEPARATOR ';;;' ) as column_group FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND resource IS NOT NULL GROUP BY resource ORDER BY counthits DESC, resource ASC LIMIT 200",
+    "sql": "SELECT resource, COUNT(*) AS counthits FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND resource IS NOT NULL GROUP BY resource ORDER BY counthits DESC, resource ASC LIMIT 200",
+    "max_ms": 500,
+    "max_reads_per_row": 2
+  },
+  {
+    "report": "slim_p4_27",
+    "sql": "SELECT resource, GROUP_CONCAT( DISTINCT username SEPARATOR ';;;' ) as column_group FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND resource IS NOT NULL AND username IS NOT NULL GROUP BY resource",
     "max_ms": 500,
     "max_reads_per_row": 2
   },

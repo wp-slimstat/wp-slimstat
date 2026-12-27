@@ -1278,7 +1278,9 @@ class wp_slimstat_db
 
         $merging         = NetworkMerge::isMerging();
         $table           = $GLOBALS['wpdb']->prefix . 'slim_stats';
-        $distinct_column = ('id' !== $_column) ? 'DISTINCT ' . esc_sql($_column) : esc_sql($_column);
+        // GROUP BY already guarantees distinct values of $_column; omitting
+        // redundant SELECT DISTINCT avoids an extra deduplication pass in MySQL.
+        $distinct_column = esc_sql($_column);
 
         $query = Query::select("COUNT(*) as counthits")
             ->from("(
@@ -1343,7 +1345,87 @@ class wp_slimstat_db
             $_args['group_by'] = 'id';
         }
 
-        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $table   = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $merging = NetworkMerge::isMerging();
+        $limit   = max(1, intval(self::$filters_normalized['misc']['limit_results']));
+
+        $group_col  = (string) $_args['group_by'];
+        $member_col = (string) $_args['column_group'];
+
+        // Two-phase single-site fast path for sparse member columns (username):
+        // rank the top N groups by COUNT(*) first, then fetch GROUP_CONCAT(DISTINCT username)
+        // only over rows where username IS NOT NULL (~3% of rows) using a static SQL shape
+        // compatible with aggregate-budgets.json. Avoids building a full-table GROUP_CONCAT
+        // temp table across thousands of tail groups.
+        if (
+            !$merging
+            && 'username' === $member_col
+            && isset(self::$all_columns_names[$group_col])
+            && preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $group_col)
+        ) {
+            $phase1 = Query::select([$group_col, 'COUNT(*) AS counthits'])->from($table);
+            if (!empty(self::$filters_normalized['utime']['start']) && !empty(self::$filters_normalized['utime']['end'])) {
+                $phase1->where('dt', 'BETWEEN', [intval(self::$filters_normalized['utime']['start']), intval(self::$filters_normalized['utime']['end'])]);
+            }
+            $filter_where = '';
+            if (!empty(self::$filters_normalized['columns'])) {
+                $filter_where = self::_get_sql_where(self::$filters_normalized['columns']);
+                if (!empty($filter_where)) {
+                    $phase1->whereRaw($filter_where);
+                }
+            }
+            $phase1->where($group_col, 'IS NOT', null)
+                ->groupBy($group_col)
+                ->orderBy('counthits DESC, ' . $group_col . ' ASC')
+                ->limit($limit);
+            self::maybe_enable_query_cache($phase1);
+
+            $rows = $phase1->getAll();
+            if (!$phase1->failed()) {
+                if ([] === $rows) {
+                    return [];
+                }
+
+                $phase2 = Query::select([
+                    $group_col,
+                    sprintf("GROUP_CONCAT( DISTINCT %s SEPARATOR ';;;' ) as column_group", $member_col),
+                ])->from($table);
+                if (!empty(self::$filters_normalized['utime']['start']) && !empty(self::$filters_normalized['utime']['end'])) {
+                    $phase2->where('dt', 'BETWEEN', [intval(self::$filters_normalized['utime']['start']), intval(self::$filters_normalized['utime']['end'])]);
+                }
+                if (!empty($filter_where)) {
+                    $phase2->whereRaw($filter_where);
+                }
+                $phase2->where($group_col, 'IS NOT', null)
+                    ->where($member_col, 'IS NOT', null)
+                    ->groupBy($group_col);
+                self::maybe_enable_query_cache($phase2);
+
+                $group_rows = $phase2->getAll();
+                if (!$phase2->failed()) {
+                    $exact_map = [];
+                    $lower_map = [];
+                    foreach ($group_rows as $g_row) {
+                        if (!isset($g_row[$group_col])) {
+                            continue;
+                        }
+                        $g_key = (string) $g_row[$group_col];
+                        $val   = $g_row['column_group'] ?? null;
+                        $exact_map[$g_key]             = $val;
+                        $lower_map[strtolower($g_key)] = $val;
+                    }
+                    foreach ($rows as &$row) {
+                        $r_key               = isset($row[$group_col]) ? (string) $row[$group_col] : '';
+                        $row['column_group'] = array_key_exists($r_key, $exact_map)
+                            ? $exact_map[$r_key]
+                            : ($lower_map[strtolower($r_key)] ?? null);
+                    }
+                    unset($row);
+                    return $rows;
+                }
+            }
+        }
+
         $query = Query::select([
             $_args['group_by'],
             'COUNT(*) AS counthits',
@@ -1373,7 +1455,6 @@ class wp_slimstat_db
         // (blog_id, group) exists in exactly ONE arm, so the outer aggregates are
         // pass-throughs: SUM(counthits) is that arm's count, MAX(column_group) is that
         // arm's list, and no cross-blog mixing exists to get wrong.
-        $merging   = NetworkMerge::isMerging();
         $group_key = $merging ? NetworkMerge::groupKeyFor($_args['group_by']) : $_args['group_by'];
         $query->groupBy($group_key);
 
@@ -1387,12 +1468,11 @@ class wp_slimstat_db
         // inside every union arm, so each blog would contribute only its own top N and a
         // group ranked N+1 on one subsite loses that subsite's rows entirely. The bound
         // is re-applied OUTSIDE the union instead, by getAll's merge branch.
-        $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
         if (!$merging) {
             $query->limit($limit);
         }
 
-        $query->allowCaching(true);
+        self::maybe_enable_query_cache($query);
 
         $rows = $query->getAll(
             NetworkMerge::SUM,
@@ -1876,7 +1956,12 @@ class wp_slimstat_db
             $query->limit($limit);
         }
 
-        $query->allowCaching(true);
+        // Only enable query caching for date-scoped reports; online widgets
+        // (use_date_filters=false) embed a moving 5-minute cutoff in WHERE and
+        // would otherwise write an unreadable transient to wp_options every second.
+        if ($_use_date_filters) {
+            self::maybe_enable_query_cache($query);
+        }
 
         // D22 — the NUMERATOR, scoped in the same change as its denominator and by the same
         // rule. `counthits` here is COUNT(*), which is additive over blogs, so SUM at the outer
@@ -2059,6 +2144,45 @@ class wp_slimstat_db
         return $sorted_outbound_resources;
     }
 
+    /**
+     * Compute unique landing pages and bouncing pages in one GROUP BY resource pass
+     * so summary_counts() avoids a second COUNT(DISTINCT VARCHAR(2048)) alongside referer.
+     *
+     * @return array{resources:int,bouncing_pages:int}|null
+     */
+    protected static function traffic_resource_counts(): ?array
+    {
+        if (
+            !class_exists(Query::class, false)
+            || !class_exists(NetworkMerge::class, false)
+            || NetworkMerge::isMerging()
+            || empty($GLOBALS['wpdb']->prefix)
+        ) {
+            return null;
+        }
+
+        $table    = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $where    = self::get_combined_where('', 'resource');
+        $subQuery = sprintf(
+            "SELECT resource, SUM(CASE WHEN resource IS NOT NULL AND visit_id > 0 AND content_type <> '404' THEN 1 ELSE 0 END) AS visit_hits FROM %s WHERE %s GROUP BY resource",
+            $table,
+            $where
+        );
+        $query = Query::select('COUNT(ts1.resource) AS resources, COALESCE(SUM(CASE WHEN ts1.visit_hits = 1 THEN 1 ELSE 0 END), 0) AS bouncing_pages')
+            ->from("({$subQuery}) AS ts1");
+
+        self::maybe_enable_query_cache($query);
+        $row = (array) $query->getRow();
+        if (array_key_exists('resources', $row) && array_key_exists('bouncing_pages', $row)) {
+            return [
+                'resources'      => (int) $row['resources'],
+                'bouncing_pages' => (int) $row['bouncing_pages'],
+            ];
+        }
+
+        return null;
+    }
+
     public static function get_traffic_sources_summary()
     {
         $results           = [];
@@ -2074,13 +2198,21 @@ class wp_slimstat_db
             $direct_where = "(traffic_channel = 'direct' OR (traffic_channel IS NULL AND {$direct_where}))";
         }
 
-        $counts = self::summary_counts([
-            'human' => ['id', 'visit_id > 0 AND browser_type <> 1'],
+        $resource_counts = in_array('traffic_resource_counts', get_class_methods(self::class), true)
+            ? self::traffic_resource_counts()
+            : null;
+        $summary_spec    = [
+            'human'     => ['id', 'visit_id > 0 AND browser_type <> 1'],
             'referrers' => ['referer', 'referer NOT LIKE %s', ['%' . $GLOBALS['wpdb']->esc_like($server_name) . '%']],
-            'direct' => ['id', $direct_where],
-            'searches' => ['id', $serp_where, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%']],
-            'resources' => ['resource'],
-        ]);
+            'direct'    => ['id', $direct_where],
+            'searches'  => ['id', $serp_where, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%']],
+        ];
+        if (null === $resource_counts) {
+            $summary_spec['resources'] = ['resource'];
+        }
+        $counts           = self::summary_counts($summary_spec);
+        $unique_pages     = null !== $resource_counts ? $resource_counts['resources'] : $counts['resources'];
+        $bouncing_pages   = null !== $resource_counts ? $resource_counts['bouncing_pages'] : wp_slimstat_db::count_bouncing_pages();
         $total_human_hits = $counts['human'];
         // round(), not sprintf('%01.2f') — sprintf rounds ties-to-EVEN, so 100 * 1 / 32
         // (exactly 3.125) printed 3.12 where every other percentage in the product gives
@@ -2109,11 +2241,11 @@ class wp_slimstat_db
         $results[3]['tooltip'] = __('Visitors who clicked on a link to your website listed on a search engine result page (SERP). This metric only counts visits coming from <strong>external</strong> search pages.', 'wp-slimstat');
 
         $results[4]['metric']  = __('Unique Landing Pages', 'wp-slimstat');
-        $results[4]['value']   = number_format_i18n($counts['resources']);
+        $results[4]['value']   = number_format_i18n($unique_pages);
         $results[4]['tooltip'] = __("A landing page is the first page on your website that a visitors opens, also known as <em>entrance page</em>. For example, if they search for 'Brooklyn Office Space,' and they land on a page on your website, this page gets counted (for that visit) as a landing page.", 'wp-slimstat');
 
         $results[5]['metric']  = __('Bounce Pages', 'wp-slimstat');
-        $results[5]['value']   = number_format_i18n(wp_slimstat_db::count_bouncing_pages());
+        $results[5]['value']   = number_format_i18n($bouncing_pages);
         $results[5]['tooltip'] = __('Number of single-page visits tracked over the selected period of time.', 'wp-slimstat');
 
         $results[6]['metric']  = __('New Visitors Rate', 'wp-slimstat');

@@ -46,6 +46,10 @@ class Query
 
     private $ignore = false;
 
+    public const LIVE_CACHE_TTL = 60;
+
+    public const LIVE_CACHE_GROUP = 'slimstat_live';
+
     private $allowCaching = false;
 
     private $allowHistoricalCaching = false;
@@ -53,6 +57,11 @@ class Query
     private $cacheExpiration = 3600;
 
     private $cacheResultType = 'all';
+
+    /** End timestamp of a live date range set via canUseCacheForDateRange() for object-cache key bucketing. */
+    private $liveRangeEnd = 0;
+
+    private static $bypassLiveCache = false;
 
     protected $db;
 
@@ -519,6 +528,17 @@ class Query
         throw new InvalidArgumentException('Invalid join clause');
     }
 
+    /** Bypass reading the 60s persistent-object-cache live layer (e.g. manual widget refresh). */
+    public static function bypassLiveCache(bool $bypass = true): void
+    {
+        self::$bypassLiveCache = $bypass;
+    }
+
+    public static function isLiveCacheBypassed(): bool
+    {
+        return self::$bypassLiveCache;
+    }
+
     /**
      * Set the caching flag and expiration time.
      *
@@ -529,16 +549,19 @@ class Query
      */
     public function allowCaching($flag = true, $expiration = 3600)
     {
-        $this->allowCaching    = $flag;
+        $this->allowCaching           = $flag;
         $this->allowHistoricalCaching = $flag;
-        $this->cacheExpiration = $expiration;
+        $this->cacheExpiration        = $expiration;
+        $this->liveRangeEnd           = 0;
         return $this;
     }
 
     /**
      * Set the caching flag depending on whether the given date range overlaps with today.
      *
-     * If the given date range is entirely in the past, caching is allowed. Otherwise, caching is disabled.
+     * If the given date range is entirely in the past, caching is allowed. Otherwise, transient
+     * caching is disabled (avoiding wp_options churn on shared hosts) while persistent object
+     * caches (Redis/Memcached) can serve a short 60-second live cache keyed on the bucketed end.
      *
      * @param int|string $to The end date of the range (Y-m-d or Y-m-d H:i:s or timestamp)
      *
@@ -554,6 +577,7 @@ class Query
         } else {
             $this->allowCaching(false);
             $this->allowHistoricalCaching = true;
+            $this->liveRangeEnd           = $toTs;
         }
     }
 
@@ -972,6 +996,85 @@ class Query
         }
 
         return true;
+    }
+
+    /**
+     * Effective TTL for live-range caching in a persistent external object cache (Redis/Memcached).
+     * Returns 0 on standard WordPress installs without an external object cache so zero wp_options
+     * writes are added on shared hosts.
+     */
+    private function liveCacheTtl(): int
+    {
+        if (
+            !$this->allowHistoricalCaching
+            || $this->_isLiveQuery
+            || $this->liveRangeEnd <= 0
+            || NetworkMerge::isMerging()
+            || !function_exists('wp_using_ext_object_cache')
+            || !wp_using_ext_object_cache()
+            || !function_exists('wp_cache_get')
+            || !function_exists('wp_cache_set')
+        ) {
+            return 0;
+        }
+
+        $ttl = function_exists('apply_filters')
+            ? (int) apply_filters('slimstat_live_cache_ttl', self::LIVE_CACHE_TTL)
+            : self::LIVE_CACHE_TTL;
+
+        return $ttl > 0 ? $ttl : 0;
+    }
+
+    /**
+     * Quantize only the live window's end timestamp inside the object-cache key so consecutive
+     * requests within the same TTL bucket hit the same key while cache-miss SQL stays exact.
+     */
+    private function liveCacheKey(string $sql, int $ttl): string
+    {
+        $bucket     = intdiv($this->liveRangeEnd, $ttl) * $ttl;
+        $endStr     = (string) $this->liveRangeEnd;
+        $normalized = preg_replace(
+            '/\bdt\s+BETWEEN\s+([\'"]?\d+[\'"]?)\s+AND\s+([\'"]?)' . preg_quote($endStr, '/') . '\2/i',
+            'dt BETWEEN $1 AND $2' . $bucket . '$2',
+            $sql
+        );
+        if (!is_string($normalized)) {
+            $normalized = $sql;
+        }
+
+        return 'live_' . substr(self::cacheHash($this->db, $normalized), 0, 20) . '_' . $this->cacheResultType;
+    }
+
+    /** @return mixed */
+    private function getLiveCached(string $sql, bool &$found)
+    {
+        $found = false;
+        if (self::$bypassLiveCache) {
+            return null;
+        }
+        $ttl = $this->liveCacheTtl();
+        if ($ttl <= 0) {
+            return null;
+        }
+        // Envelope ['v' => $value] unambiguously distinguishes cached null/false/[]
+        // from a miss without relying on the 4th &$found parameter across drop-ins.
+        $raw = wp_cache_get($this->liveCacheKey($sql, $ttl), self::LIVE_CACHE_GROUP);
+        if (is_array($raw) && array_key_exists('v', $raw)) {
+            $found = true;
+            self::recordSqlDebug($sql, '', true);
+            return $raw['v'];
+        }
+        return null;
+    }
+
+    /** @param mixed $value */
+    private function setLiveCached(string $sql, $value): void
+    {
+        $ttl = $this->liveCacheTtl();
+        if ($ttl <= 0) {
+            return;
+        }
+        wp_cache_set($this->liveCacheKey($sql, $ttl), ['v' => $value], self::LIVE_CACHE_GROUP, $ttl);
     }
 
     /**
@@ -1441,43 +1544,23 @@ class Query
     {
         $this->cacheResultType = 'var';
         $this->lastQueryFailed = false;
-        // Pageview IDs and their insertion dates are immutable. Filtered counts and SUMs
-        // can change on a late heartbeat, so they must stay as fresh as grouped reports.
-        $canSplit = $this->allowHistoricalCaching && !$this->_isLiveQuery
-            && '' === $networkAggregate && !NetworkMerge::isMerging()
-            && $this->table === $GLOBALS['wpdb']->prefix . 'slim_stats'
-            && count($this->whereClauses) === 1 && !$this->rawWhereClause && !$this->joinClauses
-            && !$this->groupByClause && !$this->havingClauses && !$this->limitClause
-            && preg_match('/^COUNT\s*\(\s*(?:\*|id)\s*\)(?:\s+(?:AS\s+)?[a-zA-Z_][a-zA-Z0-9_]*)?$/i', trim($this->fields));
-        if ($canSplit) {
-            [$split, $histFrom, $histTo, $liveFrom, $liveTo, $dtIdx] = $this->getSplitDateRanges();
-            $now = self::$processingTimestamp ?? \wp_slimstat::now();
-            if ($split && $now >= $this->getTodayDate() + 1800) {
-                $history = clone $this;
-                $history->valuesToPrepare[$dtIdx] = $histFrom;
-                $history->valuesToPrepare[$dtIdx + 1] = $histTo;
-                $history->allowCaching(true, $this->cacheExpiration);
-                $live = clone $this;
-                $live->valuesToPrepare[$dtIdx] = $liveFrom;
-                $live->valuesToPrepare[$dtIdx + 1] = $liveTo;
-                $live->_isLiveQuery = true;
-                $live->allowCaching(false);
-                $h = $history->getVar();
-                $l = $live->getVar();
-                if (!$history->lastQueryFailed && !$live->lastQueryFailed
-                    && ctype_digit((string) $h) && ctype_digit((string) $l)
-                    && (float) $h <= min(PHP_INT_MAX / 2, 4503599627370495)
-                    && (float) $l <= min(PHP_INT_MAX / 2, 4503599627370495)) {
-                    return (string) ((int) $h + (int) $l);
-                }
-                // One failed half or an unsafe integer must never become a partial/rounded total.
-                $full = clone $this;
-                $full->_isLiveQuery = true;
-                $full->allowCaching(false);
-                $result = $full->getVar();
-                $this->lastQueryFailed = $full->lastQueryFailed;
-                return $result;
+        $liveSql               = '';
+        if ('' === $networkAggregate && $this->liveCacheTtl() > 0) {
+            $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
+            $liveFound  = false;
+            $liveCached = $this->getLiveCached($liveSql, $liveFound);
+            if ($liveFound) {
+                return $liveCached;
             }
+        }
+
+        $splitHandled = false;
+        $splitResult  = $this->trySplitCountVar($networkAggregate, $splitHandled);
+        if ($splitHandled) {
+            if (!$this->lastQueryFailed && '' !== $liveSql) {
+                $this->setLiveCached($liveSql, $splitResult);
+            }
+            return $splitResult;
         }
         // When caching is enabled and the date range includes today, skip cache
         // to stay consistent with getAll() which always fetches fresh live data.
@@ -1525,7 +1608,57 @@ class Query
             $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
         }
 
+        if (!$useCache && !$this->lastQueryFailed && '' !== $liveSql) {
+            $this->setLiveCached($liveSql, $result);
+        }
+
         return $result;
+    }
+
+    /** @phpstan-impure */
+    private function trySplitCountVar(string $networkAggregate, bool &$handled)
+    {
+        $handled = false;
+        // Pageview IDs and their insertion dates are immutable. Filtered counts and SUMs
+        // can change on a late heartbeat, so they must stay as fresh as grouped reports.
+        $canSplit = $this->allowHistoricalCaching && !$this->_isLiveQuery
+            && '' === $networkAggregate && !NetworkMerge::isMerging()
+            && $this->table === $GLOBALS['wpdb']->prefix . 'slim_stats'
+            && count($this->whereClauses) === 1 && !$this->rawWhereClause && !$this->joinClauses
+            && !$this->groupByClause && !$this->havingClauses && !$this->limitClause
+            && preg_match('/^COUNT\s*\(\s*(?:\*|id)\s*\)(?:\s+(?:AS\s+)?[a-zA-Z_][a-zA-Z0-9_]*)?$/i', trim($this->fields));
+        if ($canSplit) {
+            [$split, $histFrom, $histTo, $liveFrom, $liveTo, $dtIdx] = $this->getSplitDateRanges();
+            $now = self::$processingTimestamp ?? \wp_slimstat::now();
+            if ($split && $now >= $this->getTodayDate() + 1800) {
+                $history = clone $this;
+                $history->valuesToPrepare[$dtIdx] = $histFrom;
+                $history->valuesToPrepare[$dtIdx + 1] = $histTo;
+                $history->allowCaching(true, $this->cacheExpiration);
+                $live = clone $this;
+                $live->valuesToPrepare[$dtIdx] = $liveFrom;
+                $live->valuesToPrepare[$dtIdx + 1] = $liveTo;
+                $live->_isLiveQuery = true;
+                $live->allowCaching(false);
+                $handled = true;
+                $h = $history->getVar();
+                $l = $live->getVar();
+                if (!$history->lastQueryFailed && !$live->lastQueryFailed
+                    && ctype_digit((string) $h) && ctype_digit((string) $l)
+                    && (float) $h <= min(PHP_INT_MAX / 2, 4503599627370495)
+                    && (float) $l <= min(PHP_INT_MAX / 2, 4503599627370495)) {
+                    return (string) ((int) $h + (int) $l);
+                }
+                // One failed half or an unsafe integer must never become a partial/rounded total.
+                $full = clone $this;
+                $full->_isLiveQuery = true;
+                $full->allowCaching(false);
+                $result = $full->getVar();
+                $this->lastQueryFailed = $full->lastQueryFailed;
+                return $result;
+            }
+        }
+        return null;
     }
 
     /**
@@ -1590,6 +1723,12 @@ class Query
         return $this->lastProbeFailed;
     }
 
+    /** Whether the last query executed by this builder failed. */
+    public function failed(): bool
+    {
+        return $this->lastQueryFailed;
+    }
+
     /**
      * Whether the statement this builder just ran failed.
      *
@@ -1628,10 +1767,22 @@ class Query
             }
         }
 
+        if (!$useCache) {
+            $liveFound  = false;
+            $liveCached = $this->getLiveCached($query, $liveFound);
+            if ($liveFound) {
+                return null === $liveCached ? null : (is_object($liveCached) ? $liveCached : (object) $liveCached);
+            }
+        }
+
         $result = $this->db->get_row($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
-        if ($useCache && !$this->queryFailed()) {
-            $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
+        if (!$this->queryFailed()) {
+            if ($useCache) {
+                $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
+            } else {
+                $this->setLiveCached($query, $result);
+            }
         }
 
         return $result;
@@ -1663,12 +1814,22 @@ class Query
                 self::recordSqlDebug($query, '', true);
                 return $cachedResult;
             }
+        } else {
+            $liveFound  = false;
+            $liveCached = $this->getLiveCached($query, $liveFound);
+            if ($liveFound) {
+                return $liveCached;
+            }
         }
 
         $result = $this->db->get_col($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
-        if ($useCache && !$this->queryFailed()) {
-            $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
+        if (!$this->queryFailed()) {
+            if ($useCache) {
+                $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
+            } else {
+                $this->setLiveCached($query, $result);
+            }
         }
 
         return $result;
@@ -1881,16 +2042,36 @@ class Query
             return $result;
         }
 
+        $liveSql = '';
+        if ($this->liveCacheTtl() > 0) {
+            $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
+            $liveFound  = false;
+            $liveCached = $this->getLiveCached($liveSql, $liveFound);
+            if ($liveFound) {
+                return is_array($liveCached) ? $liveCached : [];
+            }
+        }
+
         $ranges = $this->extractDateRangesFromWhere();
         if (count($ranges) > 1) {
             // Multiple predicates describe one SQL intersection. Splitting each in turn
             // duplicates rows and can recursively reprocess the other date predicate.
             $full = clone $this;
             $full->_isLiveQuery = true;
-            return $full->getAll();
+            $result = $full->getAll();
+            $this->lastQueryFailed = $full->lastQueryFailed;
+            if (!$this->lastQueryFailed && '' !== $liveSql) {
+                $this->setLiveCached($liveSql, $result);
+            }
+            return $result;
         }
 
-        [$split, $histFrom, $histTo, $liveFrom, $liveTo, $dtIdx, $dtClauseIdx] = $this->getSplitDateRanges();
+        // Only split into cached historical + live halves when the caller opted into
+        // caching. Callers that explicitly disabled caching (e.g. get_recent()) must
+        // execute once without writing historical transients.
+        [$split, $histFrom, $histTo, $liveFrom, $liveTo, $dtIdx, $dtClauseIdx] = $this->allowHistoricalCaching
+            ? $this->getSplitDateRanges()
+            : [false, null, null, null, null, null, null];
 
         // HAVING cannot survive the split. It filters groups AFTER aggregation, so running
         // it against each half independently asks a different question of each: "Top Bounce
@@ -2016,6 +2197,10 @@ class Query
                 $merged = array_slice($merged, $parsedOffset, $parsedLimit);
             }
 
+            if ('' !== $liveSql) {
+                $this->setLiveCached($liveSql, $merged);
+            }
+
             return $merged;
         }
 
@@ -2051,6 +2236,8 @@ class Query
             } catch (\Throwable $exception) {
                 // ignore
             }
+        } elseif (!$this->lastQueryFailed && '' !== $liveSql) {
+            $this->setLiveCached($liveSql, $result);
         }
 
         return $result;
