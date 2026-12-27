@@ -38,6 +38,8 @@ try {
  forms_check(1===$wpdb->get_var("SELECT SUM(seen) FROM $daily")*1,'No duplicate views');
  forms_check(0===Store::ingest(9001,$payload(64)),'Client success rejected');
  forms_check(0===Store::ingest(9001,$payload(7,'cf7:5.forged')),'Forged form marker rejected');
+ forms_check(0===Store::ingest(9001,$payload(7,\SlimStat\Tracker\Utils::getValueWithChecksum($key,\SlimStat\Tracker\Utils::DOMAIN_FORM.':'.(get_current_blog_id()+1)))),'Marker from another site rejected');
+ forms_check(0===Store::ingest(9001,$payload(7,\SlimStat\Tracker\Utils::getValueWithChecksum($key))),'Marker signed for no domain rejected');
  forms_check(0===Store::ingest(9001,str_repeat('a',Store::MAX_BYTES+1)),'Oversized payload rejected');
  $_SERVER['HTTP_REFERER']=home_url('/other-page/');
  forms_check(0===Store::ingest(9001,$payload(15)),'Different source page rejected');

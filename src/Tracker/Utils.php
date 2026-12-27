@@ -326,6 +326,7 @@ class Utils
 	public const DOMAIN_VISIT    = 'visit';
 	public const DOMAIN_PAGEVIEW = 'pageview';
 	public const DOMAIN_CONTENT  = 'content';
+	public const DOMAIN_FORM     = 'form';
 
 	/**
 	 * Sign a value. With a domain the HMAC covers "domain|value", so a signature issued

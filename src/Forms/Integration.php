@@ -34,20 +34,18 @@ final class Integration {
 
 	/** A cache-safe form identity, not a visitor identity or permission to confirm success. */
 	public static function token( string $key ): string {
-		return $key . '.' . hash_hmac( 'sha256', 'slimstat-form-v1:' . get_current_blog_id() . ':' . $key, wp_salt( 'auth' ) );
+		return Utils::getValueWithChecksum( $key, self::domain() );
 	}
 
 	/** Validate a rendered marker before accepting browser behavior for its form. */
 	public static function verify( $token ): string {
-		if ( ! is_string( $token ) || strlen( $token ) > 110 || false === strpos( $token, '.' ) ) {
-			return '';
-		}
-		$key   = strstr( $token, '.', true );
-		$parts = explode( ':', $key );
-		if ( 2 !== count( $parts ) || self::key( $parts[0], $parts[1] ) !== $key || ! isset( Registry::active()[ $parts[0] ] ) ) {
-			return '';
-		}
-		return hash_equals( self::token( $key ), $token ) ? $key : '';
+		$key = (string) Utils::getValueWithoutChecksum( $token, self::domain() );
+		return isset( Registry::active()[ strstr( $key, ':', true ) ] ) ? $key : '';
+	}
+
+	/** A marker rendered by one site of a network never verifies on another. */
+	private static function domain(): string {
+		return Utils::DOMAIN_FORM . ':' . get_current_blog_id();
 	}
 
 	/** Add the module only through a builder's actual form-rendering hook. */

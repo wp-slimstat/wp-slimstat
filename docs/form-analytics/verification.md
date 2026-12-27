@@ -43,7 +43,7 @@ Budgets enforced structurally/tests: no-form 0/0/0, conditional scripts below 6 
 
 ## Simplification and security review
 
-The exact `/simplify` and `/security-review` skills were not installed. Equivalent branch reviews were performed rather than claiming those commands ran. Changes from the reviews include:
+`/simplify` ran on the merged branch on 2026-12-27: form markers now use the tracker's own signing helper, and Free and Pro share one list of counters. The original branch had an equivalent manual review and a manual security review. Changes from the reviews include:
 
 - Reuse the existing transport, report controls, money formatting, online-DDL helper, privacy APIs and global cache generation.
 - CodeRabbit follow-up fixes normalize encoded paths through the existing tracker sanitizer, clear form-only filters when navigating to other reports, preserve shortcode percentage precision, and keep purge failures from escaping cron callbacks. CI checks use pinned browser-only tooling, upload both Playwright output locations and do not persist checkout credentials.

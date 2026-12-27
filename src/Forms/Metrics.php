@@ -12,19 +12,22 @@ final class Metrics {
 	public const FAILED    = 32;
 	public const SUBMITTED = 64;
 
+	/** Counter column => flag, in report order. Pro builds its SQL from the same list. */
+	public const COUNTERS = array(
+		'loaded'    => self::LOADED,
+		'seen'      => self::SEEN,
+		'started'   => self::STARTED,
+		'submitted' => self::SUBMITTED,
+		'invalid'   => self::INVALID,
+		'spam'      => self::SPAM,
+		'failed'    => self::FAILED,
+	);
+
 	/** Return each cohort's contribution without manufacturing missing funnel stages. */
 	public static function counters( array $row ): array {
 		$flags = (int) ( $row['flags'] ?? 0 );
 		$out   = array();
-		foreach ( array(
-			'loaded'    => 1,
-			'seen'      => 2,
-			'started'   => 4,
-			'submitted' => 64,
-			'invalid'   => 8,
-			'spam'      => 16,
-			'failed'    => 32,
-		) as $key => $bit ) {
+		foreach ( self::COUNTERS as $key => $bit ) {
 			$out[ $key ] = (int) ( 0 !== ( $flags & $bit ) );
 		}
 		$out['converted']        = $out['seen'] * $out['submitted'];

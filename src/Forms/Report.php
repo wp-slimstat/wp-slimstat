@@ -2,6 +2,7 @@
 /** @license GPL-2.0-or-later */
 namespace SlimStat\Forms;
 
+use SlimStat\StorageOptimization\SiteStorage;
 
 /** Small, period-indexed aggregate queries. No visitor joins or premium work. */
 final class Report {
@@ -253,6 +254,7 @@ final class Report {
 		$active          = Registry::active();
 		$ready           = Store::ready();
 		$enabled         = Store::enabled();
+		$waiting         = ! $ready && get_option( SiteStorage::OPTION );
 		$tracking        = 'on' === ( \wp_slimstat::$settings['is_tracking'] ?? 'on' );
 		// Form activity needs full consent even when limited pageview counts are allowed.
 		$missing_source  = 'on' === ( \wp_slimstat::$settings['gdpr_enabled'] ?? 'off' )

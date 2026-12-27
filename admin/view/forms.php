@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! Report::canView() ) {
 	return; }
 // This template requires the display state prepared by Report::view().
-if ( ! isset( $tab, $base, $active, $ready, $enabled, $tracking, $missing_source, $saved, $form, $days, $failed, $selection_error ) ) {
+if ( ! isset( $tab, $base, $active, $ready, $enabled, $waiting, $tracking, $missing_source, $saved, $form, $days, $failed, $selection_error ) ) {
 	return; }
 ?>
 <?php if ( 'setup' === $tab ) : ?>
@@ -93,7 +93,7 @@ else :
 		</section>
 		<details><summary><?php esc_html_e( 'Why is my form missing?', 'wp-slimstat' ); ?></summary><ol><li><?php esc_html_e( 'Confirm that your form plugin is listed above and the form is published.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'Open the form page in a private browser window. Give analytics consent if your site asks for it.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'Bring the form into view, then refresh this report after about 30 seconds. Visits excluded by your SlimStat settings will not appear.', 'wp-slimstat' ); ?></li><li><?php esc_html_e( 'If you recently enabled tracking, clear your page cache so visitors receive the updated form.', 'wp-slimstat' ); ?></li></ol></details>
 	<?php endif; ?>
-	<?php if ( $active && ! $ready && $enabled && get_option( \SlimStat\StorageOptimization\SiteStorage::OPTION ) ) : ?>
+	<?php if ( $active && $waiting && $enabled ) : ?>
 		<section class="ss-forms-state" aria-labelledby="ss-forms-wait"><h2 id="ss-forms-wait"><?php esc_html_e( 'Form tracking starts after Storage Optimization', 'wp-slimstat' ); ?></h2><p><?php esc_html_e( 'SlimStat is changing how its data is stored. Your forms still work. Form tracking sets itself up on your next visit here after you finish or cancel that change.', 'wp-slimstat' ); ?></p></section>
 	<?php elseif ( $active && ! $ready && $enabled ) : ?>
 		<section class="ss-forms-state" aria-labelledby="ss-forms-retry"><h2 id="ss-forms-retry"><?php esc_html_e( 'Form tracking is not ready yet', 'wp-slimstat' ); ?></h2><p><?php esc_html_e( 'SlimStat could not prepare storage for form activity. Your forms still work. Retry setup; if this continues, ask your host to check database permissions and SlimStat migration settings.', 'wp-slimstat' ); ?></p><form action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" method="post"><input type="hidden" name="action" value="slimstat_forms_retry" /><?php wp_nonce_field( 'slimstat_forms_retry' ); ?><button class="button" type="submit"><?php esc_html_e( 'Retry form tracking setup', 'wp-slimstat' ); ?></button></form></section>

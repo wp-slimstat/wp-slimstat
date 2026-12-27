@@ -5,7 +5,6 @@
 .ss-forms h2 { color: var(--ss-text-primary); font-size: 20px; line-height: 1.35; margin-block: 0 var(--ss-space-3); }
 .ss-forms h3 { font-size: 16px; line-height: 1.4; }
 .ss-forms .description, .ss-forms figcaption { color: var(--ss-text-muted); font-size: 13px; line-height: 1.6; }
-.ss-forms .ss-forms-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ss-space-3); margin-block: var(--ss-space-6); }
 .ss-forms .ss-forms-state, .ss-forms .ss-forms-empty { border: 1px solid var(--ss-border); background: var(--ss-surface-tint); padding: var(--ss-space-6); border-radius: var(--ss-radius-xs); }
 .ss-forms .ss-forms-state p:last-child { margin-block-end: 0; }
 .ss-forms .ss-forms-empty { padding-block: 48px; }
@@ -63,9 +62,7 @@
   .ss-forms .ss-forms-split { grid-template-columns: 1fr; gap: 0; }
   .ss-forms .ss-forms-funnel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ss-forms .ss-forms-state, .ss-forms .ss-forms-empty, .ss-forms .ss-forms-next { padding: var(--ss-space-5); }
-  .ss-forms .ss-forms-toolbar { align-items: stretch; }
-  .ss-forms .ss-forms-toolbar label { flex-basis: 100%; }
-  .ss-forms .ss-forms-toolbar select, .ss-forms .button { min-height: 44px; }
+  .ss-forms .button { min-height: 44px; }
   .ss-forms .ss-forms-canvas { height: 220px; }
   .ss-forms .ss-forms-ranking a { gap: var(--ss-space-2) var(--ss-space-3); }
 }
