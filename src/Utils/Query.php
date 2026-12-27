@@ -1142,7 +1142,7 @@ class Query
      * @param mixed $db
      * @return array{min_id:int, max_id:int|null}|null
      */
-    public static function resolveStatsIdRange($db, string $table, int $start, int $end, int $todayStart): ?array
+    public static function resolveStatsIdRange($db, string $table, int $start, int $end, int $todayStart, string $idColumn = 'id'): ?array
     {
         if (
             $start <= 0
@@ -1150,13 +1150,14 @@ class Query
             || !self::canProbeStatsTable($db)
             || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())
             || !preg_match('/\A[a-zA-Z0-9_]+\z/', $table)
+            || !preg_match('/\A[a-zA-Z0-9_]+\z/', $idColumn)
         ) {
             return null;
         }
 
-        $tableKey = (string) ($db->dbhost ?? '') . '|' . (string) ($db->dbname ?? '') . '|' . $table;
+        $tableKey = (string) ($db->dbhost ?? '') . '|' . (string) ($db->dbname ?? '') . '|' . $table . ('id' === $idColumn ? '' : '|' . $idColumn);
         if (!array_key_exists($tableKey, self::$statsTableMetaCache)) {
-            $idRow = $db->get_row(sprintf('SELECT MIN(id) AS min_id, MAX(id) AS max_id FROM `%s`', $table));
+            $idRow = $db->get_row(sprintf('SELECT MIN(%1$s) AS min_id, MAX(%1$s) AS max_id FROM `%2$s`', $idColumn, $table));
             if (self::dbHasError($db) || !is_object($idRow) || null === ($idRow->min_id ?? null) || null === ($idRow->max_id ?? null)) {
                 self::$statsTableMetaCache[$tableKey] = false;
                 return null;
@@ -1212,8 +1213,8 @@ class Query
 
         if (!array_key_exists($rangeKey, self::$statsIdRangeCache)) {
             $probeSql = $isLive
-                ? sprintf('SELECT MIN(id) AS min_id FROM `%s` WHERE dt >= %d', $table, $start)
-                : sprintf('SELECT MIN(id) AS min_id, MAX(id) AS max_id FROM `%s` WHERE dt BETWEEN %d AND %d', $table, $start, $end);
+                ? sprintf('SELECT MIN(%1$s) AS min_id FROM `%2$s` WHERE dt >= %3$d', $idColumn, $table, $start)
+                : sprintf('SELECT MIN(%1$s) AS min_id, MAX(%1$s) AS max_id FROM `%2$s` WHERE dt BETWEEN %3$d AND %4$d', $idColumn, $table, $start, $end);
 
             $row = $db->get_row($probeSql);
             if (self::dbHasError($db) || !is_object($row) || null === ($row->min_id ?? null)) {

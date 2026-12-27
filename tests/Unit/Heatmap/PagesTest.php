@@ -284,6 +284,18 @@ class PagesTest extends WpSlimstatTestCase
 				return [];
 			}
 			public function get_row($sql, $output = null, $y = 0) {
+				if (false !== strpos($sql, 'slim_events')) {
+					if (false !== strpos($sql, 'WHERE dt')) {
+						return (object) ['min_id' => 62000, 'max_id' => 81000];
+					}
+					if (false !== strpos($sql, 'MIN(event_id) AS min_id, MAX(event_id) AS max_id')) {
+						return (object) ['min_id' => 1, 'max_id' => 100000];
+					}
+					if (false !== strpos($sql, 'MIN(dt) AS min_dt, MAX(dt) AS max_dt')) {
+						return (object) ['min_dt' => 1000000, 'max_dt' => 2000000];
+					}
+					return null;
+				}
 				if (false !== strpos($sql, 'WHERE dt')) {
 					return (object) ['min_id' => 170000, 'max_id' => 195000];
 				}
@@ -299,9 +311,11 @@ class PagesTest extends WpSlimstatTestCase
 		$GLOBALS['wpdb']    = $db;
 		\wp_slimstat::$wpdb = $db;
 
-		$rows = Query::pages(1800000, 1900000);
-		$viewsSql = $this->query('COUNT(*) n');
+		$rows      = Query::pages(1800000, 1900000);
+		$legacySql = $this->query('slim_events te');
+		$viewsSql  = $this->query('COUNT(*) n');
 
+		self::assertStringContainsString('te.event_id BETWEEN 62000 AND 81000', $legacySql, 'legacy clicks query must apply lossless event_id PK range pruning');
 		$inPos      = strpos($viewsSql, "IN ('/about', '/')");
 		$groupByPos = strpos($viewsSql, 'GROUP BY page');
 		self::assertNotFalse($inPos, 'must filter page keys via IN (...)');

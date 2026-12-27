@@ -287,7 +287,9 @@ class Chart
 
         if ($isLive) {
             $db           = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
-            $liveCacheKey = 'wp_slimstat_chart_' . substr(Query::cacheHash($db, (string) ($sqlInfo['cache_sig'] ?? '')), 0, 16);
+            // Prefix with wp_slimstat_query_ so Clear Cache, upgrade sweeps, and E2E helpers
+            // flush live chart transients alongside query transients automatically.
+            $liveCacheKey = 'wp_slimstat_query_chart_' . substr(Query::cacheHash($db, (string) ($sqlInfo['cache_sig'] ?? '')), 0, 16);
             if (!Query::isLiveCacheBypassed()) {
                 $cached = self::getLiveChartCache($liveCacheKey);
                 if (null !== $cached) {

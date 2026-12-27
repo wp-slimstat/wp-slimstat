@@ -153,4 +153,76 @@ class ViewerQueryTest extends WpSlimstatTestCase
 
 		self::assertSame(['desktop' => 70, 'mobile' => 40], Query::scrollByDevice('/pricing', 10, 20));
 	}
+
+	public function test_device_views_and_legacy_points_prune_pk_when_goal_index_absent(): void
+	{
+		Query::resetGoalIndexCache();
+		\SlimStat\Utils\Query::resetIdRangeCache();
+		$queries = &$this->queries;
+		$canned  = &$this->canned;
+		$canned['SHOW INDEX FROM'] = [['Key_name' => 'PRIMARY'], ['Key_name' => 'wp_slim_stats_dt_idx']];
+		$canned['COUNT(*) views']  = [['views' => '12', 'desktop' => '8', 'tablet' => '1', 'mobile' => '3', 'older' => '0', 'content_id' => '7']];
+		$canned['SELECT te.notes'] = [['notes' => '', 'position' => '10,20', 'vw' => '1280', 'vh' => '720', 'n' => '3']];
+
+		$db = new class($queries, $canned) extends \wpdb {
+			public $prefix = 'wp_';
+			public $last_error = '';
+			public $ready = true;
+			private $queries;
+			private $canned;
+			public function __construct(&$queries, &$canned) { $this->queries = &$queries; $this->canned = &$canned; }
+			public function suppress_errors($suppress = true) { return false; }
+			public function esc_like($text) { return addcslashes($text, '_%\\'); }
+			public function prepare($sql, ...$args) {
+				$flat = isset($args[0]) && is_array($args[0]) ? $args[0] : $args;
+				return vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $sql), $flat);
+			}
+			public function get_results($sql, $output = null) {
+				$this->queries[] = $sql;
+				foreach ($this->canned as $needle => $rows) {
+					if (false !== strpos($sql, $needle)) { return $rows; }
+				}
+				return [];
+			}
+			public function get_row($sql, $output = null, $y = 0) {
+				if (false !== strpos($sql, 'WHERE dt')) {
+					return (object) ['min_id' => 170000, 'max_id' => 195000];
+				}
+				if (false !== strpos($sql, 'MIN(id) AS min_id, MAX(id) AS max_id')) {
+					return (object) ['min_id' => 1, 'max_id' => 200000];
+				}
+				if (false !== strpos($sql, 'MIN(dt) AS min_dt, MAX(dt) AS max_dt')) {
+					return (object) ['min_dt' => 1000000, 'max_dt' => 2000000];
+				}
+				return null;
+			}
+		};
+		$GLOBALS['wpdb']    = $db;
+		\wp_slimstat::$wpdb = $db;
+
+		Query::deviceViews('/pricing', 1800000, 1900000);
+		$dvSql = implode("\n", $this->queries);
+		self::assertStringContainsString('t1.id BETWEEN 170000 AND 195000', $dvSql);
+
+		$this->queries = [];
+		Query::legacyPoints('/pricing', '', "t1.dt BETWEEN 1800000 AND 1900000 AND (t1.country = 'us' OR t1.country = 'ca')");
+		$lpSql = implode("\n", $this->queries);
+		self::assertStringContainsString('t1.id BETWEEN 170000 AND 195000', $lpSql, 'parenthesized OR inside filter still allows pruning');
+
+		$unsafeScopes = [
+			"t1.dt BETWEEN 1800000 AND 1900000 AND t1.country = 'us' OR t1.country = 'ca'",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND(t1.country = 'us')OR(t1.country = 'ca')",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND t1.country IN('us','ca')OR t1.browser = 'Chrome'",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND t1.country = 'us' || t1.country = 'ca'",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND t1.country = 'us' XOR t1.country = 'ca'",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND /* ' */ 1=1 OR 1=1 /* ' */",
+			"t1.dt BETWEEN 1800000 AND 1900000 AND `t1`.`country` = 'us'",
+		];
+		foreach ($unsafeScopes as $unsafe) {
+			$this->queries = [];
+			Query::legacyPoints('/pricing', '', $unsafe);
+			$orSql = implode("\n", $this->queries);
+			self::assertStringNotContainsString('t1.id BETWEEN', $orSql, 'must skip pruning for unsafe scope: ' . $unsafe);
+		}
+	}
 }

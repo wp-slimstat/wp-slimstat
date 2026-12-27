@@ -281,6 +281,7 @@ class ChartSinglePeriodRollupTest extends WpSlimstatTestCase
 
         $this->assertSame(2, $calls, 'miss runs 2 split period queries; repeat hits single combined live cache');
         $this->assertCount(1, $setCalls, 'must write at most 1 transient on live comparison chart miss');
+        $this->assertStringStartsWith('wp_slimstat_query_', $setCalls[0][0], 'live chart transient must stay under wp_slimstat_query_ so Clear Cache and E2E sweepers flush it');
         $expectedTtl = (new \ReflectionClassConstant(Chart::class, 'CACHE_LIVE_BUCKET_SECONDS'))->getValue();
         $this->assertSame($expectedTtl, $setCalls[0][1]);
         $this->assertSame(120, (int) $first['totals'][0]->v1);
