@@ -227,13 +227,16 @@ foreach (Schema::tables() as $suffix) {
 if ($deferred < 1) {
     $failures[] = "only {$deferred} migration_indexes entr(ies) found; the manifest declares at least one — the scan broke";
 }
-foreach (['idx_goal_queries', 'idx_funnel_queries'] as $on_demand_index) {
+foreach (['idx_goal_queries'] as $on_demand_index) {
     if (!Schema::isOnDemandIndex('slim_stats', $on_demand_index)) {
         $failures[] = "`slim_stats.{$on_demand_index}` must be declared in on_demand_indexes so fresh installs do not build it unused";
     }
     if (!isset($builders['slim_stats'][$on_demand_index])) {
         $failures[] = "`slim_stats.{$on_demand_index}` is on-demand, but no registered AbstractIndexMigration builds it when the feature is used";
     }
+}
+if (!in_array('idx_funnel_queries', Schema::retiredIndexes('slim_stats'), true)) {
+    $failures[] = '`slim_stats.idx_funnel_queries` must be retired in Schema::RETIRED_INDEXES';
 }
 // And ensure() must actually skip them: the declaration alone changes nothing.
 $ensure = slimstat_find_function_body(slimstat_blank_comments((string) file_get_contents($plugin_root . '/src/Schema/Schema.php')), 'ensure') ?? '';

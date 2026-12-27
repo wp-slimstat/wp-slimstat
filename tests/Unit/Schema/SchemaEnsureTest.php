@@ -201,17 +201,16 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['tables']);
         $this->assertSame([], $report['indexes']);
         $this->assertSame([], $report['failed']);
-        // 9 default on slim_stats (retired legacy prefix indexes removed; idx_goal_queries,
-        // idx_funnel_queries, and idx_ecommerce_visit are on-demand) + 2 on slim_events + 1 on
-        // slim_events_archive + 2 on slim_user_agents. slim_stats_archive inherits
-        // slim_stats' set via `like` but is not reconciled, so it contributes none.
+        // 9 default on slim_stats (retired legacy prefix indexes & idx_funnel_queries removed;
+        // idx_goal_queries and idx_ecommerce_visit are on-demand) + 2 on slim_events + 2 on
+        // slim_events_archive (dt + id) + 2 on slim_user_agents. slim_stats_archive is not reconciled.
         //
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
         // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
         // Heatmaps enabled: two capture indexes; the element dictionary has none.
-        $this->assertCount(19, $report['present']);
+        $this->assertCount(20, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -249,7 +248,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
         $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce, Goal/Funnel, or heatmap DDL');
         $this->assertSame([], $report['failed']);
-        $this->assertCount(14, $report['present']);
+        $this->assertCount(15, $report['present']);
         $this->assertCount(11, $this->probes, 'one additional archive metadata probe on activation/upgrade, never per request');
     }
 

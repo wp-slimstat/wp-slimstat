@@ -455,11 +455,12 @@ class Ajax
                 $piiAllowed = Consent::piiAllowed();
 
                 if ($isAnonymousTracking && !$piiAllowed && !empty($stat['visit_id']) && !empty($stat['resource'])) {
+                    $db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
                     $session_duration = !empty(\wp_slimstat::$settings['session_duration']) ? intval(\wp_slimstat::$settings['session_duration']) : 1800;
                     $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
                     $min_timestamp = $stat['dt'] - $session_duration;
 
-                    $GLOBALS['wpdb']->query('START TRANSACTION');
+                    $db->query('START TRANSACTION');
 
                     try {
                         $fingerprint_check = '';
@@ -489,22 +490,22 @@ class Ajax
                             $prepare_args[] = $fingerprint_value;
                         }
 
-                        $existing_record = $GLOBALS['wpdb']->get_row(
-                            $GLOBALS['wpdb']->prepare($sql, ...$prepare_args),
+                        $existing_record = $db->get_row(
+                            $db->prepare($sql, ...$prepare_args),
                             OBJECT
                         );
 
                         if (!empty($existing_record)) {
                             $stat['id'] = intval($existing_record->id);
                             \wp_slimstat::set_stat($stat);
-                            $GLOBALS['wpdb']->query('COMMIT');
+                            $db->query('COMMIT');
                             return Utils::getValueWithChecksum($stat['id'], Utils::DOMAIN_PAGEVIEW);
                         }
 
-                        $GLOBALS['wpdb']->query('COMMIT');
+                        $db->query('COMMIT');
                     } catch (\Exception $e) {
                         // Rollback on error
-                        $GLOBALS['wpdb']->query('ROLLBACK');
+                        $db->query('ROLLBACK');
                     }
                 }
 

@@ -374,6 +374,16 @@ if (method_exists($schema, 'declaredCharBytes')) {
     }
 }
 
+if (method_exists($schema, 'maxRowBytes')) {
+    $max_row_bytes = $schema::maxRowBytes('slim_stats', 4);
+    if ($max_row_bytes >= 65535) {
+        $failures[] = sprintf(
+            'slim_stats total max row size is %d bytes at utf8mb4 (including VARBINARY & fixed columns), over MySQL 65,535-byte limit',
+            $max_row_bytes
+        );
+    }
+}
+
 // The 767-byte COMPACT index-prefix limit, which `resource(191)` sits 3 bytes under at utf8mb4.
 // A margin of 3 is not a margin anyone should rediscover by hand on a customer's install.
 if (method_exists($schema, 'indexes')) {
@@ -472,6 +482,11 @@ foreach ((array) glob($migration_dir . '/Create*Index.php') as $file) {
     $rel = 'src/Migration/Migrations/' . basename($file);
     $src = slimstat_strip_comments_and_strings((string) file_get_contents($file), false);
 
+    // Retired no-op stubs (e.g. CreateFunnelQueriesIndex) no longer extend AbstractIndexMigration.
+    if (false === strpos($src, 'AbstractIndexMigration')) {
+        continue;
+    }
+
     foreach (['getIndexName', 'getIndexColumns', 'getTableName'] as $override) {
         if (preg_match('/function\s+' . $override . '\s*\(/', $src)) {
             $failures[] = "{$rel} overrides {$override}(), taking the index shape back out of "
@@ -492,9 +507,9 @@ foreach ((array) glob($migration_dir . '/Create*Index.php') as $file) {
     $failures[] = "{$rel} does not declare a getIndexKey() returning a literal manifest key";
 }
 
-if (count($index_keys) < 8) {
+if (count($index_keys) < 7) {
     $failures[] = 'only ' . count($index_keys) . ' Create*Index migration classes yielded an '
-        . 'index key (expected at least 8) — the glob or the parse is stale, so the check above '
+        . 'index key (expected at least 7) — the glob or the parse is stale, so the check above '
         . 'ran on almost nothing';
 }
 
@@ -515,8 +530,8 @@ if (method_exists($schema, 'indexes')) {
         }
     }
 
-    // The active + on-demand indexes declared by the manifest (excluding the three legacy
-    // prefix indexes retired in Schema::RETIRED_INDEXES).
+    // The active + on-demand indexes declared by the manifest (excluding legacy prefix indexes
+    // and non-sargable idx_funnel_queries retired in Schema::RETIRED_INDEXES).
     $required = [
         '{prefix}slim_stats_dt_idx',
         '{prefix}stats_fingerprint_idx',
@@ -527,9 +542,9 @@ if (method_exists($schema, 'indexes')) {
         'idx_dt_platform',
         'idx_dt_out',
         'idx_goal_queries',
-        'idx_funnel_queries',
         'idx_events_notes_dt',
         '{prefix}slim_stat_events_idx',
+        'idx_events_archive_id',
     ];
 
     $missing = array_values(array_diff($required, array_keys($all)));
@@ -539,7 +554,7 @@ if (method_exists($schema, 'indexes')) {
             . 'had these before v6 would silently lose them, and fresh/upgraded diverge again';
     }
 
-    $retired = ['{prefix}stats_searchterms_idx', '{prefix}stats_browser_idx', '{prefix}stats_resource_idx'];
+    $retired = ['{prefix}stats_searchterms_idx', '{prefix}stats_browser_idx', '{prefix}stats_resource_idx', 'idx_funnel_queries'];
     foreach ($retired as $retired_key) {
         if (isset($schema::indexes('slim_stats')[$retired_key])) {
             $failures[] = "retired index {$retired_key} is still declared as an active index on slim_stats";

@@ -1879,6 +1879,16 @@ class wp_slimstat
             return;
         }
 
+        // Single-flight claim prevents overlapping cron/CLI invocations from racing on the
+        // same 500-row batch and tripping PurgeArchive's exact-delete count guard.
+        $claim = class_exists(\SlimStat\Utils\OptionClaim::class)
+            ? \SlimStat\Utils\OptionClaim::acquire('slimstat_purge_claim', 900, ':' . bin2hex(random_bytes(8)))
+            : '';
+        if (null === $claim) {
+            return;
+        }
+
+        try {
         $archive = ('no' != self::$settings['auto_purge_delete']);
 
         // Both archives' column lists, and the collision guard built from them, live on
@@ -1934,6 +1944,7 @@ class wp_slimstat
         $deadline = microtime(true) + $budget;
         $width = DAY_IN_SECONDS;
         $rows_removed = 0;
+        $events_removed = 0;
         $error = '';
         $old_timeouts = $db->get_row('SELECT @@SESSION.lock_wait_timeout AS metadata_wait, @@SESSION.innodb_lock_wait_timeout AS row_wait', ARRAY_A);
         $query_error = (string) $db->last_error;
@@ -1964,7 +1975,7 @@ class wp_slimstat
                     $batch = \SlimStat\Utils\PurgeArchive::purgeBatch($db, $GLOBALS['wpdb']->prefix,
                         $from, $to, $archive, $event_columns, $stats_columns);
                     $rows_removed += $batch['stats'];
-                    if ($batch['stats'] > 0 || $batch['events'] > 0) { self::bump_data_version(); }
+                    $events_removed += $batch['events'];
                     $error = $batch['error'];
                     if ('' !== $error) {
                         if ($width > HOUR_IN_SECONDS && preg_match('/lock wait timeout|deadlock/i', $error)) {
@@ -1987,6 +1998,9 @@ class wp_slimstat
             if (false === $db->query('SET SESSION lock_wait_timeout = ' . (int) $old_timeouts['metadata_wait']
                 . ', innodb_lock_wait_timeout = ' . (int) $old_timeouts['row_wait'])) {
                 $error .= ' Could not restore retention lock limits: ' . $db->last_error;
+            }
+            if ($rows_removed > 0 || $events_removed > 0) {
+                self::bump_data_version();
             }
         }
         if ('' !== $error) {
@@ -2048,6 +2062,11 @@ class wp_slimstat
         // success and alarming on its staleness inverts the reporting so that the SILENT
         // case is the one that raises, which is the direction a health signal has to fail.
         self::update_option(self::LAST_PURGE_OK_OPTION, self::now(), false);
+        } finally {
+            if ('' !== $claim && class_exists(\SlimStat\Utils\OptionClaim::class)) {
+                \SlimStat\Utils\OptionClaim::delete('slimstat_purge_claim', $claim);
+            }
+        }
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
 

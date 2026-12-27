@@ -211,10 +211,44 @@ final class Report
 		$start = max((int) $this->range['start'], Integration::retentionStart());
 		$end = (int) $this->range['end'];
 		$events = $GLOBALS['wpdb']->prefix . 'slim_events';
-		$cohort = $db->prepare("SELECT p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN %d AND %d AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE %s AND ({$this->scope}) GROUP BY p.visit_id", $start, $end, '%[ec:eligible]%');
-		$products = "SELECT c.visit_id, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = c.visit_id AND p.dt BETWEEN {$start} AND {$end} AND p.notes LIKE '%[ec:product]%') product_at FROM ({$cohort}) c";
-		$carts = "SELECT a.*, (SELECT MIN(v.dt) FROM {$this->stats} p INNER JOIN {$events} v ON v.id = p.id WHERE p.visit_id = a.visit_id AND v.dt BETWEEN a.product_at AND {$end} AND v.notes = '[ec:cart]') cart_at FROM ({$products}) a";
-		$checkouts = "SELECT b.*, (SELECT MIN(p.dt) FROM {$this->stats} p WHERE p.visit_id = b.visit_id AND p.dt BETWEEN b.cart_at AND {$end} AND p.notes LIKE '%[ec:checkout]%') checkout_at FROM ({$carts}) b";
+		$today = intdiv($this->now, DAY_IN_SECONDS) * DAY_IN_SECONDS;
+		$statsIdWhere = self::idRangeSql($db, $this->stats, $start, $end, $today, 'p.id', 'id');
+		$eventIdWhere = self::idRangeSql($db, $events, $start, $end, $today, 'v.event_id', 'event_id');
+
+		// Single-pass set-based funnel: replaces 3 nested O(V) correlated subqueries with
+		// bounded hash joins while preserving exact timestamp ordering (product <= cart <= checkout <= purchase).
+		$products = $db->prepare(
+			"SELECT p.visit_id, MIN(CASE WHEN p.notes LIKE %s THEN p.dt END) product_at
+			FROM {$this->stats} p
+			WHERE p.dt BETWEEN %d AND %d{$statsIdWhere} AND p.visit_id > 0
+				AND (p.notes LIKE %s OR p.notes LIKE %s)
+			GROUP BY p.visit_id
+			HAVING MAX(CASE WHEN p.browser_type IN (0,2) AND p.notes LIKE %s AND ({$this->scope}) THEN 1 ELSE 0 END) = 1",
+			'%[ec:product]%', $start, $end, '%[ec:eligible]%', '%[ec:product]%', '%[ec:eligible]%'
+		);
+		// DISTINCT forces derived-table materialization (preventing MySQL/MariaDB derived_merge
+		// from turning the LEFT JOIN into an O(V * N) nested loop when idx_ecommerce_visit is absent)
+		// so the optimizer builds an automatic index on (visit_id, dt) in one bounded pass.
+		$cartEvents = $db->prepare(
+			"SELECT DISTINCT p.visit_id, v.dt
+			FROM {$events} v INNER JOIN {$this->stats} p ON p.id = v.id
+			WHERE v.dt BETWEEN %d AND %d{$eventIdWhere} AND v.notes = '[ec:cart]' AND p.visit_id > 0",
+			$start, $end
+		);
+		$carts = "SELECT a.visit_id, a.product_at, MIN(ec.dt) cart_at
+			FROM ({$products}) a
+			LEFT JOIN ({$cartEvents}) ec ON ec.visit_id = a.visit_id AND ec.dt >= a.product_at
+			GROUP BY a.visit_id, a.product_at";
+		$checkoutRows = $db->prepare(
+			"SELECT DISTINCT p.visit_id, p.dt
+			FROM {$this->stats} p
+			WHERE p.dt BETWEEN %d AND %d{$statsIdWhere} AND p.visit_id > 0 AND p.notes LIKE %s",
+			$start, $end, '%[ec:checkout]%'
+		);
+		$checkouts = "SELECT b.visit_id, b.product_at, b.cart_at, MIN(ch.dt) checkout_at
+			FROM ({$carts}) b
+			LEFT JOIN ({$checkoutRows}) ch ON ch.visit_id = b.visit_id AND ch.dt >= b.cart_at
+			GROUP BY b.visit_id, b.product_at, b.cart_at";
 		// The eligible cohort already applies traffic filters. Aggregate purchases once;
 		// repeating the same filtered EXISTS per visit becomes quadratic on MariaDB.
 		$where = $this->where($start, $end, 0, false);
@@ -223,6 +257,18 @@ final class Report
 			COUNT(p.last_purchase) buyers, COUNT(CASE WHEN p.last_purchase >= d.checkout_at THEN 1 END) completed
 			FROM ({$checkouts}) d LEFT JOIN ({$purchases}) p ON p.visit_id = d.visit_id");
 		return array_map('intval', $result[0]);
+	}
+
+	/** Lossless primary-key range predicate for journey() scans, or '' when pruning does not apply. */
+	private static function idRangeSql($db, string $table, int $start, int $end, int $today, string $qualifiedCol, string $idCol): string
+	{
+		$range = Query::resolveStatsIdRange($db, $table, $start, $end, $today, $idCol);
+		if (!is_array($range)) {
+			return '';
+		}
+		return null === $range['max_id']
+			? sprintf(' AND %s >= %d', $qualifiedCol, $range['min_id'])
+			: sprintf(' AND %s BETWEEN %d AND %d', $qualifiedCol, $range['min_id'], $range['max_id']);
 	}
 
 	/** Calendar buckets in SlimStat wall time. Previous points cover equal elapsed windows. */

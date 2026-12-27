@@ -69,9 +69,13 @@ final class OrderData
 		$base['discount'] = (string) $order->get_discount_total();
 		$base['tax'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_total_tax()) - $taxRefunded);
 		$base['shipping'] = Money::decimal($fullyRefunded ? 0 : Money::units((string) $order->get_shipping_total()) - $shippingRefunded);
+		$childBase = $base;
+		$childBase['tax'] = $childBase['shipping'] = '0.000000';
+		$childBase['customer'] = 0;
+		$childBase['channel'] = $childBase['source'] = $childBase['campaign'] = '';
 		$rows = [$base];
 		foreach ($order->get_items('line_item') as $id => $item) {
-			$line = $base;
+			$line = $childBase;
 			$line['item_id'] = $id;
 			$line['kind'] = 1;
 			$line['product_id'] = $item->get_variation_id() ?: $item->get_product_id();
@@ -87,7 +91,7 @@ final class OrderData
 			$rows[] = $line;
 		}
 		foreach ($order->get_items('coupon') as $id => $item) {
-			$line = $base;
+			$line = $childBase;
 			$line['item_id'] = $id;
 			$line['kind'] = 2;
 			$line['label'] = self::text($item->get_code(), 255);

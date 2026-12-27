@@ -145,7 +145,7 @@ final class Schema
             'columns' => [
                 'id'     => 'INT UNSIGNED NOT NULL',
                 'kind'   => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'seq'    => 'SMALLINT UNSIGNED NOT NULL DEFAULT 0',
+                'seq'    => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
                 'page'   => 'BINARY(8) NOT NULL',
                 'dt'     => 'INT UNSIGNED NOT NULL DEFAULT 0',
                 'device' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
@@ -165,9 +165,13 @@ final class Schema
                 'column' => 'id', 'references' => 'slim_stats', 'on' => 'id',
             ],
             'indexes' => [
-                'idx_heatmap_page' => 'page, kind, device, dt',
-                'idx_heatmap_list' => 'kind, dt, page, flags',
+                'idx_heatmap_page_dt' => 'page, kind, dt, device',
+                'idx_heatmap_list_v2' => 'kind, dt, page, device, flags',
             ],
+            // Distinct names + migration_indexes so fresh installs create the improved covering
+            // indexes inside CREATE TABLE while v6.1.2-v6.1.5 upgrades (with legacy idx_heatmap_page
+            // / idx_heatmap_list) pass Schema::ensure() with zero malformed failures or admin_init DDL.
+            'migration_indexes' => ['idx_heatmap_page_dt', 'idx_heatmap_list_v2'],
         ],
         // Element dictionary for slim_heatmap.sel. Bounded by site structure, never purged.
         // ponytail: no orphan cleanup; add one if a site grows this past ~100k rows.
@@ -210,7 +214,11 @@ final class Schema
             'primary'      => 'event_id',
             'indexes'      => [
                 '{prefix}slim_stat_events_archive_idx' => 'dt',
+                'idx_events_archive_id'                => 'id',
             ],
+            // Fresh installs build idx_events_archive_id inside CREATE TABLE; upgraded sites
+            // with large archives must not run bare synchronous CREATE INDEX on admin_init.
+            'migration_indexes' => ['idx_events_archive_id'],
         ],
 
         /**
@@ -363,13 +371,14 @@ final class Schema
                 'idx_dt_browser_browser_version'    => 'dt, browser, browser_version',
                 'idx_dt_platform'                   => 'dt, platform',
                 'idx_dt_out'                        => 'dt_out',
-                // On-demand feature indexes (170 MB + 145 MB at 1.5M rows): excluded from fresh
-                // installs and ensure() until Goals, Funnels, or Heatmaps are actually used.
+                // On-demand feature index (170 MB at 1.5M rows): excluded from fresh installs
+                // and ensure() until Goals, Funnels, or Heatmaps are actually used.
+                // `idx_funnel_queries` (145 MB) is retired in RETIRED_INDEXES because
+                // get_funnel_results() joins on COALESCE(fingerprint, ...), making it unusable.
                 //
                 // `resource(191)` is 764 bytes at utf8mb4, three under the 767-byte COMPACT
                 // prefix limit. The gate recomputes that margin; do not widen it by hand.
                 'idx_goal_queries'                  => 'resource(191), dt, fingerprint(20)',
-                'idx_funnel_queries'                => 'fingerprint(20), dt, resource(191)',
                 // Serves the anonymous reuse probe (Session::findExistingAnonymousVisitId):
                 // an equality seek on the identity plus the session's dt range. Without it
                 // the probe is the same once-per-anonymous-pageview 30-minute range scan
@@ -379,26 +388,20 @@ final class Schema
                 'idx_vid_hash_dt'                   => 'vid_hash, dt',
                 'idx_ecommerce_visit'               => 'visit_id, dt, id',
             ],
-            'on_demand_indexes' => ['idx_ecommerce_visit', 'idx_goal_queries', 'idx_funnel_queries'],
+            'on_demand_indexes' => ['idx_ecommerce_visit', 'idx_goal_queries'],
         ],
 
         'slim_stats_archive' => [
-            'like'    => 'slim_stats',
-            'primary' => 'id',
-            // Index set INHERITED from slim_stats via `like` — see indexes(). Declared that way
-            // rather than as an empty list because `CREATE TABLE ... LIKE` copies the source's
-            // indexes, so an empty list would be the manifest asserting something false about
-            // every archive table in existence.
-            //
-            // NOT reconciled, and that is a deliberate limitation rather than an oversight.
-            // `LIKE` is a one-time copy: an archive created in 5.2 froze at whatever slim_stats
-            // had then, and the several ALTERs since never reached it. So archives in the field
-            // genuinely diverge. Repairing them means building up to thirteen indexes on a
-            // cold-storage table during `admin_init` — which is not a refactor, it is an E-phase
-            // decision, and E1 may well conclude the archive should carry FEWER indexes than
-            // slim_stats rather than the same thirteen. Nothing reads the archive on a report
-            // path. Recorded in STATE.json against E1 so it is decided, not inherited.
-            'reconcile' => false,
+            'like_columns' => 'slim_stats',
+            'primary'      => 'id',
+            // Cold-storage archive: zero reports read slim_stats_archive, so fresh installs
+            // only create a single dt index instead of copying 9-14 live report indexes.
+            // Existing archives created via legacy `CREATE TABLE ... LIKE slim_stats` can drop
+            // their unused secondary indexes online via OptimizeStatsIndexes.
+            'indexes'      => [
+                '{prefix}slim_stats_archive_dt_idx' => 'dt',
+            ],
+            'reconcile'    => false,
         ],
     ];
 
@@ -460,13 +463,27 @@ final class Schema
             '{prefix}stats_searchterms_idx',
             '{prefix}stats_browser_idx',
             '{prefix}stats_resource_idx',
+            'idx_funnel_queries',
         ],
         'slim_stats_archive' => [
             '{prefix}stats_searchterms_idx',
             '{prefix}stats_browser_idx',
             '{prefix}stats_resource_idx',
+            '{prefix}stats_fingerprint_idx',
+            '{prefix}stats_dt_visit_idx',
+            'idx_country_dt',
+            'idx_dt_screen_width_screen_height',
+            'idx_dt_browser_browser_version',
+            'idx_dt_platform',
+            'idx_dt_out',
+            'idx_vid_hash_dt',
             'idx_goal_queries',
             'idx_funnel_queries',
+            'idx_ecommerce_visit',
+        ],
+        'slim_heatmap' => [
+            'idx_heatmap_page',
+            'idx_heatmap_list',
         ],
     ];
 
@@ -570,7 +587,7 @@ final class Schema
 
             $def = self::TABLES[$suffix];
 
-            foreach ([$def['like'] ?? null, $def['foreign_key']['references'] ?? null] as $needs) {
+            foreach ([$def['like_columns'] ?? null, $def['foreign_key']['references'] ?? null] as $needs) {
                 if (null !== $needs) {
                     $place($needs);
                 }
@@ -878,6 +895,54 @@ final class Schema
         }
 
         return $bytes;
+    }
+
+    /**
+     * Exact maximum MySQL row size in bytes (VARCHAR + VARBINARY + fixed-width columns +
+     * variable-length prefixes + NULL bitmap) against MySQL's 65,535-byte table row ceiling.
+     */
+    public static function maxRowBytes(string $suffix, int $bytesPerChar = 4): int
+    {
+        $bytes    = 0;
+        $nullable = 0;
+
+        foreach (self::columns($suffix) as $definition) {
+            if (false === stripos($definition, 'NOT NULL')) {
+                $nullable++;
+            }
+
+            if (preg_match('/^VARCHAR\((\d+)\)/i', $definition, $m)) {
+                $len    = (int) $m[1] * $bytesPerChar;
+                $bytes += $len + ($len > 255 ? 2 : 1);
+            } elseif (preg_match('/^CHAR\((\d+)\)/i', $definition, $m)) {
+                $bytes += (int) $m[1] * $bytesPerChar;
+            } elseif (preg_match('/^VARBINARY\((\d+)\)/i', $definition, $m)) {
+                $len    = (int) $m[1];
+                $bytes += $len + ($len > 255 ? 2 : 1);
+            } elseif (preg_match('/^BINARY\((\d+)\)/i', $definition, $m)) {
+                $bytes += (int) $m[1];
+            } elseif (preg_match('/^BIGINT\b/i', $definition)) {
+                $bytes += 8;
+            } elseif (preg_match('/^INT\b/i', $definition)) {
+                $bytes += 4;
+            } elseif (preg_match('/^MEDIUMINT\b/i', $definition)) {
+                $bytes += 3;
+            } elseif (preg_match('/^SMALLINT\b/i', $definition)) {
+                $bytes += 2;
+            } elseif (preg_match('/^TINYINT\b/i', $definition)) {
+                $bytes += 1;
+            } elseif (preg_match('/^DECIMAL\((\d+)\s*,\s*(\d+)\)/i', $definition, $m)) {
+                $intDigits  = (int) $m[1] - (int) $m[2];
+                $fracDigits = (int) $m[2];
+                $pack       = static function (int $digits): int {
+                    static $leftover = [0, 1, 1, 2, 2, 3, 3, 4, 4];
+                    return intdiv($digits, 9) * 4 + $leftover[$digits % 9];
+                };
+                $bytes += $pack($intDigits) + $pack($fracDigits);
+            }
+        }
+
+        return $bytes + (int) ceil($nullable / 8);
     }
 
     /**
@@ -1761,7 +1826,7 @@ final class Schema
         return array_keys($actual) === range(1, count($expected)) && array_values($actual) === $expected;
     }
 
-    private static function tableExists(wpdb $db, string $table): bool
+    public static function tableExists(wpdb $db, string $table): bool
     {
         $suppressed = $db->suppress_errors(true);
         $found      = $db->get_col($db->prepare('SHOW TABLES LIKE %s', $table));

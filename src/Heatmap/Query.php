@@ -57,6 +57,19 @@ final class Query
 		return '1=1' === $scope ? '1=1' : $id . ' IN (SELECT id FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $scope . ')';
 	}
 
+	/** Direct author predicate when slim_stats is already joined under `$alias` (avoids an unbounded IN subquery). */
+	private static function authorScopeOnStats(string $alias = 't1'): string
+	{
+		$scope = \wp_slimstat::report_scope()['where'];
+		if ('1=1' === $scope) {
+			return '1=1';
+		}
+		if (0 === strpos($scope, 'author = ')) {
+			return $alias . '.' . $scope;
+		}
+		return self::authorScope($alias . '.id');
+	}
+
 	/** Device bucket for a viewport width; '' when the width is unknown. */
 	public static function device(int $width): string
 	{
@@ -144,7 +157,7 @@ final class Query
 				$idWhere = self::statsIdRangeWhere($db, $prefix, $dtRange[0], $dtRange[1]);
 			}
 		}
-		$scope = '(' . $scope . ') AND ' . self::authorScope('t1.id');
+		$scope = '(' . $scope . ') AND ' . self::authorScopeOnStats('t1');
 		$rows  = self::rows("SELECT te.notes, te.position, CAST(SUBSTRING_INDEX(t1.resolution,'x',1) AS UNSIGNED) vw, CAST(SUBSTRING_INDEX(t1.resolution,'x',-1) AS UNSIGNED) vh, COUNT(*) n
 			FROM {$prefix}slim_events te INNER JOIN {$prefix}slim_stats t1 ON te.id = t1.id
 			WHERE " . self::pageWhere($pageKey) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::VALID_POSITION_SQL . self::legacyProbe() . " AND ({$scope})
@@ -192,7 +205,7 @@ final class Query
 		$db     = self::db();
 		$prefix = $GLOBALS['wpdb']->prefix;
 		$ready  = Store::ready();
-		$probe  = self::legacyProbe() . ' AND ' . self::authorScope('t1.id') . " AND ({$scope})";
+		$probe  = self::legacyProbe() . ' AND ' . self::authorScopeOnStats('t1') . " AND ({$scope})";
 
 		$pages = [];
 		$add   = static function (string $page, array $row) use (&$pages): void {
@@ -291,7 +304,7 @@ final class Query
 				return '(' . self::pageWhere($page) . ')';
 			}, array_keys($pages)));
 			$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
-				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScopeOnStats('t1') . " AND ({$scope}) AND ({$match}) GROUP BY page");
 		} else {
 			// Without idx_goal_queries (e.g. Free installs using the lean on-demand index set),
 			// evaluating up to 500 OR'd LIKE predicates per row takes 10-22s on 1.5M rows.
@@ -305,7 +318,7 @@ final class Query
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Column expression is fixed and IN list is bounded to MAX_PAGES keys.
 			$pageIn  = $db->prepare("{$pageKey} IN ({$in})", $keys);
 			$views   = self::rows("SELECT {$pageKey} page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
-				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND {$pageIn} GROUP BY page");
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScopeOnStats('t1') . " AND ({$scope}) AND {$pageIn} GROUP BY page");
 		}
 		foreach ($views as $row) {
 			if (isset($pages[$row['page']])) {
@@ -551,7 +564,7 @@ final class Query
 	 */
 	public static function deviceViews(string $pageKey, int $start, int $end, string $scope = '1=1'): array
 	{
-		$scope     = '(' . $scope . ') AND ' . self::authorScope('t1.id');
+		$scope     = '(' . $scope . ') AND ' . self::authorScopeOnStats('t1');
 		$db        = self::db();
 		$prefix    = $GLOBALS['wpdb']->prefix;
 		$since     = Store::ready() ? (int) (get_option(Store::STATE, [])['since'] ?? 0) : PHP_INT_MAX;

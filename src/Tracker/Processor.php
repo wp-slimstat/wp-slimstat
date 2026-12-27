@@ -517,6 +517,16 @@ class Processor
             return Utils::logError(316);
         }
 
+        // Raw user_agent (~150B/row, 35-45% of slim_stats data) is only displayed when
+        // "Show complete User-Agent tooltip" is enabled; omit it by default unless customized by a filter.
+        if (
+            'on' !== (\wp_slimstat::$settings['show_complete_user_agent_tooltip'] ?? 'no')
+            && isset($stat['user_agent'], $browser['user_agent'])
+            && $stat['user_agent'] === $browser['user_agent']
+        ) {
+            unset($stat['user_agent']);
+        }
+
         if (isset($stat['notes']) && $stat['notes'] !== []) {
             $stat['notes'] = '[' . implode('][', $stat['notes']) . ']';
         }

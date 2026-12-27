@@ -13,9 +13,12 @@ use SlimStat\Migration\Migrations\AddVisitIdentity;
 use SlimStat\Migration\Migrations\CreateDtOutIndex;
 use SlimStat\Migration\Migrations\CreateDtPlatformIndex;
 use SlimStat\Migration\Migrations\CreateDtScreenIndex;
+use SlimStat\Migration\Migrations\CreateEventsArchiveIdIndex;
 use SlimStat\Migration\Migrations\CreateEventsNotesDtIndex;
 use SlimStat\Migration\Migrations\CreateFunnelQueriesIndex;
 use SlimStat\Migration\Migrations\CreateGoalQueriesIndex;
+use SlimStat\Migration\Migrations\CreateHeatmapListCoveringIndex;
+use SlimStat\Migration\Migrations\CreateHeatmapPageDtIndex;
 use SlimStat\Migration\Migrations\OptimizeStatsIndexes;
 use SlimStat\Migration\Migrations\RecoverCorruptedHeatmapPositions;
 
@@ -167,6 +170,9 @@ class MigrationService
             $manager->register(new CreateGoalQueriesIndex($analytics, $core));
             $manager->register(new CreateFunnelQueriesIndex($analytics, $core));
             $manager->register(new CreateEventsNotesDtIndex($analytics, $core));
+            $manager->register(new CreateEventsArchiveIdIndex($analytics, $core));
+            $manager->register(new CreateHeatmapPageDtIndex($analytics, $core));
+            $manager->register(new CreateHeatmapListCoveringIndex($analytics, $core));
             $manager->register(new RecoverCorruptedHeatmapPositions($analytics, $core));
             $manager->register(new ConvertTablesToUtf8mb4($analytics, $core));
             $manager->register(new RepairLegacyColumnWidths($analytics, $core));

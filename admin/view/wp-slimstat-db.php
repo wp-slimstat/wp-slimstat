@@ -1817,12 +1817,19 @@ class wp_slimstat_db
             $where = sprintf('(%s) AND %s', $where, $idBound);
         }
 
+        $limitSql = '';
+        if (!class_exists(NetworkMerge::class) || !NetworkMerge::isMerging()) {
+            $start_from    = max(0, intval(self::$filters_normalized['misc']['start_from'] ?? 0));
+            $limit_results = max(1, intval(self::$filters_normalized['misc']['limit_results'] ?? (wp_slimstat::$settings['limit_results'] ?? 1000)));
+            $limitSql      = "\n\t\t\tLIMIT {$start_from}, {$limit_results}";
+        }
+
         return self::get_results(
             "
 			SELECT te.*, t1.ip, t1.resource
 			FROM {$GLOBALS[ 'wpdb' ]->prefix}slim_events te INNER JOIN {$GLOBALS[ 'wpdb' ]->prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . $where . '
-			ORDER BY te.dt DESC',
+			WHERE " . $where . "
+			ORDER BY te.dt DESC{$limitSql}",
             'te.*, t1.resource',
             'dt DESC'
         );

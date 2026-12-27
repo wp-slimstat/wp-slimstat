@@ -319,7 +319,7 @@ final class Store
 			}
 			$elementsTable = self::table('slim_heatmap_elements');
 			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery -- Table from the manifest; values prepared.
-			if (false === $db->query($db->prepare("INSERT IGNORE INTO {$elementsTable} (sel, selector, label) VALUES " . implode(', ', array_fill(0, count($elements), '(UNHEX(%s), %s, %s)')), $args))) {
+			if (false === $db->query($db->prepare("INSERT INTO {$elementsTable} (sel, selector, label) VALUES " . implode(', ', array_fill(0, count($elements), '(UNHEX(%s), %s, %s)')) . " ON DUPLICATE KEY UPDATE label = IF(label = '', VALUES(label), label)", $args))) {
 				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain exception diagnostics, not HTML output; the caller records them as a degradation, which escapes on display.
 				throw new \RuntimeException($db->last_error);
 			}

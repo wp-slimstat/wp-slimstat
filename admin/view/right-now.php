@@ -125,7 +125,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             $results[$i]['browser_version'] = '';
         }
 
-        $browser_title  = ('on' != wp_slimstat::$settings['show_complete_user_agent_tooltip']) ? sprintf('%s %s', $results[ $i ][ 'browser' ], $results[ $i ][ 'browser_version' ]) : $results[$i]['user_agent'];
+        $browser_title  = ('on' != wp_slimstat::$settings['show_complete_user_agent_tooltip'] || empty($results[$i]['user_agent'])) ? sprintf('%s %s', $results[ $i ][ 'browser' ], $results[ $i ][ 'browser_version' ]) : $results[$i]['user_agent'];
         $browser_filter = 'default-browser';
         if (!empty($results[$i]['browser']) && in_array($results[$i]['browser'], $supported_browser_icons)) {
             $browser_filter = sanitize_title($results[$i]['browser']);

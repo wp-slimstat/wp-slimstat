@@ -85,12 +85,28 @@ final class PostStats {
 		wp_send_json_success( [ 'html' => $html ] );
 	}
 
-	/** Indexed URL seek bounded to 28 calendar days; never a content_id table scan. */
+	/** Indexed URL seek (with lossless PK pruning when resource index is absent) bounded to 28 calendar days. */
 	private static function query( string $select, string $resource, int $start, int $end ): Query {
-		return Query::select( $select )->from( $GLOBALS['wpdb']->prefix . 'slim_stats' )
+		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+		$endInclusive = max( $start, $end - 1 );
+		$query = Query::select( $select )->from( $table )
 			->where( 'resource', '=', $resource )
-			->whereRaw( \wp_slimstat::$wpdb->prepare( 'BINARY resource = BINARY %s', $resource ) )->where( 'dt', '>=', $start )->where( 'dt', '<', $end )
-			->whereRaw( \wp_slimstat::report_scope()['where'] )->allowCaching( false );
+			->whereRaw( \wp_slimstat::$wpdb->prepare( 'BINARY resource = BINARY %s', $resource ) )
+			->whereRaw( 'dt BETWEEN %d AND %d', [ $start, $endInclusive ] )
+			->whereRaw( \wp_slimstat::report_scope()['where'] )
+			->allowCaching( false );
+
+		$today = intdiv( (int) \wp_slimstat::now(), DAY_IN_SECONDS ) * DAY_IN_SECONDS;
+		$range = Query::resolveStatsIdRange( \wp_slimstat::$wpdb, $table, $start, $endInclusive, $today );
+		if ( is_array( $range ) ) {
+			if ( null === $range['max_id'] ) {
+				$query->whereRaw( 'id >= %d', [ $range['min_id'] ] );
+			} else {
+				$query->whereRaw( 'id BETWEEN %d AND %d', [ $range['min_id'], $range['max_id'] ] );
+			}
+		}
+
+		return $query;
 	}
 
 	private static function content( \WP_Post $post ): void {

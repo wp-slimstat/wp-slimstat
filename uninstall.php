@@ -580,6 +580,7 @@ delete_option('slimstat_heatmap_recovery_watermark');
 delete_option('slimstat_heatmap_state');
 delete_option('slimstat_heatmap_generation');
 delete_option('slimstat_heatmap_setup');
+delete_option('slimstat_purge_claim');
 
     // Goals & Funnels (5.5.0+): admin-configured records + cache-version key.
     delete_option('slimstat_goals');
