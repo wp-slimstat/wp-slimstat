@@ -607,7 +607,7 @@ class wp_slimstat_db
         }
 
 		$column_with_alias = $_browser_text ? $_browser_text : Agents::column( $_dimension, (string) $_slim_stats_table_alias );
-        $regex = in_array($_operator, ['matches', 'does_not_match'], true);
+        $regex             = in_array($_operator, ['matches', 'does_not_match'], true);
         // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
         $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
         if ($case_sensitive) {
@@ -3220,7 +3220,7 @@ class wp_slimstat_db
             wp_slimstat::$wpdb->query("DROP TEMPORARY TABLE IF EXISTS $temp_read");
             // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
 			[$temp_read, $temp_write] = array( $temp_write, $temp_read );
-            $use_temp = ($visitor_count > 0);
+            $use_temp                 = ($visitor_count > 0);
 
             $prev_count = ($step_index > 0 && !empty($results[$step_index - 1])) ? $results[$step_index - 1]['visitors'] : $visitor_count;
             $dropoff    = $prev_count - $visitor_count;

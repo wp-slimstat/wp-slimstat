@@ -323,7 +323,11 @@ final class Report
 
 	/** Every currency of the stored orders; the sales index answers this without reading them. */
 	private function currencies(): array {
-		return $this->currencies ??= array_column( $this->query( "SELECT DISTINCT currency FROM (SELECT DISTINCT coupon, currency FROM {$this->table}) c ORDER BY currency" ), 'currency' ) ?: array( '' );
+		if ( null === $this->currencies ) {
+			$currencies       = array_column( $this->query( "SELECT DISTINCT currency FROM (SELECT DISTINCT coupon, currency FROM {$this->table}) c ORDER BY currency" ), 'currency' );
+			$this->currencies = $currencies ? $currencies : array( '' );
+		}
+		return $this->currencies;
 	}
 
 	/**

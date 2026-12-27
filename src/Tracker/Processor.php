@@ -229,7 +229,7 @@ class Processor
 
         // The provider reads current consent; request flags cannot authorize identifiers.
         $salt_writes = IPHashProvider::initialSaltWrites();
-        $stat = IPHashProvider::processIp($stat);
+        $stat        = IPHashProvider::processIp($stat);
 		// The first salt insert already spends this hit's extra write. Keep its browser
 		// text inline. Later pageviews, including those in the same process, can share it.
 		$share_agent = IPHashProvider::initialSaltWrites() === $salt_writes;

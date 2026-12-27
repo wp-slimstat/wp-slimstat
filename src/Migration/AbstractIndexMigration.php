@@ -60,7 +60,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
     private $shouldRunCache;
 
     /** @var array{present:string[], missing:string[], malformed:string[], omitted?:string[]}|null */
-    private $indexState;
+    private $index_state;
 
     public function run(): bool
     {
@@ -76,8 +76,8 @@ abstract class AbstractIndexMigration extends AbstractMigration
         }
 
 		// Schema marks omissions only after verifying the compact replacement indexes.
-		return in_array( $this->getIndexName(), $this->indexState['present'] ?? array(), true )
-			|| in_array( $this->getIndexKey(), $this->indexState['omitted'] ?? array(), true );
+		return in_array( $this->getIndexName(), $this->index_state['present'] ?? array(), true )
+			|| in_array( $this->getIndexKey(), $this->index_state['omitted'] ?? array(), true );
     }
 
     /**
@@ -94,11 +94,11 @@ abstract class AbstractIndexMigration extends AbstractMigration
             return $this->shouldRunCache;
         }
 
-        $this->indexState = Schema::indexState($this->wpdb, $this->getTableSuffix(), $this->tablePrefix());
+        $this->index_state = Schema::indexState($this->wpdb, $this->getTableSuffix(), $this->tablePrefix());
         if ($this->probeFailed()) {
             return $this->shouldRunCache = false;
         }
-        if (in_array($this->getIndexKey(), $this->indexState['malformed'], true)) {
+        if (in_array($this->getIndexKey(), $this->index_state['malformed'], true)) {
             \wp_slimstat::record_degradation(
                 'index-definition-' . $this->getId(),
                 sprintf('Index %s on %s has an unexpected definition. Automatic repair was skipped; '
@@ -108,7 +108,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
             );
         }
 
-        return $this->shouldRunCache = in_array($this->getIndexKey(), $this->indexState['missing'], true);
+        return $this->shouldRunCache = in_array($this->getIndexKey(), $this->index_state['missing'], true);
     }
 
     public function getDiagnostics(): array
@@ -117,7 +117,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
         return [
             [
                 'key'     => $this->getIndexName(),
-                'exists'  => in_array($this->getIndexName(), $this->indexState['present'], true),
+                'exists'  => in_array($this->getIndexName(), $this->index_state['present'], true),
                 'table'   => $this->getTableName(),
                 'columns' => implode(', ', $this->getIndexColumns()),
             ]

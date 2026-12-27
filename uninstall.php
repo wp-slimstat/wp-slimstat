@@ -568,9 +568,9 @@ function slimstat_uninstall($_wpdb = '')
     // each per analytics database, named by an md5 this file cannot recompute with the plugin
     // unloaded, so they are found by prefix.
     $slimstat_markers = $GLOBALS['wpdb']->get_col($GLOBALS['wpdb']->prepare(
-			"SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE %s OR option_name LIKE %s",
-			$GLOBALS['wpdb']->esc_like( 'slimstat_acquisition_' ) . '%',
-			$GLOBALS['wpdb']->esc_like( 'slimstat_agents_' ) . '%'
+		"SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		$GLOBALS['wpdb']->esc_like( 'slimstat_acquisition_' ) . '%',
+		$GLOBALS['wpdb']->esc_like( 'slimstat_agents_' ) . '%'
     ));
     foreach ((array) $slimstat_markers as $slimstat_marker) {
         delete_option($slimstat_marker);
