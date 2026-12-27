@@ -106,4 +106,21 @@ class TrackerHotPathOptimizationsTest extends WpSlimstatTestCase
         $this->assertSame(1, $filterCalls, 'RestApiManager::register_routes() must load controllers once on rest_api_init');
         $this->assertNotEmpty($registered);
     }
+
+    public function testRoutingResolvesHashedAssetUrlEvenWithoutRewriteQueryVar(): void
+    {
+        $hash = md5('https://example.testslimstat');
+
+        $fromUri = \SlimStat\Tracker\Routing::resolveRequestedHash('', "/{$hash}.js/?ver=6.1.5");
+        $this->assertSame($hash, $fromUri['hash'], 'Hashed JS path must resolve even when rewrite query var is empty');
+
+        $fromCss = \SlimStat\Tracker\Routing::resolveRequestedHash('', "/subsite/{$hash}.css");
+        $this->assertSame($hash, $fromCss['hash'], 'Hashed CSS path must resolve on subdirectory installs');
+
+        $fromQueryVar = \SlimStat\Tracker\Routing::resolveRequestedHash($hash, '/?slimstat_tracker=' . $hash);
+        $this->assertSame($hash, $fromQueryVar['hash'], 'Explicit rewrite query var takes precedence');
+
+        $ordinary = \SlimStat\Tracker\Routing::resolveRequestedHash('', '/blog/hello-world/');
+        $this->assertSame('', $ordinary['hash'], 'Ordinary public pages must not match a hashed tracker asset');
+    }
 }

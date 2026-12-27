@@ -1352,77 +1352,67 @@ class wp_slimstat_db
         $group_col  = (string) $_args['group_by'];
         $member_col = (string) $_args['column_group'];
 
-        // Two-phase single-site fast path for sparse member columns (username):
-        // rank the top N groups by COUNT(*) first, then fetch GROUP_CONCAT(DISTINCT username)
-        // only over rows where username IS NOT NULL (~3% of rows) using a static SQL shape
-        // compatible with aggregate-budgets.json. Avoids building a full-table GROUP_CONCAT
-        // temp table across thousands of tail groups.
+        // Single-query top-N LEFT JOIN fast path for sparse member columns (username):
+        // rank the top N groups by COUNT(*) in derived table `p1`, then LEFT JOIN `p2`
+        // (which only aggregates rows where username IS NOT NULL, ~3% of traffic) ON
+        // `p2.<col> = p1.<col>`. Joining in SQL preserves the column's exact database
+        // collation (e.g. accent/case equivalence `/café/` == `/cafe/`) while avoiding a
+        // full-table GROUP_CONCAT temp table across thousands of tail groups.
         if (
             !$merging
             && 'username' === $member_col
             && isset(self::$all_columns_names[$group_col])
             && preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $group_col)
         ) {
-            $phase1 = Query::select([$group_col, 'COUNT(*) AS counthits'])->from($table);
+            $where_parts = [];
             if (!empty(self::$filters_normalized['utime']['start']) && !empty(self::$filters_normalized['utime']['end'])) {
-                $phase1->where('dt', 'BETWEEN', [intval(self::$filters_normalized['utime']['start']), intval(self::$filters_normalized['utime']['end'])]);
+                $start         = intval(self::$filters_normalized['utime']['start']);
+                $end           = intval(self::$filters_normalized['utime']['end']);
+                $where_parts[] = sprintf('dt BETWEEN %d AND %d', $start, $end);
+                $id_range_sql  = self::stats_id_range_sql('');
+                if ('' !== $id_range_sql) {
+                    $where_parts[] = $id_range_sql;
+                }
             }
-            $filter_where = '';
             if (!empty(self::$filters_normalized['columns'])) {
-                $filter_where = self::_get_sql_where(self::$filters_normalized['columns']);
-                if (!empty($filter_where)) {
-                    $phase1->whereRaw($filter_where);
+                $filter_where = (string) self::_get_sql_where(self::$filters_normalized['columns']);
+                if ('' !== $filter_where) {
+                    $where_parts[] = $filter_where;
                 }
             }
-            $phase1->where($group_col, 'IS NOT', null)
-                ->groupBy($group_col)
-                ->orderBy('counthits DESC, ' . $group_col . ' ASC')
-                ->limit($limit);
-            self::maybe_enable_query_cache($phase1);
+            $where_parts[] = "{$group_col} IS NOT NULL";
 
-            $rows = $phase1->getAll();
-            if (!$phase1->failed()) {
-                if ([] === $rows) {
-                    return [];
-                }
+            $p1_where = implode(' AND ', $where_parts);
+            $p2_where = $p1_where . " AND {$member_col} IS NOT NULL";
 
-                $phase2 = Query::select([
-                    $group_col,
-                    sprintf("GROUP_CONCAT( DISTINCT %s SEPARATOR ';;;' ) as column_group", $member_col),
-                ])->from($table);
-                if (!empty(self::$filters_normalized['utime']['start']) && !empty(self::$filters_normalized['utime']['end'])) {
-                    $phase2->where('dt', 'BETWEEN', [intval(self::$filters_normalized['utime']['start']), intval(self::$filters_normalized['utime']['end'])]);
-                }
-                if (!empty($filter_where)) {
-                    $phase2->whereRaw($filter_where);
-                }
-                $phase2->where($group_col, 'IS NOT', null)
-                    ->where($member_col, 'IS NOT', null)
-                    ->groupBy($group_col);
-                self::maybe_enable_query_cache($phase2);
+            $p1_sql = sprintf(
+                'SELECT %1$s, COUNT(*) AS counthits FROM %2$s WHERE %3$s GROUP BY %1$s ORDER BY counthits DESC, %1$s ASC LIMIT %4$d',
+                $group_col,
+                $table,
+                $p1_where,
+                $limit
+            );
+            $p2_sql = sprintf(
+                "SELECT %1\$s, GROUP_CONCAT( DISTINCT %2\$s SEPARATOR ';;;' ) AS column_group FROM %3\$s WHERE %4\$s GROUP BY %1\$s",
+                $group_col,
+                $member_col,
+                $table,
+                $p2_where
+            );
 
-                $group_rows = $phase2->getAll();
-                if (!$phase2->failed()) {
-                    $exact_map = [];
-                    $lower_map = [];
-                    foreach ($group_rows as $g_row) {
-                        if (!isset($g_row[$group_col])) {
-                            continue;
-                        }
-                        $g_key = (string) $g_row[$group_col];
-                        $val   = $g_row['column_group'] ?? null;
-                        $exact_map[$g_key]             = $val;
-                        $lower_map[strtolower($g_key)] = $val;
-                    }
-                    foreach ($rows as &$row) {
-                        $r_key               = isset($row[$group_col]) ? (string) $row[$group_col] : '';
-                        $row['column_group'] = array_key_exists($r_key, $exact_map)
-                            ? $exact_map[$r_key]
-                            : ($lower_map[strtolower($r_key)] ?? null);
-                    }
-                    unset($row);
-                    return $rows;
-                }
+            $joined = Query::select([
+                "p1.{$group_col} AS {$group_col}",
+                'p1.counthits AS counthits',
+                'p2.column_group AS column_group',
+            ])
+                ->from("({$p1_sql}) AS p1")
+                ->join("({$p2_sql}) AS p2", "p2.{$group_col}", "p1.{$group_col}", 'LEFT')
+                ->orderBy("p1.counthits DESC, p1.{$group_col} ASC");
+            self::maybe_enable_query_cache($joined);
+
+            $rows = $joined->getAll();
+            if (!$joined->failed()) {
+                return $rows;
             }
         }
 

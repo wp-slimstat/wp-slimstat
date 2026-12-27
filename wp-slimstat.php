@@ -269,6 +269,26 @@ class wp_slimstat
     }
 
     /**
+     * Detect requests for previously issued adblock-bypass hashed assets (`/<32-hex>.js`,
+     * `/<32-hex>.css`, or `?slimstat_tracker=<32-hex>`) so cached HTML keeps receiving JS/CSS
+     * after switching away from adblock_bypass, without loading Routing on ordinary page hits.
+     */
+    public static function is_hashed_tracker_asset_request($request_uri = null): bool
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only routing shape check; no state mutation.
+        if (null === $request_uri && isset($_GET['slimstat_tracker'])) {
+            return true;
+        }
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Matched strictly against a fixed 32-hex asset path pattern.
+        $uri = null !== $request_uri ? (string) $request_uri : (string) ($_SERVER['REQUEST_URI'] ?? '');
+        if ('' === $uri) {
+            return false;
+        }
+        $path = (string) parse_url($uri, PHP_URL_PATH);
+        return 1 === preg_match('#(?:^|/)[a-f0-9]{32}(?:\.(?:js|css))?/?$#i', $path);
+    }
+
+    /**
      * Initializes variables and actions
      */
     public static function init()
@@ -988,8 +1008,12 @@ class wp_slimstat
             }
         }
 
-        // Initialize adblock bypass rewrite rules only when that transport is selected.
-        if (in_array(self::$settings['tracking_request_method'] ?? '', ['adblock_bypass', 'adblock'], true)) {
+        // Register adblock-bypass rewrite rules when that transport is active, and still
+        // handle incoming hashed asset requests so cached pages keep working after a switch.
+        if (
+            in_array(self::$settings['tracking_request_method'] ?? '', ['adblock_bypass', 'adblock'], true)
+            || self::is_hashed_tracker_asset_request()
+        ) {
             try {
                 \SlimStat\Tracker\Tracker::rewrite_rule_tracker();
                 add_action('template_redirect', [\SlimStat\Tracker\Tracker::class, 'adblocker_javascript']);

@@ -18,6 +18,14 @@ function snapshotOptions(site) {
   `);
 }
 
+export function evaluateHitResult({ status, insertedId, hasSite, storedRow, optionWrites = [] }) {
+  const unexpectedOptionWrites = optionWrites.filter((k) => k !== 'slimstat_visit_id_counter');
+  const ok = status === 200
+    && Boolean(insertedId)
+    && (!hasSite || (Boolean(storedRow) && unexpectedOptionWrites.length === 0));
+  return { ok, unexpectedOptionWrites };
+}
+
 export async function hit(site, positional, flags) {
   const transport = String(flags.transport || 'rest').toLowerCase();
   if (!['rest', 'ajax'].includes(transport)) {
@@ -86,8 +94,13 @@ export async function hit(site, positional, flags) {
     }
   }
 
-  const unexpectedOptionWrites = optionWrites.filter((k) => k !== 'slimstat_visit_id_counter');
-  const ok = res.status === 200 && Boolean(insertedId) && (!site.slug || Boolean(storedRow));
+  const { ok, unexpectedOptionWrites } = evaluateHitResult({
+    status: res.status,
+    insertedId,
+    hasSite: Boolean(site.slug),
+    storedRow,
+    optionWrites,
+  });
 
   return {
     ok,

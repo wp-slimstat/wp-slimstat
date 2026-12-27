@@ -100,4 +100,67 @@ class ReportRenderOptimizationsTest extends WpSlimstatTestCase
         \wp_slimstat_reports::flush_resource_titles();
         $this->assertSame(1, $writes, 'Subsequent flush without new misses must be a no-op');
     }
+
+    public function testGetGroupByUsesSingleSqlLeftJoinForCollationSafeMerging(): void
+    {
+        $savedWpdb    = \wp_slimstat::$wpdb;
+        $savedFilters = \wp_slimstat_db::$filters_normalized;
+        $savedCols    = \wp_slimstat_db::$all_columns_names;
+        $capturedSql  = [];
+
+        $fakeDb = new class($capturedSql) {
+            public string $prefix = 'wp_';
+            public string $last_error = '';
+            /** @var list<string> */
+            public array $queries;
+
+            public function __construct(array &$captured)
+            {
+                $this->queries = &$captured;
+            }
+
+            public function prepare($sql, ...$args)
+            {
+                return (string) $sql;
+            }
+
+            public function get_results($sql, $output = ARRAY_A): array
+            {
+                $this->queries[] = (string) $sql;
+                return [['resource' => '/café/', 'counthits' => '5', 'column_group' => 'alice']];
+            }
+        };
+
+        \wp_slimstat::$wpdb = $fakeDb;
+        $GLOBALS['wpdb']    = $fakeDb;
+
+        Functions\stubs([
+            'apply_filters'             => static fn($tag, $val) => $val,
+            'wp_using_ext_object_cache' => false,
+        ]);
+
+        try {
+            \wp_slimstat_db::$all_columns_names['resource'] = ['Page', 'varchar'];
+            \wp_slimstat_db::$filters_normalized            = [
+                'utime'   => ['start' => 1795766400, 'end' => 1798358400],
+                'columns' => [],
+                'misc'    => ['limit_results' => 200],
+            ];
+
+            $rows = \wp_slimstat_db::get_group_by([
+                'group_by'     => 'resource',
+                'column_group' => 'username',
+            ]);
+
+            $this->assertCount(1, $capturedSql, 'get_group_by(resource, username) must execute one collation-safe SQL query');
+            $this->assertStringContainsString('LEFT JOIN (SELECT resource, GROUP_CONCAT( DISTINCT username', $capturedSql[0]);
+            $this->assertStringContainsString('ON p2.resource = p1.resource', $capturedSql[0]);
+            $this->assertSame([['resource' => '/café/', 'counthits' => '5', 'column_group' => 'alice']], $rows);
+        } finally {
+            \wp_slimstat::$wpdb                  = $savedWpdb;
+            \wp_slimstat_db::$filters_normalized = $savedFilters;
+            \wp_slimstat_db::$all_columns_names  = $savedCols;
+            unset($GLOBALS['wpdb']);
+        }
+    }
 }
