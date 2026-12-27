@@ -145,62 +145,7 @@ class Tracker
 
     public static function _get_search_terms($_url = '')
     {
-        if (empty($_url)) {
-            return '';
-        }
-
-        $searchterms = '';
-
-        // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file, WP_Filesystem not needed
-        $search_engines = file_get_contents(SLIMSTAT_ANALYTICS_DIR . 'admin/assets/data/matomo-searchengine.json');
-        $search_engines = json_decode($search_engines, true);
-
-        $parsed_url = wp_parse_url($_url);
-
-        if (empty($search_engines) || empty($parsed_url) || empty($parsed_url['host'])) {
-            return '';
-        }
-
-        $sek = \wp_slimstat::get_lossy_url($parsed_url['host']);
-
-        if (!empty($search_engines[$sek])) {
-            if (empty($search_engines[$sek]['params'])) {
-                $search_engines[$sek]['params'] = ['q'];
-            }
-
-            foreach ($search_engines[$sek]['params'] as $a_param) {
-                if (!empty($parsed_url['query'])) {
-                    $searchterms = self::_get_param_from_query_string($parsed_url['query'], $a_param);
-                    if (!empty($searchterms)) {
-                        break;
-                    }
-                }
-            }
-
-            if (!empty($searchterms) && (!empty($search_engines['charsets']) && function_exists('iconv'))) {
-                $charset = $search_engines['charsets'][0];
-                if (count($search_engines['charsets']) > 1 && function_exists('mb_detect_encoding')) {
-                    $charset = mb_detect_encoding($searchterms, $search_engines['charsets']);
-                    if (false === $charset) {
-                        $charset = $search_engines['charsets'][0];
-                    }
-                }
-
-                $new_searchterms = @iconv($charset, 'UTF-8//IGNORE', $searchterms);
-                if (!('' === $new_searchterms || '0' === $new_searchterms || false === $new_searchterms)) {
-                    $searchterms = $new_searchterms;
-                }
-            }
-        } elseif (!empty($parsed_url['query'])) {
-            foreach (['ask', 'k', 'q', 'qs', 'qt', 'query', 's', 'string'] as $a_param) {
-                $searchterms = self::_get_param_from_query_string($parsed_url['query'], $a_param);
-                if (!empty($searchterms)) {
-                    break;
-                }
-            }
-        }
-
-        return sanitize_text_field($searchterms);
+        return Utils::getSearchTerms($_url);
     }
 
     public static function _get_param_from_query_string($_query = '', $_parameter = '')

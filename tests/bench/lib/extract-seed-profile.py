@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """
-Extract a seed profile from a real wp_slim_stats dump.
+Extract an anonymized seed profile from a real wp_slim_stats SQL dump (v5 or v6).
 
-The benchmark is only worth running if the seeded data resembles real traffic.
-Synthetic uniform data makes every index look good: uniform URLs give perfect
-selectivity, uniform visit_ids give a bounce rate of zero, and a table with no
-bots is 27.7% smaller than the real thing. Distributions here are measured, not
-invented.
+Supports:
+  - v6.x 43-column dumps AND legacy v5.x 33-column dumps (auto-detected from
+    `CREATE TABLE`, explicit `INSERT INTO table (cols...)`, or tuple arity).
+  - Both standard multi-tuple extended `mysqldump` INSERT lines (`VALUES (...),(...);`)
+    and one-tuple-per-line dumps.
 
 Usage:
     python3 tests/bench/lib/extract-seed-profile.py <dump.sql> [-o seed-profile.json]
 
 Privacy: the profile is committed to the repo, so it carries NO personal data.
-Dropped entirely: ip, other_ip, username, email, fingerprint, city, searchterms.
-Referers are reduced to their host. Resource query strings are reduced to their
-parameter *names* — real dumps carry values like ?utm_source=<person> and the
-shape is what matters for cardinality, not the value.
+Dropped entirely from sampled values:
+    ip, other_ip, username, email, fingerprint, vid_hash, city, location,
+    searchterms, notes, utm_* (campaign tags can contain personal identifiers).
+Referers are reduced to scheme://host/. Resource query strings are reduced to
+parameter names (=x) and numeric path segments to /N.
 """
 
 import argparse
@@ -26,17 +27,34 @@ import re
 import sys
 from urllib.parse import urlsplit
 
-EXTRACTOR_VERSION = 2
+EXTRACTOR_VERSION = 3
 
-COLS = (
+# Legacy v5.5 33-column layout.
+COLS_V5 = (
     "id ip other_ip username email country location city referer resource searchterms notes "
     "visit_id server_latency page_performance browser browser_version browser_type platform "
     "language fingerprint user_agent resolution screen_width screen_height content_type "
     "category author content_id outbound_resource tz_offset dt_out dt"
 ).split()
 
-# Columns that may never reach the committed profile.
-PII_COLS = {"ip", "other_ip", "username", "email", "fingerprint", "city", "searchterms", "notes"}
+# Current v6.1.x 43-column layout (from src/Schema/Schema.php).
+COLS_V6 = (
+    "id ip other_ip username email country location city referer "
+    "traffic_channel traffic_source utm_source utm_medium utm_campaign utm_content utm_term utm_id "
+    "resource searchterms notes visit_id server_latency page_performance browser browser_version "
+    "browser_type platform language fingerprint user_agent resolution screen_width screen_height "
+    "content_type category author content_id outbound_resource ua_id vid_hash tz_offset dt_out dt"
+).split()
+
+# Columns whose values may NEVER be emitted into `weighted`.
+PII_COLS = {
+    "ip", "other_ip", "username", "email", "fingerprint", "vid_hash",
+    "city", "location", "searchterms", "notes",
+    "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "utm_id",
+}
+
+# Columns whose NULL rates (ratios only, zero values) are useful to keep even if in PII_COLS.
+NULL_RATE_ALLOW = {"fingerprint", "city", "location", "vid_hash", "utm_campaign"}
 
 TOP_N = {
     "resource": 300,
@@ -49,48 +67,68 @@ TOP_N = {
     "platform": 25,
     "language": 40,
     "content_type": 30,
+    "traffic_channel": 30,
 }
 
 
-def split_tuple(s: str):
-    """Split one SQL VALUES tuple on commas that are not inside quotes."""
-    out, cur, quoted, esc = [], [], False, False
-    for ch in s:
+def iter_tuples(sql_values_text: str):
+    """
+    Yield each VALUES tuple (as a list of raw SQL token strings) from either
+    a single-tuple line or an extended multi-tuple `VALUES (...),(...),...;` line.
+    Respects single-quoted strings and backslash escapes.
+    """
+    in_tuple = False
+    quoted = False
+    esc = False
+    cur_tuple = []
+    cur_field = []
+
+    for ch in sql_values_text:
+        if not in_tuple:
+            if ch == "(":
+                in_tuple = True
+                cur_tuple = []
+                cur_field = []
+            continue
+
         if esc:
-            cur.append(ch)
+            cur_field.append(ch)
             esc = False
             continue
-        if ch == "\\":
-            cur.append(ch)
+        if ch == "\\" and quoted:
+            cur_field.append(ch)
             esc = True
             continue
         if ch == "'":
             quoted = not quoted
-            cur.append(ch)
+            cur_field.append(ch)
             continue
-        if ch == "," and not quoted:
-            out.append("".join(cur))
-            cur = []
-            continue
-        cur.append(ch)
-    out.append("".join(cur))
-    return out
+        if not quoted:
+            if ch == ",":
+                cur_tuple.append("".join(cur_field))
+                cur_field = []
+                continue
+            if ch == ")":
+                cur_tuple.append("".join(cur_field))
+                yield cur_tuple
+                in_tuple = False
+                cur_tuple = []
+                cur_field = []
+                continue
+        cur_field.append(ch)
 
 
 def cell(raw: str):
     raw = raw.strip()
-    return None if raw == "NULL" else raw.strip("'")
+    if raw.upper() == "NULL":
+        return None
+    if len(raw) >= 2 and raw[0] == "'" and raw[-1] == "'":
+        return raw[1:-1]
+    return raw
 
 
 def scrub_resource(value: str) -> str:
-    """
-    Keep the path shape; drop identifiers.
-
-    Query values become `x` (real dumps carry ?utm_source=<person>), and numeric
-    path segments become `N` (order IDs, user IDs, post IDs). Cardinality is not
-    lost by this: the true distinct count is recorded separately in `distinct`,
-    and the seeder synthesises filler to reach it.
-    """
+    """Keep path shape; replace numeric path IDs with /N and query values with =x."""
     path, sep, query = value.partition("?")
     path = re.sub(r"/\d{2,}(?=/|$)", "/N", path)
     if not sep:
@@ -100,7 +138,7 @@ def scrub_resource(value: str) -> str:
 
 
 def scrub_referer(value: str) -> str:
-    """Reduce to scheme://host — query strings can carry search terms."""
+    """Reduce to scheme://host/ — query strings/paths can carry search terms or tokens."""
     try:
         parts = urlsplit(value)
         if parts.scheme and parts.netloc:
@@ -108,6 +146,38 @@ def scrub_referer(value: str) -> str:
     except ValueError:
         pass
     return re.sub(r"[?#].*$", "", value)[:120]
+
+
+def detect_create_columns(dump_path: pathlib.Path, table: str):
+    """Parse column names in order from `CREATE TABLE `table` (...)` if present."""
+    create_re = re.compile(rf"^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?`?{re.escape(table)}`?\s*\(", re.IGNORECASE)
+    col_re = re.compile(r"^\s*`([^`]+)`\s+")
+    in_create = False
+    cols = []
+    with dump_path.open(encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            if not in_create:
+                if create_re.match(line):
+                    in_create = True
+                continue
+            if line.lstrip().startswith(")"):
+                break
+            m = col_re.match(line)
+            if m:
+                cols.append(m.group(1))
+    return cols if cols else None
+
+
+def resolve_columns(values_len: int, insert_cols, create_cols):
+    if insert_cols and len(insert_cols) == values_len:
+        return insert_cols
+    if create_cols and len(create_cols) == values_len:
+        return create_cols
+    if values_len == len(COLS_V6):
+        return COLS_V6
+    if values_len == len(COLS_V5):
+        return COLS_V5
+    return None
 
 
 def main() -> int:
@@ -126,56 +196,82 @@ def main() -> int:
         print(f"dump not found: {dump}", file=sys.stderr)
         return 2
 
-    marker = f"INSERT INTO `{args.table}` VALUES"
+    create_cols = detect_create_columns(dump, args.table)
+    insert_re = re.compile(
+        rf"^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+`?{re.escape(args.table)}`?\s*(?:\(([^)]+)\)\s*)?VALUES\s*(.*)$",
+        re.IGNORECASE,
+    )
+    any_insert_re = re.compile(r"^\s*INSERT\s+(?:IGNORE\s+)?INTO\s+", re.IGNORECASE)
+
     counters = collections.defaultdict(collections.Counter)
-    # True cardinality, measured before scrubbing. Scrubbing collapses
-    # /order/8708/ and /order/9142/ into one value, which would understate
-    # distinctness — and index selectivity is exactly what that governs. The
-    # seeder synthesises filler to reach these counts.
     distinct_raw = collections.defaultdict(set)
     nulls = collections.Counter()
     visit_pv = collections.Counter()
     rows = 0
+    dt_min = None
+    dt_max = None
     in_block = False
+    insert_cols = None
 
     with dump.open(encoding="utf-8", errors="replace") as fh:
         for line in fh:
-            if line.startswith(marker):
+            m = insert_re.match(line)
+            if m:
                 in_block = True
-                continue
-            if line.startswith("INSERT INTO `"):
+                col_list = m.group(1)
+                insert_cols = [c.strip().strip("`") for c in col_list.split(",")] if col_list else None
+                payload = m.group(2)
+            elif any_insert_re.match(line):
                 in_block = False
-            if not in_block:
+                insert_cols = None
                 continue
-            text = line.strip().rstrip(";").rstrip(",")
-            if not (text.startswith("(") and text.endswith(")")):
-                continue
-            values = split_tuple(text[1:-1])
-            if len(values) != len(COLS):
+            elif in_block:
+                payload = line
+            else:
                 continue
 
-            rows += 1
-            row = {k: cell(v) for k, v in zip(COLS, values)}
+            if not payload or "(" not in payload:
+                continue
 
-            for col, value in row.items():
-                if value is None:
-                    nulls[col] += 1
+            for values in iter_tuples(payload):
+                cols = resolve_columns(len(values), insert_cols, create_cols)
+                if not cols:
                     continue
-                if col in PII_COLS or col not in TOP_N:
-                    continue
-                distinct_raw[col].add(value)
-                if col == "resource":
-                    value = scrub_resource(value)
-                elif col == "referer":
-                    value = scrub_referer(value)
-                counters[col][value] += 1
 
-            counters["browser_type"][row["browser_type"] or "0"] += 1
-            if row["visit_id"] and row["visit_id"] != "0":
-                visit_pv[row["visit_id"]] += 1
+                rows += 1
+                row = {k: cell(v) for k, v in zip(cols, values)}
+
+                dt_raw = row.get("dt")
+                if dt_raw and dt_raw.isdigit():
+                    dt_val = int(dt_raw)
+                    if dt_val > 0:
+                        dt_min = dt_val if dt_min is None else min(dt_min, dt_val)
+                        dt_max = dt_val if dt_max is None else max(dt_max, dt_val)
+
+                for col, value in row.items():
+                    if value is None:
+                        nulls[col] += 1
+                        continue
+                    if col in PII_COLS or col not in TOP_N:
+                        continue
+                    distinct_raw[col].add(value)
+                    if col == "resource":
+                        value = scrub_resource(value)
+                    elif col == "referer":
+                        value = scrub_referer(value)
+                    counters[col][value] += 1
+
+                counters["browser_type"][row.get("browser_type") or "0"] += 1
+                vid = row.get("visit_id")
+                if vid and vid != "0":
+                    visit_pv[vid] += 1
+
+            if line.rstrip().endswith(";"):
+                in_block = False
+                insert_cols = None
 
     if rows == 0:
-        print(f"no rows parsed for {args.table} — wrong table name?", file=sys.stderr)
+        print(f"no rows parsed for {args.table} — wrong table name or unsupported dump format?", file=sys.stderr)
         return 2
 
     pv_hist = collections.Counter(visit_pv.values())
@@ -183,46 +279,31 @@ def main() -> int:
 
     profile = {
         "_comment": "Generated by tests/bench/lib/extract-seed-profile.py. No personal data: "
-                    "ip/username/email/fingerprint/city/searchterms/notes are never emitted, "
+                    "ip/username/email/fingerprint/vid_hash/city/searchterms/notes/utm_* are never emitted, "
                     "referers are reduced to host, resource query values to parameter names.",
-        # Provenance. Without it nobody can tell whether the profile has gone
-        # stale relative to real traffic, and a stale profile silently
-        # invalidates every benchmark built on it.
         "extractor_version": EXTRACTOR_VERSION,
         "extracted_at": args.extracted_at,
         "source_label": args.source_label,
         "source_rows": rows,
         "source_visits": visits,
         "source_window": {
-            "note": "dt range of the source dump; see source_label for the site",
+            "span_days": round((dt_max - dt_min) / 86400, 1) if (dt_min and dt_max and dt_max >= dt_min) else None,
+            "note": "dt span in days of the source dump; exact timestamps omitted",
         },
         "null_rates": {
             c: round(nulls[c] / rows, 4)
             for c in sorted(nulls)
-            # fingerprint's rate drives the seeder; the rest of PII_COLS is excluded.
-            if c not in (PII_COLS - {"fingerprint"})
+            if c not in (PII_COLS - NULL_RATE_ALLOW)
         },
         "browser_type_mix": {
             k: round(v / rows, 4) for k, v in sorted(counters["browser_type"].items())
         },
-        # Weighted [value, count] pairs. The seeder samples proportionally, so a
-        # head-heavy list reproduces the real skew without storing every row.
         "weighted": {
             col: [[v, n] for v, n in counters[col].most_common(TOP_N[col])]
             for col in TOP_N
             if counters[col]
         },
-        # Distinct counts including the tail the weighted list truncates — the
-        # seeder synthesises filler to reach this cardinality, which is what
-        # index selectivity actually depends on.
         "distinct": {col: len(distinct_raw[col]) for col in TOP_N if counters[col]},
-        # [pageviews_in_visit, share_of_visits] — 92.9% of real visits are a
-        # single pageview; a uniform seeder would wreck bounce/exit reports.
-        # Kept in full, deliberately. An earlier version dropped buckets under
-        # 0.01% of visits, which looked harmless — but the long tail is bot
-        # sessions hitting hundreds of pages, and it carried 0.57 of the 1.79
-        # mean. Truncating it seeded 1.23 pageviews/visit instead, which would
-        # have quietly changed every bounce, exit and pages-per-visit report.
         "pageviews_per_visit": [
             [pv, round(n / visits, 7)] for pv, n in sorted(pv_hist.items())
         ],

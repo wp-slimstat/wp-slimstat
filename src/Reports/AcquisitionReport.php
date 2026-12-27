@@ -260,7 +260,11 @@ class AcquisitionReport
             sort($scope, SORT_STRING);
             $details = $rows && \wp_slimstat::pro_is_installed() ? self::queryRows(['mode' => $mode, 'where' => '(' . implode(' OR ', array_unique($scope)) . ')']) : [];
             $failed = $failed || '' !== (string) $db->last_error;
-            $total = \wp_slimstat_db::count_records('id', self::where($mode));
+            // When the summary query is uncapped, it already partitioned every matching row
+            // (including NULL/empty groups), so summing its counts avoids a duplicate full scan.
+            $total = (!$failed && !$capped)
+                ? array_sum(array_map('intval', array_column($all, 'counthits')))
+                : \wp_slimstat_db::count_records('id', self::where($mode));
             $failed = $failed || '' !== (string) $db->last_error;
         } finally {
             $db->suppress_errors($suppressed);

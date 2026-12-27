@@ -41,10 +41,22 @@ def messages(path):
     return entries
 
 
+def parse_wp_cli_version(raw):
+    match = re.search(r'WP-CLI\s+(\d+)\.(\d+)\.(\d+)', raw)
+    if not match:
+        raise ValueError('unexpected WP-CLI version output: ' + raw)
+    return tuple(int(part) for part in match.groups())
+
+
 def generate(root, output):
+    import os
     version = subprocess.check_output(['wp', '--version'], text=True).strip().splitlines()[-1]
-    if version != 'WP-CLI 2.12.0':
-        raise ValueError('expected WP-CLI 2.12.0, found ' + version)
+    exact = os.environ.get('SLIMSTAT_WP_CLI_EXACT_VERSION', '').strip()
+    if exact:
+        if version != f'WP-CLI {exact}':
+            raise ValueError(f'expected WP-CLI {exact}, found {version}')
+    elif parse_wp_cli_version(version) < (2, 12, 0):
+        raise ValueError('expected WP-CLI >= 2.12.0, found ' + version)
     args = shlex.split(json.loads((root / 'composer.json').read_text())['scripts']['i18n:pot'])
     if args[:4] != ['wp', 'i18n', 'make-pot', '.']:
         raise ValueError('unexpected catalog generator')

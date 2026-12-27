@@ -516,6 +516,11 @@ if ('' !== $changed) {
 }
 
 $partial = ('' !== $filter || '' !== $changed);
+if ('' !== $changed && !$files) {
+    printf("  [PASS] 0 mutation(s) target files changed since %s\n", $changed);
+    echo "\nVERDICT: PASS — no registered mutations target changed files\n";
+    exit(0);
+}
 printf("  [%s] found %d mutation file(s)\n", $files ? 'PASS' : 'FAIL', count($files));
 if (!$files) {
     fwrite(STDERR, "\nVERDICT: ABORTED — no mutations matched.\n");

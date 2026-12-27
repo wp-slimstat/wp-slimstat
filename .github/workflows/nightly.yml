@@ -1,0 +1,256 @@
+name: Nightly
+
+# Heavy nightly checks on `master` (PHP 8.5 forward ceiling, interior WP compat
+# lanes, k6 performance load tests, and 100k-row EXPLAIN full-scan gate).
+#
+#   fresh ── skips when HEAD already passed a nightly (unless force=true)
+#   ├── php-forward   PHP 8.5 PHPUnit + parallel source checks
+#   ├── compat-e2e    interior WP 6.6 & 6.9 @compat Playwright E2E
+#   ├── perf          k6 load tests + delivery reconciliation + 100k EXPLAIN gate
+#   └── report        on failure, opens or comments on "Nightly verification failed"
+
+on:
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run even if this commit already passed a nightly'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  fresh:
+    name: Already passed?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          set -euo pipefail
+          if [ "$FORCE" = true ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          passed=$(gh run list --workflow nightly.yml --branch "$BRANCH" --status success --limit 100 \
+            --json headSha --jq "map(select(.headSha == \"$SHA\")) | length")
+          if [ "$passed" -gt 0 ]; then
+            echo "$SHA already passed a nightly: nothing to run."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  php-forward:
+    name: "Nightly · PHP 8.5 forward ceiling"
+    needs: fresh
+    if: ${{ needs.fresh.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: "8.5"
+          extensions: mbstring, xml, dom, curl, json
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: |
+          composer test:unit
+          composer test:integration
+          php bin/run-source-checks.php
+
+  compat-e2e:
+    name: "Nightly · Compat E2E · WP ${{ matrix.wp }} · PHP ${{ matrix.php }}"
+    needs: fresh
+    if: ${{ needs.fresh.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { wp: "6.6", php: "8.2" }
+          - { wp: "6.9", php: "8.2" }
+    env:
+      TEST_BASE_URL: http://localhost:8889
+      WP_VERSION: ${{ matrix.wp }}
+      WP_ENV_PHP_VERSION: ${{ matrix.php }}
+      WP_ADMIN_USER: admin
+      WP_ADMIN_PASS: password
+      WP_AUTHOR_USER: e2e_author
+      WP_AUTHOR_PASS: password
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - run: composer run build:autoload
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - run: npm install --no-progress --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: |
+          PLUGINS='".","https://downloads.wordpress.org/plugin/wp-consent-api.2.0.1.zip","https://downloads.wordpress.org/plugin/cookie-law-info.3.5.5.zip"'
+          printf '{"core":"WordPress/WordPress#%s","phpVersion":"%s","plugins":[%s]}\n' "${WP_VERSION}" "${WP_ENV_PHP_VERSION}" "${PLUGINS}" > .wp-env.override.json
+      - run: docker logout docker.io 2>/dev/null || true
+      - run: npx wp-env start
+        timeout-minutes: 5
+      - run: |
+          npx wp-env run tests-cli -- wp plugin activate wp-slimstat
+          npx wp-env run tests-cli -- wp user update admin --user_pass=password
+          npx wp-env run tests-cli -- wp user create "$WP_AUTHOR_USER" "$WP_AUTHOR_USER@example.com" --role=author --user_pass="$WP_AUTHOR_PASS"
+          npx wp-env run tests-cli -- wp eval 'include_once(WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php"); wp_slimstat_admin::init_tables($GLOBALS["wpdb"]);'
+          npx wp-env run tests-cli -- wp rewrite structure '/%postname%/' --hard
+          npx wp-env run tests-cli -- wp rewrite flush --hard
+      - run: |
+          INSTALL_PATH="$(npx wp-env install-path)"
+          WP_ROOT="${INSTALL_PATH}/tests-WordPress"
+          sudo mkdir -p "$WP_ROOT/wp-content/mu-plugins"
+          sudo chown -R "$(id -u):$(id -g)" "$WP_ROOT/wp-content/mu-plugins"
+          sudo chown "$(id -u):$(id -g)" "$WP_ROOT/wp-config.php"
+          echo "WP_ROOT=$WP_ROOT" >> $GITHUB_ENV
+          echo "FREE_PLUGIN_ROOT=$GITHUB_WORKSPACE" >> $GITHUB_ENV
+          MYSQL_CTR=$(docker ps --format "{{.Names}}" | grep -i "tests-mysql\|tests-mariadb" | head -1)
+          MYSQL_HOST_PORT=$(docker port "$MYSQL_CTR" 3306 | head -1 | cut -d: -f2)
+          DB_NAME=$(docker exec "$MYSQL_CTR" mariadb -uroot -ppassword -sNe "SHOW DATABASES" | grep -v -E "^(information_schema|mysql|performance_schema|sys)$" | head -1)
+          echo "MYSQL_SOCKET=" >> $GITHUB_ENV
+          echo "MYSQL_HOST=127.0.0.1" >> $GITHUB_ENV
+          echo "MYSQL_PORT=${MYSQL_HOST_PORT:-3306}" >> $GITHUB_ENV
+          echo "MYSQL_USER=root" >> $GITHUB_ENV
+          echo "MYSQL_PASSWORD=password" >> $GITHUB_ENV
+          echo "MYSQL_DATABASE=${DB_NAME:-wordpress}" >> $GITHUB_ENV
+      - run: |
+          npm run test:heatmap-capture
+          npm run test:e2e -- --grep "@compat"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-playwright-wp${{ matrix.wp }}
+          path: tests/e2e/playwright-report/
+          retention-days: 14
+      - if: always()
+        run: npx wp-env stop
+
+  perf:
+    name: "Nightly · k6 perf & 100k EXPLAIN gate"
+    needs: fresh
+    if: ${{ needs.fresh.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: "8.2"
+          extensions: mbstring, xml, dom, curl, json
+          coverage: none
+      - run: composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+      - name: Install k6
+        run: |
+          curl -fsSL https://dl.k6.io/key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/k6-archive-keyring.gpg
+          echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+          sudo apt-get update && sudo apt-get install -y k6
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+      - run: npm install --no-progress --no-audit --no-fund
+      - run: docker logout docker.io 2>/dev/null || true
+      - run: printf '{"phpVersion":"8.2","plugins":["."],"config":{"AUTOMATIC_UPDATER_DISABLED":true}}\n' > .wp-env.override.json
+      - run: npx wp-env start
+        timeout-minutes: 5
+      - name: Activate plugin & tune Apache workers
+        run: |
+          npx wp-env run tests-cli -- wp plugin activate wp-slimstat
+          npx wp-env run tests-cli -- wp eval 'include_once WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php"; wp_slimstat_admin::init_environment();'
+          npx wp-env run tests-cli -- wp eval '
+            $o = get_option("slimstat_options");
+            $o["javascript_mode"] = "off"; $o["set_tracker_cookie"] = "on";
+            $o["gdpr_enabled"] = "off"; $o["anonymous_tracking"] = "off"; $o["enable_browscap"] = "on";
+            update_option("slimstat_options", $o);
+          '
+          web=$(docker ps --filter label=com.docker.compose.service=tests-wordpress --format '{{.ID}}')
+          cat > /tmp/slimstat-perf-workers.conf <<'APACHE'
+          <IfModule mpm_prefork_module>
+          StartServers 5
+          MinSpareServers 5
+          MaxSpareServers 10
+          ServerLimit 16
+          MaxRequestWorkers 16
+          MaxConnectionsPerChild 0
+          </IfModule>
+          APACHE
+          docker cp /tmp/slimstat-perf-workers.conf "$web":/etc/apache2/mods-available/mpm_prefork.conf
+          docker exec "$web" mkdir -p /var/www/html/wp-content/mu-plugins
+          docker cp tests/perf/lib/runtime-profile.php "$web":/var/www/html/wp-content/mu-plugins/slimstat-runtime-profile.php
+          docker exec "$web" apache2ctl -t
+          docker restart "$web"
+          curl --fail --silent --retry 10 --retry-all-errors --retry-delay 1 http://localhost:8889/ -o /dev/null
+      - name: Run k6 performance tests
+        env:
+          BASE_URL: http://localhost:8889
+          WP_USER: admin
+          WP_PASS: password
+        run: npm run test:perf
+      - name: Reconcile accepted and stored pageviews
+        if: always()
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/perf/lib/verify-delivery.php
+      - name: EXPLAIN gate — 100k-row full-table-scan check
+        if: always()
+        env:
+          EXPLAIN_ROW_THRESHOLD: "100000"
+        run: |
+          set -o pipefail
+          mkdir -p tests/perf/results
+          bash tests/perf/explain-gate.sh 2>&1 | tee tests/perf/results/explain.log
+      - name: Upload performance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: performance-evidence
+          path: tests/perf/results/
+          if-no-files-found: error
+      - if: always()
+        run: npx wp-env stop
+
+  report:
+    name: Report nightly failure
+    needs: [fresh, php-forward, compat-e2e, perf]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          title='Nightly verification failed'
+          body=$(printf 'The nightly verification run failed on `%s` at %s.\n\n%s\n\nFix it before the next release, and close this issue once a nightly passes.' "$BRANCH" "$SHA" "$RUN_URL")
+          number=$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --label bug --body "$body"
+          fi

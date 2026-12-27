@@ -50,6 +50,7 @@ nbproject
 .env.testing
 test-results/
 tests/e2e/.auth/
+tests/e2e/out/
 tests/e2e/playwright-report/
 tests/e2e/run-artifacts/
 # wp-env per-lane override emitted by CI (and local matrix runs); the committed

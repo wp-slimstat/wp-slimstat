@@ -17,6 +17,9 @@ class wp_slimstat_reports
         'inactive'  => [],
     ];
     public static $resource_titles = [];
+    private static $resource_titles_dirty = false;
+    private static $resource_titles_shutdown_registered = false;
+    private static $term_url_map = null;
     public static $last_pageview_dt = null; // empty_state()'s per-request cache; 0 = nothing ever tracked
 
     /**
@@ -1226,6 +1229,39 @@ class wp_slimstat_reports
      * true total for expanded result sets (e.g. get_recent_outbound
      * explodes ;;;-delimited rows).
      */
+    /**
+     * Derive the capped total count for SQL-paginated get_recent() results without
+     * running a second full-table COUNT(id) scan when the fetched page already
+     * determines min(true_total, limit_results).
+     */
+    public static function recent_total_count(array $all_results, array $_args = []): int
+    {
+        $settings_limit = intval(wp_slimstat::$settings['limit_results']);
+        $raw            = $_args['raw'] ?? null;
+
+        if (['wp_slimstat_db', 'get_recent'] === $raw) {
+            $start       = max(0, intval(wp_slimstat_db::$filters_normalized['misc']['start_from'] ?? 0));
+            $query_limit = max(1, intval(wp_slimstat_db::$filters_normalized['misc']['limit_results'] ?? $settings_limit));
+            $fetched     = count($all_results);
+
+            if ($fetched > 0 && $fetched < $query_limit) {
+                return min($start + $fetched, $settings_limit);
+            }
+            if ($fetched >= $query_limit && ($start + $fetched) >= $settings_limit) {
+                return $settings_limit;
+            }
+        }
+
+        $use_date_filters = $_args['use_date_filters'] ?? true;
+        $true_total       = wp_slimstat_db::count_records(
+            'id',
+            !empty($_args['where']) ? $_args['where'] : '',
+            $use_date_filters,
+            $_args['where_params'] ?? []
+        );
+        return min($true_total, $settings_limit);
+    }
+
     private static function get_report_total_count($_args, $all_results)
     {
         // Report-specific total override (e.g. expanded outbound links)
@@ -1235,15 +1271,7 @@ class wp_slimstat_reports
         }
 
         if (!empty($_args['type']) && $_args['type'] === 'recent') {
-            $use_date_filters = $_args['use_date_filters'] ?? true;
-            $true_total = wp_slimstat_db::count_records(
-                'id',
-                !empty($_args['where']) ? $_args['where'] : '',
-                $use_date_filters,
-                $_args['where_params'] ?? []
-            );
-            $limit = intval(wp_slimstat::$settings['limit_results']);
-            return min($true_total, $limit);
+            return self::recent_total_count($all_results, $_args);
         }
         return count($all_results);
     }
@@ -1346,6 +1374,7 @@ class wp_slimstat_reports
                 $_REQUEST = $request;
             }
         }
+        self::flush_resource_titles();
         wp_send_json_success($responses);
     }
 
@@ -1509,6 +1538,10 @@ class wp_slimstat_reports
             }
 
             $permalinks_enabled = get_option('permalink_structure');
+
+            if (in_array($_args['columns'], ['username', 'author'], true) && in_array('prime_users_by_login', get_class_methods(self::class), true)) {
+                self::prime_users_by_login(array_column($results, $_args['columns']));
+            }
 
             for ($i = 0; $i < $count_page_results; $i++) {
                 $row_details       = '';
@@ -1702,6 +1735,7 @@ class wp_slimstat_reports
                         break;
 
                     case 'username':
+                        $element_custom_value = false;
                         if (isset($results[$i]['username']) && '' !== $results[$i]['username']) {
                             $element_custom_value = get_user_by('login', $results[$i]['username']);
                             if ($element_custom_value) {
@@ -1721,11 +1755,8 @@ class wp_slimstat_reports
                             $element_value = "<a href=\"#\" class='slimstat-author-link'><img src='" . esc_url($image_url) . "' class=\"avatar avatar-16 photo\" alt=''>" . __('Guest', 'wp-slimstat') . '</a>';
                         }
 
-                        if ('on' == wp_slimstat::$settings['show_display_name']) {
-                            $element_custom_value = get_user_by('login', $results[$i]['username']);
-                            if (is_object($element_custom_value)) {
-                                $element_value = esc_html($element_custom_value->display_name);
-                            }
+                        if ('on' == wp_slimstat::$settings['show_display_name'] && is_object($element_custom_value)) {
+                            $element_value = esc_html($element_custom_value->display_name);
                         }
                         break;
                     case 'author': // Backward compatibility
@@ -1857,6 +1888,11 @@ class wp_slimstat_reports
             }
         }
 
+        $self_methods = get_class_methods(self::class);
+        if (in_array('is_batch_rendering', $self_methods, true) && !self::is_batch_rendering() && in_array('flush_resource_titles', $self_methods, true)) {
+            self::flush_resource_titles();
+        }
+
         if (defined('DOING_AJAX') && DOING_AJAX) {
             self::finish_ajax();
             return;
@@ -1869,6 +1905,10 @@ class wp_slimstat_reports
         // This function is too long, so it was moved to a separate file
         include(__DIR__ . '/right-now.php');
 
+        if (!self::$batch_rendering) {
+            self::flush_resource_titles();
+        }
+
         if (defined('DOING_AJAX') && DOING_AJAX) {
             self::finish_ajax();
             return;
@@ -1877,6 +1917,15 @@ class wp_slimstat_reports
 
     public static function show_chart($args)
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($args['is_widget'])) {
+            // Enqueue Chart.js + slimstat_chart_vars on the HTML shell without running
+            // the heavy chart aggregation synchronously; admin.js loads charts in the
+            // slimstat_load_reports AJAX batch and calls reinitializeSlimStatCharts().
+            \SlimStat\Modules\Chart::enqueueAssets([
+                'end' => wp_slimstat_db::$filters_normalized['utime']['end'] ?? null,
+            ]);
+            return;
+        }
         $chart = new \SlimStat\Modules\Chart();
         $chart->showChart($args);
         if (defined('DOING_AJAX') && DOING_AJAX) {
@@ -1887,6 +1936,9 @@ class wp_slimstat_reports
 
     public static function show_events($_args = [])
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($_args['is_widget'])) {
+            return;
+        }
         $all_results = call_user_func($_args['raw'], $_args);
 
         $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
@@ -2557,6 +2609,9 @@ class wp_slimstat_reports
 
     public static function show_group_by($_args = [])
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($_args['is_widget'])) {
+            return;
+        }
         $all_results = call_user_func($_args['raw'], $_args);
 
         $results = [];
@@ -2586,6 +2641,18 @@ class wp_slimstat_reports
         }
 
         echo wp_kses_post(wp_slimstat_db::$debug_message);
+
+        if ('username' === ($_args['column_group'] ?? '')) {
+            $group_logins = [];
+            foreach ($results as $a_result) {
+                if (!empty($a_result['column_group'])) {
+                    foreach (explode(';;;', $a_result['column_group']) as $login) {
+                        $group_logins[] = $login;
+                    }
+                }
+            }
+            self::prime_users_by_login($group_logins);
+        }
 
         foreach ($results as $a_result) {
             if (empty($a_result['counthits'])) {
@@ -2628,6 +2695,10 @@ class wp_slimstat_reports
         echo wp_kses_post(self::report_pagination($count_page_results, self::get_report_total_count($_args, $all_results)));
         if (! defined('DOING_AJAX') || ! DOING_AJAX) {
             echo '<div>';
+        }
+
+        if (!self::$batch_rendering) {
+            self::flush_resource_titles();
         }
 
         if (defined('DOING_AJAX') && DOING_AJAX) {
@@ -3163,6 +3234,83 @@ class wp_slimstat_reports
         return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
     }
 
+    /**
+     * Batch-prime WordPress's user and usermeta object caches for a list of logins
+     * so row renderers calling get_user_by('login', ...) avoid N+1 wp_users queries.
+     */
+    public static function prime_users_by_login(array $logins): void
+    {
+        if (!function_exists('get_users') || !function_exists('sanitize_user')) {
+            return;
+        }
+
+        $missing = [];
+        foreach ($logins as $login) {
+            if (!is_string($login) || '' === $login) {
+                continue;
+            }
+            $sanitized = sanitize_user($login, true);
+            if ('' === $sanitized || isset($missing[$sanitized])) {
+                continue;
+            }
+            if (function_exists('wp_cache_get') && false !== wp_cache_get($sanitized, 'userlogins')) {
+                continue;
+            }
+            $missing[$sanitized] = $login;
+        }
+
+        if ([] === $missing) {
+            return;
+        }
+
+        // Batch-fetch missing users and their metadata in two IN(...) queries instead of 2*N.
+        get_users([
+            'login__in'   => array_values($missing),
+            'fields'      => 'all_with_meta',
+            'count_total' => false,
+        ]);
+    }
+
+    /** Flush newly resolved resource titles once per widget/batch instead of once per row. */
+    public static function flush_resource_titles(): void
+    {
+        if (self::$resource_titles_dirty && is_array(self::$resource_titles)) {
+            self::$resource_titles_dirty = false;
+            set_transient('slimstat_resource_titles', self::$resource_titles, 1800);
+        }
+    }
+
+    /** Build a per-request map of relative term URLs to term names once on first non-post miss. */
+    private static function get_term_url_map(): array
+    {
+        if (null !== self::$term_url_map) {
+            return self::$term_url_map;
+        }
+
+        self::$term_url_map = [];
+        $home_url           = get_home_url();
+        $relative_home      = wp_parse_url($home_url, PHP_URL_PATH);
+        if (!$relative_home) {
+            $relative_home = '';
+        }
+
+        foreach (['category', 'tag'] as $taxonomy) {
+            $all_terms = get_terms(['taxonomy' => $taxonomy]);
+            if (is_wp_error($all_terms) || !is_array($all_terms)) {
+                continue;
+            }
+            foreach ($all_terms as $a_term) {
+                $term_link = get_term_link($a_term, $taxonomy);
+                if (!is_wp_error($term_link)) {
+                    $rel = str_replace($home_url, $relative_home, $term_link);
+                    self::$term_url_map[$rel][] = $a_term->name;
+                }
+            }
+        }
+
+        return self::$term_url_map;
+    }
+
     /** Attempts to convert a permalink into a post title. */
     public static function get_resource_title($_resource = '')
     {
@@ -3197,40 +3345,22 @@ class wp_slimstat_reports
             }
         } // Is this a category or tag permalink?
         else {
-            $term_names    = [];
-            $home_url      = get_home_url();
-            $relative_home = wp_parse_url($home_url, PHP_URL_PATH);
-
-            // PHP ^v8 compatibility
-            if (!$relative_home) {
-                $relative_home = '';
-            }
-
-            $all_terms = get_terms('category');
-            foreach ($all_terms as $a_term) {
-                $term_link = get_term_link($a_term, 'category');
-                if (!is_wp_error($term_link) && str_replace($home_url, $relative_home, $term_link) == $_resource) {
-                    $term_names[] = $a_term->name;
-                }
-            }
-
-            $all_terms = get_terms('tag');
-            foreach ($all_terms as $a_term) {
-                $term_link = get_term_link($a_term, 'tag');
-                if (!is_wp_error($term_link) && str_replace($home_url, $relative_home, $term_link) == $_resource) {
-                    $term_names[] = $a_term->name;
-                }
-            }
+            $term_map   = self::get_term_url_map();
+            $term_names = $term_map[$_resource] ?? [];
 
             if ([] !== $term_names) {
-                self::$resource_titles[$cache_index] = esc_html( implode(',', $term_names) );
+                self::$resource_titles[$cache_index] = esc_html(implode(',', $term_names));
             } else {
                 self::$resource_titles[$cache_index] = esc_html(self::$resource_titles[$cache_index]);
             }
         }
 
-        // Save new value in cache only if changed
-        set_transient('slimstat_resource_titles', self::$resource_titles, 1800);
+        // Defer transient write so row loops flush once instead of writing wp_options per row.
+        self::$resource_titles_dirty = true;
+        if (!self::$resource_titles_shutdown_registered && function_exists('add_action')) {
+            self::$resource_titles_shutdown_registered = true;
+            add_action('shutdown', [self::class, 'flush_resource_titles']);
+        }
         return self::$resource_titles[$cache_index];
     }
 
@@ -3266,6 +3396,9 @@ class wp_slimstat_reports
         // Is this an Ajax request?
         if (!empty($_POST['report_id'])) {
             check_ajax_referer('meta-box-order', 'security');
+            if (!empty($_POST['slimstat_force_refresh']) && class_exists('\SlimStat\Utils\Query')) {
+                \SlimStat\Utils\Query::bypassLiveCache(true);
+            }
             // Let's make sure the request is coming from an authorized source
             $report_id = sanitize_key(wp_unslash($_POST['report_id']));
         } elseif (!empty($_args['id'])) {

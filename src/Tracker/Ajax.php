@@ -411,10 +411,15 @@ class Ajax
                 // A signed update belongs to the original pageview, even after its
                 // cookie expires or the request identity changes. Consent merges
                 // use Processor above; only unassigned rows need a session here.
-                $existingVisit = (int) Query::select('visit_id')
+                // Fetching `fingerprint` on the same PRIMARY KEY lookup lets JS
+                // heartbeat updates skip the redundant secondary-index isNewVisitor()
+                // probe when the row already stores this exact fingerprint.
+                $existingRow = Query::select('visit_id, fingerprint')
                     ->from($GLOBALS['wpdb']->prefix . 'slim_stats')
                     ->where('id', '=', $stat['id'])
-                    ->getVar();
+                    ->getRow();
+                $existingVisit = is_object($existingRow) ? (int) ($existingRow->visit_id ?? 0) : 0;
+                $existingFingerprint = is_object($existingRow) ? (string) ($existingRow->fingerprint ?? '') : '';
                 if ($existingVisit > 0) {
                     $stat['visit_id'] = $existingVisit;
                     \wp_slimstat::set_stat($stat);
@@ -432,7 +437,8 @@ class Ajax
                     $stat['dt_out'] = \wp_slimstat::date_i18n('U');
                 }
 
-                if (!empty($stat['fingerprint']) && Utils::isNewVisitor($stat['fingerprint'])) {
+                $sameFingerprintOnRow = '' !== $existingFingerprint && $existingFingerprint === (string) ($stat['fingerprint'] ?? '');
+                if (!$sameFingerprintOnRow && !empty($stat['fingerprint']) && Utils::isNewVisitor($stat['fingerprint'])) {
                     $stat['notes'] = ['new:yes'];
                 }
 

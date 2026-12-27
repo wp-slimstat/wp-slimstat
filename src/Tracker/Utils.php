@@ -188,6 +188,16 @@ class Utils
 	 */
 	public static function clearErrorDetail(): void
 	{
+		// slimstat_tracker_error_detail is always autoloaded when written (DIAGNOSTIC_AUTOLOAD).
+		// When absent from WordPress's in-memory alloptions cache on a healthy site, skip
+		// get_option() to avoid a live wp_options SELECT on every successful pageview hit.
+		if (isset($GLOBALS['wp_object_cache']) && is_object($GLOBALS['wp_object_cache']) && function_exists('wp_cache_get')) {
+			$alloptions = \wp_cache_get('alloptions', 'options');
+			if (is_array($alloptions) && !empty($alloptions) && !array_key_exists('slimstat_tracker_error_detail', $alloptions)) {
+				return;
+			}
+		}
+
 		if ('' !== (string) \get_option('slimstat_tracker_error_detail', '')) {
 			\wp_slimstat::update_option('slimstat_tracker_error_detail', '', self::DIAGNOSTIC_AUTOLOAD);
 		}
@@ -567,33 +577,36 @@ class Utils
 
 	public static function getSearchTerms($url = '')
 	{
-		if (empty($url)) {
+		if (empty($url) || !is_string($url) || false === strpos($url, '?')) {
+			return '';
+		}
+
+		$parsed_url = wp_parse_url($url);
+		if (empty($parsed_url) || empty($parsed_url['host']) || empty($parsed_url['query'])) {
+			return '';
+		}
+
+		static $search_engines = null;
+		if (null === $search_engines) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file, WP_Filesystem not needed
+			$raw            = @file_get_contents(SLIMSTAT_ANALYTICS_DIR . 'admin/assets/data/matomo-searchengine.json');
+			$decoded        = is_string($raw) ? json_decode($raw, true) : null;
+			$search_engines = is_array($decoded) ? $decoded : [];
+		}
+
+		if (empty($search_engines)) {
 			return '';
 		}
 
 		$searchterms = '';
-
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local plugin file, WP_Filesystem not needed
-		$search_engines = file_get_contents(SLIMSTAT_ANALYTICS_DIR . 'admin/assets/data/matomo-searchengine.json');
-		$search_engines = json_decode($search_engines, true);
-
-		$parsed_url = wp_parse_url($url ?: '');
-		if (empty($search_engines) || empty($parsed_url) || empty($parsed_url['host'])) {
-			return '';
-		}
-
-		$sek = \wp_slimstat::get_lossy_url($parsed_url['host']);
+		$sek         = \wp_slimstat::get_lossy_url($parsed_url['host']);
 		if (!empty($search_engines[$sek])) {
-			if (empty($search_engines[$sek]['params'])) {
-				$search_engines[$sek]['params'] = ['q'];
-			}
+			$params = !empty($search_engines[$sek]['params']) ? $search_engines[$sek]['params'] : ['q'];
 
-			foreach ($search_engines[$sek]['params'] as $param) {
-				if (!empty($parsed_url['query'])) {
-					$searchterms = self::getParamFromQueryString($parsed_url['query'], $param);
-					if (!empty($searchterms)) {
-						break;
-					}
+			foreach ($params as $param) {
+				$searchterms = self::getParamFromQueryString($parsed_url['query'], $param);
+				if (!empty($searchterms)) {
+					break;
 				}
 			}
 
@@ -611,7 +624,7 @@ class Utils
 					$searchterms = $new_searchterms;
 				}
 			}
-		} elseif (!empty($parsed_url['query'])) {
+		} else {
 			foreach (['ask', 'k', 'q', 'qs', 'qt', 'query', 's', 'string'] as $param) {
 				$searchterms = self::getParamFromQueryString($parsed_url['query'], $param);
 				if (!empty($searchterms)) {

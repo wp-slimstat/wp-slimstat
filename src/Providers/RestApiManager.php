@@ -24,16 +24,23 @@ class RestApiManager
     /** @var array */
     private static $controllers = [];
 
+    /** @var bool */
+    private static $controllersLoaded = false;
+
     /**
      * Runs the service.
      *
      * Hooks into the `rest_api_init` action to register the tracking route.
+     * Controllers are instantiated lazily on `rest_api_init` so non-REST
+     * requests (front-end HTML, admin-ajax, wp-admin, cron) do not autoload
+     * and construct eight controller classes unnecessarily.
      *
      * @since 5.4.0
      */
     public static function run(): void
     {
-        self::load_controllers();
+        self::$controllers       = [];
+        self::$controllersLoaded = false;
         add_action('rest_api_init', [self::class, 'register_routes']);
         add_action('init', [self::class, 'rewriteRuleRequest']);
         add_action('parse_request', [self::class, 'handleAdblockTracking']);
@@ -86,7 +93,8 @@ class RestApiManager
             }
         }
 
-        self::$controllers = $validated;
+        self::$controllers       = $validated;
+        self::$controllersLoaded = true;
     }
 
     /**
@@ -96,6 +104,9 @@ class RestApiManager
      */
     public static function register_routes(): void
     {
+        if (!self::$controllersLoaded) {
+            self::load_controllers();
+        }
         foreach (self::$controllers as $controller) {
             try {
                 $controller->register_routes();

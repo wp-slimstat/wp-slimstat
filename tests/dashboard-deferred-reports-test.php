@@ -57,6 +57,18 @@ $GLOBALS['allowed'] = false;
 $GLOBALS['queries'] = 0;
 wp_slimstat_reports::callback_wrapper([]);
 check($GLOBALS['queries'] === 0, 'unauthorized report executed');
+$reports_source = file_get_contents(__DIR__ . '/../admin/view/wp-slimstat-reports.php');
+$show_chart_body  = slimstat_function_body($reports_source, 'show_chart');
+$show_events_body = slimstat_function_body($reports_source, 'show_events');
+check(
+    false !== strpos($show_chart_body, "async_load") && false !== strpos($show_chart_body, 'Chart::enqueueAssets'),
+    'show_chart() must defer chart SQL when async_load is on while still enqueuing Chart assets'
+);
+$show_group_by_body = slimstat_function_body($reports_source, 'show_group_by');
+check(
+    false !== strpos($show_events_body, "async_load") && false !== strpos($show_group_by_body, "async_load"),
+    'show_events() and show_group_by() must defer SQL when async_load is on'
+);
 echo "Dashboard deferral, saved settings, AJAX dispatch and authorization passed.\n";
 
 // #418: Dashboard is a widget context, not a registered admin.php page.

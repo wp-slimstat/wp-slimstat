@@ -1278,7 +1278,9 @@ class wp_slimstat_db
 
         $merging         = NetworkMerge::isMerging();
         $table           = $GLOBALS['wpdb']->prefix . 'slim_stats';
-        $distinct_column = ('id' !== $_column) ? 'DISTINCT ' . esc_sql($_column) : esc_sql($_column);
+        // GROUP BY already guarantees distinct values of $_column; omitting
+        // redundant SELECT DISTINCT avoids an extra deduplication pass in MySQL.
+        $distinct_column = esc_sql($_column);
 
         $query = Query::select("COUNT(*) as counthits")
             ->from("(
@@ -1343,7 +1345,77 @@ class wp_slimstat_db
             $_args['group_by'] = 'id';
         }
 
-        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $table   = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $merging = NetworkMerge::isMerging();
+        $limit   = max(1, intval(self::$filters_normalized['misc']['limit_results']));
+
+        $group_col  = (string) $_args['group_by'];
+        $member_col = (string) $_args['column_group'];
+
+        // Single-query top-N LEFT JOIN fast path for sparse member columns (username):
+        // rank the top N groups by COUNT(*) in derived table `p1`, then LEFT JOIN `p2`
+        // (which only aggregates rows where username IS NOT NULL, ~3% of traffic) ON
+        // `p2.<col> = p1.<col>`. Joining in SQL preserves the column's exact database
+        // collation (e.g. accent/case equivalence `/café/` == `/cafe/`) while avoiding a
+        // full-table GROUP_CONCAT temp table across thousands of tail groups.
+        if (
+            !$merging
+            && 'username' === $member_col
+            && isset(self::$all_columns_names[$group_col])
+            && preg_match('/\A[a-zA-Z_][a-zA-Z0-9_]*\z/', $group_col)
+        ) {
+            $where_parts = [];
+            if (!empty(self::$filters_normalized['utime']['start']) && !empty(self::$filters_normalized['utime']['end'])) {
+                $start         = intval(self::$filters_normalized['utime']['start']);
+                $end           = intval(self::$filters_normalized['utime']['end']);
+                $where_parts[] = sprintf('dt BETWEEN %d AND %d', $start, $end);
+                $id_range_sql  = self::stats_id_range_sql('');
+                if ('' !== $id_range_sql) {
+                    $where_parts[] = $id_range_sql;
+                }
+            }
+            if (!empty(self::$filters_normalized['columns'])) {
+                $filter_where = (string) self::_get_sql_where(self::$filters_normalized['columns']);
+                if ('' !== $filter_where) {
+                    $where_parts[] = $filter_where;
+                }
+            }
+            $where_parts[] = "{$group_col} IS NOT NULL";
+
+            $p1_where = implode(' AND ', $where_parts);
+            $p2_where = $p1_where . " AND {$member_col} IS NOT NULL";
+
+            $p1_sql = sprintf(
+                'SELECT %1$s, COUNT(*) AS counthits FROM %2$s WHERE %3$s GROUP BY %1$s ORDER BY counthits DESC, %1$s ASC LIMIT %4$d',
+                $group_col,
+                $table,
+                $p1_where,
+                $limit
+            );
+            $p2_sql = sprintf(
+                "SELECT %1\$s, GROUP_CONCAT( DISTINCT %2\$s SEPARATOR ';;;' ) AS column_group FROM %3\$s WHERE %4\$s GROUP BY %1\$s",
+                $group_col,
+                $member_col,
+                $table,
+                $p2_where
+            );
+
+            $joined = Query::select([
+                "p1.{$group_col} AS {$group_col}",
+                'p1.counthits AS counthits',
+                'p2.column_group AS column_group',
+            ])
+                ->from("({$p1_sql}) AS p1")
+                ->join("({$p2_sql}) AS p2", "p2.{$group_col}", "p1.{$group_col}", 'LEFT')
+                ->orderBy("p1.counthits DESC, p1.{$group_col} ASC");
+            self::maybe_enable_query_cache($joined);
+
+            $rows = $joined->getAll();
+            if (!$joined->failed()) {
+                return $rows;
+            }
+        }
+
         $query = Query::select([
             $_args['group_by'],
             'COUNT(*) AS counthits',
@@ -1373,7 +1445,6 @@ class wp_slimstat_db
         // (blog_id, group) exists in exactly ONE arm, so the outer aggregates are
         // pass-throughs: SUM(counthits) is that arm's count, MAX(column_group) is that
         // arm's list, and no cross-blog mixing exists to get wrong.
-        $merging   = NetworkMerge::isMerging();
         $group_key = $merging ? NetworkMerge::groupKeyFor($_args['group_by']) : $_args['group_by'];
         $query->groupBy($group_key);
 
@@ -1387,12 +1458,11 @@ class wp_slimstat_db
         // inside every union arm, so each blog would contribute only its own top N and a
         // group ranked N+1 on one subsite loses that subsite's rows entirely. The bound
         // is re-applied OUTSIDE the union instead, by getAll's merge branch.
-        $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
         if (!$merging) {
             $query->limit($limit);
         }
 
-        $query->allowCaching(true);
+        self::maybe_enable_query_cache($query);
 
         $rows = $query->getAll(
             NetworkMerge::SUM,
@@ -1442,10 +1512,10 @@ class wp_slimstat_db
         $where = self::get_combined_where('visit_id > 0');
         $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
-        $subQuery = sprintf('SELECT count(*) counthits, visit_id FROM %s WHERE %s GROUP BY visit_id', $table, $where);
-        $from     = sprintf('(%s) AS ts1', $subQuery);
-
         if (NetworkMerge::isMerging()) {
+            $subQuery = sprintf('SELECT count(*) counthits, visit_id FROM %s WHERE %s GROUP BY visit_id', $table, $where);
+            $from     = sprintf('(%s) AS ts1', $subQuery);
+
             // M4, forced: SUM/SUM at the TRUE outer level, divided once, here. An outer
             // AVG over unioned per-blog rows weights a two-visit blog the same as a
             // three-visit one — the mean of means, 5.8333 on the golden fixture where
@@ -1474,7 +1544,17 @@ class wp_slimstat_db
             ]];
         }
 
-        $query = Query::select('AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits')
+        // Compute human single-page visits alongside avg/max in the same GROUP BY visit_id
+        // pass so get_visitors_summary() avoids a second full scan of slim_stats.
+        // `CASE WHEN browser_type <> 1` mirrors `WHERE browser_type <> 1` (NULL evaluates falsy).
+        $subQuery = sprintf(
+            'SELECT count(*) counthits, SUM(CASE WHEN browser_type <> 1 THEN 1 ELSE 0 END) AS humanhits, visit_id FROM %s WHERE %s GROUP BY visit_id',
+            $table,
+            $where
+        );
+        $from = sprintf('(%s) AS ts1', $subQuery);
+
+        $query = Query::select('AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits, COALESCE(SUM(CASE WHEN ts1.humanhits = 1 THEN 1 ELSE 0 END), 0) AS single_page_visits')
             ->from($from);
 
         self::maybe_enable_query_cache($query);
@@ -1500,15 +1580,20 @@ class wp_slimstat_db
         wp_slimstat::toggle_date_i18n_filters(false);
         try {
 
-        // Ensure pageviews is initialized for Dashboard widgets
-        if (0 === self::$pageviews) {
-            self::$pageviews = wp_slimstat_db::count_records();
-        }
-
-        $counts = self::summary_counts([
+        // When pageviews is 0 (either uninitialized on Dashboard widgets or an empty range),
+        // fold COUNT(id) into summary_counts() instead of running a separate scan.
+        $summary_spec = [
             'searches' => ['id', 'searchterms IS NOT NULL'],
-            'ips' => ['ip'],
-        ]);
+            'ips'      => ['ip'],
+        ];
+        $need_pageviews = (0 === self::$pageviews);
+        if ($need_pageviews) {
+            $summary_spec['pageviews'] = ['id'];
+        }
+        $counts = self::summary_counts($summary_spec);
+        if ($need_pageviews) {
+            self::$pageviews = $counts['pageviews'];
+        }
 
         $results[0]['metric']  = __('Pageviews', 'wp-slimstat');
         $results[0]['value']   = number_format_i18n(self::$pageviews, 0);
@@ -1529,15 +1614,60 @@ class wp_slimstat_db
         $results[4]['value']   = number_format_i18n($counts['ips']);
         $results[4]['tooltip'] = __('Used to differentiate between multiple requests to download a file from one internet address (IP) and requests originating from many distinct addresses.', 'wp-slimstat');
 
+        $last_30m_cutoff = wp_slimstat::now() - 1800;
+        $today_start     = (int) wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')));
+        $yesterday_start = (int) wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
+        $yesterday_end   = (int) wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
+
+        $recent_counts = null;
+        if (!NetworkMerge::isMerging()) {
+            // Collapse last 30m, today and yesterday into one bounded indexed range scan
+            // over the last ~48h; never cached so live counters stay fresh.
+            $floor = min($yesterday_start, $last_30m_cutoff);
+            $recent_query = Query::select(sprintf(
+                'COUNT(CASE WHEN dt > %d THEN id END) AS last_30m, COUNT(CASE WHEN dt > %d THEN id END) AS today, COUNT(CASE WHEN dt BETWEEN %d AND %d THEN id END) AS yesterday',
+                $last_30m_cutoff,
+                $today_start,
+                $yesterday_start,
+                $yesterday_end
+            ))
+                ->from($GLOBALS['wpdb']->prefix . 'slim_stats')
+                ->whereRaw(sprintf('dt >= %d', $floor));
+
+            if (!empty(self::$filters_normalized['columns'])) {
+                $where_clause = self::_get_sql_where(self::$filters_normalized['columns']);
+                if (!empty($where_clause)) {
+                    $recent_query->whereRaw($where_clause);
+                }
+            }
+
+            $recent_row = (array) $recent_query->getRow();
+            if (array_key_exists('last_30m', $recent_row) && array_key_exists('today', $recent_row) && array_key_exists('yesterday', $recent_row)) {
+                $recent_counts = [
+                    'last_30m'  => (int) $recent_row['last_30m'],
+                    'today'     => (int) $recent_row['today'],
+                    'yesterday' => (int) $recent_row['yesterday'],
+                ];
+            }
+        }
+
+        if (null === $recent_counts) {
+            $recent_counts = [
+                'last_30m'  => wp_slimstat_db::count_records('id', 'dt > ' . $last_30m_cutoff, false),
+                'today'     => wp_slimstat_db::count_records('id', 'dt > ' . $today_start, false),
+                'yesterday' => wp_slimstat_db::count_records('id', 'dt BETWEEN ' . $yesterday_start . ' AND ' . $yesterday_end, false),
+            ];
+        }
+
         $results[5]['metric'] = __('Pageviews, last 30 minutes', 'wp-slimstat');
         $results[5]['tooltip'] = __('Pageviews in the last 30 minutes. Visitors online counts people, not pageviews.', 'wp-slimstat');
-        $results[5]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::now() - 1800), false));
+        $results[5]['value']  = number_format_i18n($recent_counts['last_30m']);
 
         $results[6]['metric'] = __('Today', 'wp-slimstat');
-        $results[6]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt > ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')))), false));
+        $results[6]['value']  = number_format_i18n($recent_counts['today']);
 
         $results[7]['metric'] = __('Yesterday', 'wp-slimstat');
-        $results[7]['value']  = number_format_i18n(wp_slimstat_db::count_records('id', 'dt BETWEEN ' . (wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))) . ' AND ' . (wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')))), false));
+        $results[7]['value']  = number_format_i18n($recent_counts['yesterday']);
 
         } finally {
             wp_slimstat::toggle_date_i18n_filters(true);
@@ -1649,13 +1779,49 @@ class wp_slimstat_db
         return $query->getAll();
     }
 
+    /**
+     * Lossless slim_stats primary-key bound for direct SQL paths (events, goals, funnels)
+     * that bypass the Query builder. Returns empty string on small/scattered/network queries.
+     */
+    private static function stats_id_range_sql(string $alias = 't1', string $extra_alias = ''): string
+    {
+        if (!class_exists(Query::class) || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())) {
+            return '';
+        }
+
+        $start = intval(self::$filters_normalized['utime']['start'] ?? 0);
+        $end   = intval(self::$filters_normalized['utime']['end'] ?? 0);
+        $today = intdiv((int) wp_slimstat::now(), 86400) * 86400;
+        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $range = Query::resolveStatsIdRange(wp_slimstat::$wpdb, $table, $start, $end, $today);
+        if (null === $range) {
+            return '';
+        }
+
+        $parts = [];
+        foreach ('' !== $extra_alias ? [$alias, $extra_alias] : [$alias] as $colAlias) {
+            $prefix  = '' !== $colAlias ? $colAlias . '.' : '';
+            $parts[] = null === $range['max_id']
+                ? sprintf('%sid >= %d', $prefix, $range['min_id'])
+                : sprintf('%sid BETWEEN %d AND %d', $prefix, $range['min_id'], $range['max_id']);
+        }
+
+        return implode(' AND ', $parts);
+    }
+
     public static function get_recent_events()
     {
+        $where   = wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1');
+        $idBound = self::stats_id_range_sql('t1', 'te');
+        if ('' !== $idBound) {
+            $where = sprintf('(%s) AND %s', $where, $idBound);
+        }
+
         return self::get_results(
             "
 			SELECT te.*, t1.ip, t1.resource
 			FROM {$GLOBALS[ 'wpdb' ]->prefix}slim_events te INNER JOIN {$GLOBALS[ 'wpdb' ]->prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1') . '
+			WHERE " . $where . '
 			ORDER BY te.dt DESC',
             'te.*, t1.resource',
             'dt DESC'
@@ -1816,7 +1982,12 @@ class wp_slimstat_db
             $query->limit($limit);
         }
 
-        $query->allowCaching(true);
+        // Only enable query caching for date-scoped reports; online widgets
+        // (use_date_filters=false) embed a moving 5-minute cutoff in WHERE and
+        // would otherwise write an unreadable transient to wp_options every second.
+        if ($_use_date_filters) {
+            self::maybe_enable_query_cache($query);
+        }
 
         // D22 — the NUMERATOR, scoped in the same change as its denominator and by the same
         // rule. `counthits` here is COUNT(*), which is additive over blogs, so SUM at the outer
@@ -1999,6 +2170,45 @@ class wp_slimstat_db
         return $sorted_outbound_resources;
     }
 
+    /**
+     * Compute unique landing pages and bouncing pages in one GROUP BY resource pass
+     * so summary_counts() avoids a second COUNT(DISTINCT VARCHAR(2048)) alongside referer.
+     *
+     * @return array{resources:int,bouncing_pages:int}|null
+     */
+    protected static function traffic_resource_counts(): ?array
+    {
+        if (
+            !class_exists(Query::class, false)
+            || !class_exists(NetworkMerge::class, false)
+            || NetworkMerge::isMerging()
+            || empty($GLOBALS['wpdb']->prefix)
+        ) {
+            return null;
+        }
+
+        $table    = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $where    = self::get_combined_where('', 'resource');
+        $subQuery = sprintf(
+            "SELECT resource, SUM(CASE WHEN resource IS NOT NULL AND visit_id > 0 AND content_type <> '404' THEN 1 ELSE 0 END) AS visit_hits FROM %s WHERE %s GROUP BY resource",
+            $table,
+            $where
+        );
+        $query = Query::select('COUNT(ts1.resource) AS resources, COALESCE(SUM(CASE WHEN ts1.visit_hits = 1 THEN 1 ELSE 0 END), 0) AS bouncing_pages')
+            ->from("({$subQuery}) AS ts1");
+
+        self::maybe_enable_query_cache($query);
+        $row = (array) $query->getRow();
+        if (array_key_exists('resources', $row) && array_key_exists('bouncing_pages', $row)) {
+            return [
+                'resources'      => (int) $row['resources'],
+                'bouncing_pages' => (int) $row['bouncing_pages'],
+            ];
+        }
+
+        return null;
+    }
+
     public static function get_traffic_sources_summary()
     {
         $results           = [];
@@ -2014,13 +2224,21 @@ class wp_slimstat_db
             $direct_where = "(traffic_channel = 'direct' OR (traffic_channel IS NULL AND {$direct_where}))";
         }
 
-        $counts = self::summary_counts([
-            'human' => ['id', 'visit_id > 0 AND browser_type <> 1'],
+        $resource_counts = in_array('traffic_resource_counts', get_class_methods(self::class), true)
+            ? self::traffic_resource_counts()
+            : null;
+        $summary_spec    = [
+            'human'     => ['id', 'visit_id > 0 AND browser_type <> 1'],
             'referrers' => ['referer', 'referer NOT LIKE %s', ['%' . $GLOBALS['wpdb']->esc_like($server_name) . '%']],
-            'direct' => ['id', $direct_where],
-            'searches' => ['id', $serp_where, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%']],
-            'resources' => ['resource'],
-        ]);
+            'direct'    => ['id', $direct_where],
+            'searches'  => ['id', $serp_where, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%']],
+        ];
+        if (null === $resource_counts) {
+            $summary_spec['resources'] = ['resource'];
+        }
+        $counts           = self::summary_counts($summary_spec);
+        $unique_pages     = null !== $resource_counts ? $resource_counts['resources'] : $counts['resources'];
+        $bouncing_pages   = null !== $resource_counts ? $resource_counts['bouncing_pages'] : wp_slimstat_db::count_bouncing_pages();
         $total_human_hits = $counts['human'];
         // round(), not sprintf('%01.2f') — sprintf rounds ties-to-EVEN, so 100 * 1 / 32
         // (exactly 3.125) printed 3.12 where every other percentage in the product gives
@@ -2049,11 +2267,11 @@ class wp_slimstat_db
         $results[3]['tooltip'] = __('Visitors who clicked on a link to your website listed on a search engine result page (SERP). This metric only counts visits coming from <strong>external</strong> search pages.', 'wp-slimstat');
 
         $results[4]['metric']  = __('Unique Landing Pages', 'wp-slimstat');
-        $results[4]['value']   = number_format_i18n($counts['resources']);
+        $results[4]['value']   = number_format_i18n($unique_pages);
         $results[4]['tooltip'] = __("A landing page is the first page on your website that a visitors opens, also known as <em>entrance page</em>. For example, if they search for 'Brooklyn Office Space,' and they land on a page on your website, this page gets counted (for that visit) as a landing page.", 'wp-slimstat');
 
         $results[5]['metric']  = __('Bounce Pages', 'wp-slimstat');
-        $results[5]['value']   = number_format_i18n(wp_slimstat_db::count_bouncing_pages());
+        $results[5]['value']   = number_format_i18n($bouncing_pages);
         $results[5]['tooltip'] = __('Number of single-page visits tracked over the selected period of time.', 'wp-slimstat');
 
         $results[6]['metric']  = __('New Visitors Rate', 'wp-slimstat');
@@ -2069,57 +2287,74 @@ class wp_slimstat_db
 
     public static function get_visits_duration()
     {
-        $total_human_visits = wp_slimstat_db::count_records('visit_id', 'visit_id > 0 AND browser_type <> 1');
-        $results            = [];
+        $buckets = [
+            ['label' => __('0 - 30 seconds', 'wp-slimstat'), 'weight' => 30, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30'],
+            ['label' => __('31 - 60 seconds', 'wp-slimstat'), 'weight' => 60, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60'],
+            ['label' => __('1 - 3 minutes', 'wp-slimstat'), 'weight' => 180, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180'],
+            ['label' => __('3 - 5 minutes', 'wp-slimstat'), 'weight' => 300, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300'],
+            ['label' => __('5 - 7 minutes', 'wp-slimstat'), 'weight' => 420, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420'],
+            ['label' => __('7 - 10 minutes', 'wp-slimstat'), 'weight' => 600, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600'],
+            ['label' => __('More than 10 minutes', 'wp-slimstat'), 'weight' => 900, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600'],
+        ];
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', '	GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30');
-        $average_time              = 30 * $count_results;
-        $results[0]['metric']      = __('0 - 30 seconds', 'wp-slimstat');
-        $results[0]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[0]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[0]['counthits']   = $count_results;
+        $total_human_visits = null;
+        $bucket_counts      = null;
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60');
-        $average_time             += 60 * $count_results;
-        $results[1]['metric']      = __('31 - 60 seconds', 'wp-slimstat');
-        $results[1]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[1]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[1]['counthits']   = $count_results;
+        if (!NetworkMerge::isMerging()) {
+            // Single-pass GROUP BY visit_id replacing 8 separate full-range scans
+            // (1 total + 7 bucket HAVING queries) with identical bucket math.
+            $where = self::get_combined_where('visit_id > 0 AND browser_type <> 1', 'visit_id');
+            $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+            $subQuery = sprintf(
+                'SELECT GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) AS dur FROM %s WHERE %s GROUP BY visit_id',
+                $table,
+                $where
+            );
+            $query = Query::select(
+                'COUNT(*) AS total_visits,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur >= 0 AND ts1.dur <= 30 THEN 1 ELSE 0 END), 0) AS b0,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 30 AND ts1.dur <= 60 THEN 1 ELSE 0 END), 0) AS b1,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 60 AND ts1.dur <= 180 THEN 1 ELSE 0 END), 0) AS b2,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 180 AND ts1.dur <= 300 THEN 1 ELSE 0 END), 0) AS b3,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 300 AND ts1.dur <= 420 THEN 1 ELSE 0 END), 0) AS b4,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 420 AND ts1.dur <= 600 THEN 1 ELSE 0 END), 0) AS b5,'
+                . ' COALESCE(SUM(CASE WHEN ts1.dur > 600 THEN 1 ELSE 0 END), 0) AS b6'
+            )->from("({$subQuery}) AS ts1");
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180');
-        $average_time             += 180 * $count_results;
-        $results[2]['metric']      = __('1 - 3 minutes', 'wp-slimstat');
-        $results[2]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[2]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[2]['counthits']   = $count_results;
+            self::maybe_enable_query_cache($query);
+            $row = (array) $query->getRow();
+            if (array_key_exists('total_visits', $row) && array_key_exists('b6', $row)) {
+                $total_human_visits = (int) $row['total_visits'];
+                $bucket_counts      = [
+                    (int) $row['b0'],
+                    (int) $row['b1'],
+                    (int) $row['b2'],
+                    (int) $row['b3'],
+                    (int) $row['b4'],
+                    (int) $row['b5'],
+                    (int) $row['b6'],
+                ];
+            }
+        }
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300');
-        $average_time             += 300 * $count_results;
-        $results[3]['metric']      = __('3 - 5 minutes', 'wp-slimstat');
-        $results[3]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[3]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[3]['counthits']   = $count_results;
+        if (null === $total_human_visits || null === $bucket_counts) {
+            $total_human_visits = wp_slimstat_db::count_records('visit_id', 'visit_id > 0 AND browser_type <> 1');
+            $bucket_counts      = [];
+            foreach ($buckets as $idx => $spec) {
+                $bucket_counts[$idx] = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', $spec['having']);
+            }
+        }
 
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420');
-        $average_time             += 420 * $count_results;
-        $results[4]['metric']      = __('5 - 7 minutes', 'wp-slimstat');
-        $results[4]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[4]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[4]['counthits']   = $count_results;
-
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600');
-        $average_time             += 600 * $count_results;
-        $results[5]['metric']      = __('7 - 10 minutes', 'wp-slimstat');
-        $results[5]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[5]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[5]['counthits']   = $count_results;
-
-        $count_results             = wp_slimstat_db::count_records_having('visit_id', 'visit_id > 0 AND browser_type <> 1', 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600');
-        $average_time             += 900 * $count_results;
-        $results[6]['metric']      = __('More than 10 minutes', 'wp-slimstat');
-        $results[6]['value']       = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
-        $results[6]['details']     = __('Visits', 'wp-slimstat') . (': ' . $count_results);
-        $results[6]['counthits']   = $count_results;
+        $results      = [];
+        $average_time = 0;
+        foreach ($buckets as $idx => $spec) {
+            $count_results           = $bucket_counts[$idx];
+            $average_time           += $spec['weight'] * $count_results;
+            $results[$idx]['metric']    = $spec['label'];
+            $results[$idx]['value']     = ($total_human_visits > 0) ? number_format_i18n((100 * $count_results / $total_human_visits), 2) . '%' : null;
+            $results[$idx]['details']   = __('Visits', 'wp-slimstat') . (': ' . $count_results);
+            $results[$idx]['counthits'] = $count_results;
+        }
 
         // Sort time buckets by most hits first
         usort($results, static function ($a, $b) {
@@ -2155,15 +2390,17 @@ class wp_slimstat_db
             'known' => ['username'],
             'bots' => ['id', 'browser_type = 1'],
         ]);
-        $total_visits       = $counts['total'];
-        $single_page_visits = wp_slimstat_db::count_records_having('visit_id', 'browser_type <> 1', 'COUNT(id) = 1');
-
-        $bounce_rate       = ($total_visits > 0) ? (100 * $single_page_visits / $total_visits) : 0;
+        $total_visits      = $counts['total'];
         $metrics_per_visit = wp_slimstat_db::get_max_and_average_pages_per_visit();
         // No matching visits means an unavailable average, distinct from a measured zero.
         if (empty($metrics_per_visit[0])) {
             $metrics_per_visit[0] = ['avghits' => null, 'maxhits' => 0];
         }
+        $single_page_visits = array_key_exists('single_page_visits', $metrics_per_visit[0])
+            ? (int) $metrics_per_visit[0]['single_page_visits']
+            : wp_slimstat_db::count_records_having('visit_id', 'browser_type <> 1', 'COUNT(id) = 1');
+
+        $bounce_rate       = ($total_visits > 0) ? (100 * $single_page_visits / $total_visits) : 0;
 
         if (intval($bounce_rate) > 99) {
             $bounce_rate = '100';
@@ -2209,39 +2446,45 @@ class wp_slimstat_db
             $comments_table = $GLOBALS['wpdb']->comments;
             $slim_stats_table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
-            // The six post/comment metrics query CORE tables (wp_posts, wp_comments), so
-            // they run on the LOCAL connection — not the analytics one the constructor
-            // binds. Under the custom-DB add-on the analytics handle is a different
-            // database with no wp_posts, and every one of these read zero or errored
-            // silently (F6/C44). Only the latency metric below queries slim_stats.
+            // Collapse the five wp_posts counts into one pass on the LOCAL connection.
+            // Under the custom-DB add-on the analytics handle is a different database with
+            // no wp_posts, so core counts always use ->local(). Only latency queries slim_stats.
+            $post_counts = (array) Query::select(
+                "COALESCE(SUM(CASE WHEN post_type != 'revision' AND post_status != 'auto-draft' THEN 1 ELSE 0 END), 0) AS items,"
+                . " COALESCE(SUM(CASE WHEN post_type = 'post' THEN 1 ELSE 0 END), 0) AS posts,"
+                . " COALESCE(SUM(CASE WHEN post_type = 'page' THEN 1 ELSE 0 END), 0) AS pages,"
+                . " COALESCE(SUM(CASE WHEN post_type = 'attachment' THEN 1 ELSE 0 END), 0) AS attachments,"
+                . " COALESCE(SUM(CASE WHEN post_type = 'revision' THEN 1 ELSE 0 END), 0) AS revisions"
+            )->local()->from($posts_table)->getRow();
+
+            $posts_total    = (int) ($post_counts['posts'] ?? 0);
+            $comments_total = (int) Query::select('COUNT(*)')->local()->from($comments_table)->getVar();
+
             $results[0]['metric']  = __('Content Items', 'wp-slimstat');
-            $results[0]['value']   = number_format_i18n(Query::select('COUNT(*)')->local()->from($posts_table)->where('post_type', '!=', 'revision')->where('post_status', '!=', 'auto-draft')->getVar());
+            $results[0]['value']   = number_format_i18n((int) ($post_counts['items'] ?? 0));
             $results[0]['tooltip'] = __('This value includes not only posts and pages, but any custom post type, regardless of their status.', 'wp-slimstat');
 
             $results[1]['metric'] = __('Posts', 'wp-slimstat');
-            $results[1]['value']  = Query::select('COUNT(*)')->local()->from($posts_table)->where('post_type', '=', 'post')->getVar();
+            $results[1]['value']  = number_format_i18n($posts_total);
 
             $results[2]['metric'] = __('Pages', 'wp-slimstat');
-            $results[2]['value']  = number_format_i18n(Query::select('COUNT(*)')->local()->from($posts_table)->where('post_type', '=', 'page')->getVar());
+            $results[2]['value']  = number_format_i18n((int) ($post_counts['pages'] ?? 0));
 
             $results[3]['metric'] = __('Attachments', 'wp-slimstat');
-            $results[3]['value']  = number_format_i18n(Query::select('COUNT(*)')->local()->from($posts_table)->where('post_type', '=', 'attachment')->getVar());
+            $results[3]['value']  = number_format_i18n((int) ($post_counts['attachments'] ?? 0));
 
             $results[4]['metric'] = __('Revisions', 'wp-slimstat');
-            $results[4]['value']  = number_format_i18n(Query::select('COUNT(*)')->local()->from($posts_table)->where('post_type', '=', 'revision')->getVar());
+            $results[4]['value']  = number_format_i18n((int) ($post_counts['revisions'] ?? 0));
 
             $results[5]['metric'] = __('Comments', 'wp-slimstat');
-            $results[5]['value']  = Query::select('COUNT(*)')->local()->from($comments_table)->getVar();
+            $results[5]['value']  = number_format_i18n($comments_total);
 
             $results[6]['metric'] = __('Avg Comments per Post', 'wp-slimstat');
-            $results[6]['value']  = empty($results[1]['value']) ? 0 : number_format_i18n($results[5]['value'] / $results[1]['value']);
+            $results[6]['value']  = 0 === $posts_total ? 0 : number_format_i18n($comments_total / $posts_total);
 
             $results[7]['metric']  = __('Avg Server Latency', 'wp-slimstat');
-            $results[7]['value']   = number_format_i18n(Query::select('AVG(server_latency)')->from($slim_stats_table)->where('server_latency', '!=', 0)->getVar());
+            $results[7]['value']   = number_format_i18n((float) Query::select('AVG(server_latency)')->from($slim_stats_table)->whereRaw('server_latency > 0')->getVar());
             $results[7]['tooltip'] = __('Latency is the amount of time it takes for the host server to receive and process a request for a page object. The amount of latency depends largely on how far away the user is from the server.', 'wp-slimstat');
-
-            $results[1]['value'] = number_format_i18n($results[1]['value']);
-            $results[5]['value'] = number_format_i18n($results[5]['value']);
 
             // Store values as transients for 30 minutes
             set_transient('slimstat_your_content', $results, 1800);
@@ -2503,6 +2746,10 @@ class wp_slimstat_db
             // entirely — the shape get_funnel_results() already uses.
             $filters_where  = self::get_combined_where('', '*', true, 't1');
             $where_combined = self::and_extra_where($goal_where . ' AND ' . $filters_where, $extra_where);
+            $id_bound       = self::stats_id_range_sql('t1', $is_event ? 'te' : '');
+            if ('' !== $id_bound) {
+                $where_combined = sprintf('(%s) AND %s', $where_combined, $id_bound);
+            }
 
             if ($is_event) {
                 $from = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
@@ -2580,9 +2827,14 @@ class wp_slimstat_db
         // Same NULL-safe visitor identity as the goal numerator (count_unique_visitors)
         // so the conversion-rate denominator and numerator stay consistent. (#3)
         // The WHERE is built only past the cache check — it drives the query, not the key.
+        $uv_where = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
+        $id_bound = self::stats_id_range_sql('t1');
+        if ('' !== $id_bound) {
+            $uv_where = sprintf('(%s) AND %s', $uv_where, $id_bound);
+        }
         $total = self::count_unique_visitors(
             sprintf('%s t1', $GLOBALS['wpdb']->prefix . 'slim_stats'),
-            self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where)
+            $uv_where
         );
 
         if ($cacheable) {
@@ -2807,6 +3059,10 @@ class wp_slimstat_db
         // The caller's scope rides inside $date_where because both step-query shapes
         // below embed it — one append covers every step of the chain.
         $date_where = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
+        $id_bound   = self::stats_id_range_sql('t1');
+        if ('' !== $id_bound) {
+            $date_where = sprintf('(%s) AND %s', $date_where, $id_bound);
+        }
 
         $table_stats  = $GLOBALS['wpdb']->prefix . 'slim_stats';
         $table_events = $GLOBALS['wpdb']->prefix . 'slim_events';

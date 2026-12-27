@@ -62,15 +62,15 @@ if ! command -v composer > /dev/null 2>&1; then
   exit 1
 fi
 
-echo "  running composer test:source-level (staged: $(printf '%s\n' "$gate_inputs" | wc -l | tr -d ' ') gate input(s))"
+echo "  running fast parallel source checks (staged: $(printf '%s\n' "$gate_inputs" | wc -l | tr -d ' ') gate input(s))"
 log="$(mktemp)"
-if composer test:source-level > "$log" 2>&1; then
-  echo "  ✓ source-level suite green"
+if php bin/run-source-checks.php > "$log" 2>&1; then
+  echo "  ✓ $(tail -n 1 "$log")"
   rm -f "$log"
   exit 0
 fi
 
-echo "  ✗ source-level suite failed — commit rejected. Last lines:"
+echo "  ✗ source checks failed — commit rejected. Last lines:"
 tail -n 25 "$log" | sed 's/^/    /'
 echo "    full log: $log"
 exit 1

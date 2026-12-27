@@ -1,8 +1,10 @@
 # Directories
+/.agents
 /.wordpress-org
 /.git
 /.githooks
 /.github
+/bin
 /node_modules
 /tests
 /build

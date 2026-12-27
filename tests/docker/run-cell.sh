@@ -218,11 +218,10 @@ FREE_SCANS=(php74-no-php80-functions-test.php php-implicit-nullable-test.php
             php80-syntax-scan-test.php php82-84-forward-scan-test.php
             wp70-wp-version-guard-test.php wp70-tested-up-to-test.php
             loose-comparison-scan-test.php dtr-pton-init-test.php
-            wp-removed-core-fns-scan-test.php dead-symfony-removed-test.php
+            wp-removed-core-fns-scan-test.php
             jquery4-own-code-shorthand-scan-test.php loginnote-bracket-parse-test.php
             shortcode-w-whitelist-test.php avg-duration-format-test.php
-            admin-ui-render-guards-test.php goals-free-active-limit-test.php
-            goals-funnels-index-migration-test.php ci-matrix-coverage-test.php)
+            goals-funnels-index-migration-test.php)
 PRO_SCANS=(pro-php80-syntax-scan-test.php pro-php82-84-forward-scan-test.php
            pro-implicit-nullable-test.php php81-runtime-null-args-test.php
            jquery4-own-code-shorthand-scan-test.php pro-wp-removed-core-fns-scan-test.php

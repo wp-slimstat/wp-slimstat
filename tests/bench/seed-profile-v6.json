@@ -1,0 +1,42 @@
+{
+  "_comment": [
+    "OVERLAY on seed-profile-verify.json (which extends seed-profile-i8.json -> seed-profile.json).",
+    "Realistic v6 performance profile for Admin Reports & SQL benchmarking at scale (50k-5M+ rows).",
+    "",
+    "Preserves the measured URL skew, visit-length heavy tail, 4096 distinct resource/referer",
+    "cardinality (past MySQL's MEMORY temp-table cliff), and verify discriminators, while fixing",
+    "the four realism gaps that flattered query plans on legacy profiles:",
+    "  1. Wide IP pool (RFC 2544 198.18.0.0/15 + RFC 3849 2001:db8::/32), 1 IP per visitor.",
+    "  2. Returning visitors (~30% repeat sessions sharing ip/fingerprint/vid_hash/device).",
+    "  3. Correlated UA/browser/platform/resolution/bot and country/language/city/tz_offset.",
+    "  4. Diurnal/weekly time curve + active live sessions + clamped dt_out <= now.",
+    "",
+    "Also populates v6 columns & tables: Acquisition/UTMs, City/Map coordinates, slim_user_agents",
+    "(ua_id), cookieless vid_hash, server_latency/page_performance, batched multi-event",
+    "slim_events, slim_heatmap + slim_heatmap_elements, slim_ecommerce, and starter WP entities."
+  ],
+
+  "extends": "seed-profile-verify.json",
+  "overlay_version": 1,
+
+  "realistic": {
+    "ip_pool": "wide",
+    "ipv6_rate": 0.15,
+    "returning_visitor_rate": 0.30,
+    "visitor_pool_size": 25000,
+    "cookieless_rate": 0.25,
+    "correlated_dimensions": true,
+    "time_curve": true,
+    "chronological": true,
+    "live_window_visits": 80,
+    "acquisition": true,
+    "utm_entry_rate": 0.16,
+    "geo_city_rate": 0.80,
+    "perf_metrics": true,
+    "ua_dimension": true,
+    "events_max_per_pageview": 3,
+    "heatmap_rate": 0.05,
+    "ecommerce_order_rate": 0.015,
+    "wp_entities": true
+  }
+}

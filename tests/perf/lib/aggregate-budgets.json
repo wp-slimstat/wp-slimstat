@@ -1,7 +1,7 @@
 [
   {
     "report": "slim_p1_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -13,13 +13,7 @@
   },
   {
     "report": "slim_p1_03",
-    "sql": "SELECT COUNT(id) as counthits FROM {prefix}slim_stats WHERE (dt > {timestamp})",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p1_03",
-    "sql": "SELECT COUNT(id) as counthits FROM {prefix}slim_stats WHERE (dt BETWEEN {timestamp} AND {timestamp})",
+    "sql": "SELECT COUNT(CASE WHEN dt > {timestamp} THEN id END) AS last_30m, COUNT(CASE WHEN dt > {timestamp} THEN id END) AS today, COUNT(CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN id END) AS yesterday FROM {prefix}slim_stats WHERE (dt >= {timestamp})",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -79,13 +73,13 @@
   },
   {
     "report": "slim_p1_19_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -97,13 +91,7 @@
   },
   {
     "report": "slim_p2_02",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING COUNT(id) = 1 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_02",
-    "sql": "SELECT AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits FROM (SELECT count(*) counthits, visit_id FROM {prefix}slim_stats WHERE (visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp} GROUP BY visit_id) AS ts1",
+    "sql": "SELECT AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits, COALESCE(SUM(CASE WHEN ts1.humanhits = 1 THEN 1 ELSE 0 END), 0) AS single_page_visits FROM (SELECT count(*) counthits, SUM(CASE WHEN browser_type <> 1 THEN 1 ELSE 0 END) AS humanhits, visit_id FROM {prefix}slim_stats WHERE (visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp} GROUP BY visit_id) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -145,49 +133,7 @@
   },
   {
     "report": "slim_p2_12",
-    "sql": "SELECT COUNT(DISTINCT visit_id) as counthits FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (visit_id > 0 AND browser_type <> 1)",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600 ) AS ts1",
+    "sql": "SELECT COUNT(*) AS total_visits, COALESCE(SUM(CASE WHEN ts1.dur >= 0 AND ts1.dur <= 30 THEN 1 ELSE 0 END), 0) AS b0, COALESCE(SUM(CASE WHEN ts1.dur > 30 AND ts1.dur <= 60 THEN 1 ELSE 0 END), 0) AS b1, COALESCE(SUM(CASE WHEN ts1.dur > 60 AND ts1.dur <= 180 THEN 1 ELSE 0 END), 0) AS b2, COALESCE(SUM(CASE WHEN ts1.dur > 180 AND ts1.dur <= 300 THEN 1 ELSE 0 END), 0) AS b3, COALESCE(SUM(CASE WHEN ts1.dur > 300 AND ts1.dur <= 420 THEN 1 ELSE 0 END), 0) AS b4, COALESCE(SUM(CASE WHEN ts1.dur > 420 AND ts1.dur <= 600 THEN 1 ELSE 0 END), 0) AS b5, COALESCE(SUM(CASE WHEN ts1.dur > 600 THEN 1 ELSE 0 END), 0) AS b6 FROM (SELECT GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) AS dur FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -247,7 +193,7 @@
   },
   {
     "report": "slim_p2_22_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -265,19 +211,19 @@
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT ip FROM {prefix}slim_stats WHERE ip IS NOT NULL AND ((visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY ip HAVING COUNT(visit_id) = 1 ) AS ts1",
+    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT ip FROM {prefix}slim_stats WHERE ip IS NOT NULL AND ((visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY ip HAVING COUNT(visit_id) = 1 ) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT COUNT(CASE WHEN (visit_id > 0 AND browser_type <> 1) THEN id END) AS human, COUNT(DISTINCT CASE WHEN (referer NOT LIKE '%{host}%') THEN referer END) AS referrers, COUNT(CASE WHEN ((traffic_channel = 'direct' OR (traffic_channel IS NULL AND referer IS NULL))) THEN id END) AS direct, COUNT(CASE WHEN ((traffic_channel = 'organic_search' OR (traffic_channel IS NULL AND searchterms IS NOT NULL AND referer IS NOT NULL AND referer NOT LIKE '%{home}%'))) THEN id END) AS searches, COUNT(DISTINCT resource) AS resources FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (1=1)",
+    "sql": "SELECT COUNT(ts1.resource) AS resources, COALESCE(SUM(CASE WHEN ts1.visit_hits = 1 THEN 1 ELSE 0 END), 0) AS bouncing_pages FROM (SELECT resource, SUM(CASE WHEN resource IS NOT NULL AND visit_id > 0 AND content_type <> '404' THEN 1 ELSE 0 END) AS visit_hits FROM {prefix}slim_stats WHERE resource IS NOT NULL AND ((1=1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY resource) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_02",
-    "sql": "SELECT * FROM ( SELECT COUNT(*) counthits FROM ( SELECT resource FROM {prefix}slim_stats WHERE resource IS NOT NULL AND ((visit_id > 0 AND content_type <> \"404\") AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY resource HAVING COUNT(visit_id) = 1 ) as ts1) as sub",
+    "sql": "SELECT COUNT(CASE WHEN (visit_id > 0 AND browser_type <> 1) THEN id END) AS human, COUNT(DISTINCT CASE WHEN (referer NOT LIKE '%{host}%') THEN referer END) AS referrers, COUNT(CASE WHEN ((traffic_channel = 'direct' OR (traffic_channel IS NULL AND referer IS NULL))) THEN id END) AS direct, COUNT(CASE WHEN ((traffic_channel = 'organic_search' OR (traffic_channel IS NULL AND searchterms IS NOT NULL AND referer IS NOT NULL AND referer NOT LIKE '%{home}%'))) THEN id END) AS searches FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (1=1)",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -307,7 +253,7 @@
   },
   {
     "report": "slim_p3_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -391,7 +337,7 @@
   },
   {
     "report": "slim_p4_22",
-    "sql": "SELECT AVG(server_latency) FROM {prefix}slim_stats WHERE server_latency != '0'",
+    "sql": "SELECT AVG(server_latency) FROM {prefix}slim_stats WHERE (server_latency > 0)",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -415,13 +361,13 @@
   },
   {
     "report": "slim_p4_26_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), '%Y-%m-%d %H:00:00')) WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p4_27",
-    "sql": "SELECT resource, COUNT(*) AS counthits, GROUP_CONCAT( DISTINCT username SEPARATOR ';;;' ) as column_group FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND resource IS NOT NULL GROUP BY resource ORDER BY counthits DESC, resource ASC LIMIT 200",
+    "sql": "SELECT p1.resource AS resource, p1.counthits AS counthits, p2.column_group AS column_group FROM (SELECT resource, COUNT(*) AS counthits FROM {prefix}slim_stats WHERE dt BETWEEN {timestamp} AND {timestamp} AND resource IS NOT NULL GROUP BY resource ORDER BY counthits DESC, resource ASC LIMIT 200) AS p1 LEFT JOIN (SELECT resource, GROUP_CONCAT( DISTINCT username SEPARATOR ';;;' ) AS column_group FROM {prefix}slim_stats WHERE dt BETWEEN {timestamp} AND {timestamp} AND resource IS NOT NULL AND username IS NOT NULL GROUP BY resource) AS p2 ON p2.resource = p1.resource ORDER BY p1.counthits DESC, p1.resource ASC",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -433,31 +379,31 @@
   },
   {
     "report": "slim_p1_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p1_19_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_22_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -469,7 +415,7 @@
   },
   {
     "report": "slim_p4_26_01",
-    "sql": "SELECT UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE (((dt BETWEEN {timestamp} AND {timestamp}) OR (dt BETWEEN {timestamp} AND {timestamp}))) GROUP BY period, UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '-00:00')) - 1 - 1 + 7) % 7) DAY), '%Y-%m-%d')) WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },

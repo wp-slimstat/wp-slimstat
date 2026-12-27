@@ -43,7 +43,7 @@ $results = array_slice(
     wp_slimstat::$settings['number_results_raw_data']
 );
 
-$count_all_results  = min(wp_slimstat_db::count_records('id'), intval(wp_slimstat::$settings['limit_results']));
+$count_all_results  = wp_slimstat_reports::recent_total_count($all_results, ['raw' => ['wp_slimstat_db', 'get_recent']]);
 $count_page_results = count($results);
 
 // Echo the debug message
@@ -91,6 +91,9 @@ if (!$is_dashboard) {
         . '<span class="slimstat-legend-item"><span class="little-color-box" title="' . esc_attr__('Bot or crawler', 'wp-slimstat') . '"></span> ' . esc_html__('Bot or crawler', 'wp-slimstat') . '</span>'
         . '</p>';
 }
+
+// Batch-prime user caches for rows in this page before looping.
+wp_slimstat_reports::prime_users_by_login(array_column($results, 'username'));
 
 // Loop through the results
 for ($i = 0; $i < $count_page_results; $i++) {

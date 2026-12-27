@@ -154,22 +154,23 @@ if (!preg_match('/function\s+wp_slimstat_render_php_floor_notice\s*\(/', $code))
 //
 // The assertion sections 2–4 cannot make. `docker run php:7.0-cli php -l wp-slimstat.php` is
 // one line; PITFALLS 54 already says so. Pinned here so the lane cannot be deleted quietly.
-$ci_code = slimstat_yaml_strip_comments((string) file_get_contents($plugin_root . '/.github/workflows/ci.yml'));
+$ci_code    = slimstat_yaml_strip_comments((string) file_get_contents($plugin_root . '/.github/workflows/ci.yml'));
 $lint_steps = slimstat_ci_steps_containing(slimstat_ci_steps($ci_code), 'php:7.0-cli', 'wp-slimstat.php');
-$lint_step  = 1 === count($lint_steps) ? $lint_steps[0] : '';
 
-if ('' === $lint_step) {
+if ([] === $lint_steps) {
     $failures[] = 'ci.yml has no step running `php:7.0-cli` against wp-slimstat.php. Sections 2–4 '
         . 'reason about parseability; only an interpreter proves it, and it was an interpreter '
         . 'that corrected this file\'s own envelope claim';
 } else {
-    if (!preg_match('/php\s+-l/', $lint_step)) {
-        $failures[] = 'the php:7.0-cli step does not run `php -l`; a container that does not lint '
-            . 'the file proves nothing about parsing it';
-    }
-    if (false !== strpos($lint_step, 'continue-on-error')) {
-        $failures[] = 'the php:7.0-cli lint step is soft; a parse envelope that cannot fail the '
-            . 'build is a note, not a gate';
+    foreach ($lint_steps as $lint_step) {
+        if (!preg_match('/php\s+-l/', $lint_step)) {
+            $failures[] = 'a php:7.0-cli step does not run `php -l`; a container that does not lint '
+                . 'the file proves nothing about parsing it';
+        }
+        if (false !== strpos($lint_step, 'continue-on-error')) {
+            $failures[] = 'a php:7.0-cli lint step is soft; a parse envelope that cannot fail the '
+                . 'build is a note, not a gate';
+        }
     }
 }
 

@@ -700,7 +700,7 @@ jQuery(function () {
         // #258-B3 scroll preservation for manual refresh button clicks on
         // slim_p7_02 (the user wants their reading position preserved on
         // manual refresh, but reset to 0 on pagination "next page").
-        var refresh = SlimStatAdmin.refresh_report(id, { scrollToTop: isPagination });
+        var refresh = SlimStatAdmin.refresh_report(id, { scrollToTop: isPagination, forceRefresh: !isPagination });
         refresh();
 
         // Remove any temporary filters set here above
@@ -2111,6 +2111,9 @@ var SlimStatAdmin = {
                 report_id: id,
                 granularity: granularity,
             };
+            if (opts.forceRefresh) {
+                data.slimstat_force_refresh = "1";
+            }
 
             // Ask for network scope explicitly when this is the network report
             // screen. The nonce is minted server-side only for a super admin, and

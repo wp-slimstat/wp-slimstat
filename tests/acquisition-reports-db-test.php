@@ -154,7 +154,7 @@ try {
     $emptyTagHtml = ob_get_clean();
     remove_filter('query', $countAggregate);
     $check(false !== strpos($emptyTagHtml, 'class="slimstat-acquisition__label">Unassigned</span>'), 'An empty campaign gets a readable summary label');
-    $check((wp_slimstat::pro_is_installed() ? 3 : 2) === $aggregateQueries, 'Report uses bounded aggregate queries and skips locked breakdowns in Free');
+    $check((wp_slimstat::pro_is_installed() ? 2 : 1) === $aggregateQueries, 'Uncapped report sums summary totals instead of running a duplicate full-table count');
     $check(0 === $schemaQueries, 'Public reports use the readiness marker without probing the schema');
     $db->query("UPDATE `{$testPrefix}slim_stats` SET utm_campaign = NULL WHERE utm_source = 'private'");
 
