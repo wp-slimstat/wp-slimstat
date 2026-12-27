@@ -60,9 +60,34 @@ class OptimizeStatsIndexes extends AbstractMigration
             $stats[] = 'idx_goal_queries';
         }
 
+        $events = [];
+        if (!CreateEventsNotesDtIndex::isFeatureInUse()) {
+            $events[] = 'idx_events_notes_dt';
+        }
+
         return [
             'slim_stats'         => $stats,
+            'slim_events'        => $events,
             'slim_stats_archive' => Schema::retiredIndexes('slim_stats_archive'),
+        ];
+    }
+
+    /**
+     * Indexes on live tables that must NOT be dropped unless their replacement index is already present.
+     *
+     * @return array<string,array<string,string>>
+     */
+    private static function requiredReplacements(): array
+    {
+        return [
+            'slim_stats' => [
+                '{prefix}slim_stats_dt_idx'      => '{prefix}stats_dt_visit_idx',
+                'idx_country_dt'                 => 'idx_dt_country',
+                'idx_dt_browser_browser_version' => 'idx_dt_browser_type',
+            ],
+            'slim_events' => [
+                'idx_events_notes_dt'            => '{prefix}slim_stat_events_idx',
+            ],
         ];
     }
 
@@ -75,8 +100,9 @@ class OptimizeStatsIndexes extends AbstractMigration
             return $this->pendingCache;
         }
 
-        $prefix  = $this->tablePrefix();
-        $pending = [];
+        $prefix       = $this->tablePrefix();
+        $replacements = self::requiredReplacements();
+        $pending      = [];
 
         foreach ($this->eligibleIndexes() as $suffix => $keys) {
             if ([] === $keys) {
@@ -99,13 +125,20 @@ class OptimizeStatsIndexes extends AbstractMigration
 
             foreach ($keys as $key) {
                 $resolved = Schema::resolve($key, $prefix);
-                if (isset($existing[strtolower($resolved)])) {
-                    $pending[] = [
-                        'suffix'   => $suffix,
-                        'index'    => $key,
-                        'resolved' => $resolved,
-                    ];
+                if (!isset($existing[strtolower($resolved)])) {
+                    continue;
                 }
+                if (isset($replacements[$suffix][$key])) {
+                    $needed = strtolower(Schema::resolve($replacements[$suffix][$key], $prefix));
+                    if (!isset($existing[$needed])) {
+                        continue;
+                    }
+                }
+                $pending[] = [
+                    'suffix'   => $suffix,
+                    'index'    => $key,
+                    'resolved' => $resolved,
+                ];
             }
         }
 

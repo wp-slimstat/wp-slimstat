@@ -162,14 +162,14 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     public function test_malformed_index_is_reported_without_rebuild_or_success_stamp(): void
     {
         [$tables, $indexes] = $this->healthy();
-        $indexes['wp_slim_events'] = ['wp_slim_stat_events_idx',
-            ['Key_name' => 'idx_events_notes_dt', 'Seq_in_index' => 1, 'Column_name' => 'id',
+        $indexes['wp_slim_events'] = [
+            ['Key_name' => 'wp_slim_stat_events_idx', 'Seq_in_index' => 1, 'Column_name' => 'id',
                 'Sub_part' => null, 'Non_unique' => 1, 'Index_type' => 'BTREE', 'Collation' => 'A']];
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn () => 'utf8mb4_unicode_ci');
         $this->assertSame([], $this->queries);
-        $this->assertContains('idx_events_notes_dt', $report['failed']);
-        $this->assertNotContains('idx_events_notes_dt', $report['present']);
-        $this->assertNotContains('idx_events_notes_dt', $report['indexes']);
+        $this->assertContains('wp_slim_stat_events_idx', $report['failed']);
+        $this->assertNotContains('wp_slim_stat_events_idx', $report['present']);
+        $this->assertNotContains('wp_slim_stat_events_idx', $report['indexes']);
     }
 
     /** Every table present, every manifest index present. */
@@ -201,16 +201,17 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['tables']);
         $this->assertSame([], $report['indexes']);
         $this->assertSame([], $report['failed']);
-        // 9 default on slim_stats (retired legacy prefix indexes & idx_funnel_queries removed;
-        // idx_goal_queries and idx_ecommerce_visit are on-demand) + 2 on slim_events + 2 on
-        // slim_events_archive (dt + id) + 2 on slim_user_agents. slim_stats_archive is not reconciled.
+        // 8 default on slim_stats (retired redundant dt_idx, legacy prefix indexes & idx_funnel_queries
+        // removed; idx_goal_queries and idx_ecommerce_visit are on-demand) + 1 default on slim_events
+        // (idx_events_notes_dt is on-demand) + 2 on slim_events_archive (dt + id) + 2 on slim_user_agents.
+        // slim_stats_archive is not reconciled.
         //
         // Written out, not derived. Deriving it from the manifest would make it true by
         // construction and it would stop catching anything — so a new table is REQUIRED to
         // update this number deliberately, which is the point.
         // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
         // Heatmaps enabled: two capture indexes; the element dictionary has none.
-        $this->assertCount(20, $report['present']);
+        $this->assertCount(18, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -248,7 +249,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
         $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce, Goal/Funnel, or heatmap DDL');
         $this->assertSame([], $report['failed']);
-        $this->assertCount(15, $report['present']);
+        $this->assertCount(13, $report['present']);
         $this->assertCount(11, $this->probes, 'one additional archive metadata probe on activation/upgrade, never per request');
     }
 
@@ -449,17 +450,19 @@ class SchemaEnsureTest extends WpSlimstatTestCase
 
     public function testEnsureDefersMigrationOwnedIndexes(): void
     {
-        // B2 (release review 2026-10-13): prefix indexes over large tables belong to the
-        // Migration page, not admin_init. Goal/funnel indexes are now on-demand (excluded
-        // from wantedIndexes entirely); slim_events.idx_events_notes_dt stays migration-owned.
+        // B2 (release review 2026-10-13): upgraded covering/archive indexes belong to the
+        // Migration page, not admin_init. On-demand goal/event-notes indexes are excluded
+        // from wantedIndexes entirely; idx_dt_country, idx_dt_browser_type, and
+        // idx_events_archive_id are migration-owned and deferred cleanly.
         [$tables, $indexes] = $this->healthy();
-        $indexes['wp_slim_stats']  = array_values(array_diff($indexes['wp_slim_stats'], ['idx_goal_queries', 'idx_funnel_queries']));
-        $indexes['wp_slim_events'] = array_values(array_diff($indexes['wp_slim_events'], ['idx_events_notes_dt']));
+        $indexes['wp_slim_stats']          = array_values(array_diff($indexes['wp_slim_stats'], ['idx_goal_queries', 'idx_funnel_queries', 'idx_dt_country', 'idx_dt_browser_type']));
+        $indexes['wp_slim_events']         = array_values(array_diff($indexes['wp_slim_events'], ['idx_events_notes_dt']));
+        $indexes['wp_slim_events_archive'] = array_values(array_diff($indexes['wp_slim_events_archive'], ['idx_events_archive_id']));
 
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
 
         $this->assertSame([], $this->queries, 'ensure() must leave migration-owned and on-demand indexes off admin_init');
-        $this->assertSame(['idx_events_notes_dt'], $report['indexes_deferred_to_migration']);
+        $this->assertSame(['idx_dt_country', 'idx_dt_browser_type', 'idx_events_archive_id'], $report['indexes_deferred_to_migration']);
         $this->assertSame([], $report['failed']);
     }
 
@@ -470,11 +473,16 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         preg_match_all('/^\s*INDEX\s+([a-z0-9_]+)\s*\(/mi', $sql, $matches);
         $created = $matches[1] ?? [];
 
-        $this->assertCount(9, $created, 'fresh slim_stats should ship with exactly 9 lean secondary indexes');
+        $this->assertCount(8, $created, 'fresh slim_stats should ship with exactly 8 lean secondary indexes');
         $this->assertContains('wp_stats_fingerprint_idx', $created, 'fingerprint lookup index must remain for O(1) isNewVisitor()');
-        foreach (['idx_goal_queries', 'idx_funnel_queries', 'idx_ecommerce_visit', 'wp_stats_searchterms_idx', 'wp_stats_browser_idx', 'wp_stats_resource_idx'] as $excluded) {
+        $this->assertContains('idx_dt_country', $created);
+        $this->assertContains('idx_dt_browser_type', $created);
+        foreach (['wp_slim_stats_dt_idx', 'idx_country_dt', 'idx_dt_browser_browser_version', 'idx_goal_queries', 'idx_funnel_queries', 'idx_ecommerce_visit', 'wp_stats_searchterms_idx', 'wp_stats_browser_idx', 'wp_stats_resource_idx'] as $excluded) {
             $this->assertNotContains($excluded, $created, "{$excluded} must not be created on a fresh install");
         }
+
+        $eventsSql = Schema::createTableSql('slim_events', 'wp_', 'utf8mb4_unicode_ci');
+        $this->assertStringNotContainsString('idx_events_notes_dt', $eventsSql, 'on-demand idx_events_notes_dt must not be built on fresh installs');
     }
 
     public function testDropIndexSqlAllowsRetiredOptionalOnDemandAndRefusesMandatory(): void
@@ -484,12 +492,20 @@ class SchemaEnsureTest extends WpSlimstatTestCase
             Schema::dropIndexSql('slim_stats', '{prefix}stats_searchterms_idx', 'wp_')
         );
         $this->assertSame(
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_slim_stats_dt_idx`',
+            Schema::dropIndexSql('slim_stats', '{prefix}slim_stats_dt_idx', 'wp_')
+        );
+        $this->assertSame(
             'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_fingerprint_idx`',
             Schema::dropIndexSql('slim_stats', '{prefix}stats_fingerprint_idx', 'wp_')
         );
         $this->assertSame(
             'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_goal_queries`',
             Schema::dropIndexSql('slim_stats', 'idx_goal_queries', 'wp_')
+        );
+        $this->assertSame(
+            'ALTER TABLE `wp_slim_events` DROP INDEX `idx_events_notes_dt`',
+            Schema::dropIndexSql('slim_events', 'idx_events_notes_dt', 'wp_')
         );
         $this->assertSame(
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `idx_funnel_queries`',
@@ -505,7 +521,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         }
 
         $this->expectException(\InvalidArgumentException::class);
-        Schema::dropIndexSql('slim_stats', '{prefix}slim_stats_dt_idx', 'wp_');
+        Schema::dropIndexSql('slim_stats', '{prefix}stats_dt_visit_idx', 'wp_');
     }
 
     public function testEnsureOnDemandIndexBuildsOnSmallTableAndDefersOnLargeTable(): void

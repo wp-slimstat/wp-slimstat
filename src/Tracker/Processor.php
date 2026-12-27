@@ -527,6 +527,17 @@ class Processor
             unset($stat['user_agent']);
         }
 
+        // Clamp right-sized slim_stats fields before insert so strict-mode MySQL never rejects oversized filter/header inputs.
+        if (isset($stat['searchterms']) && is_string($stat['searchterms'])) {
+            $stat['searchterms'] = Utils::truncateChars($stat['searchterms'], 255);
+        }
+        if (isset($stat['user_agent']) && is_string($stat['user_agent'])) {
+            $stat['user_agent'] = Utils::truncateChars($stat['user_agent'], 512);
+        }
+        if (isset($stat['country']) && is_string($stat['country'])) {
+            $stat['country'] = Utils::truncateChars($stat['country'], 2);
+        }
+
         if (isset($stat['notes']) && $stat['notes'] !== []) {
             $stat['notes'] = '[' . implode('][', $stat['notes']) . ']';
         }
@@ -739,7 +750,7 @@ class Processor
                                     $geoService = new GeolocationService($provider, ['precision' => $precision]);
                                     $geolocation_data = $geoService->locate($geoIp);
                                     if (!empty($geolocation_data) && !empty($geolocation_data['country_code']) && 'xx' != $geolocation_data['country_code']) {
-                                        $update_data['country'] = strtolower($geolocation_data['country_code']);
+                                        $update_data['country'] = Utils::truncateChars(strtolower((string) $geolocation_data['country_code']), 2);
                                         if (!empty($geolocation_data['city'])) {
                                             $update_data['city'] = $geolocation_data['city'];
                                         }

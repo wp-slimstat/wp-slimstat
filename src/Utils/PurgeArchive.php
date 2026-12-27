@@ -138,13 +138,31 @@ class PurgeArchive
         $pair     = self::ARCHIVE_PAIRS[$liveSuffix];
         $declared = $pair['columns'];
 
-        $live    = self::presentColumns($db, $liveSuffix, $prefix, $declared);
-        $archive = self::presentColumns($db, $pair['archive'], $prefix, $declared);
+        $liveTypes    = [];
+        $archiveTypes = [];
+        $live         = self::presentColumns($db, $liveSuffix, $prefix, $declared, $liveTypes);
+        $archive      = self::presentColumns($db, $pair['archive'], $prefix, $declared, $archiveTypes);
 
         // array_intersect keeps the FIRST array's order, so declared order survives both steps
         // even though the tables report their own.
         $onLive = array_intersect($declared, $live);
         $copy   = array_values(array_intersect($onLive, $archive));
+
+        // Refuse columns where the archive table is strictly narrower than the live table
+        // (e.g. a post-Phase-B archive paired with a pre-Phase-B wide live table) BEFORE
+        // INSERT IGNORE can write a truncated row that permanently deadlocks sameRow().
+        $copy = array_values(array_filter($copy, static function (string $column) use ($liveTypes, $archiveTypes, $pair): bool {
+            $key = strtolower($column);
+            if (
+                isset($liveTypes[$key], $archiveTypes[$key])
+                && '' !== $liveTypes[$key]
+                && '' !== $archiveTypes[$key]
+                && \SlimStat\Schema\Schema::isTypeWider($liveTypes[$key], $archiveTypes[$key], $column === $pair['key'])
+            ) {
+                return false;
+            }
+            return true;
+        }));
 
         return [
             'copy'   => $copy,
@@ -157,13 +175,15 @@ class PurgeArchive
     /**
      * Declared columns one table actually has, falling back to the declaration when unreadable.
      *
-     * @param string[] $declared
+     * @param string[]             $declared
+     * @param array<string,string> $types Populated with lowercased column => MySQL Type when readable.
      *
      * @return string[]
      */
-    private static function presentColumns($db, $suffix, $prefix, array $declared)
+    private static function presentColumns($db, $suffix, $prefix, array $declared, array &$types = [])
     {
         $state = \SlimStat\Schema\Schema::columnState($db, $suffix, $prefix);
+        $types = $state['types'] ?? [];
 
         // [] means "could not read it", not "it has no columns" — a readable table always
         // reports at least its key. Same test fact_column_present() uses.

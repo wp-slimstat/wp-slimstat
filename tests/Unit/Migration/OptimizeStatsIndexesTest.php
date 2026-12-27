@@ -99,8 +99,8 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
     public function test_fresh_lean_install_has_nothing_to_optimize(): void
     {
         $leanStats = [
-            'PRIMARY', 'wp_slim_stats_dt_idx', 'wp_stats_fingerprint_idx', 'wp_stats_dt_visit_idx',
-            'idx_country_dt', 'idx_dt_screen_width_screen_height', 'idx_dt_browser_browser_version',
+            'PRIMARY', 'wp_stats_fingerprint_idx', 'wp_stats_dt_visit_idx',
+            'idx_dt_country', 'idx_dt_screen_width_screen_height', 'idx_dt_browser_type',
             'idx_dt_platform', 'idx_dt_out', 'idx_vid_hash_dt',
         ];
         $leanArchive = ['PRIMARY', 'wp_slim_stats_archive_dt_idx'];

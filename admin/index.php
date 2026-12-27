@@ -563,21 +563,11 @@ class wp_slimstat_admin
 
         self::register_goals_funnels_header_hooks();
 
-        // Sync index options with actual DB state — one SHOW INDEX for all of them, and none at
-        // all once every option is stamped.
-        //
-        // This was the seventh single-index probe site and the only one on a per-request path:
-        // up to six `SHOW INDEX … WHERE Key_name = 'x'` on every wp-admin and admin-ajax
-        // request, five of them duplicating a key list the first already returned. It also
-        // interacts badly with the honest stamping introduced alongside Schema::ensure(): the
-        // old code stamped 'yes' whether or not the build succeeded, so the loop fell silent
-        // after one pass, while a correctly-unstamped option on a large-table install would
-        // have left this probing six times per request indefinitely.
-        self::sync_index_options();
-
         self::register_index_hooks();
 
-        // Register the combined notice
+        // Register the legacy fallback notice (sync_index_options() runs lazily inside
+        // show_indexes_notice() only when the modern migration runner is unavailable,
+        // avoiding per-request SHOW INDEX probes on logged-in frontend/AJAX/admin hits).
         add_action('admin_notices', ['wp_slimstat_admin', 'show_indexes_notice']);
 
         // Surface fail-soft degradations (issue #325) and retire stale ones.
@@ -1530,16 +1520,21 @@ class wp_slimstat_admin
         }
 
         // #318: only claim the goals indexes are done once required indexes are CONFIRMED present.
-        // idx_goal_queries is on-demand (built when Goals, Funnels, or Heatmaps are actually used),
-        // and idx_funnel_queries is retired, so ordinary sites only check idx_events_notes_dt here.
+        // idx_goal_queries and idx_events_notes_dt are on-demand (built when Goals, Funnels, or
+        // Heatmaps actually use them), and idx_funnel_queries is retired.
         if (empty(wp_slimstat::$settings['goals_indexes'])) {
-            $goal_indexes = ['idx_events_notes_dt'];
+            $goal_indexes = [];
             $confirmed    = $schema_report['present'];
 
             if (\SlimStat\Migration\Migrations\CreateGoalQueriesIndex::isFeatureInUse()) {
                 $goal_indexes[]  = 'idx_goal_queries';
                 $on_demand_state = Schema::indexState($my_wpdb, 'slim_stats', $GLOBALS['wpdb']->prefix, [], true);
                 $confirmed       = array_merge($confirmed, $on_demand_state['present']);
+            }
+            if (\SlimStat\Migration\Migrations\CreateEventsNotesDtIndex::isFeatureInUse()) {
+                $goal_indexes[] = 'idx_events_notes_dt';
+                $events_state   = Schema::indexState($my_wpdb, 'slim_events', $GLOBALS['wpdb']->prefix, [], true);
+                $confirmed      = array_merge($confirmed, $events_state['present']);
             }
 
             if ([] === array_diff($goal_indexes, $confirmed)) {
@@ -3254,6 +3249,9 @@ class wp_slimstat_admin
         update_option('slimstat_goals', $goals, false);
         self::clear_goals_cache();
         self::maybe_ensure_on_demand_index('slim_stats', 'idx_goal_queries');
+        if (\SlimStat\Migration\Migrations\CreateEventsNotesDtIndex::isFeatureInUse()) {
+            self::maybe_ensure_on_demand_index('slim_events', 'idx_events_notes_dt');
+        }
         wp_send_json_success(['goals' => $goals]);
     }
 
@@ -3388,6 +3386,9 @@ class wp_slimstat_admin
         update_option('slimstat_funnels', $funnels, false);
         self::clear_goals_cache();
         self::maybe_ensure_on_demand_index('slim_stats', 'idx_goal_queries');
+        if (\SlimStat\Migration\Migrations\CreateEventsNotesDtIndex::isFeatureInUse()) {
+            self::maybe_ensure_on_demand_index('slim_events', 'idx_events_notes_dt');
+        }
         wp_send_json_success(['funnels' => $funnels]);
     }
 
@@ -5093,9 +5094,9 @@ class wp_slimstat_admin
         // and the one furthest from the other five: an index whose columns changed anywhere else
         // left this UI quietly building the old shape on click.
         $actions = [
-            'slimstat_add_country_dt_index'  => 'idx_country_dt',
+            'slimstat_add_country_dt_index'  => 'idx_dt_country',
             'slimstat_add_dt_screen_index'   => 'idx_dt_screen_width_screen_height',
-            'slimstat_add_dt_browser_index'  => 'idx_dt_browser_browser_version',
+            'slimstat_add_dt_browser_index'  => 'idx_dt_browser_type',
             'slimstat_add_dt_platform_index' => 'idx_dt_platform',
             'slimstat_add_dt_out_index'      => 'idx_dt_out',
             'slimstat_add_dt_visit_index'    => '{prefix}stats_dt_visit_idx',
@@ -5382,20 +5383,20 @@ class wp_slimstat_admin
                 'label' => __('Currently Online Reports', 'wp-slimstat'),
                 'desc'  => __('Index on <code>dt_out</code>', 'wp-slimstat'),
             ],
-            'idx_country_dt' => [
+            'idx_dt_country' => [
                 'id'    => 'country-dt',
                 'label' => __('World Map & Country Reports', 'wp-slimstat'),
-                'desc'  => __('Index on <code>country</code> and <code>dt</code>', 'wp-slimstat'),
+                'desc'  => __('Index on <code>dt</code> and <code>country</code>', 'wp-slimstat'),
             ],
             'idx_dt_screen_width_screen_height' => [
                 'id'    => 'dt-screen',
                 'label' => __('Screen Resolution Reports', 'wp-slimstat'),
                 'desc'  => __('Index on <code>dt</code>, <code>screen_width</code>, <code>screen_height</code>', 'wp-slimstat'),
             ],
-            'idx_dt_browser_browser_version' => [
+            'idx_dt_browser_type' => [
                 'id'    => 'dt-browser',
                 'label' => __('Browser Reports', 'wp-slimstat'),
-                'desc'  => __('Index on <code>dt</code>, <code>browser</code>, <code>browser_version</code>', 'wp-slimstat'),
+                'desc'  => __('Index on <code>dt</code>, <code>browser_type</code>, <code>browser</code>, <code>browser_version</code>', 'wp-slimstat'),
             ],
             'idx_dt_platform' => [
                 'id'    => 'dt-platform',
@@ -5409,7 +5410,7 @@ class wp_slimstat_admin
             ],
         ];
 
-        // Already computed on this request by init()'s sync, in one query rather than six.
+        // Probe missing indexes lazily only when the legacy fallback notice actually renders.
         $missing = self::sync_index_options();
         if ([] === $missing) {
             return;

@@ -346,7 +346,7 @@ class Browscap
         }
 
         if ('' !== $real_user_agent && '0' !== $real_user_agent && (strlen($real_user_agent) >= 5 || ('' === $user_agent || '0' === $user_agent))) {
-            return $real_user_agent;
+            $user_agent = $real_user_agent;
         }
 
         return $user_agent;
