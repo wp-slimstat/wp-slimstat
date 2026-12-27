@@ -57,6 +57,8 @@ class PagesTest extends WpSlimstatTestCase
 
 	protected function tearDown(): void
 	{
+		Query::resetGoalIndexCache();
+		\SlimStat\Utils\Query::resetIdRangeCache();
 		\wp_slimstat::$wpdb = null;
 		$GLOBALS['slimstat_test_options'] = [];
 		parent::tearDown();
@@ -247,5 +249,87 @@ class PagesTest extends WpSlimstatTestCase
 		self::assertCount($count, $this->queries, 'the same filter under a new marker is a hit');
 		Query::cachedPages(1, 999, '', false, "t1.resource LIKE '{b}pricing{b}'");
 		self::assertGreaterThan($count, count($this->queries), 'a different filter misses');
+	}
+
+	public function test_missing_goal_index_uses_pk_pruned_where_in_instead_of_or_like_fanout(): void
+	{
+		Query::resetGoalIndexCache();
+		\SlimStat\Utils\Query::resetIdRangeCache();
+
+		$queries = &$this->queries;
+		$canned  = &$this->canned;
+		$canned['SHOW INDEX FROM'] = [
+			['Key_name' => 'PRIMARY'],
+			['Key_name' => 'wp_slim_stats_dt_idx'],
+		];
+
+		$db = new class($queries, $canned) extends \wpdb {
+			public $prefix = 'wp_';
+			public $last_error = '';
+			public $ready = true;
+			private $queries;
+			private $canned;
+			public function __construct(&$queries, &$canned) { $this->queries = &$queries; $this->canned = &$canned; }
+			public function suppress_errors($suppress = true) { return false; }
+			public function esc_like($text) { return addcslashes($text, '_%\\'); }
+			public function prepare($sql, ...$args) {
+				$flat = isset($args[0]) && is_array($args[0]) ? $args[0] : $args;
+				return vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $sql), $flat);
+			}
+			public function get_results($sql, $output = null) {
+				$this->queries[] = $sql;
+				foreach ($this->canned as $needle => $rows) {
+					if (false !== strpos($sql, $needle)) { return $rows; }
+				}
+				return [];
+			}
+			public function get_row($sql, $output = null, $y = 0) {
+				if (false !== strpos($sql, 'WHERE dt')) {
+					return (object) ['min_id' => 170000, 'max_id' => 195000];
+				}
+				if (false !== strpos($sql, 'MIN(id) AS min_id, MAX(id) AS max_id')) {
+					return (object) ['min_id' => 1, 'max_id' => 200000];
+				}
+				if (false !== strpos($sql, 'MIN(dt) AS min_dt, MAX(dt) AS max_dt')) {
+					return (object) ['min_dt' => 1000000, 'max_dt' => 2000000];
+				}
+				return null;
+			}
+		};
+		$GLOBALS['wpdb']    = $db;
+		\wp_slimstat::$wpdb = $db;
+
+		$rows = Query::pages(1800000, 1900000);
+		$viewsSql = $this->query('COUNT(*) n');
+
+		$inPos      = strpos($viewsSql, "IN ('/about', '/')");
+		$groupByPos = strpos($viewsSql, 'GROUP BY page');
+		self::assertNotFalse($inPos, 'must filter page keys via IN (...)');
+		self::assertNotFalse($groupByPos);
+		self::assertLessThan($groupByPos, $inPos, 'must filter in WHERE before GROUP BY so temp table stays <= MAX_PAGES');
+		self::assertStringNotContainsString('HAVING', $viewsSql);
+		self::assertStringContainsString('t1.id BETWEEN 170000 AND 195000', $viewsSql);
+		self::assertStringNotContainsString(' LIKE ', $viewsSql, 'must avoid 500-way OR LIKE fanout when idx_goal_queries is absent');
+		self::assertSame(20, $rows[0]['pageviews']);
+		self::assertSame(5, $rows[0]['content_id']);
+	}
+
+	public function test_present_goal_index_retains_indexed_page_where_ranges(): void
+	{
+		Query::resetGoalIndexCache();
+		\SlimStat\Utils\Query::resetIdRangeCache();
+
+		$db = \wp_slimstat::$wpdb;
+		$db->ready = true;
+		$this->canned['SHOW INDEX FROM'] = [
+			['Key_name' => 'PRIMARY'],
+			['Key_name' => 'idx_goal_queries'],
+		];
+
+		Query::pages(1800000, 1900000);
+		$viewsSql = $this->query('COUNT(*) n');
+
+		self::assertStringNotContainsString('HAVING page IN', $viewsSql);
+		self::assertStringContainsString("t1.resource LIKE '/about?%'", $viewsSql);
 	}
 }

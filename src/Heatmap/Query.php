@@ -2,7 +2,9 @@
 /** @license GPL-2.0-or-later */
 namespace SlimStat\Heatmap;
 
+use SlimStat\Schema\Schema;
 use SlimStat\Schema\SurrogateKey;
+use SlimStat\Utils\Query as SlimQuery;
 
 /**
  * One read contract for heatmaps, shared by Free's page list and Pro's viewer.
@@ -27,6 +29,15 @@ final class Query
 
 	/** Upper bound on grouped rows returned to a viewer. */
 	public const MAX_POINTS = 20000;
+
+	/** @var array<string,bool> Per-request memo of whether idx_goal_queries exists on slim_stats. */
+	private static $goalIndexCache = [];
+
+	/** Reset per-request idx_goal_queries probe memo (for tests). */
+	public static function resetGoalIndexCache(): void
+	{
+		self::$goalIndexCache = [];
+	}
 
 	/** Upper bound on rows in the Heatmaps page list. */
 	public const MAX_PAGES = 500;
@@ -265,12 +276,28 @@ final class Query
 			return [];
 		}
 
-		// ponytail: one OR'd range per page over idx_goal_queries; chunk it if 500 ranges ever exceed the range optimizer's memory.
-		$match = implode(' OR ', array_map(static function (string $page): string {
-			return '(' . self::pageWhere($page) . ')';
-		}, array_keys($pages)));
-		$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
-			WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+		if (self::hasGoalQueriesIndex($db, $prefix)) {
+			// ponytail: one OR'd range per page over idx_goal_queries; chunk it if 500 ranges ever exceed the range optimizer's memory.
+			$match = implode(' OR ', array_map(static function (string $page): string {
+				return '(' . self::pageWhere($page) . ')';
+			}, array_keys($pages)));
+			$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+		} else {
+			// Without idx_goal_queries (e.g. Free installs using the lean on-demand index set),
+			// evaluating up to 500 OR'd LIKE predicates per row takes 10-22s on 1.5M rows.
+			// Bound the scan via lossless primary-key range pruning and filter rows before
+			// GROUP BY with a binary-searched IN (...) list so the temporary aggregation table
+			// never exceeds MAX_PAGES (500) groups even on high-cardinality 404/bot sites.
+			$pageKey = self::pageKeySql('t1.resource');
+			$idWhere = self::statsIdRangeWhere($db, $prefix, $start, $end);
+			$keys    = array_keys($pages);
+			$in      = implode(', ', array_fill(0, count($keys), '%s'));
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Column expression is fixed and IN list is bounded to MAX_PAGES keys.
+			$pageIn  = $db->prepare("{$pageKey} IN ({$in})", $keys);
+			$views   = self::rows("SELECT {$pageKey} page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND {$pageIn} GROUP BY page");
+		}
 		foreach ($views as $row) {
 			if (isset($pages[$row['page']])) {
 				$pages[$row['page']]['pageviews']  = (int) $row['n'];
@@ -278,6 +305,42 @@ final class Query
 			}
 		}
 		return array_values($pages);
+	}
+
+	/**
+	 * Whether idx_goal_queries is present on slim_stats. Returns true conservatively for
+	 * disconnected/mock wpdb handles or unreadable tables so existing query plans stay intact.
+	 */
+	private static function hasGoalQueriesIndex(\wpdb $db, string $prefix): bool
+	{
+		if (empty($db->ready)) {
+			return true;
+		}
+		$cacheKey = spl_object_id($db) . '|' . $prefix;
+		if (array_key_exists($cacheKey, self::$goalIndexCache)) {
+			return self::$goalIndexCache[$cacheKey];
+		}
+
+		$existing = Schema::existingIndexNames($db, 'slim_stats', $prefix);
+		if (null === $existing) {
+			return true;
+		}
+
+		return self::$goalIndexCache[$cacheKey] = isset($existing['idx_goal_queries']);
+	}
+
+	/** Lossless primary-key id bound for slim_stats alias t1, or '' when pruning does not apply. */
+	private static function statsIdRangeWhere(\wpdb $db, string $prefix, int $start, int $end): string
+	{
+		$today = intdiv((int) \wp_slimstat::now(), 86400) * 86400;
+		$range = SlimQuery::resolveStatsIdRange($db, $prefix . 'slim_stats', $start, $end, $today);
+		if (!is_array($range)) {
+			return '';
+		}
+
+		return null === $range['max_id']
+			? sprintf(' AND t1.id >= %d', $range['min_id'])
+			: sprintf(' AND t1.id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
 	}
 
 	/** Whether this site has ever recorded a click: an empty list then means "not yet", not "not in this range". */

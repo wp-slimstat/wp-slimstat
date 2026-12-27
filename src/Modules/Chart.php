@@ -277,33 +277,52 @@ class Chart
         $sqlInfo  = $this->buildSql($args, $prevArgs);
 
         // Historical windows are immutable, so they keep the long TTL. Live ones expire
-        // with their bucket: a stale entry must never outlive the window it describes.
+        // with their bucket: a stale entry must never outlive the window it describes
+        // (prevStart also moves with the live quantized end, so both share the 60s TTL).
         $expiration = $isLive ? self::CACHE_LIVE_BUCKET_SECONDS : DAY_IN_SECONDS;
 
-        $rowsQuery = $sqlInfo['query'];
-
-        if ($rowsQuery instanceof Query) {
-            $rowsQuery->allowCaching(true, $expiration);
-        }
-
-        $merged = $rowsQuery instanceof Query ? $rowsQuery->getAll() : [];
-
-        // Split the ROLLUP result: bucket rows, per-period super-rows (the totals the
-        // second query used to fetch), and the (NULL, NULL) grand total nothing renders.
-        // A bucket expression over a valid dt is never NULL, so dt IS NULL identifies a
-        // super-row on every supported MySQL (GROUPING() would need 8.0).
         $results = [];
         $totals  = [];
-        foreach ($merged as $row) {
-            $dt     = self::rowField($row, 'dt');
-            $period = self::rowField($row, 'period');
-            if (null === $dt) {
-                if (null !== $period) {
-                    $totals[] = $row;
-                }
+
+        // Each period runs its own 1-level GROUP BY <bucket> WITH ROLLUP instead of a
+        // combined 2-level GROUP BY period, <bucket> WITH ROLLUP. That avoids computing
+        // (and discarding) a 180-day (NULL, NULL) COUNT(DISTINCT) grand total that spills
+        // out of tmp_table_size, drops the per-row CASE/period sort, and keeps each half
+        // inside Wave 4A's lossless primary-key range pruning window.
+        $periodQueries = ['current' => $sqlInfo['current'] ?? null];
+        if (self::comparisonEnabled() && isset($sqlInfo['previous']) && $sqlInfo['previous'] instanceof Query) {
+            $periodQueries['previous'] = $sqlInfo['previous'];
+        }
+
+        foreach ($periodQueries as $periodName => $periodQuery) {
+            if (!$periodQuery instanceof Query) {
                 continue;
             }
-            $results[] = $row;
+            $periodQuery->allowCaching(true, $expiration);
+            $rows = $periodQuery->getAll();
+            if ($periodQuery->failed()) {
+                // Fail symmetrically like the legacy single query so a transient DB error on
+                // one half never renders real current numbers next to a fake zero previous period.
+                $results = [];
+                $totals  = [];
+                break;
+            }
+
+            // A bucket expression over a valid dt is never NULL, so dt IS NULL identifies
+            // this period's ROLLUP total row on every supported MySQL version.
+            foreach ($rows as $row) {
+                $dt = self::rowField($row, 'dt');
+                if (is_array($row)) {
+                    $row['period'] = $periodName;
+                } elseif (is_object($row)) {
+                    $row->period = $periodName;
+                }
+                if (null === $dt) {
+                    $totals[] = $row;
+                    continue;
+                }
+                $results[] = $row;
+            }
         }
 
         $data = $this->processResults(
@@ -467,54 +486,68 @@ class Chart
             'YEAR'  => ['label' => 'Y'],
         ];
 
-        // Build main grouped query via Query builder
+        // When both chart series count the exact same nullable column (e.g. outbound_resource
+        // or username), excluding NULL rows before GROUP BY WITH ROLLUP is mathematically
+        // lossless for COUNT(col) / COUNT(DISTINCT col) and avoids hashing/sorting 90%+ NULL rows.
+        $sharedCountCol = self::sparseSharedCountColumn($data1, $data2);
+        if (null !== $sharedCountCol && false === stripos($filterWhere, $sharedCountCol . ' IS NOT NULL')) {
+            $nonNullClause = $sharedCountCol . ' IS NOT NULL';
+            $filterWhere   = !empty($filterWhere) ? $filterWhere . ' AND ' . $nonNullClause : $nonNullClause;
+        }
+
+        // Build single-period grouped queries via Query builder (1-level WITH ROLLUP per period).
+        // No ORDER BY: MySQL below 8.0.12 rejects ORDER BY with ROLLUP outright, the supported
+        // floor is 5.6, and processResults() keys every row into DataBuckets by (dt, period).
         $fields = implode(",\n                ", [
             $dtExpr . ' AS dt',
             'MIN(dt) AS sort_dt',
             $data1 . ' AS v1',
             $data2 . ' AS v2',
-            sprintf("CASE WHEN dt BETWEEN %s AND %s THEN 'current' ELSE 'previous' END AS period", $start, $end),
         ]);
 
-        // Wrap the OR time ranges in an extra pair of parentheses so subsequent
-        // AND filters are applied to the whole time expression instead of
-        // binding tighter to only the latter OR clause.
-        $rowsQuery = Query::select($fields)
-            ->from($GLOBALS['wpdb']->prefix . 'slim_stats');
-        if (self::comparisonEnabled()) {
-            // calculatePreviousArgs() produces contiguous adjacent intervals ($prevEnd + 1 === $start),
-            // so a single BETWEEN gives MySQL one contiguous range scan instead of an OR split.
-            if ($prevEnd + 1 === $start) {
-                $rowsQuery->whereRaw('(dt BETWEEN %d AND %d)', [$prevStart, $end]);
-            } else {
-                $rowsQuery->whereRaw('((dt BETWEEN %d AND %d) OR (dt BETWEEN %d AND %d))', [$prevStart, $prevEnd, $start, $end]);
+        $buildPeriodQuery = static function (int $rangeStart, int $rangeEnd) use ($fields, $filterWhere, $dtExpr): Query {
+            $query = Query::select($fields)
+                ->from($GLOBALS['wpdb']->prefix . 'slim_stats')
+                ->whereRaw('(dt BETWEEN %d AND %d)', [$rangeStart, $rangeEnd]);
+
+            if (!empty($filterWhere)) {
+                $query->whereRaw($filterWhere);
             }
-        } else {
-            $rowsQuery->whereRaw('(dt BETWEEN %d AND %d)', [$start, $end]);
-        }
 
-        // Apply additional filters if any
-        if (!empty($filterWhere)) {
-            $rowsQuery->whereRaw($filterWhere);
-        }
+            $query->groupBy($dtExpr . ' WITH ROLLUP');
 
-        // ONE pass, not two (Run 25's licence): the per-period totals ride the SAME query
-        // as the buckets. GROUP BY period FIRST, then the bucket, WITH ROLLUP — each
-        // (period, NULL) super-row is that period's total computed over the underlying
-        // rows, which is correct even for COUNT(DISTINCT ...); summing the buckets is not
-        // (Run 8: 254 vs 21,410). Measured on the I8 corpus: Handler_read_rnd_next
-        // exactly halves, byte-stable A-B-B-A.
-        //
-        // No ORDER BY: MySQL below 8.0.12 rejects ORDER BY with ROLLUP outright, the
-        // supported floor is 5.6, and processResults() keys every row into DataBuckets
-        // by (dt, period) — the old ORDER BY was decoration. fetchChartData() splits the
-        // super-rows from the bucket rows and discards the (NULL, NULL) grand total.
-        $rowsQuery->groupBy('period, ' . $dtExpr . ' WITH ROLLUP');
+            return $query;
+        };
+
+        $currentQuery  = $buildPeriodQuery($start, $end);
+        $previousQuery = self::comparisonEnabled() ? $buildPeriodQuery($prevStart, $prevEnd) : null;
 
         return [
-            'query'  => $rowsQuery,
-            'params' => ['label' => $periods[$gran]['label'], 'gran' => $gran],
+            'current'  => $currentQuery,
+            'previous' => $previousQuery,
+            'params'   => ['label' => $periods[$gran]['label'], 'gran' => $gran],
         ];
+    }
+
+    /**
+     * Return the column name when both validated chart series are COUNT([DISTINCT] col) over
+     * the exact same nullable column, or null otherwise (preserving NULL-IP counts when data1
+     * is COUNT(id) and data2 is COUNT(DISTINCT ip)).
+     */
+    private static function sparseSharedCountColumn(string $data1, string $data2): ?string
+    {
+        $pattern = '/^COUNT\(\s*(?:DISTINCT\s+)?([a-z_][a-z0-9_]*)\s*\)$/i';
+        if (!preg_match($pattern, $data1, $m1) || !preg_match($pattern, $data2, $m2)) {
+            return null;
+        }
+
+        $col1 = strtolower($m1[1]);
+        $col2 = strtolower($m2[1]);
+        if ($col1 !== $col2 || in_array($col1, ['id', 'dt', 'visit_id'], true)) {
+            return null;
+        }
+
+        return $col1;
     }
 
     /**
