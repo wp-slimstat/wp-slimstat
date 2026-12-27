@@ -4,6 +4,7 @@ namespace SlimStat\Ecommerce;
 
 use SlimStat\Migration\MigrationService;
 use SlimStat\Schema\Schema;
+use SlimStat\StorageOptimization\SiteStorage;
 use SlimStat\Tracker\Acquisition;
 use SlimStat\Tracker\Processor;
 use SlimStat\Tracker\Storage;
@@ -296,6 +297,13 @@ final class Integration
 				return;
 			}
 			self::renew($token);
+		}
+		// A new order table or column would stop a storage conversion. A complete table can still be rebuilt.
+		if (get_option(SiteStorage::OPTION)) {
+			$columns = Schema::columnState($db, 'slim_ecommerce', $GLOBALS['wpdb']->prefix);
+			if (!$columns['present'] || $columns['missing']) {
+				self::fail(__('Storage Optimization is changing how SlimStat stores its data. Finish or cancel that change first, then set up Ecommerce.', 'wp-slimstat'));
+			}
 		}
 		foreach (['slim_ecommerce', 'slim_ecommerce_items'] as $suffix) {
 			if (false === $db->query(Schema::createTableSql($suffix, $GLOBALS['wpdb']->prefix, Schema::targetCollation($GLOBALS['wpdb'])))) {

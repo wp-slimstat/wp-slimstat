@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-27T18:32:01+00:00\n"
+"POT-Creation-Date: 2026-12-27T19:38:24+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -49,7 +49,7 @@ msgstr ""
 
 #: admin/config/index.php:51
 #: admin/config/index.php:234
-#: admin/view/heatmaps.php:40
+#: admin/view/heatmaps.php:41
 #: src/Services/SettingsStatus.php:143
 msgid "Tracking"
 msgstr ""
@@ -119,7 +119,7 @@ msgid "Column shows"
 msgstr ""
 
 #: admin/config/index.php:96
-#: admin/view/heatmaps.php:34
+#: admin/view/heatmaps.php:35
 #: admin/view/partials/email-sample.php:22
 #: admin/view/wp-slimstat-db.php:150
 #: admin/view/wp-slimstat-db.php:1665
@@ -1607,7 +1607,7 @@ msgid "Treat tokens as passwords. They grant report access. Use HTTPS and the Au
 msgstr ""
 
 #: admin/config/index.php:1395
-#: admin/view/heatmaps.php:93
+#: admin/view/heatmaps.php:94
 #: src/Migration/Admin/MigrationAdmin.php:164
 msgid "Details"
 msgstr ""
@@ -1864,9 +1864,9 @@ msgstr ""
 #: admin/index.php:2455
 #: admin/index.php:4888
 #: admin/index.php:4907
-#: admin/view/heatmaps.php:61
-#: admin/view/heatmaps.php:125
-#: admin/view/heatmaps.php:209
+#: admin/view/heatmaps.php:62
+#: admin/view/heatmaps.php:132
+#: admin/view/heatmaps.php:216
 #: admin/view/upgrade-pro.php:41
 #: src/Reports/AiReport.php:30
 #: src/Services/Admin/VideoTutorials.php:83
@@ -2042,7 +2042,7 @@ msgid "Heatmap"
 msgstr ""
 
 #: admin/index.php:2455
-#: admin/view/heatmaps.php:110
+#: admin/view/heatmaps.php:117
 msgid "Page heatmap"
 msgstr ""
 
@@ -2128,7 +2128,7 @@ msgid "Activate SlimStat Pro"
 msgstr ""
 
 #: admin/index.php:2840
-#: admin/view/heatmaps.php:224
+#: admin/view/heatmaps.php:231
 msgid "Get SlimStat Pro"
 msgstr ""
 
@@ -3739,120 +3739,120 @@ msgstr ""
 msgid "Consent choices, blockers, missing visit context, and unsupported submission paths can reduce coverage. Counts can differ from entries saved by your form plugin. Recent activity can take about 30 seconds to appear."
 msgstr ""
 
-#: admin/view/heatmaps.php:32
+#: admin/view/heatmaps.php:33
 #: admin/view/wp-slimstat-reports.php:1964
-#: src/Heatmap/Store.php:479
+#: src/Heatmap/Store.php:483
 msgid "Page"
 msgstr ""
 
-#: admin/view/heatmaps.php:32
+#: admin/view/heatmaps.php:33
 msgid "Page title and address."
 msgstr ""
 
-#: admin/view/heatmaps.php:33
+#: admin/view/heatmaps.php:34
 #: src/Shortcodes/Shortcode.php:139
 msgid "Clicks"
 msgstr ""
 
-#: admin/view/heatmaps.php:33
+#: admin/view/heatmaps.php:34
 msgid "Clicks recorded on this page in the date range."
 msgstr ""
 
-#: admin/view/heatmaps.php:34
+#: admin/view/heatmaps.php:35
 msgid "Pageviews of this page in the date range."
 msgstr ""
 
-#: admin/view/heatmaps.php:35
+#: admin/view/heatmaps.php:36
 msgid "Clicks per pageview"
 msgstr ""
 
-#: admin/view/heatmaps.php:35
+#: admin/view/heatmaps.php:36
 msgid "Average clicks each pageview of this page received."
 msgstr ""
 
-#: admin/view/heatmaps.php:36
+#: admin/view/heatmaps.php:37
 #: admin/view/partials/ecommerce.php:158
 #: src/Reports/AiReport.php:176
 msgid "Devices"
 msgstr ""
 
-#: admin/view/heatmaps.php:36
+#: admin/view/heatmaps.php:37
 msgid "Clicks by device: desktop, tablet and mobile."
 msgstr ""
 
-#: admin/view/heatmaps.php:37
-#: src/Heatmap/Store.php:480
-#: src/Heatmap/Store.php:483
+#: admin/view/heatmaps.php:38
+#: src/Heatmap/Store.php:484
+#: src/Heatmap/Store.php:487
 msgid "Scroll depth"
 msgstr ""
 
-#: admin/view/heatmaps.php:37
+#: admin/view/heatmaps.php:38
 msgid "How far down the page visitors scrolled, on average. Needs full tracking."
 msgstr ""
 
-#: admin/view/heatmaps.php:38
+#: admin/view/heatmaps.php:39
 msgid "Dead & rage"
 msgstr ""
 
-#: admin/view/heatmaps.php:38
+#: admin/view/heatmaps.php:39
 msgid "Dead clicks: clicks on things that aren't links or buttons. Rage clicks: 3 or more quick clicks in the same spot."
 msgstr ""
 
-#: admin/view/heatmaps.php:39
+#: admin/view/heatmaps.php:40
 msgid "Last click"
 msgstr ""
 
-#: admin/view/heatmaps.php:39
+#: admin/view/heatmaps.php:40
 msgid "Date of the most recent click on this page."
 msgstr ""
 
-#: admin/view/heatmaps.php:40
+#: admin/view/heatmaps.php:41
 msgid "What the data covers: all clicks and scroll depth, or link and button clicks only."
 msgstr ""
 
-#: admin/view/heatmaps.php:46
+#: admin/view/heatmaps.php:47
 msgid "the database user is not allowed to create tables"
 msgstr ""
 
-#: admin/view/heatmaps.php:47
+#: admin/view/heatmaps.php:48
 msgid "Ask your host to give the database user CREATE permission."
 msgstr ""
 
-#: admin/view/heatmaps.php:49
+#: admin/view/heatmaps.php:50
 msgid "the database server is out of space"
 msgstr ""
 
-#: admin/view/heatmaps.php:50
+#: admin/view/heatmaps.php:51
 msgid "The database server is out of space; contact your host."
 msgstr ""
 
-#: admin/view/heatmaps.php:52
+#: admin/view/heatmaps.php:53
 msgid "the database returned an error"
 msgstr ""
 
-#: admin/view/heatmaps.php:63
+#: admin/view/heatmaps.php:64
 msgid "See where visitors click on each page and how far they scroll."
 msgstr ""
 
-#: admin/view/heatmaps.php:64
+#: admin/view/heatmaps.php:65
 msgid "See which pages get clicks, from the link and button clicks SlimStat already records. SlimStat Pro opens each page's click and scroll heatmap."
 msgstr ""
 
-#: admin/view/heatmaps.php:80
+#: admin/view/heatmaps.php:81
 msgid "Heatmap data deleted. Link and button click history is kept."
 msgstr ""
 
-#: admin/view/heatmaps.php:80
+#: admin/view/heatmaps.php:81
 msgid "Heatmap data could not be deleted. Try again in a minute."
 msgstr ""
 
 #. translators: 1: why the heatmap tables could not be created, 2: what to do about it (may be empty).
-#: admin/view/heatmaps.php:89
+#: admin/view/heatmaps.php:90
 #, php-format
 msgid "Heatmap tables could not be created: %1$s. %2$s Link and button click history still works."
 msgstr ""
 
-#: admin/view/heatmaps.php:99
+#: admin/view/heatmaps.php:100
 #: admin/view/shortcodes.php:53
 #: src/Services/Admin/InsightPanel.php:20
 #: admin/assets/js/ai-analysis.js:225
@@ -3862,34 +3862,38 @@ msgstr ""
 msgid "Retry"
 msgstr ""
 
-#: admin/view/heatmaps.php:106
+#: admin/view/heatmaps.php:108
+msgid "Heatmap tracking starts after Storage Optimization. SlimStat is changing how its data is stored. Heatmaps set themselves up on your next visit here after you finish or cancel that change. Link and button click history still works."
+msgstr ""
+
+#: admin/view/heatmaps.php:113
 msgid "Expired heatmap data is being removed in batches. Cleanup continues through scheduled tasks, even when recording is off."
 msgstr ""
 
-#: admin/view/heatmaps.php:110
+#: admin/view/heatmaps.php:117
 msgid "The selected page and device, with recorded click and scroll summaries, top elements and data notes. The visual heatmap is not included. Top elements count all clicks, regardless of the selected overlay."
 msgstr ""
 
-#: admin/view/heatmaps.php:123
+#: admin/view/heatmaps.php:130
 msgid "Heatmap settings"
 msgstr ""
 
-#: admin/view/heatmaps.php:125
+#: admin/view/heatmaps.php:132
 msgid "Recorded clicks on the pages shown. Missing or locked metrics are unavailable, not zero. This list does not show the position of clicks on a page."
 msgstr ""
 
-#: admin/view/heatmaps.php:127
+#: admin/view/heatmaps.php:134
 #: admin/view/partials/forms-detail.php:61
-#: src/Ecommerce/Integration.php:1019
+#: src/Ecommerce/Integration.php:1027
 #: src/Forms/Store.php:431
 msgid "Device"
 msgstr ""
 
-#: admin/view/heatmaps.php:129
+#: admin/view/heatmaps.php:136
 msgid "All devices"
 msgstr ""
 
-#: admin/view/heatmaps.php:130
+#: admin/view/heatmaps.php:137
 #: admin/view/partials/forms-detail.php:65
 #: src/Ecommerce/Report.php:896
 #: src/Forms/Store.php:432
@@ -3897,13 +3901,13 @@ msgstr ""
 msgid "Desktop"
 msgstr ""
 
-#: admin/view/heatmaps.php:131
+#: admin/view/heatmaps.php:138
 #: src/Ecommerce/Report.php:897
 #: admin/assets/js/heatmaps.js:106
 msgid "Tablet"
 msgstr ""
 
-#: admin/view/heatmaps.php:132
+#: admin/view/heatmaps.php:139
 #: admin/view/partials/forms-detail.php:65
 #: src/Ecommerce/Report.php:896
 #: src/Forms/Store.php:432
@@ -3911,65 +3915,65 @@ msgstr ""
 msgid "Mobile"
 msgstr ""
 
-#: admin/view/heatmaps.php:134
+#: admin/view/heatmaps.php:141
 #: src/Controllers/Rest/HeatmapRestController.php:84
 #: src/Controllers/Rest/HeatmapRestController.php:154
 msgid "Device insights are available with Pro."
 msgstr ""
 
-#: admin/view/heatmaps.php:137
+#: admin/view/heatmaps.php:144
 msgid "Search pages"
 msgstr ""
 
-#: admin/view/heatmaps.php:138
+#: admin/view/heatmaps.php:145
 msgid "Search pages, e.g. /pricing"
 msgstr ""
 
-#: admin/view/heatmaps.php:141
+#: admin/view/heatmaps.php:148
 #: admin/view/partials/ecommerce.php:48
 #: admin/view/wp-slimstat-reports.php:1128
 #: src/Reports/Abstracts/AbstractReport.php:279
 msgid "Refresh"
 msgstr ""
 
-#: admin/view/heatmaps.php:161
+#: admin/view/heatmaps.php:168
 msgid "Actions"
 msgstr ""
 
-#: admin/view/heatmaps.php:171
+#: admin/view/heatmaps.php:178
 msgid "Unlock device insights, every page and full click and scroll heatmaps with Pro."
 msgstr ""
 
-#: admin/view/heatmaps.php:185
+#: admin/view/heatmaps.php:192
 msgid "Pages of results"
 msgstr ""
 
-#: admin/view/heatmaps.php:186
+#: admin/view/heatmaps.php:193
 #: admin/view/partials/ecommerce.php:192
 #: src/Reports/AcquisitionReport.php:377
 msgid "Previous"
 msgstr ""
 
-#: admin/view/heatmaps.php:188
+#: admin/view/heatmaps.php:195
 #: admin/view/partials/ecommerce.php:192
 #: src/Reports/AcquisitionReport.php:380
 msgid "Next"
 msgstr ""
 
-#: admin/view/heatmaps.php:192
 #: admin/view/heatmaps.php:199
+#: admin/view/heatmaps.php:206
 msgid "Delete heatmap data"
 msgstr ""
 
-#: admin/view/heatmaps.php:195
+#: admin/view/heatmaps.php:202
 msgid "Delete all full-tracking heatmap data? Link and button click history is kept. This can't be undone."
 msgstr ""
 
-#: admin/view/heatmaps.php:197
+#: admin/view/heatmaps.php:204
 msgid "Type DELETE to confirm."
 msgstr ""
 
-#: admin/view/heatmaps.php:200
+#: admin/view/heatmaps.php:207
 #: admin/view/partials/goals-funnels/confirm-sheet.php:31
 #: admin/view/partials/goals-funnels/funnel-builder.php:61
 #: admin/view/partials/goals-funnels/goal-drawer.php:91
@@ -3979,24 +3983,24 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: admin/view/heatmaps.php:210
+#: admin/view/heatmaps.php:217
 msgid "Update SlimStat Pro to open heatmaps here. The on-page heatmap keeps working until you do."
 msgstr ""
 
-#: admin/view/heatmaps.php:212
+#: admin/view/heatmaps.php:219
 #: admin/assets/js/shortcodes.js:67
 msgid "Go to Plugins"
 msgstr ""
 
-#: admin/view/heatmaps.php:213
+#: admin/view/heatmaps.php:220
 msgid "Not now"
 msgstr ""
 
-#: admin/view/heatmaps.php:222
+#: admin/view/heatmaps.php:229
 msgid "SlimStat Pro shows these on the page itself, with every other click, how far visitors scroll, and dead and rage clicks."
 msgstr ""
 
-#: admin/view/heatmaps.php:225
+#: admin/view/heatmaps.php:232
 msgid "Already have Pro? Install it"
 msgstr ""
 
@@ -4490,7 +4494,7 @@ msgid "No included orders for this currency, date range and filters. Choose anot
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:158
-#: src/Ecommerce/Integration.php:1016
+#: src/Ecommerce/Integration.php:1024
 #: src/Reports/AiReport.php:176
 msgid "Customer country"
 msgstr ""
@@ -5040,7 +5044,7 @@ msgstr ""
 #: admin/view/partials/forms-trend.php:36
 #: admin/view/wp-slimstat-reports.php:1964
 #: src/Forms/Store.php:423
-#: src/Heatmap/Store.php:478
+#: src/Heatmap/Store.php:482
 #: admin/assets/js/admin.js:168
 msgid "Date"
 msgstr ""
@@ -6844,7 +6848,7 @@ msgid "Event ID"
 msgstr ""
 
 #: admin/view/wp-slimstat-db.php:158
-#: src/Heatmap/Store.php:480
+#: src/Heatmap/Store.php:484
 msgid "Type"
 msgstr ""
 
@@ -10296,116 +10300,120 @@ msgstr ""
 msgid "ago"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:193
+#: src/Ecommerce/Integration.php:194
 msgid "See your store sales alongside the traffic that brought buyers."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:193
+#: src/Ecommerce/Integration.php:194
 msgid "Set up SlimStat store reports"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:199
+#: src/Ecommerce/Integration.php:200
 msgid "You do not have permission to set up Ecommerce reports."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:228
+#: src/Ecommerce/Integration.php:229
 msgid "Ecommerce setup is unavailable."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:234
-#: src/Ecommerce/Integration.php:251
+#: src/Ecommerce/Integration.php:235
+#: src/Ecommerce/Integration.php:252
 msgid "Ecommerce setup or import is already running. Try again in a few minutes."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:302
+#: src/Ecommerce/Integration.php:305
+msgid "Storage Optimization is changing how SlimStat stores its data. Finish or cancel that change first, then set up Ecommerce."
+msgstr ""
+
+#: src/Ecommerce/Integration.php:310
 msgid "The Ecommerce reporting table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:308
+#: src/Ecommerce/Integration.php:316
 msgid "The store report update could not finish. Retry when the database is less busy."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:313
+#: src/Ecommerce/Integration.php:321
 msgid "The Ecommerce reporting table needs repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:317
+#: src/Ecommerce/Integration.php:325
 msgid "The Ecommerce reporting indexes need repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:320
+#: src/Ecommerce/Integration.php:328
 msgid "An Ecommerce reporting index could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:326
+#: src/Ecommerce/Integration.php:334
 msgid "The Ecommerce visit index on the analytics table needs repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:329
+#: src/Ecommerce/Integration.php:337
 msgid "The Ecommerce visit index on the analytics table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:712
+#: src/Ecommerce/Integration.php:720
 msgid "An order amount or field is invalid. Review the order, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:715
+#: src/Ecommerce/Integration.php:723
 msgid "The reporting database could not save this order. Check the connection, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:717
+#: src/Ecommerce/Integration.php:725
 msgid "WooCommerce could not read this order. Check its products and refunds, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:958
-#: src/Ecommerce/Integration.php:1010
-#: src/Ecommerce/Integration.php:1033
+#: src/Ecommerce/Integration.php:966
+#: src/Ecommerce/Integration.php:1018
+#: src/Ecommerce/Integration.php:1041
 msgid "SlimStat Ecommerce associations"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1011
+#: src/Ecommerce/Integration.php:1019
 msgid "Order ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1012
+#: src/Ecommerce/Integration.php:1020
 msgid "Associated entry pageview ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1013
+#: src/Ecommerce/Integration.php:1021
 msgid "Acquisition channel"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1014
+#: src/Ecommerce/Integration.php:1022
 msgid "Acquisition source"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1015
+#: src/Ecommerce/Integration.php:1023
 #: src/Reports/AcquisitionReport.php:18
 msgid "Campaign"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1017
+#: src/Ecommerce/Integration.php:1025
 msgid "Returning customer"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1018
+#: src/Ecommerce/Integration.php:1026
 #: src/Shortcodes/Shortcode.php:113
 msgid "Landing page"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1020
+#: src/Ecommerce/Integration.php:1028
 msgid "WooCommerce analytics customer reference"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1057
+#: src/Ecommerce/Integration.php:1065
 msgid "Activate WooCommerce and repeat erasure to remove retained order dimensions that have no visit association."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1072
+#: src/Ecommerce/Integration.php:1080
 msgid "Ecommerce setup stopped unexpectedly. Check the PHP error log, then try again."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1082
+#: src/Ecommerce/Integration.php:1090
 msgid "Your SlimStat analytics table uses the MyISAM storage engine, and Ecommerce needs InnoDB. Ask your host to convert the table to InnoDB, then set up Ecommerce again."
 msgstr ""
 
@@ -10709,49 +10717,49 @@ msgstr ""
 msgid "Exception occurred: [Code %1$d] %2$s at %3$s:%4$d"
 msgstr ""
 
-#: src/Forms/Report.php:45
+#: src/Forms/Report.php:46
 msgid "Choose a date range of up to 366 whole days for Form Analytics."
 msgstr ""
 
-#: src/Forms/Report.php:48
+#: src/Forms/Report.php:49
 msgid "Open an individual site dashboard to review its forms."
 msgstr ""
 
-#: src/Forms/Report.php:52
+#: src/Forms/Report.php:53
 msgid "Select a form from the overview to load its report."
 msgstr ""
 
-#: src/Forms/Report.php:64
+#: src/Forms/Report.php:65
 msgid "This selection needs advanced form segmentation. Use an Equals or Is not equal to filter for Browser Type or Traffic Channel, or remove this filter to view the report."
 msgstr ""
 
-#: src/Forms/Report.php:69
+#: src/Forms/Report.php:70
 msgid "Choose regular browsers or mobile devices. Form Analytics excludes automated traffic."
 msgstr ""
 
 #. translators: 1: Form builder name, 2: form identifier.
-#: src/Forms/Report.php:206
+#: src/Forms/Report.php:207
 #, php-format
 msgid "%1$s form #%2$s"
 msgstr ""
 
 #. translators: 1: Form builder name, 2: form identifier.
-#: src/Forms/Report.php:206
+#: src/Forms/Report.php:207
 msgid "Unavailable integration"
 msgstr ""
 
 #. translators: %s: Localized completion percentage.
-#: src/Forms/Report.php:213
+#: src/Forms/Report.php:214
 msgid "Not enough data"
 msgstr ""
 
 #. translators: %s: Localized completion percentage.
-#: src/Forms/Report.php:213
+#: src/Forms/Report.php:214
 #, php-format
 msgid "%s%%"
 msgstr ""
 
-#: src/Forms/Report.php:240
+#: src/Forms/Report.php:241
 msgid "Ask your site administrator for access to Form Analytics."
 msgstr ""
 
@@ -10819,33 +10827,33 @@ msgstr ""
 msgid "Heatmap data could not be loaded. Try a shorter date range, then retry."
 msgstr ""
 
-#: src/Heatmap/Store.php:385
-#: src/Heatmap/Store.php:455
-#: src/Heatmap/Store.php:489
+#: src/Heatmap/Store.php:389
+#: src/Heatmap/Store.php:459
+#: src/Heatmap/Store.php:493
 msgid "SlimStat Heatmap clicks"
 msgstr ""
 
-#: src/Heatmap/Store.php:430
+#: src/Heatmap/Store.php:434
 msgid "Removed matching heatmap data from SlimStat."
 msgstr ""
 
-#: src/Heatmap/Store.php:480
+#: src/Heatmap/Store.php:484
 msgid "Click"
 msgstr ""
 
-#: src/Heatmap/Store.php:485
+#: src/Heatmap/Store.php:489
 msgid "Element"
 msgstr ""
 
-#: src/Heatmap/Store.php:502
+#: src/Heatmap/Store.php:506
 msgid "You are not allowed to change heatmap tracking."
 msgstr ""
 
-#: src/Heatmap/Store.php:520
+#: src/Heatmap/Store.php:524
 msgid "You are not allowed to delete heatmap data."
 msgstr ""
 
-#: src/Heatmap/Store.php:524
+#: src/Heatmap/Store.php:528
 msgid "Type DELETE to confirm deletion."
 msgstr ""
 
