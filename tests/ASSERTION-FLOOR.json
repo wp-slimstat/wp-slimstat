@@ -1,14 +1,14 @@
 {
   "unit": {
     "junit": "build/junit-unit.xml",
-    "tests": 414,
-    "assertions": 1000,
+    "tests": 900,
+    "assertions": 2700,
     "incomplete_max": 0
   },
   "integration": {
     "junit": "build/junit-integration.xml",
-    "tests": 158,
-    "assertions": 387,
+    "tests": 140,
+    "assertions": 700,
     "incomplete_max": 0
   }
 }

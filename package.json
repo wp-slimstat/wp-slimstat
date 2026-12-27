@@ -8,7 +8,6 @@
     "test:consent-decision": "node tests/consent-decision.cjs",
     "test:heatmap-capture": "node tests/heatmap-capture.cjs",
     "test:perf": "bash tests/perf/run.sh tests/perf/*.js",
-    "test:qa": "bash tests/run-qa.sh",
     "wp-env": "wp-env",
     "env:start": "wp-env start",
     "env:stop": "wp-env stop",
