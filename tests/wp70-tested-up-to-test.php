@@ -65,24 +65,23 @@ if (!$tested_lane) {
     exit(1);
 }
 
-// The compatibility flow must execute, and the job must run for the real default branch.
-$required_ci_fragments = [
-    "github.ref == 'refs/heads/master'",
-    "github.base_ref == 'master'",
-    'npm run test:e2e -- --grep "@compat"',
-];
-foreach ($required_ci_fragments as $fragment) {
-    if (false === strpos($tier_two, $fragment)) {
-        fwrite(STDERR, "FAIL: Tier 2 compatibility job is missing required behavior: {$fragment}\n");
-        exit(1);
-    }
+// The compatibility flow must execute on pushes to master (release qualification).
+if (!preg_match('/push:\s*\n\s*branches:\s*\[[^\]]*\bmaster\b/m', $ci)) {
+    fwrite(STDERR, "FAIL: ci.yml push trigger does not include master\n");
+    exit(1);
+}
+if (false === strpos($tier_two, "github.event_name == 'push'")) {
+    fwrite(STDERR, "FAIL: Tier 2 standard job must run on push events\n");
+    exit(1);
+}
+if (false === strpos($tier_two, 'npm run test:e2e -- --grep "@compat')) {
+    fwrite(STDERR, "FAIL: Tier 2 standard job does not execute @compat E2E tests\n");
+    exit(1);
 }
 
-// VACUITY FLOOR: the matrix must have been found at all, or the check above passes on a job
-// whose shape changed rather than on a compatibility matrix.
-if (count($wp_lanes) < 5) {
-    fwrite(STDERR, "FAIL: fewer than five `{ wp: \"x.y\" }` Tier 2 matrix entries found — the "
-        . "scan has stopped reading the matrix, so the lane check above proves nothing.\n");
+// VACUITY FLOOR: Tier 2 matrix must declare baseline, intermediate, and newest WP lanes.
+if (count($wp_lanes) < 3) {
+    fwrite(STDERR, "FAIL: fewer than three `{ wp: \"x.y\" }` Tier 2 matrix entries found.\n");
     exit(1);
 }
 

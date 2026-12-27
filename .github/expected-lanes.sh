@@ -48,7 +48,7 @@ tier1=$(printf '%s\n' "$code" \
 # step is advisory, so requiring them would gate the release on lane setup. The lanes named
 # here are the ones where a red job means a release gate said no -- and there are now two
 # independent ways for a lane to be one of those, so the required set is their UNION.
-tier2_block=$(printf '%s\n' "$code" | sed -n '/^  standard:/,/^  nightly:/p')
+tier2_block=$(printf '%s\n' "$code" | sed -n '/^  standard:/,/^  required-checks:/p')
 
 esc_wp=$(printf '%s\n' "$tier2_block" \
   | grep -B4 'reports-output-escaping-test\.php' \
