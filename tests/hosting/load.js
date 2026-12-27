@@ -104,12 +104,21 @@ export default function (data) {
     if (response.status === 200) {
       try {
         const json = JSON.parse(response.body);
-        okPayload = Boolean(json && json.success && json.data && Object.keys(json.data).length > 0);
+        okPayload = Boolean(
+          json
+          && json.success
+          && json.data
+          && typeof json.data === 'object'
+          && !Array.isArray(json.data)
+          && tab.ids.every(id => Object.prototype.hasOwnProperty.call(json.data, id)
+            && typeof json.data[id] === 'string'
+            && json.data[id].trim().length > 0)
+        );
       } catch (_err) {
         okPayload = false;
       }
     }
-    valid = okPayload && !/Fatal error|critical error/.test(response.body);
+    valid = okPayload && !/Fatal error|critical error/i.test(response.body);
   } else if (mode === 'control') {
     response = http.get(`${BASE_URL}/`, { headers });
     valid = response.status === 200;

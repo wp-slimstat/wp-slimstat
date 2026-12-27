@@ -350,4 +350,61 @@ class QueryIdRangePruningTest extends WpSlimstatTestCase
 
         $this->assertStringContainsString('AND id >= 1360000)', $db->executed[0], 'TRIM(... FROM ...) in SELECT must not be mistaken for a second table');
     }
+
+    public function testStringLiteralsContainingSqlAndDtBetweenAreNeverRewritten(): void
+    {
+        $now   = 1798358400;
+        $start = $now - 30 * 86400;
+        Query::setProcessingTimestamp($now);
+
+        $db = $this->makeDb(
+            ['min_id' => 1, 'max_id' => 1500000, 'min_dt' => $now - 365 * 86400, 'max_dt' => $now],
+            ['WHERE dt >= ' . $start => (object) ['min_id' => 1360000]]
+        );
+        $GLOBALS['wpdb']    = $db;
+        \wp_slimstat::$wpdb = $db;
+
+        // 1. Filter LIKE value containing `dt BETWEEN ...` before the real quoted `dt BETWEEN`:
+        // literal must remain untouched and ONLY the real predicate gets pruned.
+        $literalFilter = "%dt BETWEEN {$start} AND {$now}%";
+        Query::select('resource, COUNT(*) AS counthits')
+            ->from('wp_slim_stats')
+            ->where('resource', 'LIKE', $literalFilter)
+            ->where('dt', 'BETWEEN', [$start, $now])
+            ->groupBy('resource')
+            ->getAll();
+
+        $sql0 = $db->executed[0];
+        $this->assertStringContainsString("resource LIKE '{$literalFilter}'", $sql0, 'LIKE literal containing dt BETWEEN must stay intact');
+        $this->assertStringContainsString("(dt BETWEEN '{$start}' AND '{$now}' AND id >= 1360000)", $sql0, 'Real quoted dt BETWEEN predicate must still be pruned');
+
+        // 2. Query with ONLY a string literal containing `dt BETWEEN` and NO real date predicate:
+        // must not rewrite the literal or add any id bound.
+        Query::select('resource')
+            ->from('wp_slim_stats')
+            ->where('resource', 'LIKE', $literalFilter)
+            ->getAll();
+
+        $sql1 = $db->executed[1];
+        $this->assertStringContainsString("resource LIKE '{$literalFilter}'", $sql1);
+        $this->assertStringNotContainsString('id >=', $sql1);
+        $this->assertStringNotContainsString('id BETWEEN', $sql1);
+
+        // 3. String literals with escaped quotes (\', \\, '') and SQL keywords (FROM wp_posts,
+        // GROUP BY, id = 1, UNION) before an unquoted `dt BETWEEN` predicate.
+        $trickyRaw = "resource = 'O\\'Brien FROM wp_posts GROUP BY id = 1 UNION dt BETWEEN 1 AND 2' "
+            . "AND referer = 'ends-with-backslash\\\\' "
+            . "AND searchterms = 'doubled ''dt BETWEEN 3 AND 4'' quote' "
+            . "AND dt BETWEEN {$start} AND {$now}";
+        Query::select('resource')
+            ->from('wp_slim_stats')
+            ->whereRaw($trickyRaw)
+            ->getAll();
+
+        $sql2 = $db->executed[2];
+        $this->assertStringContainsString("O\\'Brien FROM wp_posts GROUP BY id = 1 UNION dt BETWEEN 1 AND 2", $sql2);
+        $this->assertStringContainsString("doubled ''dt BETWEEN 3 AND 4'' quote", $sql2);
+        $this->assertStringContainsString("(dt BETWEEN {$start} AND {$now} AND id >= 1360000)", $sql2);
+        $this->assertSame(1, substr_count($sql2, 'id >= 1360000'));
+    }
 }

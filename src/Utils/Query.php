@@ -1251,6 +1251,65 @@ class Query
     }
 
     /**
+     * Replace the interior of single- and double-quoted SQL string literals with spaces
+     * while preserving exact byte offsets and keeping backtick-quoted identifiers intact.
+     * Returns null if a quote or identifier is unclosed so callers skip rewriting.
+     */
+    private static function maskSqlStringLiterals(string $sql): ?string
+    {
+        $len   = strlen($sql);
+        $out   = $sql;
+        $quote = '';
+
+        for ($i = 0; $i < $len; $i++) {
+            $ch = $sql[$i];
+
+            if ('' === $quote) {
+                if ('`' === $ch) {
+                    // Skip backtick-quoted identifiers verbatim (handling doubled ``).
+                    for ($i++; $i < $len; $i++) {
+                        if ('`' === $sql[$i]) {
+                            if ($i + 1 < $len && '`' === $sql[$i + 1]) {
+                                $i++;
+                                continue;
+                            }
+                            break;
+                        }
+                    }
+                    if ($i >= $len) {
+                        return null;
+                    }
+                } elseif ("'" === $ch || '"' === $ch) {
+                    $quote = $ch;
+                }
+                continue;
+            }
+
+            if ('\\' === $ch && $i + 1 < $len) {
+                $out[$i]     = ' ';
+                $out[$i + 1] = ' ';
+                $i++;
+                continue;
+            }
+
+            if ($ch === $quote) {
+                if ($i + 1 < $len && $sql[$i + 1] === $quote) {
+                    $out[$i]     = ' ';
+                    $out[$i + 1] = ' ';
+                    $i++;
+                    continue;
+                }
+                $quote = '';
+                continue;
+            }
+
+            $out[$i] = ' ';
+        }
+
+        return '' === $quote ? $out : null;
+    }
+
+    /**
      * Rewrite a single-table slim_stats `WHERE ... dt BETWEEN ...` predicate into its
      * logically equivalent `(dt BETWEEN ... AND id ...)` form so InnoDB uses a bounded
      * PRIMARY KEY range scan instead of a full-table scan or random secondary-index reads.
@@ -1260,7 +1319,6 @@ class Query
         if (
             'select' !== $this->operation
             || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())
-            || false !== stripos($sql, ' UNION ')
         ) {
             return $sql;
         }
@@ -1274,9 +1332,20 @@ class Query
             return $sql;
         }
 
+        // Mask quoted string literals with equal-length spaces so filter values containing
+        // SQL keywords or `dt BETWEEN ...` can never be matched or rewritten.
+        $maskedSql = self::maskSqlStringLiterals($sql);
+        if (
+            null === $maskedSql
+            || false === stripos($maskedSql, $statsTable)
+            || preg_match('/\bUNION\b/i', $maskedSql)
+        ) {
+            return $sql;
+        }
+
         // Only prune queries whose physical FROM/JOIN tables are exclusively slim_stats.
         // Strip SQL string/date functions that use the FROM keyword (e.g. TRIM(TRAILING "/" FROM resource)).
-        $sqlForTableScan = (string) preg_replace('/\b(?:TRIM|SUBSTRING|EXTRACT)\s*\([^()]*\bFROM\b[^()]*\)/i', '', $sql);
+        $sqlForTableScan = (string) preg_replace('/\b(?:TRIM|SUBSTRING|EXTRACT)\s*\([^()]*\bFROM\b[^()]*\)/i', '', $maskedSql);
         if (!preg_match_all('/\b(?:FROM|JOIN)\s+(?!\()`?([a-zA-Z0-9_]+)`?/i', $sqlForTableScan, $tableMatches)) {
             return $sql;
         }
@@ -1289,40 +1358,55 @@ class Query
         // Locate an unaliased `FROM slim_stats WHERE ` scope so `id` is unambiguous and
         // `SELECT ... CASE WHEN dt BETWEEN ...` expressions are never touched.
         $quoted = preg_quote($statsTable, '/');
-        if (!preg_match('/\bFROM\s+`?' . $quoted . '`?\s+WHERE\s+/i', $sql, $fromWhere, PREG_OFFSET_CAPTURE)) {
+        if (!preg_match('/\bFROM\s+`?' . $quoted . '`?\s+WHERE\s+/i', $maskedSql, $fromWhere, PREG_OFFSET_CAPTURE)) {
             return $sql;
         }
 
         $whereStart = (int) $fromWhere[0][1] + strlen($fromWhere[0][0]);
-        $tail       = substr($sql, $whereStart);
-        $segmentLen = strlen($tail);
-        if (preg_match('/\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|CROSS\s+JOIN|JOIN)\b/i', $tail, $endMatch, PREG_OFFSET_CAPTURE)) {
+        $maskedTail = substr($maskedSql, $whereStart);
+        $segmentLen = strlen($maskedTail);
+        if (preg_match('/\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|CROSS\s+JOIN|JOIN)\b/i', $maskedTail, $endMatch, PREG_OFFSET_CAPTURE)) {
             $segmentLen = (int) $endMatch[0][1];
         }
-        $whereSegment = substr($tail, 0, $segmentLen);
+        $maskedWhereSegment = substr($maskedTail, 0, $segmentLen);
 
         // Skip if an explicit id predicate is already present in this WHERE clause.
-        if (preg_match('/\bid\s*(?:BETWEEN|>=|<=|>|<|=|IN\b)/i', $whereSegment)) {
+        if (preg_match('/\bid\s*(?:BETWEEN|>=|<=|>|<|=|IN\b)/i', $maskedWhereSegment)) {
             return $sql;
         }
 
-        if (!preg_match('/\bdt\s+BETWEEN\s+(\'?)(\d+)\1\s+AND\s+(\'?)(\d+)\3/i', $whereSegment, $dtMatch, PREG_OFFSET_CAPTURE)) {
+        // Match `dt BETWEEN` against the literal-masked WHERE clause and read exact numeric
+        // bounds back from original `$sql` using the preserved byte offset.
+        $matchedPredicate = null;
+        $matchOffset      = 0;
+        $start            = 0;
+        $end              = 0;
+        if (preg_match_all('/(?<!\.)\bdt\s+BETWEEN\s+(?:\'\s+\'|"\s+"|\d+)\s+AND\s+(?:\'\s+\'|"\s+"|\d+)/i', $maskedWhereSegment, $dtMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($dtMatches[0] as $candidate) {
+                $candidateOffset = $whereStart + (int) $candidate[1];
+                $candidateSql    = substr($sql, $candidateOffset, strlen($candidate[0]));
+                if (preg_match('/\Adt\s+BETWEEN\s+([\'"]?)(\d+)\1\s+AND\s+([\'"]?)(\d+)\3\z/i', $candidateSql, $parsed)) {
+                    $matchedPredicate = $candidateSql;
+                    $matchOffset      = $candidateOffset;
+                    $start            = (int) $parsed[2];
+                    $end              = (int) $parsed[4];
+                    break;
+                }
+            }
+        }
+        if (null === $matchedPredicate) {
             return $sql;
         }
 
-        $start = (int) $dtMatch[2][0];
-        $end   = (int) $dtMatch[4][0];
         $range = self::resolveStatsIdRange($this->db, $statsTable, $start, $end, $this->getTodayDate());
         if (null === $range) {
             return $sql;
         }
 
-        $matchedPredicate = $dtMatch[0][0];
-        $matchOffset      = $whereStart + (int) $dtMatch[0][1];
-        $idBound          = null === $range['max_id']
+        $idBound     = null === $range['max_id']
             ? sprintf('id >= %d', $range['min_id'])
             : sprintf('id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
-        $replacement      = sprintf('(%s AND %s)', $matchedPredicate, $idBound);
+        $replacement = sprintf('(%s AND %s)', $matchedPredicate, $idBound);
 
         return substr($sql, 0, $matchOffset) . $replacement . substr($sql, $matchOffset + strlen($matchedPredicate));
     }
