@@ -35,19 +35,44 @@ class CreateHeatmapListCoveringIndex extends AbstractIndexMigration
             return false;
         }
 
-        return parent::shouldRun();
-    }
-
-    public function run(): bool
-    {
-        if (!parent::run()) {
-            return false;
+        if (parent::shouldRun()) {
+            return true;
         }
 
         $prefix   = $this->tablePrefix();
         $existing = Schema::existingIndexNames($this->wpdb, 'slim_heatmap', $prefix);
-        if (is_array($existing) && isset($existing['idx_heatmap_list'])) {
-            $this->alterOnline(Schema::dropIndexSql('slim_heatmap', 'idx_heatmap_list', $prefix));
+        if (!is_array($existing) || !isset($existing['idx_heatmap_list'])) {
+            return false;
+        }
+
+        $state = Schema::indexState($this->wpdb, 'slim_heatmap', $prefix, [], true);
+        return in_array($this->getIndexName(), $state['present'], true);
+    }
+
+    public function run(): bool
+    {
+        if (!Store::ready() || !Schema::tableExists($this->wpdb, $this->getTableName())) {
+            return true;
+        }
+
+        if (parent::shouldRun() && !parent::run()) {
+            return false;
+        }
+
+        $prefix = $this->tablePrefix();
+        $state  = Schema::indexState($this->wpdb, 'slim_heatmap', $prefix, [], true);
+        if (!in_array($this->getIndexName(), $state['present'], true)) {
+            return false;
+        }
+
+        $existing = Schema::existingIndexNames($this->wpdb, 'slim_heatmap', $prefix);
+        if (null === $existing) {
+            return false;
+        }
+        if (isset($existing['idx_heatmap_list'])) {
+            if (false === $this->alterOnline(Schema::dropIndexSql('slim_heatmap', 'idx_heatmap_list', $prefix))) {
+                return false;
+            }
         }
 
         return true;

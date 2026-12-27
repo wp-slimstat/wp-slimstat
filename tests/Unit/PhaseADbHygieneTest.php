@@ -543,4 +543,127 @@ class PhaseADbHygieneTest extends WpSlimstatTestCase
         $this->assertStringContainsString('ORDER BY te.dt DESC', $captured[0]);
         $this->assertStringContainsString('LIMIT 20, 50', $captured[0]);
     }
+
+    /**
+     * @dataProvider heatmapIndexMigrationRetryProvider
+     */
+    public function test_heatmap_index_migrations_remain_retryable_when_legacy_drop_fails(
+        string $migrationClass,
+        string $newKey,
+        string $newCols,
+        string $legacyKey,
+        string $legacyCols
+    ): void {
+        Functions\stubs([
+            'get_option' => static function ($name, $default = false) {
+                return \SlimStat\Heatmap\Store::STATE === $name ? ['schema' => \SlimStat\Heatmap\Store::SCHEMA] : $default;
+            },
+        ]);
+
+        $activeIndexes = [$legacyKey => $legacyCols];
+        $failDropOnce  = true;
+        $addCalls      = 0;
+        $dropCalls     = 0;
+
+        $toShowIndex = static function (array $defs): array {
+            $rows = [];
+            foreach ($defs as $key => $cols) {
+                foreach (explode(',', $cols) as $i => $col) {
+                    $rows[] = [
+                        'Key_name'     => $key,
+                        'Seq_in_index' => $i + 1,
+                        'Column_name'  => trim($col),
+                        'Sub_part'     => null,
+                        'Non_unique'   => 1,
+                        'Index_type'   => 'BTREE',
+                        'Collation'    => 'A',
+                    ];
+                }
+            }
+            return $rows;
+        };
+
+        $db             = \Mockery::mock(\wpdb::class);
+        $db->prefix     = 'wp_';
+        $db->last_error = '';
+        $db->shouldReceive('suppress_errors')->andReturn(false);
+        $db->shouldReceive('prepare')->andReturnUsing(static fn($sql, ...$args) => vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $sql), is_array($args[0] ?? null) ? $args[0] : $args));
+        $db->shouldReceive('get_var')->andReturn('30');
+        $db->shouldReceive('get_row')->andReturn(['metadata_wait' => 30, 'row_wait' => 50]);
+        $db->shouldReceive('get_col')->andReturnUsing(static function ($sql) use ($db) {
+            $db->last_error = '';
+            if (false !== stripos((string) $sql, 'SHOW TABLES')) {
+                return ['wp_slim_heatmap'];
+            }
+            return [];
+        });
+        $db->shouldReceive('get_results')->andReturnUsing(static function ($sql) use ($db, &$activeIndexes, $toShowIndex) {
+            $db->last_error = '';
+            if (false !== stripos((string) $sql, 'SHOW INDEX')) {
+                return $toShowIndex($activeIndexes);
+            }
+            return [];
+        });
+        $db->shouldReceive('query')->andReturnUsing(static function ($sql) use ($db, &$activeIndexes, &$failDropOnce, &$addCalls, &$dropCalls, $newKey, $newCols, $legacyKey) {
+            $db->last_error = '';
+            $sqlStr         = (string) $sql;
+            if (false !== stripos($sqlStr, 'SET SESSION')) {
+                return 0;
+            }
+            if (false !== stripos($sqlStr, 'ADD INDEX')) {
+                $addCalls++;
+                $activeIndexes[$newKey] = $newCols;
+                return 0;
+            }
+            if (false !== stripos($sqlStr, 'DROP INDEX')) {
+                $dropCalls++;
+                if ($failDropOnce) {
+                    $failDropOnce   = false;
+                    $db->last_error = 'Lock wait timeout exceeded';
+                    return false;
+                }
+                unset($activeIndexes[$legacyKey]);
+                return 0;
+            }
+            return 0;
+        });
+
+        // Pass 1: ADD INDEX succeeds, DROP INDEX fails -> run() MUST return false, and shouldRun() MUST stay true.
+        $first = new $migrationClass($db);
+        $this->assertTrue($first->shouldRun());
+        $this->assertFalse($first->run(), 'run() must return false when legacy index drop fails');
+        $this->assertSame(1, $addCalls);
+        $this->assertSame(1, $dropCalls);
+
+        // Pass 2 (fresh migration instance on retry): shouldRun() stays true, run() skips ADD INDEX and drops legacy cleanly.
+        $retry = new $migrationClass($db);
+        $this->assertTrue($retry->shouldRun(), 'migration must stay pending while legacy index remains');
+        $this->assertTrue($retry->run(), 'retry must succeed once legacy drop completes');
+        $this->assertSame(1, $addCalls, 'retry must not re-run ADD INDEX on an already-created replacement');
+        $this->assertSame(2, $dropCalls);
+
+        // Pass 3: once legacy index is gone, shouldRun() is false.
+        $done = new $migrationClass($db);
+        $this->assertFalse($done->shouldRun(), 'migration must report done once replacement exists and legacy is dropped');
+    }
+
+    public static function heatmapIndexMigrationRetryProvider(): array
+    {
+        return [
+            'page-dt' => [
+                \SlimStat\Migration\Migrations\CreateHeatmapPageDtIndex::class,
+                'idx_heatmap_page_dt',
+                'page, kind, dt, device',
+                'idx_heatmap_page',
+                'page, kind, device, dt',
+            ],
+            'list-covering' => [
+                \SlimStat\Migration\Migrations\CreateHeatmapListCoveringIndex::class,
+                'idx_heatmap_list_v2',
+                'kind, dt, page, device, flags',
+                'idx_heatmap_list',
+                'kind, dt, page, flags',
+            ],
+        ];
+    }
 }
