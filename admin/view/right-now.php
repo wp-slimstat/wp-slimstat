@@ -319,13 +319,21 @@ for ($i = 0; $i < $count_page_results; $i++) {
         $results[$i]['referer']      = (!empty($results[$i]['referer']) && empty($results[$i]['searchterms'])) ? "<a class='spaced slimstat-font-login slimstat-tooltip-trigger' target='_blank' title='" . htmlentities(__('Open this referrer in a new window', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . sprintf("' href='%s'></a> %s", esc_url($results[$i]['referer']), esc_html($domain)) : '';
         $results[$i]['content_type'] = empty($results[$i]['content_type']) ? '' : "<i class='spaced slimstat-font-doc slimstat-tooltip-trigger' title='" . __('Content Type', 'wp-slimstat') . "'></i> <a class='slimstat-filter-link' href='" . wp_slimstat_reports::fs_url('content_type equals ' . $results[$i]['content_type']) . sprintf("'><span dir='auto'>%s</span></a> ", esc_html($results[$i]['content_type']));
 
-        // The Outbound Links field might contain more than one link
+        // The Outbound Links field might contain more than one link (delimited by ';;;')
         if (!empty($results[$i]['outbound_resource'])) {
-            if ('#' !== substr($results[$i]['outbound_resource'], 0, 1)) {
-                $results[$i]['outbound_resource'] = "<a class='inline-icon spaced slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . htmlentities(__('Open this outbound link in a new window', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . sprintf("' href='%s'></a> %s", esc_url($results[ $i ][ 'outbound_resource' ]), esc_html($results[ $i ][ 'outbound_resource' ]));
-            } else {
-                $results[$i]['outbound_resource'] = "<i class='inline-icon spaced slimstat-font-logout'></i> " . esc_html($results[ $i ][ 'outbound_resource' ]);
+            $outbound_parts = [];
+            foreach (explode(';;;', $results[$i]['outbound_resource']) as $outbound_url) {
+                $outbound_url = trim($outbound_url);
+                if ('' === $outbound_url) {
+                    continue;
+                }
+                if ('#' !== substr($outbound_url, 0, 1)) {
+                    $outbound_parts[] = "<a class='inline-icon spaced slimstat-font-logout slimstat-tooltip-trigger' target='_blank' title='" . htmlentities(__('Open this outbound link in a new window', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . sprintf("' href='%s'></a> %s", esc_url($outbound_url), esc_html($outbound_url));
+                } else {
+                    $outbound_parts[] = "<i class='inline-icon spaced slimstat-font-logout'></i> " . esc_html($outbound_url);
+                }
             }
+            $results[$i]['outbound_resource'] = implode(' ', $outbound_parts);
         } else {
             $results[$i]['outbound_resource'] = '';
         }

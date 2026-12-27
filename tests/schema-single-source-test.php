@@ -530,15 +530,14 @@ if (method_exists($schema, 'indexes')) {
         }
     }
 
-    // The active + on-demand indexes declared by the manifest (excluding legacy prefix indexes
-    // and non-sargable idx_funnel_queries retired in Schema::RETIRED_INDEXES).
+    // The active + on-demand indexes declared by the manifest (excluding retired prefix/redundant
+    // indexes tracked in Schema::RETIRED_INDEXES).
     $required = [
-        '{prefix}slim_stats_dt_idx',
         '{prefix}stats_fingerprint_idx',
         '{prefix}stats_dt_visit_idx',
-        'idx_country_dt',
+        'idx_dt_country',
         'idx_dt_screen_width_screen_height',
-        'idx_dt_browser_browser_version',
+        'idx_dt_browser_type',
         'idx_dt_platform',
         'idx_dt_out',
         'idx_goal_queries',
@@ -554,7 +553,15 @@ if (method_exists($schema, 'indexes')) {
             . 'had these before v6 would silently lose them, and fresh/upgraded diverge again';
     }
 
-    $retired = ['{prefix}stats_searchterms_idx', '{prefix}stats_browser_idx', '{prefix}stats_resource_idx', 'idx_funnel_queries'];
+    $retired = [
+        '{prefix}slim_stats_dt_idx',
+        '{prefix}stats_searchterms_idx',
+        '{prefix}stats_browser_idx',
+        '{prefix}stats_resource_idx',
+        'idx_country_dt',
+        'idx_dt_browser_browser_version',
+        'idx_funnel_queries',
+    ];
     foreach ($retired as $retired_key) {
         if (isset($schema::indexes('slim_stats')[$retired_key])) {
             $failures[] = "retired index {$retired_key} is still declared as an active index on slim_stats";

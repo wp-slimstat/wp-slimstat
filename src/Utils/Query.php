@@ -1100,6 +1100,7 @@ class Query
     {
         self::$statsTableMetaCache = [];
         self::$statsIdRangeCache   = [];
+        self::$statsIndexCache     = [];
     }
 
     /**
@@ -1311,6 +1312,110 @@ class Query
     }
 
     /**
+     * Memoized per-connection index map for covering-index checks in pruneStatsIdRange().
+     *
+     * @var array<string,array<string,bool>|null>
+     */
+    private static $statsIndexCache = [];
+
+    /**
+     * True when a flat single-table slim_stats query is 100% covered by an existing
+     * (dt, ...) secondary index so injecting `id >= ...` would degrade a tiny `Using index`
+     * B-tree scan into a clustered PRIMARY table scan.
+     *
+     * @param string[] $tables
+     */
+    private function isCoveredByStatsSecondaryIndex(string $maskedSql, array $tables, string $prefix): bool
+    {
+        if (
+            1 !== count($tables)
+            || !($this->db instanceof \wpdb)
+            || empty($this->db->ready)
+            || preg_match('/\b(?:OR|JOIN|HAVING)\b|\|\||\(\s*SELECT\b/i', $maskedSql)
+            || preg_match('/\bORDER\s+BY\s+[^;]*\bid\b/i', $maskedSql)
+        ) {
+            return false;
+        }
+
+        // Bare `*` (outside COUNT(*)) selects every column and can never be index-covered.
+        $withoutCountStar = (string) preg_replace('/\bCOUNT\s*\(\s*\*\s*\)/i', '', $maskedSql);
+        if (false !== strpos($withoutCountStar, '*')) {
+            return false;
+        }
+
+        if (!preg_match_all('/\b[a-z_][a-z0-9_]*\b/i', $maskedSql, $tokenMatches)) {
+            return false;
+        }
+
+        static $knownColumns = null;
+        if (null === $knownColumns) {
+            $knownColumns = array_fill_keys(array_keys(\SlimStat\Schema\Schema::columns('slim_stats')), true);
+        }
+
+        $referenced = [];
+        foreach ($tokenMatches[0] as $token) {
+            $lower = strtolower($token);
+            if (isset($knownColumns[$lower])) {
+                $referenced[$lower] = true;
+            }
+        }
+        if ([] === $referenced || !isset($referenced['dt'])) {
+            return false;
+        }
+
+        // InnoDB implicitly includes PRIMARY KEY (id) in every secondary index leaf.
+        // Filter candidate covering indexes in memory FIRST so non-covered queries
+        // (resource, ip, referer, etc.) incur zero SHOW INDEX metadata probes.
+        $coveringSets = [
+            'idx_dt_country'                           => ['dt' => true, 'country' => true, 'id' => true],
+            'idx_dt_platform'                          => ['dt' => true, 'platform' => true, 'id' => true],
+            'idx_dt_screen_width_screen_height'        => ['dt' => true, 'screen_width' => true, 'screen_height' => true, 'id' => true],
+            'idx_dt_browser_type'                      => ['dt' => true, 'browser_type' => true, 'browser' => true, 'browser_version' => true, 'id' => true],
+            'idx_dt_browser_browser_version'           => ['dt' => true, 'browser' => true, 'browser_version' => true, 'id' => true],
+            strtolower($prefix . 'stats_dt_visit_idx') => ['dt' => true, 'visit_id' => true, 'id' => true],
+        ];
+
+        $candidates = [];
+        foreach ($coveringSets as $indexName => $cols) {
+            if ([] === array_diff_key($referenced, $cols)) {
+                $candidates[] = $indexName;
+            }
+        }
+        if ([] === $candidates) {
+            return false;
+        }
+
+        $cacheKey = self::statsIndexCacheKey($this->db, $prefix);
+        if (!array_key_exists($cacheKey, self::$statsIndexCache)) {
+            self::$statsIndexCache[$cacheKey] = \SlimStat\Schema\Schema::existingIndexNames($this->db, 'slim_stats', $prefix);
+        }
+        $existing = self::$statsIndexCache[$cacheKey];
+        if (!is_array($existing) || [] === $existing) {
+            return false;
+        }
+
+        foreach ($candidates as $indexName) {
+            if (isset($existing[$indexName])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Connection-scoped key for $statsIndexCache (reads wpdb::__get() on protected host/name).
+     *
+     * @param mixed $db
+     */
+    private static function statsIndexCacheKey($db, string $prefix): string
+    {
+        $host = is_object($db) ? (string) ($db->dbhost ?? '') : '';
+        $name = is_object($db) ? (string) ($db->dbname ?? '') : '';
+        return (is_object($db) ? spl_object_id($db) : 0) . '|' . $host . '|' . $name . '|' . $prefix;
+    }
+
+    /**
      * Rewrite a single-table slim_stats `WHERE ... dt BETWEEN ...` predicate into its
      * logically equivalent `(dt BETWEEN ... AND id ...)` form so InnoDB uses a bounded
      * PRIMARY KEY range scan instead of a full-table scan or random secondary-index reads.
@@ -1376,8 +1481,9 @@ class Query
             return $sql;
         }
 
-        // Match `dt BETWEEN` against the literal-masked WHERE clause and read exact numeric
-        // bounds back from original `$sql` using the preserved byte offset.
+        // Match `dt BETWEEN` against the literal-masked WHERE clause BEFORE checking
+        // secondary indexes so hot-path tracking queries without `dt BETWEEN` (such as
+        // Session::findExistingAnonymousVisitId) incur zero metadata probes.
         $matchedPredicate = null;
         $matchOffset      = 0;
         $start            = 0;
@@ -1395,7 +1501,10 @@ class Query
                 }
             }
         }
-        if (null === $matchedPredicate) {
+        if (
+            null === $matchedPredicate
+            || $this->isCoveredByStatsSecondaryIndex($maskedSql, $tableMatches[1], $prefix)
+        ) {
             return $sql;
         }
 

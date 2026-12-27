@@ -346,9 +346,9 @@ class Browscap
         }
 
         if ('' !== $real_user_agent && '0' !== $real_user_agent && (strlen($real_user_agent) >= 5 || ('' === $user_agent || '0' === $user_agent))) {
-            return $real_user_agent;
+            $user_agent = $real_user_agent;
         }
 
-        return $user_agent;
+        return function_exists('mb_substr') ? mb_substr($user_agent, 0, 512) : substr($user_agent, 0, 512);
     }
 }

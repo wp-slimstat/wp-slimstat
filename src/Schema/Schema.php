@@ -187,7 +187,7 @@ final class Schema
         ],
         'slim_events' => [
             'columns' => [
-                'event_id'          => 'INT(10) NOT NULL AUTO_INCREMENT',
+                'event_id'          => 'INT UNSIGNED NOT NULL AUTO_INCREMENT',
                 'type'              => 'TINYINT UNSIGNED DEFAULT 0',
                 'event_description' => 'VARCHAR(64) DEFAULT NULL',
                 'notes'             => 'VARCHAR(256) DEFAULT NULL',
@@ -207,6 +207,8 @@ final class Schema
                 'idx_events_notes_dt'          => 'dt, notes(64)',
             ],
             'migration_indexes' => ['idx_events_notes_dt'],
+            // On-demand (34.6 MB at 674k events): only built when event_notes Goals/Funnels are configured.
+            'on_demand_indexes' => ['idx_events_notes_dt'],
         ],
 
         'slim_events_archive' => [
@@ -288,7 +290,7 @@ final class Schema
                 'other_ip'          => 'VARCHAR(39) DEFAULT NULL',
                 'username'          => 'VARCHAR(256) DEFAULT NULL',
                 'email'             => 'VARCHAR(256) DEFAULT NULL',
-                'country'           => 'VARCHAR(16) DEFAULT NULL',
+                'country'           => 'VARCHAR(2) DEFAULT NULL',
                 'location'          => 'VARCHAR(36) DEFAULT NULL',
                 'city'              => 'VARCHAR(256) DEFAULT NULL',
                 'referer'           => 'VARCHAR(2048) DEFAULT NULL',
@@ -303,18 +305,18 @@ final class Schema
                 'utm_term'          => 'VARBINARY(764) DEFAULT NULL',
                 'utm_id'            => 'VARBINARY(764) DEFAULT NULL',
                 'resource'          => 'VARCHAR(2048) DEFAULT NULL',
-                'searchterms'       => 'VARCHAR(2048) DEFAULT NULL',
+                'searchterms'       => 'VARCHAR(255) DEFAULT NULL',
                 'notes'             => 'VARCHAR(2048) DEFAULT NULL',
                 'visit_id'          => 'INT UNSIGNED NOT NULL DEFAULT 0',
-                'server_latency'    => 'INT(10) UNSIGNED DEFAULT 0',
-                'page_performance'  => 'INT(10) UNSIGNED DEFAULT 0',
+                'server_latency'    => 'SMALLINT UNSIGNED DEFAULT 0',
+                'page_performance'  => 'SMALLINT UNSIGNED DEFAULT 0',
                 'browser'           => 'VARCHAR(40) DEFAULT NULL',
                 'browser_version'   => 'VARCHAR(15) DEFAULT NULL',
                 'browser_type'      => 'TINYINT UNSIGNED DEFAULT 0',
                 'platform'          => 'VARCHAR(15) DEFAULT NULL',
                 'language'          => 'VARCHAR(5) DEFAULT NULL',
                 'fingerprint'       => 'VARCHAR(256) DEFAULT NULL',
-                'user_agent'        => 'VARCHAR(2048) DEFAULT NULL',
+                'user_agent'        => 'VARCHAR(512) DEFAULT NULL',
                 'resolution'        => 'VARCHAR(12) DEFAULT NULL',
                 'screen_width'      => 'SMALLINT UNSIGNED DEFAULT 0',
                 'screen_height'     => 'SMALLINT UNSIGNED DEFAULT 0',
@@ -355,20 +357,17 @@ final class Schema
             ],
             'primary' => 'id',
             'indexes' => [
-                // Present inline in the CREATE TABLE since 4.8.4, so on every install born
-                // after it — and added by the version-gated ALTER block on every install born
-                // before. The legacy prefix indexes (resource(20), browser(10), searchterms(15))
-                // are retired in RETIRED_INDEXES: searchterms(15) and browser(10) triggered
-                // random-I/O query traps on large tables, and resource(20) is superseded by
-                // primary-key range pruning and on-demand idx_goal_queries.
-                '{prefix}slim_stats_dt_idx'         => 'dt',
+                // Lean 8-index default set (down from 14 in v6.1.4): redundant `{prefix}slim_stats_dt_idx`
+                // (strict prefix of `{prefix}stats_dt_visit_idx`), legacy prefix traps (searchterms/browser/resource),
+                // non-sargable `idx_funnel_queries`, inverted `idx_country_dt`, and non-covering
+                // `idx_dt_browser_browser_version` are retired in RETIRED_INDEXES.
                 '{prefix}stats_fingerprint_idx'     => 'fingerprint(20)',
                 '{prefix}stats_dt_visit_idx'        => 'dt, visit_id',
-                // Added by $index_defs on the create path only, so absent from any install
-                // born before 5.4.0 that has not since been reactivated.
-                'idx_country_dt'                    => 'country, dt',
+                // Upgraded covering indexes (fresh installs create inline; existing sites migrate online
+                // without admin_init DDL via CreateCountryDtIndex / CreateDtBrowserIndex).
+                'idx_dt_country'                    => 'dt, country',
                 'idx_dt_screen_width_screen_height' => 'dt, screen_width, screen_height',
-                'idx_dt_browser_browser_version'    => 'dt, browser, browser_version',
+                'idx_dt_browser_type'               => 'dt, browser_type, browser, browser_version',
                 'idx_dt_platform'                   => 'dt, platform',
                 'idx_dt_out'                        => 'dt_out',
                 // On-demand feature index (170 MB at 1.5M rows): excluded from fresh installs
@@ -388,6 +387,7 @@ final class Schema
                 'idx_vid_hash_dt'                   => 'vid_hash, dt',
                 'idx_ecommerce_visit'               => 'visit_id, dt, id',
             ],
+            'migration_indexes' => ['idx_dt_country', 'idx_dt_browser_type'],
             'on_demand_indexes' => ['idx_ecommerce_visit', 'idx_goal_queries'],
         ],
 
@@ -460,9 +460,12 @@ final class Schema
      */
     private const RETIRED_INDEXES = [
         'slim_stats' => [
+            '{prefix}slim_stats_dt_idx',
             '{prefix}stats_searchterms_idx',
             '{prefix}stats_browser_idx',
             '{prefix}stats_resource_idx',
+            'idx_country_dt',
+            'idx_dt_browser_browser_version',
             'idx_funnel_queries',
         ],
         'slim_stats_archive' => [
@@ -472,8 +475,10 @@ final class Schema
             '{prefix}stats_fingerprint_idx',
             '{prefix}stats_dt_visit_idx',
             'idx_country_dt',
+            'idx_dt_country',
             'idx_dt_screen_width_screen_height',
             'idx_dt_browser_browser_version',
+            'idx_dt_browser_type',
             'idx_dt_platform',
             'idx_dt_out',
             'idx_vid_hash_dt',
@@ -498,9 +503,9 @@ final class Schema
      * @var array<string,string>
      */
     private const INDEX_OPTIONS = [
-        'idx_country_dt'                    => 'slimstat_country_dt_indexed',
+        'idx_dt_country'                    => 'slimstat_country_dt_indexed',
         'idx_dt_screen_width_screen_height' => 'slimstat_dt_screen_indexed',
-        'idx_dt_browser_browser_version'    => 'slimstat_dt_browser_indexed',
+        'idx_dt_browser_type'               => 'slimstat_dt_browser_indexed',
         'idx_dt_platform'                   => 'slimstat_dt_platform_indexed',
         'idx_dt_out'                        => 'slimstat_dt_out_indexed',
         '{prefix}stats_dt_visit_idx'        => 'slimstat_dt_visit_indexed',
@@ -981,8 +986,15 @@ final class Schema
      * table that is one statement instead of fourteen, and it is the shape every install in the
      * field already has, so a fresh install and a reconciled one end up byte-identical rather
      * than merely equivalent.
+     *
+     * @param string[]             $disabledGroups
+     * @param array<string,string> $liveSourceTypes Optional lowercased column => MySQL Type map
+     *                                              from an existing live source table (used when
+     *                                              creating a `like_columns` archive table on an
+     *                                              upgraded install so archive columns are never
+     *                                              created narrower than live columns).
      */
-    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = []): string
+    public static function createTableSql(string $suffix, string $prefix, string $collation, array $disabledGroups = [], array $liveSourceTypes = []): string
     {
         $def   = self::table($suffix);
         $table = $prefix . $suffix;
@@ -998,6 +1010,10 @@ final class Schema
         $lines = [];
 
         foreach (self::columns($suffix) as $column => $definition) {
+            $key = strtolower($column);
+            if (isset($liveSourceTypes[$key]) && self::isTypeWider($liveSourceTypes[$key], $definition)) {
+                $definition = self::widenDefinitionToLiveType($definition, $liveSourceTypes[$key]);
+            }
             $lines[] = self::columnSql($column, $definition);
         }
 
@@ -1410,8 +1426,16 @@ final class Schema
             }
 
             if (!isset($existing[$table])) {
-                $resolved = $resolved ?? (string) $collation();
-                $db->query(self::createTableSql($suffix, $prefix, $resolved, $disabledGroups));
+                $resolved        = $resolved ?? (string) $collation();
+                $liveSourceTypes = [];
+                if (isset(self::TABLES[$suffix]['like_columns'])) {
+                    $sourceSuffix = self::TABLES[$suffix]['like_columns'];
+                    if (isset($existing[$prefix . $sourceSuffix])) {
+                        $sourceState     = self::columnState($db, $sourceSuffix, $prefix);
+                        $liveSourceTypes = $sourceState['types'] ?? [];
+                    }
+                }
+                $db->query(self::createTableSql($suffix, $prefix, $resolved, $disabledGroups, $liveSourceTypes));
 
                 // Verify rather than trust the return value. `CREATE TABLE IF NOT EXISTS`
                 // answers 0 both for "already there" and for a statement the server refused
@@ -1650,7 +1674,7 @@ final class Schema
 
     public static function columnState(wpdb $db, string $suffix, string $prefix): array
     {
-        $state   = ['present' => [], 'missing' => [], 'undeclared' => [], 'narrow' => []];
+        $state   = ['present' => [], 'missing' => [], 'undeclared' => [], 'narrow' => [], 'types' => []];
         $wanted  = self::columns($suffix);
 
         $suppressed = $db->suppress_errors(true);
@@ -1673,6 +1697,7 @@ final class Schema
             // changes grouping with no error anywhere.
             $actual[strtolower((string) ($row['Field'] ?? ''))] = (string) ($row['Type'] ?? '');
         }
+        $state['types'] = $actual;
 
         foreach ($wanted as $column => $definition) {
             $key = strtolower($column);
@@ -1719,6 +1744,95 @@ final class Schema
         }
 
         return (int) $m[1];
+    }
+
+    /**
+     * True when $sourceType can hold values that $targetType would truncate or clamp.
+     *
+     * Used when creating or verifying `like_columns` archive tables alongside an existing
+     * upgraded live table whose pre-Phase-B columns are wider than the current manifest.
+     */
+    public static function isTypeWider(string $sourceType, string $targetType, bool $nonNegativeOnly = false): bool
+    {
+        $srcLen = self::charLength($sourceType);
+        $dstLen = self::charLength($targetType);
+        if (null !== $srcLen && null !== $dstLen) {
+            return $srcLen > $dstLen;
+        }
+
+        if (preg_match('/^\s*(?:tiny|medium|long)?text\b/i', $sourceType) && null !== $dstLen) {
+            return true;
+        }
+
+        $srcInt = self::intRange($sourceType, $nonNegativeOnly);
+        $dstInt = self::intRange($targetType, $nonNegativeOnly);
+        if (null !== $srcInt && null !== $dstInt) {
+            return $srcInt[0] < $dstInt[0] || $srcInt[1] > $dstInt[1];
+        }
+
+        return false;
+    }
+
+    /**
+     * Integer [minRank, maxRank] pair for comparing capacity across signed/unsigned MySQL INTs.
+     *
+     * @return array{0:int,1:int}|null
+     */
+    private static function intRange(string $type, bool $nonNegativeOnly = false): ?array
+    {
+        if (!preg_match('/^\s*(tiny|small|medium|big)?int(?:\s*\(\s*\d+\s*\))?(?:\s+(unsigned))?\b/i', $type, $m)) {
+            return null;
+        }
+
+        $size     = strtolower($m[1] ?? '');
+        $unsigned = !empty($m[2]);
+
+        // Ordered capacity ranks (strictly monotonic with MySQL integer bounds; safe on 64-bit PHP).
+        $signedRanks = [
+            'tiny'   => [-1, 1],
+            'small'  => [-2, 3],
+            'medium' => [-3, 5],
+            ''       => [-4, 7],
+            'big'    => [-5, 9],
+        ];
+        $unsignedRanks = [
+            'tiny'   => [0, 2],
+            'small'  => [0, 4],
+            'medium' => [0, 6],
+            ''       => [0, 8],
+            'big'    => [0, 10],
+        ];
+
+        $range = $unsigned ? $unsignedRanks[$size] : $signedRanks[$size];
+        if ($nonNegativeOnly && $range[0] < 0) {
+            $range[0] = 0;
+        }
+
+        return $range;
+    }
+
+    /**
+     * Replace the leading column type in a manifest DDL fragment with a wider live column type
+     * while preserving nullability, defaults, and AUTO_INCREMENT attributes.
+     */
+    private static function widenDefinitionToLiveType(string $manifestDef, string $liveType): string
+    {
+        if (preg_match('/^\s*((?:var)?(?:char|binary)\s*\(\s*\d+\s*\))/i', $liveType, $m)) {
+            $replacement = strtoupper((string) preg_replace('/\s+/', '', $m[1]));
+            return (string) preg_replace('/^\s*(?:var)?(?:char|binary)\s*\(\s*\d+\s*\)/i', $replacement, $manifestDef, 1);
+        }
+
+        if (preg_match('/^\s*(tiny|small|medium|big)?int(?:\s*\(\s*\d+\s*\))?(?:\s+(unsigned))?\b/i', $liveType, $m)) {
+            $replacement = strtoupper(($m[1] ?? '') . 'INT') . (!empty($m[2]) ? ' UNSIGNED' : '');
+            return (string) preg_replace('/^\s*(?:tiny|small|medium|big)?int(?:\s*\(\s*\d+\s*\))?(?:\s+unsigned)?/i', $replacement, $manifestDef, 1);
+        }
+
+        if (preg_match('/^\s*((?:tiny|medium|long)?text)\b/i', $liveType, $m)) {
+            $replacement = strtoupper($m[1]);
+            return (string) preg_replace('/^\s*(?:var)?char\s*\(\s*\d+\s*\)/i', $replacement, $manifestDef, 1);
+        }
+
+        return $manifestDef;
     }
 
     /**

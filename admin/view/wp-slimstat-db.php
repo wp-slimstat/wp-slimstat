@@ -446,13 +446,6 @@ class wp_slimstat_db
         if ($_operator === 'is_not_equal_to' && in_array($_dimension, $multi_value_like_columns, true)) {
             $_operator = 'does_not_contain';
         }
-        // Category uses comma-separated IDs — use LIKE for substring matching.
-        if ($_operator === 'equals' && $_dimension === 'category') {
-            $_operator = 'contains';
-        }
-        if ($_operator === 'is_not_equal_to' && $_dimension === 'category') {
-            $_operator = 'does_not_contain';
-        }
 
         $filter_empty     = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NULL' : '= 0';
         $filter_not_empty = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NOT NULL' : '<> 0';
@@ -495,7 +488,20 @@ class wp_slimstat_db
 
         switch ($_operator) {
             case 'is_not_equal_to':
-                $where[0] = sprintf('%s <> %%s', $column_with_alias);
+                if ('category' === $_dimension) {
+                    $tokens = array_values(array_filter(array_map('trim', explode(',', (string) $where[1])), static function ($token) {
+                        return '' !== $token;
+                    }));
+                    $haystack = sprintf("COALESCE(%s, '')", $column_with_alias);
+                    if (count($tokens) > 1) {
+                        $parts = array_fill(0, count($tokens), sprintf('FIND_IN_SET( %%s, %s ) > 0', $haystack));
+                        $where = ['NOT (' . implode(' AND ', $parts) . ')', $tokens];
+                    } else {
+                        $where = [sprintf('FIND_IN_SET( %%s, %s ) = 0', $haystack), $tokens[0] ?? $where[1]];
+                    }
+                } else {
+                    $where[0] = sprintf('%s <> %%s', $column_with_alias);
+                }
                 break;
 
             // These operators match literal text. Escape LIKE metacharacters after resource
@@ -560,7 +566,19 @@ class wp_slimstat_db
                 break;
 
             default:
-                $where[0] = sprintf('%s = %%s', $column_with_alias);
+                if ('category' === $_dimension) {
+                    $tokens = array_values(array_filter(array_map('trim', explode(',', (string) $where[1])), static function ($token) {
+                        return '' !== $token;
+                    }));
+                    if (count($tokens) > 1) {
+                        $parts = array_fill(0, count($tokens), sprintf('FIND_IN_SET( %%s, %s ) > 0', $column_with_alias));
+                        $where = ['(' . implode(' AND ', $parts) . ')', $tokens];
+                    } else {
+                        $where = [sprintf('FIND_IN_SET( %%s, %s ) > 0', $column_with_alias), $tokens[0] ?? $where[1]];
+                    }
+                } else {
+                    $where[0] = sprintf('%s = %%s', $column_with_alias);
+                }
                 break;
         }
 

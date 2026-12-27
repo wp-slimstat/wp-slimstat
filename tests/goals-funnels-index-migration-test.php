@@ -185,18 +185,22 @@ foreach ($spec as $short => $expectedSql) {
         return [new $class($db), $db];
     };
 
-    // On-demand goal/funnel indexes stay quiet (shouldRun() === false, run() === no-op)
-    // when neither Goals nor Funnels are configured on the site.
+    // On-demand goal/funnel/event-notes indexes stay quiet (shouldRun() === false, run() === no-op)
+    // when their feature is not configured on the site.
     $GLOBALS['gfim_options'] = [];
-    if ($short === 'CreateGoalQueriesIndex' || $short === 'CreateFunnelQueriesIndex') {
+    if ($short === 'CreateGoalQueriesIndex' || $short === 'CreateFunnelQueriesIndex' || $short === 'CreateEventsNotesDtIndex') {
         [$m, $db] = $fresh(false);
         gfim_assert($m->shouldRun() === false, "{$short}: shouldRun() false when feature is unused", $failures);
         $db->lastQuery = '';
         gfim_assert($m->run() === true && $db->lastQuery === '', "{$short}: run() is a no-op when feature is unused", $failures);
         // Enable the feature for the active-migration assertions below.
-        $GLOBALS['gfim_options'] = $short === 'CreateGoalQueriesIndex'
-            ? ['slimstat_goals' => [['id' => 1, 'name' => 'Signup', 'active' => true]]]
-            : ['slimstat_funnels' => [['id' => 1, 'name' => 'Checkout', 'steps' => []]]];
+        if ($short === 'CreateGoalQueriesIndex') {
+            $GLOBALS['gfim_options'] = ['slimstat_goals' => [['id' => 1, 'name' => 'Signup', 'active' => true]]];
+        } elseif ($short === 'CreateEventsNotesDtIndex') {
+            $GLOBALS['gfim_options'] = ['slimstat_goals' => [['id' => 1, 'name' => 'Cart', 'dimension' => 'event_notes', 'active' => true]]];
+        } else {
+            $GLOBALS['gfim_options'] = ['slimstat_funnels' => [['id' => 1, 'name' => 'Checkout', 'steps' => []]]];
+        }
     }
 
     // shouldRun(): true when index missing, false when present.

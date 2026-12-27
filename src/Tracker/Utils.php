@@ -633,7 +633,8 @@ class Utils
 			}
 		}
 
-		return sanitize_text_field($searchterms);
+		$searchterms = sanitize_text_field($searchterms);
+		return function_exists('mb_substr') ? mb_substr($searchterms, 0, 255) : substr($searchterms, 0, 255);
 	}
 
 	public static function getParamFromQueryString($query = '', $parameter = '')

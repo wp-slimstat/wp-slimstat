@@ -23,7 +23,7 @@ class IndexStateTest extends WpSlimstatTestCase
         $db->shouldReceive('suppress_errors')->andReturn(false);
         $db->shouldReceive('get_results')->with('SHOW INDEX FROM `wp_slim_events`', ARRAY_A)->once()->andReturn($rows);
         $db->shouldReceive('get_col')->never();
-        return Schema::indexState($db, 'slim_events', 'wp_');
+        return Schema::indexState($db, 'slim_events', 'wp_', [], true);
     }
 
     public function test_valid_metadata_is_normalized_and_sorted_by_sequence(): void
