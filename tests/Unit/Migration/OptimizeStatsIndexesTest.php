@@ -166,6 +166,26 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
         $this->assertFalse($migration->shouldRun());
     }
 
+    public function test_pro_heatmap_viewer_with_capture_off_preserves_goal_index_for_legacy_heatmaps(): void
+    {
+        \Brain\Monkey\Functions\when('has_filter')->alias(
+            static fn($hook) => 'slimstat_heatmap_row_url' === $hook
+        );
+
+        $this->assertTrue(CreateGoalQueriesIndex::isFeatureInUse());
+
+        // OptimizeStatsIndexes must preserve idx_goal_queries on live slim_stats while dropping retired indexes.
+        $opt = new OptimizeStatsIndexes($this->db(['PRIMARY', 'wp_stats_searchterms_idx', 'idx_goal_queries']));
+        $this->assertTrue($opt->run());
+        $this->assertSame([
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_searchterms_idx`, ALGORITHM=INPLACE, LOCK=NONE',
+        ], $this->queries);
+
+        // And CreateGoalQueriesIndex must still rebuild idx_goal_queries if missing.
+        $create = new CreateGoalQueriesIndex($this->db(['PRIMARY']));
+        $this->assertTrue($create->shouldRun());
+    }
+
     public function test_funnels_active_preserves_both_goal_and_funnel_indexes(): void
     {
         $GLOBALS['slimstat_test_options']['slimstat_funnels'] = [['id' => 1, 'name' => 'Checkout', 'steps' => []]];

@@ -44,6 +44,10 @@ class CreateGoalQueriesIndex extends AbstractIndexMigration
             }
         }
 
+        if (function_exists('has_filter') && has_filter('slimstat_heatmap_row_url')) {
+            return true;
+        }
+
         if (class_exists(\SlimStat\Heatmap\Store::class)) {
             if (\SlimStat\Heatmap\Store::capturing() || \SlimStat\Heatmap\Store::ready()) {
                 return true;
