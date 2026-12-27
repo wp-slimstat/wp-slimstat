@@ -39,8 +39,21 @@ foreach (['erasers', 'exporters'] as $method) {
 }
 
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/src/Ecommerce/Integration.php'));
-preg_match_all('/update_option\(self::STATE,\s*\$state,\s*([^)]*)\)/', $source, $writes);
-budget_check(count($writes[1]) >= 2 && [] === array_diff($writes[1], ['true']), 'every Ecommerce state write autoloads the small state');
+// Check the multiline array_replace() call as well as both direct $state writes.
+$tokens = slimstat_tokenize($source, true);
+$writes = [];
+foreach ($tokens as $i => $token) {
+    if (!is_array($token) || T_STRING !== $token[0] || 'update_option' !== $token[1]) {
+        continue;
+    }
+    $open = slimstat_next_significant($tokens, $i);
+    $close = slimstat_token_paren_end($tokens, $open, count($tokens));
+    $args = slimstat_call_args($tokens, $open, $close);
+    if ('self::STATE' === trim(implode('', array_map('slimstat_token_text', $args[0])))) {
+        $writes[] = trim(implode('', array_map('slimstat_token_text', $args[2] ?? [])));
+    }
+}
+budget_check(count($writes) >= 3 && [] === array_diff($writes, ['true']), 'every Ecommerce state write autoloads the small state');
 budget_check(false !== strpos($source, "OptionClaim::compareAndSwap(self::STATE, \$raw, maybe_serialize(\$next), 'yes')"), 'concurrent Ecommerce state updates invalidate the autoload cache');
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/admin/config/index.php'));
 budget_check(false === strpos($source, "update_option('slimstat_permalink_structure_updated'"), 'settings no longer writes a per-request rewrite flag');

@@ -916,7 +916,7 @@ class wp_slimstat_reports
                     'chart_data' => [
                         'data1' => 'COUNT( outbound_resource )',
                         'data2' => 'COUNT( DISTINCT outbound_resource )',
-                        'where' => 'outbound_resource IS NOT NULL',
+						'where' => 'outbound_resource IS NOT NULL',
                     ],
                     'chart_labels' => [
                         __('Outbound Links', 'wp-slimstat'),

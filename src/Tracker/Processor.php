@@ -228,11 +228,11 @@ class Processor
         $isConsentUpgrade = !empty($data_js['consent_upgrade']) && '1' === $data_js['consent_upgrade'];
 
         // The provider reads current consent; request flags cannot authorize identifiers.
-        $saltWrites = IPHashProvider::initialSaltWrites();
+        $salt_writes = IPHashProvider::initialSaltWrites();
         $stat = IPHashProvider::processIp($stat);
-        // The first salt insert already spends this hit's extra write. Keep its browser
-        // text inline. Later pageviews, including those in the same process, can share it.
-        $shareAgent = $saltWrites === IPHashProvider::initialSaltWrites();
+		// The first salt insert already spends this hit's extra write. Keep its browser
+		// text inline. Later pageviews, including those in the same process, can share it.
+		$share_agent = IPHashProvider::initialSaltWrites() === $salt_writes;
 
         if (!isset($stat['resource'])) {
             $stat['resource'] = \wp_slimstat::get_request_uri();
@@ -683,13 +683,13 @@ class Processor
             }
         }
 
-        $write = Storage::insertRow($stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $shareAgent);
+		$write = Storage::insertRow( $stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $share_agent );
 
         // The error is passed rather than re-read from $wpdb->last_error: insertRow() can
         // run a column probe and a retry after the failing statement, each of which resets
         // it, so the global no longer describes the write being classified.
         if ($write->isFailed() && self::repairSchemaOnce($write->error())) {
-            $write = Storage::insertRow($stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $shareAgent);
+			$write = Storage::insertRow( $stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $share_agent );
         }
 
         // One exit for "nothing was stored". isFailed() is a strict subset of !isStored():

@@ -43,7 +43,13 @@ class PurgeArchive
         'id', 'ip', 'other_ip', 'username', 'email', 'country', 'location', 'city', 'referer',
         'resource', 'searchterms', 'notes', 'visit_id', 'server_latency', 'page_performance',
         'browser', 'browser_version', 'browser_type', 'platform', 'language', 'fingerprint',
-        'user_agent', 'agent_id', 'resolution', 'screen_width', 'screen_height', 'content_type', 'category',
+		'user_agent',
+		'agent_id',
+		'resolution',
+		'screen_width',
+		'screen_height',
+		'content_type',
+		'category',
         'author', 'content_id', 'tz_offset', 'outbound_resource', 'dt_out', 'dt',
         // ADR-9 Layer 1's dimension key (F10/G3). Added here in the same change that declared
         // it on slim_stats, because the two lists diverging IS the defect this class guards:

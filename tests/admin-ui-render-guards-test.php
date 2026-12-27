@@ -164,9 +164,12 @@ $setupError = strpos($ecommerce, 'elseif (!Integration::ready() && \'\' !== $err
 $setupCta = strpos($ecommerce, 'elseif (!Integration::ready()) :');
 check(false !== $setupError && false !== $setupCta && $setupError < $setupCta, 'Ecommerce: a failed setup shows its reason before the "Set up Ecommerce" button');
 $integration = read_or_die('src/Ecommerce/Integration.php');
-preg_match('/function build\(string &\$token\): void(.*?)\n\t}\n/s', $integration, $setupBody);
-$engineCheck = strpos($setupBody[1] ?? '', 'self::requireInnoDb(');
-check(false !== $engineCheck && $engineCheck < (int) strpos($setupBody[1] ?? '', 'createTableSql('), 'Ecommerce: setup names a MyISAM analytics table before it creates the foreign-keyed table');
+$setupBody = slimstat_blank_comments(slimstat_function_body($integration, 'build'), false);
+$engineCheck = strpos($setupBody, 'self::requireInnoDb(');
+$createTable = strpos($setupBody, 'createTableSql(');
+check((bool) preg_match('/function build\(\s*string &\$token\s*\): void/', $integration)
+    && false !== $engineCheck && false !== $createTable && $engineCheck < $createTable,
+    'Ecommerce: setup names a MyISAM analytics table before it creates the foreign-keyed table');
 // S3 (release review 2026-10-13): MyISAM has no online index build, so the Migration page says
 // tracking pauses while it runs, and only when the controller found a MyISAM table.
 $migrationPage = read_or_die('src/view/migration-page.php');

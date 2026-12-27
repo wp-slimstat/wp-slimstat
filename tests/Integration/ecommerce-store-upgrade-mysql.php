@@ -138,27 +138,75 @@ $expected = static function (iterable $list) use ($dec) {
 	$text = static function ($row) { ksort($row); return array_map(static function ($value) { return null === $value ? null : (string) $value; }, $row); };
 	return [array_map($text, array_values($orders)), array_map($text, $lines)];
 };
-$actual = static function () use ($rows, $table, $items) {
-	$sort = static function ($row) { ksort($row); return $row; };
-	return [array_map($sort, $rows("SELECT * FROM {$table} ORDER BY order_id")), array_map($sort, $rows("SELECT * FROM {$items} ORDER BY order_id, item_id, kind"))];
+// Keep whole orders together so even the last line contributes to its order totals.
+$batches = static function (iterable $source) {
+	$batch = [];
+	$last = null;
+	foreach ($source as $row) {
+		if (count($batch) >= 500 && $row['order_id'] !== $last) {
+			yield $batch;
+			$batch = [];
+		}
+		$batch[] = $row;
+		$last = $row['order_id'];
+	}
+	if ($batch) { yield $batch; }
 };
-$sorted = static function ($expected) {
-	usort($expected[1], static function ($a, $b) { return [(int) $a['order_id'], (int) $a['item_id'], (int) $a['kind']] <=> [(int) $b['order_id'], (int) $b['item_id'], (int) $b['kind']]; });
-	return $expected;
-};
-$differ = static function ($want, $got) {
-	foreach ([0, 1] as $side) {
-		foreach ($want[$side] as $i => $row) {
-			if ($row !== ($got[$side][$i] ?? null)) { return wp_json_encode([count($want[$side]), count($got[$side]), array_diff_assoc($row, $got[$side][$i] ?? []), array_diff_assoc($got[$side][$i] ?? [], $row)]); }
+$answers = static function (iterable $source, int $first = 0) use ($batches, $expected) {
+	foreach ($batches($source) as $batch) {
+		$tables = $expected($batch);
+		usort($tables[1], static function ($a, $b) { return [(int) $a['order_id'], (int) $a['item_id'], (int) $a['kind']] <=> [(int) $b['order_id'], (int) $b['item_id'], (int) $b['kind']]; });
+		foreach ($tables as $side => $records) {
+			foreach ($records as $row) {
+				if ($row['order_id'] >= $first) { yield $side => $row; }
+			}
 		}
 	}
-	return '';
+};
+// Each comparison runs against stationary tables. Page in primary key order, including the unsplit 6.1.5 key.
+$scan = static function ($sql, $side = 0) use ($rows) {
+	for ($offset = 0; ; $offset += 500) {
+		$page = $rows("{$sql} LIMIT 500 OFFSET {$offset}");
+		foreach ($page as $row) { ksort($row); yield $side => $row; }
+		if (count($page) < 500) { return; }
+	}
+};
+$actual = static function ($unsplit = false) use ($scan, $table, $items) {
+	yield from $scan("SELECT * FROM {$table} ORDER BY order_id" . ($unsplit ? ', item_id' : ''));
+	yield from $scan("SELECT * FROM {$items} ORDER BY order_id, item_id, kind", 1);
+};
+// One spillable stream per table. Compare the exact bytes of each typed row, including NULLs.
+$snapshot = static function (iterable $records) {
+	$streams = [fopen('php://temp/maxmemory:524288', 'w+b'), fopen('php://temp/maxmemory:524288', 'w+b')];
+	if (in_array(false, $streams, true)) { throw new RuntimeException('Cannot open fixture snapshot'); }
+	$counts = [0, 0];
+	foreach ($records as $side => $row) {
+		$bytes = serialize($row);
+		if (strlen($bytes) !== fwrite($streams[$side], $bytes)) { throw new RuntimeException('Incomplete fixture snapshot'); }
+		++$counts[$side];
+	}
+	return ['counts' => $counts, 'streams' => $streams];
+};
+$same = static function ($snapshot, iterable $records, &$difference = null) {
+	['counts' => $counts, 'streams' => $streams] = $snapshot;
+	foreach ($streams as $stream) { if (!rewind($stream)) { throw new RuntimeException('Cannot rewind fixture snapshot'); } }
+	$seen = [0, 0];
+	foreach ($records as $side => $row) {
+		++$seen[$side];
+		$bytes = serialize($row);
+		if ($bytes !== fread($streams[$side], strlen($bytes))) {
+			$difference = "Table {$side}, row {$seen[$side]} differs. ";
+			return false;
+		}
+	}
+	$difference = $counts === $seen ? '' : 'Expected ' . implode('/', $counts) . ' rows, found ' . implode('/', $seen) . '. ';
+	return $counts === $seen;
 };
 $drop = static function () use ($exec, $table, $items, $db) {
 	foreach (["{$table}_new", $items, $table, "{$table}_old"] as $name) { $exec("DROP TABLE IF EXISTS {$name}"); }
 };
 $loaded = null;
-$load = static function (string $shape, ?array $list = null) use (&$loaded, $drop, $exec, $shapes, $db, $table, $state, $backup) {
+$load = static function (string $shape, ?iterable $list = null) use (&$loaded, $batches, $drop, $exec, $shapes, $db, $table, $state, $backup) {
 	$drop();
 	$exec($shapes[$shape]);
 	$old = $state; $old['version'] = '6.1.5' === $shape ? 1 : 2; unset($old['upgrading']);
@@ -170,8 +218,10 @@ $load = static function (string $shape, ?array $list = null) use (&$loaded, $dro
 		$exec("INSERT INTO {$table} SELECT * FROM {$table}_filled{$backup}");
 		return;
 	}
-	$columns = array_keys($list[0]);
-	foreach (array_chunk($list, 1000) as $chunk) {
+	$count = 0;
+	foreach ($batches($list) as $chunk) {
+		$columns = array_keys($chunk[0]);
+		$count += count($chunk);
 		$values = [];
 		foreach ($chunk as $row) {
 			$row = array_replace(array_flip($columns), $row);
@@ -182,7 +232,7 @@ $load = static function (string $shape, ?array $list = null) use (&$loaded, $dro
 	$exec("DROP TABLE IF EXISTS {$table}_filled{$backup}");
 	$exec("CREATE TABLE {$table}_filled{$backup} LIKE {$table}"); $exec("INSERT INTO {$table}_filled{$backup} SELECT * FROM {$table}");
 	$loaded = $shape;
-	return count($list);
+	return $count;
 };
 $setup = static function () { Integration::setup(); };
 $order = null; $visits = []; $real = [];
@@ -193,8 +243,8 @@ try {
 
 	foreach (array_keys($shapes) as $shape) {
 		// Generate the expected rows separately so WP-CLI never holds three full tables in memory.
-		$inputCount = $load($shape, iterator_to_array($fixture($shape, $visits)));
-		$want = $sorted($expected($fixture($shape, $visits)));
+		$inputCount = $load($shape, $fixture($shape, $visits));
+		$want = $snapshot($answers($fixture($shape, $visits)));
 		$check(!Integration::ready() && SplitUpgrade::pending(), "{$shape}: the earlier table asks for the update");
 		// The first admin request after a plugin update runs ensure(); a large shop must not wait there.
 		$before = $rows("SHOW CREATE TABLE {$table}");
@@ -213,7 +263,7 @@ try {
 		add_filter('query', $count);
 		$setup();
 		remove_filter('query', $count);
-		$check($want === $actual(), "{$shape}: every order, line, sum, visit link and erased mark is carried over");
+		$check($same($want, $actual()), "{$shape}: every order, line, sum, visit link and erased mark is carried over");
 		$check(Integration::ready() && [$table, $items] === $tables(), "{$shape}: only the two tables remain");
 		$indexes = Schema::indexState($db, 'slim_ecommerce', $prefix);
 		$check(!$indexes['missing'] && !$indexes['malformed'], "{$shape}: the orders table has every index");
@@ -223,8 +273,8 @@ try {
 		$exec("DELETE FROM {$stats} WHERE id = {$visits[1]}");
 		$check($linked > 0 && 0 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} e LEFT JOIN {$stats} s ON s.id = e.stat_id WHERE e.stat_id IS NOT NULL AND s.id IS NULL"), "{$shape}: a removed visit still clears its order link");
 		$exec("INSERT INTO {$stats} (id, dt, resource, visit_id) VALUES ({$visits[1]}, 1700000000, '/upgrade-fixture', 0)");
-		$before = $actual(); $setup();
-		$check($before === $actual() && [$table, $items] === $tables(), "{$shape}: pressing the button again changes nothing");
+		$before = $snapshot($actual()); $setup();
+		$check($same($before, $actual()) && [$table, $items] === $tables(), "{$shape}: pressing the button again changes nothing");
 		unset($before);
 
 		// Stop before every single statement; then erase, remove, and press the button again.
@@ -250,7 +300,7 @@ try {
 			if ($earlier) {
 				$check($inputCount === (int) $db->get_var('SELECT COUNT(*) FROM ' . key($earlier)), "{$shape}: the earlier table stays whole until the end");
 			} else {
-				$check(count($want[0]) + 1 === (int) $db->get_var("SELECT COUNT(*) FROM {$table}"), "{$shape}: the earlier table leaves only after the new one is complete");
+				$check($want['counts'][0] + 1 === (int) $db->get_var("SELECT COUNT(*) FROM {$table}"), "{$shape}: the earlier table leaves only after the new one is complete");
 			}
 			Integration::eraseOrder(new class { public function get_id() { return ERASE; } });
 			Integration::sync(REMOVE);
@@ -258,15 +308,15 @@ try {
 				$check(0 === (int) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$name} WHERE order_id = %d OR (order_id = %d AND (erased = 0 OR stat_id IS NOT NULL OR source <> ''))", REMOVE, ERASE)), "{$shape}: erasure and removal reach every copy");
 			}
 			$setup();
-			if ($want !== $actual() || [$table, $items] !== $tables() || !Integration::ready()) { throw new RuntimeException("FAILED: {$shape}: stopped before statement {$stop}, the next try does not give the same result. " . $differ($want, $actual()) . implode(' ', $tables())); }
+			if (!$same($want, $actual(), $difference) || [$table, $items] !== $tables() || !Integration::ready()) { throw new RuntimeException("FAILED: {$shape}: stopped before statement {$stop}, the next try does not give the same result. " . $difference . implode(' ', $tables())); }
 		}
 		if ($stop > $writes) { $check(true, "{$shape}: stopped before each of its {$writes} statements, the next try gives the same result"); }
 		unset($want, $error);
 	}
 
 	// The rest once, on the released shape.
-	$load('6.1.5', iterator_to_array($fixture('6.1.5', $visits)));
-	$want = $sorted($expected($fixture('6.1.5', $visits)));
+	$load('6.1.5', $fixture('6.1.5', $visits));
+	$want = $snapshot($answers($fixture('6.1.5', $visits)));
 	Integration::eraseOrder(new class { public function get_id() { return ERASE; } }); Integration::sync(REMOVE);
 	$check([['erased' => '1', 'source' => '']] === $rows("SELECT DISTINCT erased, source FROM {$table} WHERE order_id = " . ERASE), 'erasure works on the 6.1.5 table, which lacks some of the cleared columns');
 	$linked = $rows("SELECT order_id, stat_id FROM {$table} WHERE kind = 0 AND stat_id IS NOT NULL LIMIT 1")[0];
@@ -280,16 +330,17 @@ try {
 	$exec("CREATE TABLE {$table}_new LIKE {$table}"); $exec("RENAME TABLE {$table} TO {$table}_old");
 	$exec("DROP TABLE {$table}_new");
 	$setup();
-	$check($want === $actual() && [$table, $items] === $tables(), 'an update stopped between the two renames is taken up again');
+	$check($same($want, $actual()) && [$table, $items] === $tables(), 'an update stopped between the two renames is taken up again');
 
 	// Something writes a wrong copy: it must be noticed, and the originals stay.
 	$load('6.1.5');
-	$original = $rows("SELECT * FROM {$table} ORDER BY order_id, item_id");
+	$earlierSql = "SELECT * FROM {$table} ORDER BY order_id, item_id";
+	$original = $snapshot($scan($earlierSql));
 	$spoil = static function ($sql) use ($table) { return 0 === strpos($sql, "INSERT INTO {$table}_new") ? str_replace('o.net,', 'o.net + 0.000001,', $sql) : $sql; };
 	add_filter('query', $spoil);
 	try { $setup(); $message = ''; } catch (RuntimeException $error) { $message = $error->getMessage(); }
 	remove_filter('query', $spoil);
-	$check(false !== strpos($message, 'did not match') && !Integration::ready() && [$table] === $tables() && $original === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a copy that is wrong by a millionth is refused and the originals stay');
+	$check(false !== strpos($message, 'did not match') && !Integration::ready() && [$table] === $tables() && $same($original, $scan($earlierSql)), 'a copy that is wrong by a millionth is refused and the originals stay');
 
 	// A server that refuses the work: a few tries, a message, and the old table untouched.
 	$attempts = 0;
@@ -297,7 +348,7 @@ try {
 	$suppress = $db->suppress_errors(true); add_filter('query', $deny);
 	try { $setup(); $message = ''; } catch (RuntimeException $error) { $message = $error->getMessage(); }
 	finally { remove_filter('query', $deny); $db->suppress_errors($suppress); }
-	$check('' !== $message && $attempts > 0 && $attempts <= 3 && !Integration::ready() && $original === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a refusing server ends after a few tries and keeps the originals');
+	$check('' !== $message && $attempts > 0 && $attempts <= 3 && !Integration::ready() && $same($original, $scan($earlierSql)), 'a refusing server ends after a few tries and keeps the originals');
 	unset($original);
 
 	$load('6.1.5');
@@ -318,7 +369,7 @@ try {
 		return $sql;
 	};
 	add_filter('query', $late); $setup(); remove_filter('query', $late);
-	$check(2 < $step && Integration::ready() && $want === $actual(), 'an erasure and a removal that miss the copy are repeated on it');
+	$check(2 < $step && Integration::ready() && $same($want, $actual()), 'an erasure and a removal that miss the copy are repeated on it');
 
 	// A slow server: the request ends after its time, the background job does the rest.
 	$load('6.1.5');
@@ -330,8 +381,9 @@ try {
 	$check(as_has_scheduled_action('slimstat_ecommerce_import', [], Integration::GROUP), 'the background job continues the update');
 	$shown = static function () { ob_start(); $available = true; $state = get_option(Integration::STATE); include SLIMSTAT_DIR . '/admin/view/partials/ecommerce.php'; return ob_get_clean(); };
 	$check(false !== strpos($shown(), '2,000 of 4,100 orders'), 'the page shows the progress');
-	$lock = OptionClaim::acquire('slimstat_ec_import', 60); $before = $actual(); $setup();
-	$check($before === $actual() && !empty(get_option(Integration::STATE)['upgrading']), 'the button leaves a running update to the job that holds the lock');
+	$lock = OptionClaim::acquire('slimstat_ec_import', 60); $before = $snapshot($actual(true)); $setup();
+	$check($same($before, $actual(true)) && !empty(get_option(Integration::STATE)['upgrading']), 'the button leaves a running update to the job that holds the lock');
+	unset($before);
 	OptionClaim::delete('slimstat_ec_import', $lock);
 	// While it waits: a killed job is picked up by the hourly maintenance.
 	as_unschedule_all_actions('slimstat_ecommerce_import', [], Integration::GROUP);
@@ -341,13 +393,15 @@ try {
 	Integration::import();
 	// The same hourly job removes the 1,000 oldest orders past the retention time. They must not come back.
 	$first = FIRST + 1370;
-	$left = array_map(static function ($side) use ($first) { return array_values(array_filter($side, static function ($row) use ($first) { return $row['order_id'] >= $first; })); }, $want);
-	$check(ORDERS - 1000 === count($left[0]) && Integration::ready() && $left === $actual() && !isset(get_option(Integration::STATE)['upgrading']), 'the background job finishes the update, without the orders the clean-up removed meanwhile');
+	unset($want);
+	$left = $snapshot($answers($fixture('6.1.5', $visits), $first));
+	$check(ORDERS - 1000 === $left['counts'][0] && Integration::ready() && $same($left, $actual()) && !isset(get_option(Integration::STATE)['upgrading']), 'the background job finishes the update, without the orders the clean-up removed meanwhile');
+	unset($left);
 
 	// Real orders and a real WordPress request between the plugin update and the button.
 	$real[] = $order = wc_create_order(); $order->set_status('completed'); $order->set_total('12.00'); $order->save();
 	$real[] = $deleted = wc_create_order(); $deleted->set_status('completed'); $deleted->set_total('7.00'); $deleted->save();
-	$load('6.1.5', iterator_to_array(new LimitIterator($fixture('6.1.5', $visits), 0, 30)));
+	$load('6.1.5', new LimitIterator($fixture('6.1.5', $visits), 0, 30));
 	foreach ($real as $one) { $exec("INSERT INTO {$table} (order_id, dt, currency, status, net, stat_id) VALUES ({$one->get_id()}, " . time() . ", 'USD', 'completed', 12, {$visits[0]})"); }
 	$retained = $rows("SELECT * FROM {$table} WHERE order_id <> {$deleted->get_id()} ORDER BY order_id, item_id");
 	Integration::sync($order->get_id());

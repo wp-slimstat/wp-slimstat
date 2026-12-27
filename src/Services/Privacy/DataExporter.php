@@ -30,8 +30,8 @@ class DataExporter
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
 		// Only where the texts have their own table: an archive from an old version can lack the column itself.
-		$text = Agents::sql();
-		$text = 'user_agent' === $text ? '' : ", {$text} AS user_agent";
+		$text   = Agents::sql();
+		$text   = 'user_agent' === $text ? '' : ", {$text} AS user_agent";
 		$number = 500;
 		$offset = (max(1, (int) $page) - 1) * $number;
 		$rows = [];

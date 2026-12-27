@@ -53,11 +53,11 @@ $setup = static function ($label, bool $retry = false, bool $preferences = false
 		<div class="ss-ec-state"><span class="dashicons dashicons-cart" aria-hidden="true"></span><h2><?php esc_html_e('Bring your store into focus', 'wp-slimstat'); ?></h2><p><?php esc_html_e('Activate WooCommerce 8.3 or later on 64-bit PHP to connect orders with your SlimStat traffic. Existing traffic reports continue to work.', 'wp-slimstat'); ?></p><?php if (current_user_can('activate_plugins')) : ?><a class="button" href="<?php echo esc_url(admin_url('plugins.php')); ?>"><?php esc_html_e('Manage plugins', 'wp-slimstat'); ?></a><?php endif; ?></div>
 	<?php elseif (!Integration::ready() && '' !== $error) : ?>
 		<div class="ss-ec-state" role="alert"><h2><?php esc_html_e('Setup did not finish', 'wp-slimstat'); ?></h2><p><?php echo esc_html($error); ?></p><?php $setup(__('Try setup again', 'wp-slimstat')); ?></div>
-	<?php elseif (!Integration::ready() && !empty($state['upgrading'])) : ?>
-		<div class="ss-ec-state" role="status"><h2><?php esc_html_e('Updating your store reports', 'wp-slimstat'); ?></h2><p><?php
+	<?php elseif ( ! Integration::ready() && ! empty( $state['upgrading'] ) ) : ?>
+		<div class="ss-ec-state" role="status"><h2><?php esc_html_e( 'Updating your store reports', 'wp-slimstat' ); ?></h2><p><?php
 			/* translators: 1: orders copied so far, 2: orders in total */
-			echo esc_html(sprintf(__('%1$s of %2$s orders are copied. The work goes on in the background; you can leave this page. Orders placed now appear when it is finished.', 'wp-slimstat'), number_format_i18n((int) $state['upgrading'][0]), number_format_i18n((int) $state['upgrading'][1])));
-		?></p><?php $setup(__('Continue now', 'wp-slimstat')); ?></div>
+			echo esc_html( sprintf( __( '%1$s of %2$s orders are copied. The work goes on in the background; you can leave this page. Orders placed now appear when it is finished.', 'wp-slimstat' ), number_format_i18n( (int) $state['upgrading'][0] ), number_format_i18n( (int) $state['upgrading'][1] ) ) );
+		?></p><?php $setup( __( 'Continue now', 'wp-slimstat' ) ); ?></div>
 	<?php elseif (!Integration::ready()) : ?>
 		<div class="ss-ec-state"><h2><?php echo esc_html(!empty($state['version']) ? __('Update your store reports', 'wp-slimstat') : __('Turn on store analytics', 'wp-slimstat')); ?></h2>
             <ol class="ss-ec-setup-steps"><li><?php esc_html_e('Import recent orders', 'wp-slimstat'); ?></li><li><?php esc_html_e('Choose visit linking', 'wp-slimstat'); ?></li><li><?php esc_html_e('Explore sales, products and customers', 'wp-slimstat'); ?></li></ol>

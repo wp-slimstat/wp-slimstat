@@ -505,7 +505,7 @@ class wp_slimstat
 
         // Hook a DB clean-up routine to the daily cronjob
         add_action('wp_slimstat_purge', [self::class, 'wp_slimstat_purge']);
-        add_action('wp_slimstat_purge', [\SlimStat\Schema\Agents::class, 'purge'], 20);
+		add_action( 'wp_slimstat_purge', array( \SlimStat\Schema\Agents::class, 'purge' ), 20 );
 
         // Hook a GeoIP database update routine to the daily cronjob
         add_action('wp_slimstat_update_geoip_database', [self::class, 'wp_slimstat_update_geoip_database']);

@@ -10,11 +10,14 @@ class Storage
 	/**
 	 * Store one row.
 	 *
+	 * @param array  $data       Row to insert.
+	 * @param string $table      Destination table name.
+	 * @param bool   $shareAgent Whether the browser text may use a shared key.
+	 *
 	 * @return WriteResult Never a bare int: see WriteResult for why 0 and false could not
 	 *                     be told apart, and what that cost (C30).
 	 */
-	public static function insertRow($data = [], $table = '', bool $shareAgent = true)
-	{
+	public static function insertRow( $data = array(), $table = '', bool $shareAgent = true ) {
 		if (empty($data) || empty($table)) {
 			return WriteResult::ignored();
 		}
@@ -55,7 +58,7 @@ class Storage
 		// Reactive, never preemptive: the tracker budget is denominated in queries and
 		// wp_options writes, and neither may move on the path that always runs.
 		if ($result->isFailed() && self::isUnknownColumnError($result->error())) {
-			$present  = self::presentColumns($table);
+			$present = self::presentColumns( $table );
 			// From $data, not $row: the retry carries the browser text itself.
 			$writable = array_intersect_key($data, array_flip($present));
 
@@ -68,11 +71,11 @@ class Storage
 				if (preg_grep('/^(utm_|traffic_)/', $dropped)) {
 					update_option(Acquisition::readinessKey(), '0', true);
 				}
-				if (isset($row['agent_id']) && !in_array('agent_id', $present, true)) {
-					Agents::mark(false);
+				if ( isset( $row['agent_id'] ) && ! in_array( 'agent_id', $present, true ) ) {
+					Agents::mark( false );
 				}
-				if ($dropped) {
-					self::recordColumnDegradation($table, $dropped);
+				if ( $dropped ) {
+					self::recordColumnDegradation( $table, $dropped );
 				}
 				$result = self::write($table, $writable);
 			}
@@ -121,7 +124,7 @@ class Storage
 	{
 		$outcome = Query::insert($table)
 			->ignore()
-			->values($data, ['vid_hash', 'agent_id'])
+			->values( $data, array( 'vid_hash', 'agent_id' ) )
 			->execute();
 
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];

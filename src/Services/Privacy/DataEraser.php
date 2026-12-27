@@ -97,7 +97,9 @@ class DataEraser
 		$ids = $db->get_col($db->prepare("SELECT id FROM {$table} WHERE email = %s ORDER BY id LIMIT 500", $email));
 		$query_error = (string) $db->last_error;
 		if ('' !== $query_error) { return [false, false, []]; }
-		if ($ids) { \SlimStat\Schema\Agents::forget($table, $ids); }
+		if ( $ids ) {
+			\SlimStat\Schema\Agents::forget( $table, $ids );
+		}
 		$batch = 'id IN (' . implode(',', array_fill(0, count($ids), '%d')) . ') AND email = %s';
 		$args = array_merge(array_map('intval', $ids), [$email]);
 		if (!$heatmaps) {
@@ -205,7 +207,7 @@ class DataEraser
         if (!filter_var($ip_address, FILTER_VALIDATE_IP)) {
             return new \WP_Error('slimstat_erasure_failed', __('SlimStat could not finish erasing the data. Please try again.', 'wp-slimstat'));
         }
-		if (\SlimStat\Ecommerce\Integration::hasStorage()) {
+		if ( \SlimStat\Ecommerce\Integration::hasStorage() ) {
 			$commerce = \SlimStat\Ecommerce\Integration::erase($ip_address, $page, 'ip');
 			if (!$commerce['done']) {
 				return $commerce;

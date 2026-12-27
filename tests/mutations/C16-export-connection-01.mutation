@@ -6,7 +6,7 @@ rationale: External analytics data must be read through the analytics connection
 ---
 --- a/src/Services/Privacy/DataExporter.php
 +++ b/src/Services/Privacy/DataExporter.php
-@@ -25,7 +25,7 @@
+@@ -25,6 +25,6 @@
  	private static function getExportRows($email_address, $page, $events)
  	{
  		if (!is_string($email_address) || !is_email($email_address)) { return ['rows' => [], 'done' => true]; }
@@ -14,4 +14,3 @@ rationale: External analytics data must be read through the analytics connection
 +		$db = $GLOBALS['wpdb'];
  		$prefix = $GLOBALS['wpdb']->prefix;
  		// Only where the texts have their own table: an archive from an old version can lack the column itself.
- 		$text = Agents::sql();

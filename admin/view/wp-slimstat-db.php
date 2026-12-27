@@ -382,12 +382,12 @@ class wp_slimstat_db
         if (!isset(self::$window_ids[$key])) {
             self::$window_ids[$key] = '';
             // When the window holds more than half of the ids, reading by id can be slower than the plain query.
-            // For countries alone that is a third. A few index entries answer both, so a long window costs this one statement.
-            $up_to = static function (int $part) use ($table, $from, $to): string {
-                return "({$part} * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
-                    . " <= {$part} * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id))";
-            };
-            $narrow = (int) Query::select($up_to(2) . ' + ' . $up_to(3))->from($table)->getVar();
+			// For countries alone that is a third. A few index entries answer both, so a long window costs this one statement.
+			$up_to  = static function ( int $part ) use ( $table, $from, $to ): string {
+				return "({$part} * (SELECT id FROM {$table} WHERE dt <= {$to} ORDER BY dt DESC LIMIT 1) + MIN(id)"
+					. " <= {$part} * (SELECT id FROM {$table} WHERE dt >= {$from} ORDER BY dt LIMIT 1) + MAX(id))";
+			};
+			$narrow = (int) Query::select( $up_to( 2 ) . ' + ' . $up_to( 3 ) )->from( $table )->getVar();
             // Only InnoDB stores rows in id order. Schema::tableEngine() has the server collect table statistics first.
             // phpcs:ignore PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The name is the site's table prefix and a constant; the answer is kept for the request in self::$window_ids.
             if ($narrow && false !== stripos((string) wp_slimstat::$wpdb->get_var("SHOW CREATE TABLE `{$table}`", 1), ') ENGINE=InnoDB')) {
@@ -398,9 +398,9 @@ class wp_slimstat_db
                 $last  = (string) ($edges['last_id'] ?? '');
                 if (preg_match('/^[1-9][0-9]*$/D', $first) && preg_match('/^[1-9][0-9]*$/D', $last)) {
                     // Pageviews keep arriving in a window that has not ended.
-                    self::$window_ids[$key] = 'id >= ' . $first
-                        . ($to < wp_slimstat::now() ? ' AND id <= ' . $last : '');
-                    self::$window_ids[$key . '|country'] = 2 === $narrow ? self::$window_ids[$key] : '';
+					self::$window_ids[ $key ]              = 'id >= ' . $first
+						. ( $to < wp_slimstat::now() ? ' AND id <= ' . $last : '' );
+					self::$window_ids[ $key . '|country' ] = 2 === $narrow ? self::$window_ids[ $key ] : '';
                 }
             }
         }
@@ -432,14 +432,14 @@ class wp_slimstat_db
      */
     private static function events_in_window(string $where): string
     {
-        // A filter that picks a few pageviews: the plain join starts from those, the range would make it start
-        // from every event of the window. A filter that only leaves some out keeps most of the window, on a column
-        // that nearly every pageview fills and the date index does not hold.
-        foreach (self::$filters_normalized['columns'] ?? [] as $column => $filter) {
-            if (!in_array($column, ['country', 'resource', 'fingerprint', 'language', 'content_type', 'ip'], true)
-                || !in_array($filter[0] ?? '', ['is_not_empty', 'is_not_equal_to', 'does_not_contain', 'does_not_match'], true)) {
-                return $where;
-            }
+		// A filter that picks a few pageviews: the plain join starts from those, the range would make it start
+		// from every event of the window. A filter that only leaves some out keeps most of the window, on a column
+		// that nearly every pageview fills and the date index does not hold.
+		foreach ( self::$filters_normalized['columns'] ?? array() as $column => $filter ) {
+			if ( ! in_array( $column, array( 'country', 'resource', 'fingerprint', 'language', 'content_type', 'ip' ), true )
+				|| ! in_array( $filter[0] ?? '', array( 'is_not_empty', 'is_not_equal_to', 'does_not_contain', 'does_not_match' ), true ) ) {
+				return $where;
+			}
         }
         // Any wide column: the join reads event rows no date index holds.
         $ids = self::window_ids('t1.resource ' . $where);
@@ -523,16 +523,19 @@ class wp_slimstat_db
         }
 
         if (!empty($_column) && !empty(self::$columns_names[$_column])) {
-            $is = static function (string $_test) use ($_column, $_slim_stats_table_alias): string {
-                return 'user_agent' !== $_column
-                    ? Agents::column($_column, (string) $_slim_stats_table_alias) . $_test
-                    : Agents::where(static function (string $_sql) use ($_test): string {
-                        return $_sql . $_test;
-                    }, (string) $_slim_stats_table_alias);
-            };
+			$is = static function ( string $_test ) use ( $_column, $_slim_stats_table_alias ): string {
+				return 'user_agent' !== $_column
+					? Agents::column( $_column, (string) $_slim_stats_table_alias ) . $_test
+					: Agents::where(
+						static function ( string $_sql ) use ( $_test ): string {
+							return $_sql . $_test;
+						},
+						(string) $_slim_stats_table_alias
+					);
+			};
 
-            $filter_empty     = $is(('varchar' == self::$columns_names[$_column][1]) ? ' IS NULL' : ' = 0');
-            $filter_not_empty = $is(('varchar' == self::$columns_names[$_column][1]) ? ' IS NOT NULL' : ' <> 0');
+			$filter_empty     = $is( ( 'varchar' == self::$columns_names[ $_column ][1] ) ? ' IS NULL' : ' = 0' );
+			$filter_not_empty = $is( ( 'varchar' == self::$columns_names[ $_column ][1] ) ? ' IS NOT NULL' : ' <> 0' );
 
             if (false === strpos($_where, $filter_empty) && false === strpos($_where, $filter_not_empty)) {
                 // Same reason as above, and it matters more here: with the caller's
@@ -553,11 +556,17 @@ class wp_slimstat_db
         return $_where;
     }
 
-    /**
-     * Translates user-friendly operators into SQL conditions
-     */
-    public static function get_single_where_clause($_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false, string $_browser_text = '')
-    {
+	/**
+	 * Translate a filter to a SQL condition.
+	 *
+	 * @param string $_dimension              Filter column.
+	 * @param string $_operator               Comparison operator.
+	 * @param mixed  $_value                  Value to match.
+	 * @param string $_slim_stats_table_alias Table alias for the pageview.
+	 * @param bool   $_stored_rule            Whether the filter is a saved aggregate rule.
+	 * @param string $_browser_text           Browser text expression for a stored or inline value.
+	 */
+	public static function get_single_where_clause( $_dimension = 'id', $_operator = 'equals', $_value = '', $_slim_stats_table_alias = '', bool $_stored_rule = false, string $_browser_text = '' ) {
         // Selected filters (including charts) cannot probe identity. Saved goal/funnel
         // criteria are server-owned aggregate definitions, not viewer-supplied filters.
         if (!$_stored_rule && 'on' === (wp_slimstat::$settings['mask_personal_data'] ?? 'off') && !\SlimStat\Reports\ReportPrivacy::canFilter($_dimension)) { return '1=0'; }
@@ -588,13 +597,16 @@ class wp_slimstat_db
         $filter_empty     = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NULL' : '= 0';
         $filter_not_empty = (!empty(self::$columns_names[$_dimension]) && 'varchar' == self::$columns_names[$_dimension][1]) ? 'IS NOT NULL' : '<> 0';
 
-        if ('user_agent' === $_dimension && '' === $_browser_text) {
-            return Agents::where(static function (string $_sql) use ($_operator, $_value, $_stored_rule): string {
-                return self::get_single_where_clause('user_agent', $_operator, $_value, '', $_stored_rule, $_sql);
-            }, (string) $_slim_stats_table_alias);
+		if ( 'user_agent' === $_dimension && '' === $_browser_text ) {
+			return Agents::where(
+				static function ( string $_sql ) use ( $_operator, $_value, $_stored_rule ): string {
+					return self::get_single_where_clause( 'user_agent', $_operator, $_value, '', $_stored_rule, $_sql );
+				},
+				(string) $_slim_stats_table_alias
+			);
         }
 
-        $column_with_alias = $_browser_text ?: Agents::column($_dimension, (string) $_slim_stats_table_alias);
+		$column_with_alias = $_browser_text ? $_browser_text : Agents::column( $_dimension, (string) $_slim_stats_table_alias );
         $regex = in_array($_operator, ['matches', 'does_not_match'], true);
         // MySQL 5.6/5.7 reject the leading case flag used by exact URL links.
         $case_sensitive = $regex && 0 === strpos($_value, '(?-i)');
@@ -1299,8 +1311,8 @@ class wp_slimstat_db
         $intent  = NetworkMerge::intentForColumn($_column);
 
         $select = $merging
-            ? NetworkMerge::innerSelect($intent, Agents::select($_column))
-            : sprintf('COUNT(%s) as counthits', ('id' != $_column) ? 'DISTINCT ' . Agents::column($_column) : $_column);
+			? NetworkMerge::innerSelect( $intent, Agents::select( $_column ) )
+			: sprintf( 'COUNT(%s) as counthits', ( 'id' != $_column ) ? 'DISTINCT ' . Agents::column( $_column ) : $_column );
 
         $query = Query::select($select)->from($table);
 
@@ -1576,7 +1588,7 @@ class wp_slimstat_db
      */
     public static function get_max_and_average_pages_per_visit()
     {
-        $where = self::where_in_window(self::get_combined_where('visit_id > 0'), 'visit_id');
+		$where = self::where_in_window( self::get_combined_where( 'visit_id > 0' ), 'visit_id' );
         $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
 
         $subQuery = sprintf('SELECT count(*) counthits, visit_id FROM %s WHERE %s GROUP BY visit_id', $table, $where);
@@ -1730,7 +1742,7 @@ class wp_slimstat_db
             ? self::recent_columns()
             : array_map('trim', explode(',', $_column));
         if (!empty($_as_column)) {
-            $columns[0] = Agents::column($columns[0]) . ' AS ' . $_as_column;
+			$columns[0] = Agents::column( $columns[0] ) . ' AS ' . $_as_column;
         }
 
         if (!empty($_more_columns)) {
@@ -1738,7 +1750,7 @@ class wp_slimstat_db
             $columns   = array_merge($columns, $more_cols);
         }
 
-        $columns = array_map([Agents::class, 'select'], $columns);
+		$columns = array_map( array( Agents::class, 'select' ), $columns );
 
         if (!in_array('dt', $columns)) {
             $columns[] = 'dt';
@@ -1872,12 +1884,12 @@ class wp_slimstat_db
         // grouping is unchanged per blog; single-site queries never take this branch.
         $merging         = NetworkMerge::isMerging();
         $group_by_column = $merging ? NetworkMerge::groupKeyFor($_column) : $_column;
-        $inner_group_by  = $group_by_column;
-        if ('user_agent' === $_column && 'user_agent' !== Agents::sql()) {
-            $_column        = Agents::sql();
-            $_as_column     = $_as_column ?: 'user_agent';
-            $inner_group_by = $merging ? NetworkMerge::groupKeyFor($_column) : $_column;
-        }
+		$inner_group_by  = $group_by_column;
+		if ( 'user_agent' === $_column && 'user_agent' !== Agents::sql() ) {
+			$_column        = Agents::sql();
+			$_as_column     = $_as_column ? $_as_column : 'user_agent';
+			$inner_group_by = $merging ? NetworkMerge::groupKeyFor( $_column ) : $_column;
+		}
 
         if (!empty($_as_column)) {
             $_column = sprintf('%s AS %s', $_column, $_as_column);
@@ -1915,7 +1927,7 @@ class wp_slimstat_db
         }
 
         // GROUP BY
-        $query->groupBy($inner_group_by);
+		$query->groupBy( $inner_group_by );
 
         // HAVING
 		if (!empty($_having)) {
@@ -2089,7 +2101,7 @@ class wp_slimstat_db
             $query = Query::select('te.notes, COUNT(*) as counthits')
                 ->from($table_events . ' te')
                 ->join($table_stats . ' t1', 'te.id', 't1.id')
-                ->whereRaw(self::events_in_window(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1')));
+				->whereRaw( self::events_in_window( wp_slimstat_db::get_combined_where( 'te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1' ) ) );
         }
 
         $query->groupBy('te.notes')->orderBy('counthits DESC, te.notes ASC');
@@ -3008,8 +3020,8 @@ class wp_slimstat_db
         $visitor_id   = self::visitor_id_expr('t1');
 
         // Two-table swap pattern: READ holds previous step's visitors,
-        // WRITE receives current step's results. After each step the two
-        // names trade places. This avoids the self-referencing temp table
+		// WRITE receives current step's results. After each step the two
+		// names trade places. This avoids the self-referencing temp table
         // bug where DROP + CREATE AS SELECT ... IN (SELECT vid FROM same_table) fails.
         // Fixed names are safe: TEMPORARY tables are session-scoped, a connection
         // serves one request at a time, and the preflight DROP IF EXISTS clears
@@ -3099,10 +3111,10 @@ class wp_slimstat_db
             $from_sql = $is_event
                 ? sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats)
                 : sprintf('%s t1', $table_stats);
-            // Every visit's visitor columns are read: without the window's id range a small table is scanned whole.
-            $step_date_where = $is_event
-                ? self::events_in_window($date_where)
-                : self::where_in_window($date_where, $step_where . ' t1.fingerprint');
+			// Every visit's visitor columns are read: without the window's id range a small table is scanned whole.
+			$step_date_where = $is_event
+				? self::events_in_window( $date_where )
+				: self::where_in_window( $date_where, $step_where . ' t1.fingerprint' );
 
             if ($step_index === 0) {
                 // Step 1: per-visitor MIN(dt) within the date window, carrying the row that
@@ -3203,11 +3215,11 @@ class wp_slimstat_db
             }
 
             // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Shared query layer: validated aliases/temporary identifiers and SQL compiled by the filter/query builders; values are prepared upstream.
-            // Swap: drop old READ; WRITE is READ for the next iteration. No RENAME: for a temporary table
-            // MySQL carries it out as a full copy (180 ms for 110,000 visitors).
+			// Swap: drop old READ; WRITE is READ for the next iteration. No RENAME: for a temporary table
+			// MySQL carries it out as a full copy (180 ms for 110,000 visitors).
             wp_slimstat::$wpdb->query("DROP TEMPORARY TABLE IF EXISTS $temp_read");
             // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
-            [$temp_read, $temp_write] = [$temp_write, $temp_read];
+			[$temp_read, $temp_write] = array( $temp_write, $temp_read );
             $use_temp = ($visitor_count > 0);
 
             $prev_count = ($step_index > 0 && !empty($results[$step_index - 1])) ? $results[$step_index - 1]['visitors'] : $visitor_count;

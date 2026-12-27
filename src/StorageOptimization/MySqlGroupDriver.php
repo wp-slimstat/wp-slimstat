@@ -338,11 +338,11 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 *
 	 * @param array $cp Checkpoint without a plan.
 	 * @param bool  $store Into their own table, or back into the rows.
-	 * @param int   $rowLimit Maximum rows permitted for this step.
+	 * @param int   $row_limit Maximum rows permitted for this step.
 	 * @return array The checkpoint with new progress.
 	 */
-	private function moveTexts( array $cp, bool $store, int $rowLimit ): array {
-		$cp['texts']          = ( $this->texts )( $this->db, $store, $cp['texts'] ?? array(), $rowLimit );
+	private function moveTexts( array $cp, bool $store, int $row_limit ): array {
+		$cp['texts']          = ( $this->texts )( $this->db, $store, $cp['texts'] ?? array(), $row_limit );
 		$cp['completed_rows'] = $cp['texts']['rows'];
 		$cp['total_rows']     = $cp['texts']['total'];
 		return $cp;
@@ -351,15 +351,15 @@ final class MySqlGroupDriver implements MigrationDriver, ConnectionBound {
 	 * Undo the first step of a change that was cancelled or switched back.
 	 *
 	 * @param array $cp Checkpoint without a plan.
-	 * @param int   $rowLimit Maximum rows permitted for this step.
+	 * @param int   $row_limit Maximum rows permitted for this step.
 	 * @return array Operation result.
 	 */
-	private function returnTexts( array $cp, int $rowLimit ): array {
+	private function returnTexts( array $cp, int $row_limit ): array {
 		if ( empty( $cp['back'] ) ) {
 			$cp['back']  = true;
 			$cp['texts'] = array();
 		}
-		$cp = $this->moveTexts( $cp, ! empty( $cp['standard'] ), $rowLimit );
+		$cp = $this->moveTexts( $cp, ! empty( $cp['standard'] ), $row_limit );
 		return array(
 			'done'       => $cp['texts']['done'],
 			'checkpoint' => $cp,

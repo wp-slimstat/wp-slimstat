@@ -98,74 +98,74 @@ final class Schema
      * @var array<string,array<string,mixed>>
      */
     private const TABLES = [
-        // One row per product, coupon or category of an order. No foreign key to slim_ecommerce: a layout
-        // change of the visit tables refuses keys that point at slim_ecommerce. Code that removes an order
-        // removes its lines, and reports only read lines of orders that exist.
-        'slim_ecommerce_items' => [
-            'on_demand' => true,
-            'columns' => [
-                'order_id'    => 'BIGINT UNSIGNED NOT NULL',
-                'item_id'     => 'BIGINT UNSIGNED NOT NULL',
-                'kind'        => 'TINYINT UNSIGNED NOT NULL',
-                'product_id'  => 'BIGINT UNSIGNED DEFAULT NULL',
-                'label'       => "VARCHAR(255) NOT NULL DEFAULT ''",
-                'net'         => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
-                'refund'      => 'DECIMAL(19,6) DEFAULT NULL',
-                'discount'    => 'DECIMAL(19,6) DEFAULT NULL',
-                'quantity'    => 'DECIMAL(19,6) DEFAULT NULL',
-                'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
-            ],
-            // Lines of one kind together: a coupon list reads one line of an order, not all of them.
-            'primary' => 'order_id, kind, item_id',
-            // Look up matching orders without scanning all lines. InnoDB includes the primary key.
-            'indexes' => [
-                'idx_ecommerce_item'    => 'item_id',
-                'idx_ecommerce_product' => 'product_id',
-            ],
-        ],
-        // Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
+		// One row per product, coupon or category of an order. No foreign key to slim_ecommerce: a layout
+		// change of the visit tables refuses keys that point at slim_ecommerce. Code that removes an order
+		// removes its lines, and reports only read lines of orders that exist.
+		'slim_ecommerce_items'  => array(
+			'on_demand' => true,
+			'columns'   => array(
+				'order_id'      => 'BIGINT UNSIGNED NOT NULL',
+				'item_id'       => 'BIGINT UNSIGNED NOT NULL',
+				'kind'          => 'TINYINT UNSIGNED NOT NULL',
+				'product_id'    => 'BIGINT UNSIGNED DEFAULT NULL',
+				'label'         => "VARCHAR(255) NOT NULL DEFAULT ''",
+				'net'           => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+				'refund'        => 'DECIMAL(19,6) DEFAULT NULL',
+				'discount'      => 'DECIMAL(19,6) DEFAULT NULL',
+				'quantity'      => 'DECIMAL(19,6) DEFAULT NULL',
+				'base_net'      => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_refund'   => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
+			),
+			// Lines of one kind together: a coupon list reads one line of an order, not all of them.
+			'primary'   => 'order_id, kind, item_id',
+			// Look up matching orders without scanning all lines. InnoDB includes the primary key.
+			'indexes'   => array(
+				'idx_ecommerce_item'    => 'item_id',
+				'idx_ecommerce_product' => 'product_id',
+			),
+		),
+		// Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
         // declaring it here keeps inventory, recovery and uninstall consistent.
         // An empty refund, discount, tax or shipping is zero. Empty base_* columns mean "the same
         // amount" when currency and base_currency match, and "no known rate" when they differ.
         'slim_ecommerce' => [
             'on_demand' => true,
             'columns' => [
-                'order_id'    => 'BIGINT UNSIGNED NOT NULL',
-                'dt'          => 'INT UNSIGNED NOT NULL DEFAULT 0',
-                'currency'    => "VARCHAR(8) NOT NULL DEFAULT ''",
-                'status'      => "VARCHAR(32) NOT NULL DEFAULT ''",
-                'stat_id'     => 'INT UNSIGNED DEFAULT NULL',
-                'erased'      => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'customer'    => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'country'     => "CHAR(2) NOT NULL DEFAULT ''",
-                'returning'   => 'TINYINT UNSIGNED DEFAULT NULL',
-                'cohort_id'   => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
-                'coupon'      => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
-                'landing'     => "VARCHAR(255) NOT NULL DEFAULT ''",
-                'device'      => "VARCHAR(16) NOT NULL DEFAULT ''",
-                'channel'     => "VARCHAR(32) NOT NULL DEFAULT ''",
-                'source'      => "VARCHAR(191) NOT NULL DEFAULT ''",
-                'campaign'    => "VARCHAR(191) NOT NULL DEFAULT ''",
-                // Money::units() allows 12 digits before the point; these hold 13.
-                'net'         => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
-                'product_net' => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
-                'quantity'    => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
-                'refund'      => 'DECIMAL(19,6) DEFAULT NULL',
-                'discount'    => 'DECIMAL(19,6) DEFAULT NULL',
-                'tax'         => 'DECIMAL(19,6) DEFAULT NULL',
-                'shipping'    => 'DECIMAL(19,6) DEFAULT NULL',
-                'base_currency' => "VARCHAR(8) NOT NULL DEFAULT ''",
-                'fx_rate'     => 'DECIMAL(22,12) DEFAULT NULL',
-                'fx_divide'   => 'TINYINT UNSIGNED DEFAULT NULL',
-                'fx_provider' => 'VARCHAR(24) DEFAULT NULL',
-                'base_net'    => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_product_net' => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_refund' => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_discount' => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_tax'    => 'DECIMAL(26,6) DEFAULT NULL',
-                'base_shipping' => 'DECIMAL(26,6) DEFAULT NULL',
+				'order_id'         => 'BIGINT UNSIGNED NOT NULL',
+				'dt'               => 'INT UNSIGNED NOT NULL DEFAULT 0',
+				'currency'         => "VARCHAR(8) NOT NULL DEFAULT ''",
+				'status'           => "VARCHAR(32) NOT NULL DEFAULT ''",
+				'stat_id'          => 'INT UNSIGNED DEFAULT NULL',
+				'erased'           => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+				'customer'         => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+				'country'          => "CHAR(2) NOT NULL DEFAULT ''",
+				'returning'        => 'TINYINT UNSIGNED DEFAULT NULL',
+				'cohort_id'        => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+				'coupon'           => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+				'landing'          => "VARCHAR(255) NOT NULL DEFAULT ''",
+				'device'           => "VARCHAR(16) NOT NULL DEFAULT ''",
+				'channel'          => "VARCHAR(32) NOT NULL DEFAULT ''",
+				'source'           => "VARCHAR(191) NOT NULL DEFAULT ''",
+				'campaign'         => "VARCHAR(191) NOT NULL DEFAULT ''",
+				// Money::units() allows 12 digits before the point; these hold 13.
+				'net'              => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+				'product_net'      => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+				'quantity'         => 'DECIMAL(19,6) NOT NULL DEFAULT 0',
+				'refund'           => 'DECIMAL(19,6) DEFAULT NULL',
+				'discount'         => 'DECIMAL(19,6) DEFAULT NULL',
+				'tax'              => 'DECIMAL(19,6) DEFAULT NULL',
+				'shipping'         => 'DECIMAL(19,6) DEFAULT NULL',
+				'base_currency'    => "VARCHAR(8) NOT NULL DEFAULT ''",
+				'fx_rate'          => 'DECIMAL(22,12) DEFAULT NULL',
+				'fx_divide'        => 'TINYINT UNSIGNED DEFAULT NULL',
+				'fx_provider'      => 'VARCHAR(24) DEFAULT NULL',
+				'base_net'         => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_product_net' => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_refund'      => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_discount'    => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_tax'         => 'DECIMAL(26,6) DEFAULT NULL',
+				'base_shipping'    => 'DECIMAL(26,6) DEFAULT NULL',
             ],
             'primary' => 'order_id',
             'foreign_key' => [
@@ -300,18 +300,18 @@ final class Schema
             ],
         ],
 
-        // Browser texts of the smaller layout, each stored once: see SlimStat\Schema\Agents. New sites
-        // get it at once, existing sites when their storage is made smaller.
-        'slim_stats_agents' => [
-            'on_demand' => true,
-            'columns' => [
-                'hash'       => 'BINARY(8) NOT NULL',
-                'last_used'  => 'INT(10) UNSIGNED NOT NULL',
-                'user_agent' => 'VARCHAR(2048) NOT NULL',
-            ],
-            'primary' => 'hash',
-            'indexes' => [],
-        ],
+		// Browser texts of the smaller layout, each stored once: see SlimStat\Schema\Agents. New sites
+		// get it at once, existing sites when their storage is made smaller.
+		'slim_stats_agents'     => array(
+			'on_demand' => true,
+			'columns'   => array(
+				'hash'       => 'BINARY(8) NOT NULL',
+				'last_used'  => 'INT(10) UNSIGNED NOT NULL',
+				'user_agent' => 'VARCHAR(2048) NOT NULL',
+			),
+			'primary'   => 'hash',
+			'indexes'   => array(),
+		),
 
         // C48 — the install's identity and leases, ON THE CONNECTION THEY DESCRIBE. When
         // the custom-DB add-on points analytics at another server, this table travels with
@@ -1117,14 +1117,14 @@ final class Schema
             return $ddl;
         }
 
-        $small = $archive
-            ? array_intersect_key(self::indexes($suffix), array_flip(self::COMPACT_ARCHIVE_INDEXES))
-            : array_diff_key(self::wantedIndexes($suffix, []), array_flip(self::COMPACT_OMISSIONS)) + self::COMPACT_INDEXES[$suffix];
-        // Nothing reads the archive by an on-demand key, so there those go as well.
-        $own   = self::resolveKeys(($archive ? self::indexes($suffix) : self::wantedIndexes($suffix, [])) + $small, $prefix);
-        $small = self::resolveKeys($small, $prefix);
-        $lines = [];
-        $had   = [];
+		$small = $archive
+			? array_intersect_key( self::indexes( $suffix ), array_flip( self::COMPACT_ARCHIVE_INDEXES ) )
+			: array_diff_key( self::wantedIndexes( $suffix, array() ), array_flip( self::COMPACT_OMISSIONS ) ) + self::COMPACT_INDEXES[ $suffix ];
+		// Nothing reads the archive by an on-demand key, so there those go as well.
+		$own   = self::resolve_keys( ( $archive ? self::indexes( $suffix ) : self::wantedIndexes( $suffix, array() ) ) + $small, $prefix );
+		$small = self::resolve_keys( $small, $prefix );
+		$lines = array();
+		$had   = array();
         foreach (explode("\n", $part[2]) as $line) {
             $line = rtrim(rtrim($line), ',');
             if (preg_match('/^\s*(?:INDEX|KEY)\s+`?([^`\s]+)`?\s*\(/', $line, $match) && isset($own[strtolower($match[1])])) {
@@ -1142,7 +1142,7 @@ final class Schema
         }
 
         if (!$compact) {
-            $small = self::resolveKeys(array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES), $prefix);
+            $small = self::resolve_keys(array_diff_key(self::wantedIndexes($suffix, $disabledGroups), self::FALLBACK_INDEXES), $prefix);
         }
         foreach ($small as [$name, $definition]) {
             $lines[] = sprintf('    INDEX %s (%s)', $name, $definition);
@@ -1151,37 +1151,44 @@ final class Schema
         $options = false !== strpos($part[3], '=COMPRESSED') ? $part[3]
             : preg_replace('/\s+(?:ROW_FORMAT|KEY_BLOCK_SIZE)=\w+/', '', $part[3]);
 
-        return $part[1] . implode(",\n", $lines) . "\n" . $options;
-    }
+		return $part[1] . implode( ",\n", $lines ) . "\n" . $options;
+	}
 
-    /**
-     * @param  array<string,string> $indexes Definitions by manifest name.
-     * @return array<string,array{0:string,1:string}> Name and definition by lower-case name.
-     */
-    private static function resolveKeys(array $indexes, string $prefix): array
-    {
-        $keys = [];
-        foreach ($indexes as $name => $definition) {
-            $name = self::resolve($name, $prefix);
-            $keys[strtolower($name)] = [$name, $definition];
-        }
-        return $keys;
-    }
+	/**
+	 * Resolve index names and key them by their lower-case spelling.
+	 *
+	 * @param array<string,string> $indexes Definitions by manifest name.
+	 * @param string               $prefix  WordPress table prefix.
+	 * @return array<string,array{0:string,1:string}> Resolved name and definition by lower-case name.
+	 */
+	private static function resolve_keys( array $indexes, string $prefix ): array {
+		$keys = array();
+		foreach ( $indexes as $name => $definition ) {
+			$name                        = self::resolve( $name, $prefix );
+			$keys[ strtolower( $name ) ] = array( $name, $definition );
+		}
+		return $keys;
+	}
 
-    /** The CREATE TABLE statement a new site gets: the smaller layout from the start. */
-    private static function newSiteTableSql(string $suffix, string $prefix, string $collation): string
-    {
-        if (!in_array($suffix, self::COMPACT_TABLES, true)) {
-            return self::createTableSql($suffix, $prefix, $collation);
-        }
-        // Normally the archive is created LIKE the pageviews table, which would copy its keys.
-        $ddl = 'slim_stats_archive' !== $suffix ? self::createTableSql($suffix, $prefix, $collation)
-            : str_replace("`{$prefix}slim_stats`", "`{$prefix}slim_stats_archive`", self::createTableSql('slim_stats', $prefix, $collation));
-        if (in_array($suffix, ['slim_stats', 'slim_stats_archive'], true)) {
-            $ddl = str_replace("\n    CONSTRAINT PRIMARY KEY", "\n    " . self::AGENT_COLUMN . ",\n    CONSTRAINT PRIMARY KEY", $ddl);
-        }
+	/**
+	 * Return the table definition for a new installation.
+	 *
+	 * @param string $suffix    Manifest table suffix.
+	 * @param string $prefix    WordPress table prefix.
+	 * @param string $collation Target character set and collation.
+	 */
+	private static function new_site_table_sql( string $suffix, string $prefix, string $collation ): string {
+		if ( ! in_array( $suffix, self::COMPACT_TABLES, true ) ) {
+			return self::createTableSql( $suffix, $prefix, $collation );
+		}
+		// Normally the archive is created LIKE the pageviews table, which would copy its keys.
+		$ddl = 'slim_stats_archive' !== $suffix ? self::createTableSql( $suffix, $prefix, $collation )
+			: str_replace( "`{$prefix}slim_stats`", "`{$prefix}slim_stats_archive`", self::createTableSql( 'slim_stats', $prefix, $collation ) );
+		if ( in_array( $suffix, array( 'slim_stats', 'slim_stats_archive' ), true ) ) {
+			$ddl = str_replace( "\n    CONSTRAINT PRIMARY KEY", "\n    " . self::AGENT_COLUMN . ",\n    CONSTRAINT PRIMARY KEY", $ddl );
+		}
 
-        return self::compactTableSql($suffix, $prefix, $ddl);
+		return self::compactTableSql( $suffix, $prefix, $ddl );
     }
 
     /** @param string[] $names Resolved fallback keys verified on this table. */
@@ -1324,10 +1331,14 @@ final class Schema
         return self::addColumnsSql($suffix, [$column], $prefix) . ('' === $after ? '' : ' AFTER ' . $after);
     }
 
-    /** The key of a browser text, which only the smaller layout has; the manifest describes the standard one. */
-    public static function addAgentColumnSql(string $suffix, string $prefix): string
-    {
-        return sprintf('ALTER TABLE `%s` ADD COLUMN %s', $prefix . $suffix, self::AGENT_COLUMN);
+	/**
+	 * Build the statement that adds the browser text key to a pageview table.
+	 *
+	 * @param string $suffix Manifest table suffix.
+	 * @param string $prefix WordPress table prefix.
+	 */
+	public static function addAgentColumnSql( string $suffix, string $prefix ): string {
+		return sprintf( 'ALTER TABLE `%s` ADD COLUMN %s', $prefix . $suffix, self::AGENT_COLUMN );
     }
 
     /** One table rebuild for a group of new fields; the manifest owns every definition. */
@@ -1438,21 +1449,23 @@ final class Schema
             'indexes_refused' => [],
         ];
         $existing = self::existingTables($db, $prefix);
-        $new      = !isset($existing[$prefix . 'slim_stats']);
+		$new      = ! isset( $existing[ $prefix . 'slim_stats' ] );
         $resolved = null;
 
         foreach (self::creationOrder() as $suffix) {
             $table = $prefix . $suffix;
 
-            if (!empty(self::TABLES[$suffix]['on_demand']) && !isset($existing[$table]) && !($new && Agents::SUFFIX === $suffix)) {
+			if ( ! empty( self::TABLES[ $suffix ]['on_demand'] ) && ! isset( $existing[ $table ] ) && ! ( $new && Agents::SUFFIX === $suffix ) ) {
                 continue;
             }
 
             if (!isset($existing[$table])) {
                 $resolved = $resolved ?? (string) $collation();
-                $db->query($new
-                    ? self::newSiteTableSql($suffix, $prefix, $resolved)
-                    : self::createTableSql($suffix, $prefix, $resolved, $disabledGroups));
+				$db->query(
+					$new
+					? self::new_site_table_sql( $suffix, $prefix, $resolved )
+					: self::createTableSql( $suffix, $prefix, $resolved, $disabledGroups )
+				);
 
                 // Verify rather than trust the return value. `CREATE TABLE IF NOT EXISTS`
                 // answers 0 both for "already there" and for a statement the server refused
@@ -1490,9 +1503,9 @@ final class Schema
 
             $state             = self::indexState($db, $suffix, $prefix, $disabledGroups);
             $report['present'] = array_merge($report['present'], $state['present']);
-            // The earlier shop table waits for the shop report's update button, with the indexes it has.
-            $waiting = 'slim_ecommerce' === $suffix && in_array('item_id', $columns['undeclared'], true);
-            foreach ($waiting ? [] : $state['malformed'] as $index) {
+			// The earlier shop table waits for the shop report's update button, with the indexes it has.
+			$waiting = 'slim_ecommerce' === $suffix && in_array( 'item_id', $columns['undeclared'], true );
+			foreach ( $waiting ? array() : $state['malformed'] as $index ) {
                 $report['failed'][] = self::resolve($index, $prefix);
             }
 
@@ -1508,9 +1521,9 @@ final class Schema
                 // An index can only be built from columns the table has. The manifest may
                 // declare both together while a migration delivers the column later, so
                 // "column not there yet" is a skip with a name, never an attempt. A shop table that
-                // lacks any column waits as a whole for the shop report's update button, which completes
-                // the table and then builds every index (Integration::setup()).
-                $unbuildable = $waiting ? 'item_id' : ('slim_ecommerce' === $suffix ? (string) key($columns_absent) : '');
+				// lacks any column waits as a whole for the shop report's update button, which completes
+				// the table and then builds every index (Integration::setup()).
+				$unbuildable = $waiting ? 'item_id' : ( 'slim_ecommerce' === $suffix ? (string) key( $columns_absent ) : '' );
                 foreach (self::indexColumnNames($suffix, $index) as $column) {
                     if (isset($columns_absent[$column])) {
                         $unbuildable = $column;
@@ -1684,8 +1697,8 @@ final class Schema
             ]));
         }
 
-        // The shop report asks for its own update; its earlier table is expected, not a fault.
-        $drift['missing'] = array_values(preg_grep('/^slim_ecommerce\./', $drift['missing'], PREG_GREP_INVERT));
+		// The shop report asks for its own update; its earlier table is expected, not a fault.
+		$drift['missing'] = array_values( preg_grep( '/^slim_ecommerce\./', $drift['missing'], PREG_GREP_INVERT ) );
 
         return $drift;
     }
@@ -1868,13 +1881,18 @@ final class Schema
         return $state;
     }
 
-    /** Does this site use the smaller layout? Null when the database gave no answer. */
-    public static function isCompact(wpdb $db, string $prefix): ?bool
-    {
-        $rows = $db->get_results("SHOW INDEX FROM `{$prefix}slim_stats` WHERE Key_name = '" . array_key_last(self::COMPACT_INDEXES['slim_stats']) . "'");
+	/**
+	 * Check whether this site uses the smaller layout.
+	 *
+	 * @param wpdb   $db     Analytics database connection.
+	 * @param string $prefix WordPress table prefix.
+	 * @return bool|null Whether the compact index exists, or null on database error.
+	 */
+	public static function isCompact( wpdb $db, string $prefix ): ?bool {
+		$rows = $db->get_results( "SHOW INDEX FROM `{$prefix}slim_stats` WHERE Key_name = '" . array_key_last( self::COMPACT_INDEXES['slim_stats'] ) . "'" );
 
-        return '' === (string) $db->last_error ? (bool) $rows : null;
-    }
+		return '' === (string) $db->last_error ? (bool) $rows : null;
+	}
 
     private static function hasCompactIndexes(string $suffix, array $have): bool
     {

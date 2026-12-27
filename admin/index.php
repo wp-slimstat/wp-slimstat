@@ -919,7 +919,7 @@ class wp_slimstat_admin
         self::record_column_drift($report);
         if ($_wpdb instanceof \wpdb) {
             \SlimStat\Tracker\Acquisition::checkSchema();
-            \SlimStat\Schema\Agents::sync();
+			\SlimStat\Schema\Agents::sync();
         }
 
         // C48 — mint the install's identity beside its data, first-writer-wins. Here and
@@ -1662,7 +1662,7 @@ class wp_slimstat_admin
             $params[] = $user->user_login;
         }
         if ($my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where, $params)) > 0) {
-            \SlimStat\Schema\Agents::forget();
+			\SlimStat\Schema\Agents::forget();
             wp_slimstat::bump_data_version();
         }
     }
@@ -3606,7 +3606,7 @@ class wp_slimstat_admin
         if (!$current_user_can_delete || $pageview_id <= 0 || !isset($_POST['security']) || !is_string($_POST['security']) || !wp_verify_nonce(wp_unslash($_POST['security']), 'meta-box-order')) {
             return;
         }
-        \SlimStat\Schema\Agents::forget($GLOBALS['wpdb']->prefix . 'slim_stats', [$pageview_id]);
+		\SlimStat\Schema\Agents::forget( $GLOBALS['wpdb']->prefix . 'slim_stats', array( $pageview_id ) );
         if ($my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE id = %d', $pageview_id)) > 0) {
             wp_slimstat::bump_data_version();
         }

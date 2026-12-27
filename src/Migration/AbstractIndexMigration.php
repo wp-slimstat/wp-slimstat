@@ -75,9 +75,9 @@ abstract class AbstractIndexMigration extends AbstractMigration
             return true;
         }
 
-        // Schema marks omissions only after verifying the compact replacement indexes.
-        return in_array($this->getIndexName(), $this->indexState['present'] ?? [], true)
-            || in_array($this->getIndexKey(), $this->indexState['omitted'] ?? [], true);
+		// Schema marks omissions only after verifying the compact replacement indexes.
+		return in_array( $this->getIndexName(), $this->indexState['present'] ?? array(), true )
+			|| in_array( $this->getIndexKey(), $this->indexState['omitted'] ?? array(), true );
     }
 
     /**

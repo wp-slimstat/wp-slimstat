@@ -11,7 +11,7 @@ rationale: Deletes the intersection retry, restoring the state where a v6 INSERT
  		// Reactive, never preemptive: the tracker budget is denominated in queries and
  		// wp_options writes, and neither may move on the path that always runs.
 -		if ($result->isFailed() && self::isUnknownColumnError($result->error())) {
--			$present  = self::presentColumns($table);
+-			$present = self::presentColumns( $table );
 -			// From $data, not $row: the retry carries the browser text itself.
 -			$writable = array_intersect_key($data, array_flip($present));
 -
@@ -24,11 +24,11 @@ rationale: Deletes the intersection retry, restoring the state where a v6 INSERT
 -				if (preg_grep('/^(utm_|traffic_)/', $dropped)) {
 -					update_option(Acquisition::readinessKey(), '0', true);
 -				}
--				if (isset($row['agent_id']) && !in_array('agent_id', $present, true)) {
--					Agents::mark(false);
+-				if ( isset( $row['agent_id'] ) && ! in_array( 'agent_id', $present, true ) ) {
+-					Agents::mark( false );
 -				}
--				if ($dropped) {
--					self::recordColumnDegradation($table, $dropped);
+-				if ( $dropped ) {
+-					self::recordColumnDegradation( $table, $dropped );
 -				}
 -				$result = self::write($table, $writable);
 -			}

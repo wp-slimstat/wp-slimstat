@@ -860,10 +860,10 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
                     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
                     $slimstat_result = wp_slimstat::$wpdb->query(sprintf($slimstat_statement, $GLOBALS['wpdb']->prefix));
-                    if ($slimstat_result > 0 && 0 === strpos($slimstat_statement, 'DELETE ')) {
-                        \SlimStat\Schema\Agents::forget();
-                        wp_slimstat::bump_data_version();
-                    }
+					if ( $slimstat_result > 0 && 0 === strpos( $slimstat_statement, 'DELETE ' ) ) {
+						\SlimStat\Schema\Agents::forget();
+						wp_slimstat::bump_data_version();
+					}
                     if (false === $slimstat_result) {
                         $slimstat_deleted = false;
                     // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
