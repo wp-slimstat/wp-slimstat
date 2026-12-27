@@ -408,17 +408,34 @@ try {
 	$check($retained === $rows("SELECT * FROM {$table} WHERE order_id <> {$deleted->get_id()} ORDER BY order_id, item_id"), 'an order change before the update leaves the earlier table as it is');
 	$code = '$id = ' . (int) $deleted->get_id() . '; ' . <<<'PHP'
 if (SlimStat\Ecommerce\Integration::ready()) { throw new RuntimeException('Expected pending upgrade'); }
+echo "shop:pending\n";
 $order = wc_get_order($id);
 if (!$order) { throw new RuntimeException('Missing deletion fixture'); }
+echo "shop:loaded\n";
 $order->delete(true);
+echo "shop:deleted\n";
 $jobs = as_get_scheduled_actions(['hook' => 'slimstat_ecommerce_sync', 'args' => [$id], 'group' => SlimStat\Ecommerce\Integration::GROUP, 'status' => 'pending'], 'ids');
 if (!$jobs) { throw new RuntimeException('Permanent deletion did not enqueue cleanup'); }
-foreach ($jobs as $job) { ActionScheduler::runner()->process_action($job, 'upgrade-deletion-regression'); }
-$new = wc_create_order(); $new->set_status('completed'); $new->set_total('5.00'); $new->save();
+foreach ($jobs as $job) {
+	ActionScheduler::runner()->process_action($job, 'upgrade-deletion-regression');
+	echo 'shop:job-' . ActionScheduler::store()->get_status($job) . "\n";
+}
+// Keep WooCommerce's order hooks and email rendering. Don't send this synthetic
+// notification through the E2E mail sink, which decodes the entire suite's inbox.
+add_filter( 'woocommerce_mail_callback', static function () { return '__return_true'; } );
+$new = wc_create_order();
+echo "shop:created\n";
+$new->set_status('completed'); $new->set_total('5.00'); $new->save();
 echo 'new-order-' . $new->get_id() . '-end';
 PHP;
 	as_unschedule_all_actions('slimstat_ecommerce_sync', [$deleted->get_id()], Integration::GROUP);
 	$result = WP_CLI::runcommand('eval ' . escapeshellarg($code), ['launch' => true, 'return' => 'all', 'exit_error' => false]);
+	// Only report fixture markers and known errors. WP-CLI output can include paths, SQL and order details.
+	preg_match_all( '/^(?:shop:(?:pending|loaded|deleted|job-(?:complete|failed|pending|canceled|in-progress)|created)|new-order-\d+-end)$/m', $result->stdout, $stages );
+	preg_match_all( '/Expected pending upgrade|Missing deletion fixture|Permanent deletion did not enqueue cleanup|Allowed memory size of \d+ bytes exhausted|Fatal error/i', $result->stderr, $errors );
+	fwrite( STDERR, 'Store upgrade child ' . wp_json_encode( [
+		'exit' => $result->return_code, 'stdout' => $stages[0], 'stderr' => $errors[0], 'stderr_bytes' => strlen( $result->stderr ),
+	] ) . PHP_EOL );
 	$check(0 === $result->return_code && 1 === preg_match('/new-order-(\d+)-end/', $result->stdout, $match), 'before the update a shop can take and delete orders');
 	wp_cache_flush();
 	$real[1] = $new = wc_get_order((int) $match[1]);
