@@ -377,7 +377,7 @@ class StoreTest extends WpSlimstatTestCase
 			. ' ON DUPLICATE KEY UPDATE y = GREATEST(y, VALUES(y)), dh = GREATEST(dh, VALUES(dh))',
 			$insert
 		);
-		self::assertSame("INSERT IGNORE INTO wp_slim_heatmap_elements (sel, selector, label) VALUES (UNHEX('$sel'), 'div.cta > a#buy', 'Buy now')", $elements);
+		self::assertSame("INSERT INTO wp_slim_heatmap_elements (sel, selector, label) VALUES (UNHEX('$sel'), 'div.cta > a#buy', 'Buy now') ON DUPLICATE KEY UPDATE label = IF(label = '', VALUES(label), label)", $elements);
 	}
 
 	/** Main level keeps clicks on interactive elements only, no scroll, no labels from plain text. */

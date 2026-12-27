@@ -147,9 +147,17 @@ $ns  = 'SlimStat\\Migration\\Migrations\\';
 // form first (B2, release review 2026-10-13), so the build does not lock the table for writes.
 $spec = [
     'CreateGoalQueriesIndex'   => 'ALTER TABLE wp_slim_stats ADD INDEX idx_goal_queries (resource(191), dt, fingerprint(20)), ALGORITHM=INPLACE, LOCK=NONE',
-    'CreateFunnelQueriesIndex' => 'ALTER TABLE wp_slim_stats ADD INDEX idx_funnel_queries (fingerprint(20), dt, resource(191)), ALGORITHM=INPLACE, LOCK=NONE',
     'CreateEventsNotesDtIndex' => 'ALTER TABLE wp_slim_events ADD INDEX idx_events_notes_dt (dt, notes(64)), ALGORITHM=INPLACE, LOCK=NONE',
 ];
+
+// CreateFunnelQueriesIndex is retired (non-sargable under COALESCE in get_funnel_results) and
+// must remain a no-op even when funnels are configured.
+$GLOBALS['gfim_options'] = ['slimstat_funnels' => [['id' => 1, 'name' => 'Checkout', 'steps' => []]]];
+$retiredDb = new wpdb();
+$retiredFunnel = new \SlimStat\Migration\Migrations\CreateFunnelQueriesIndex($retiredDb);
+gfim_assert($retiredFunnel->shouldRun() === false, 'CreateFunnelQueriesIndex: retired migration never runs even when funnels exist', $failures);
+gfim_assert($retiredFunnel->run() === true && $retiredDb->lastQuery === '', 'CreateFunnelQueriesIndex: retired run() is a no-op with zero DDL', $failures);
+$GLOBALS['gfim_options'] = [];
 
 foreach ($spec as $short => $expectedSql) {
     $class = $ns . $short;

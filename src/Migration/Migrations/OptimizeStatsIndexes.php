@@ -59,9 +59,6 @@ class OptimizeStatsIndexes extends AbstractMigration
         if (!CreateGoalQueriesIndex::isFeatureInUse()) {
             $stats[] = 'idx_goal_queries';
         }
-        if (!CreateFunnelQueriesIndex::isFeatureInUse()) {
-            $stats[] = 'idx_funnel_queries';
-        }
 
         return [
             'slim_stats'         => $stats,

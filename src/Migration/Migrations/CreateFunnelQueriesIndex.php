@@ -3,9 +3,17 @@ declare(strict_types=1);
 
 namespace SlimStat\Migration\Migrations;
 
-use SlimStat\Migration\AbstractIndexMigration;
+use SlimStat\Migration\AbstractMigration;
 
-class CreateFunnelQueriesIndex extends AbstractIndexMigration
+/**
+ * Retired migration kept as a no-op stub for backwards compatibility.
+ *
+ * `idx_funnel_queries (fingerprint(20), dt, resource(191))` (145 MB at 1.5M rows) is
+ * non-sargable for `wp_slimstat_db::get_funnel_results()`, which joins on
+ * `COALESCE(t1.fingerprint, HEX(t1.vid_hash), ...)`. It is retired in
+ * `Schema::RETIRED_INDEXES` and dropped online by `OptimizeStatsIndexes`.
+ */
+class CreateFunnelQueriesIndex extends AbstractMigration
 {
     public function getId(): string
     {
@@ -17,47 +25,23 @@ class CreateFunnelQueriesIndex extends AbstractIndexMigration
         return __('Create Funnel Queries Index', 'wp-slimstat');
     }
 
-    protected function getIndexKey(): string
+    public function getDescription(): string
     {
-        return 'idx_funnel_queries';
+        return __('Retired: funnel queries no longer require a separate fingerprint prefix index.', 'wp-slimstat');
     }
 
-    protected function getTableSuffix(): string
-    {
-        return 'slim_stats';
-    }
-
-    /**
-     * Funnels (Pro) are the only consumer of idx_funnel_queries (145 MB at 1.5M rows).
-     * Sites with no funnels skip creating this index on demand.
-     */
     public static function isFeatureInUse(): bool
     {
-        if (function_exists('get_option')) {
-            $funnels = get_option('slimstat_funnels', []);
-            if (is_array($funnels) && [] !== $funnels) {
-                return true;
-            }
-        }
-
         return false;
     }
 
     public function shouldRun(): bool
     {
-        if (!self::isFeatureInUse()) {
-            return false;
-        }
-
-        return parent::shouldRun();
+        return false;
     }
 
     public function run(): bool
     {
-        if (!self::isFeatureInUse()) {
-            return true;
-        }
-
-        return parent::run();
+        return true;
     }
 }

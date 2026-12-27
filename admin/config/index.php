@@ -500,7 +500,7 @@ $settings = [
             'show_complete_user_agent_tooltip' => [
                 'title'       => __('Show user agent', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('Enable this option if you want to see the full user agent string when hovering over each browser icon in the Access Log and elsewhere.', 'wp-slimstat'),
+                'description' => __('Store and display the full user agent string in browser tooltips, User-Agent filters, and exports. Off by default to reduce analytics database size.', 'wp-slimstat'),
             ],
             'async_load' => [
                 'title'       => __('Async mode', 'wp-slimstat'),

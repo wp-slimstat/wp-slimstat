@@ -6,8 +6,8 @@ rationale: A batch DELETE may remove only its selected verified keys.
 ---
 --- a/src/Utils/PurgeArchive.php
 +++ b/src/Utils/PurgeArchive.php
-@@ -304,7 +304,7 @@
-                     $archiveGuard = ' AND (' . (self::sameRow($columns, $key, $alias) ?: '1=1') . ')';
+@@ -309,7 +309,7 @@
+                     if ('' !== $hmError) { $result['error'] = $hmError; return $result; }
                  }
                  $deleted = $db->query($db->prepare("DELETE {$alias} FROM {$table} {$alias}{$archiveJoin}{$children}
 -                    WHERE {$alias}.{$key} IN ({$keys}){$archiveGuard}{$childGuard} AND ({$ageGuard})", ...$dates));

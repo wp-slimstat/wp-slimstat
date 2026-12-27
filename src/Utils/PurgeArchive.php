@@ -308,6 +308,10 @@ class PurgeArchive
                     $archiveJoin = " INNER JOIN {$table}_archive a ON a.{$key} = {$alias}.{$key}";
                     $archiveGuard = ' AND (' . (self::sameRow($columns, $key, $alias) ?: '1=1') . ')';
                 }
+                if ('stats' === $kind) {
+                    $hmError = self::preDrainHeatmapChildren($db, $prefix, $keys, $from, $to);
+                    if ('' !== $hmError) { $result['error'] = $hmError; return $result; }
+                }
                 $deleted = $db->query($db->prepare("DELETE {$alias} FROM {$table} {$alias}{$archiveJoin}{$children}
                     WHERE {$alias}.{$key} IN ({$keys}){$archiveGuard}{$childGuard} AND ({$ageGuard})", ...$dates));
                 if (false !== $deleted) { $result[$kind] += (int) $deleted; }
@@ -321,6 +325,70 @@ class PurgeArchive
         }
         // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
         return $result;
+    }
+
+    /**
+     * Pre-drain expired slim_heatmap children in bounded chunks so deleting 500 slim_stats
+     * parents cannot cascade up to 100k child rows inside one InnoDB lock wait.
+     *
+     * @param mixed $db
+     */
+    private static function preDrainHeatmapChildren($db, string $prefix, string $keys, int $from, int $to): string
+    {
+        if (!class_exists(\SlimStat\Heatmap\Store::class) || !\SlimStat\Heatmap\Store::ready()) {
+            return '';
+        }
+
+        // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core-prefix table; caller validated decimal keys; dates bound via prepare().
+        $heatmap    = $prefix . 'slim_heatmap';
+        $suppressed = method_exists($db, 'suppress_errors') ? $db->suppress_errors(true) : null;
+        $hmIds      = $db->get_col("SELECT DISTINCT id FROM {$heatmap} WHERE id IN ({$keys})");
+        $hmError    = self::dbError($db);
+        if (null !== $suppressed) {
+            $db->suppress_errors($suppressed);
+        }
+        if ('' !== $hmError) {
+            // A stale local slimstat_heatmap_state option (e.g. after switching to an
+            // External DB without slim_heatmap) must never wedge slim_stats retention.
+            if (!preg_match('/doesn\'t exist|no such table|\b1146\b/i', $hmError)) {
+                return 'Could not inspect heatmap children before parent purge: ' . $hmError;
+            }
+            return '';
+        }
+        if (!is_array($hmIds) || !$hmIds) {
+            return '';
+        }
+
+        $validHmIds = [];
+        foreach ($hmIds as $hmId) {
+            $hmIdStr = (string) $hmId;
+            if (!ctype_digit($hmIdStr) || strlen($hmIdStr) > 20) {
+                return 'Retention encountered an invalid heatmap parent key; no batch was deleted.';
+            }
+            $validHmIds[] = $hmIdStr;
+        }
+        $hmKeys = implode(', ', $validHmIds);
+        do {
+            $hmDeleted = $db->query($db->prepare("DELETE FROM {$heatmap} WHERE id IN ({$hmKeys}) AND dt >= %d AND dt < %d LIMIT 5000", $from, $to));
+            $hmError   = self::dbError($db);
+            if (false === $hmDeleted || '' !== $hmError) {
+                return 'Could not pre-drain heatmap children before parent purge: ' . $hmError;
+            }
+        } while ((int) $hmDeleted >= 5000);
+        // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+        return '';
+    }
+
+    /**
+     * Read $db->last_error without PHPStan narrowing across sequential queries.
+     *
+     * @param mixed $db
+     * @phpstan-impure
+     */
+    private static function dbError($db): string
+    {
+        return is_object($db) ? (string) ($db->last_error ?? '') : '';
     }
 
     /** Copy exact keys and prove every copied value, including ignored/truncated writes. */

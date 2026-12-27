@@ -1530,21 +1530,14 @@ class wp_slimstat_admin
         }
 
         // #318: only claim the goals indexes are done once required indexes are CONFIRMED present.
-        // idx_goal_queries and idx_funnel_queries are now on-demand (built when Goals, Funnels,
-        // or Heatmaps are actually used), so ordinary sites only check idx_events_notes_dt here.
+        // idx_goal_queries is on-demand (built when Goals, Funnels, or Heatmaps are actually used),
+        // and idx_funnel_queries is retired, so ordinary sites only check idx_events_notes_dt here.
         if (empty(wp_slimstat::$settings['goals_indexes'])) {
             $goal_indexes = ['idx_events_notes_dt'];
             $confirmed    = $schema_report['present'];
 
-            $need_goal   = \SlimStat\Migration\Migrations\CreateGoalQueriesIndex::isFeatureInUse();
-            $need_funnel = \SlimStat\Migration\Migrations\CreateFunnelQueriesIndex::isFeatureInUse();
-            if ($need_goal || $need_funnel) {
-                if ($need_goal) {
-                    $goal_indexes[] = 'idx_goal_queries';
-                }
-                if ($need_funnel) {
-                    $goal_indexes[] = 'idx_funnel_queries';
-                }
+            if (\SlimStat\Migration\Migrations\CreateGoalQueriesIndex::isFeatureInUse()) {
+                $goal_indexes[]  = 'idx_goal_queries';
                 $on_demand_state = Schema::indexState($my_wpdb, 'slim_stats', $GLOBALS['wpdb']->prefix, [], true);
                 $confirmed       = array_merge($confirmed, $on_demand_state['present']);
             }
@@ -3395,7 +3388,6 @@ class wp_slimstat_admin
         update_option('slimstat_funnels', $funnels, false);
         self::clear_goals_cache();
         self::maybe_ensure_on_demand_index('slim_stats', 'idx_goal_queries');
-        self::maybe_ensure_on_demand_index('slim_stats', 'idx_funnel_queries');
         wp_send_json_success(['funnels' => $funnels]);
     }
 

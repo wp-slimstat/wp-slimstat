@@ -98,12 +98,13 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
 
     public function test_fresh_lean_install_has_nothing_to_optimize(): void
     {
-        $lean = [
+        $leanStats = [
             'PRIMARY', 'wp_slim_stats_dt_idx', 'wp_stats_fingerprint_idx', 'wp_stats_dt_visit_idx',
             'idx_country_dt', 'idx_dt_screen_width_screen_height', 'idx_dt_browser_browser_version',
             'idx_dt_platform', 'idx_dt_out', 'idx_vid_hash_dt',
         ];
-        $migration = new OptimizeStatsIndexes($this->db($lean, $lean));
+        $leanArchive = ['PRIMARY', 'wp_slim_stats_archive_dt_idx'];
+        $migration   = new OptimizeStatsIndexes($this->db($leanStats, $leanArchive));
 
         $this->assertTrue($migration->isOptional());
         $this->assertFalse($migration->shouldRun());
@@ -111,7 +112,7 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
         $this->assertSame([], $this->queries);
     }
 
-    public function test_upgraded_install_without_goals_funnels_or_heatmaps_drops_all_five_online_on_both_tables(): void
+    public function test_upgraded_install_without_goals_funnels_or_heatmaps_drops_all_retired_online_on_both_tables(): void
     {
         $legacy = [
             'PRIMARY', 'wp_slim_stats_dt_idx', 'wp_stats_fingerprint_idx',
@@ -121,18 +122,19 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
         $migration = new OptimizeStatsIndexes($this->db($legacy, $legacy));
 
         $this->assertTrue($migration->shouldRun());
-        $this->assertCount(10, $migration->getDiagnostics());
+        $this->assertCount(11, $migration->getDiagnostics());
         $this->assertTrue($migration->run());
 
         $expected = [
             'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_searchterms_idx`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_browser_idx`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_resource_idx`, ALGORITHM=INPLACE, LOCK=NONE',
-            'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_goal_queries`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_funnel_queries`, ALGORITHM=INPLACE, LOCK=NONE',
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_goal_queries`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `wp_stats_searchterms_idx`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `wp_stats_browser_idx`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `wp_stats_resource_idx`, ALGORITHM=INPLACE, LOCK=NONE',
+            'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `wp_stats_fingerprint_idx`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `idx_goal_queries`, ALGORITHM=INPLACE, LOCK=NONE',
             'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `idx_funnel_queries`, ALGORITHM=INPLACE, LOCK=NONE',
         ];
@@ -186,16 +188,17 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
         $this->assertTrue($create->shouldRun());
     }
 
-    public function test_funnels_active_preserves_both_goal_and_funnel_indexes(): void
+    public function test_funnels_active_preserves_goal_index_and_drops_retired_funnel_index(): void
     {
         $GLOBALS['slimstat_test_options']['slimstat_funnels'] = [['id' => 1, 'name' => 'Checkout', 'steps' => []]];
         $this->assertTrue(CreateGoalQueriesIndex::isFeatureInUse());
-        $this->assertTrue(CreateFunnelQueriesIndex::isFeatureInUse());
+        $this->assertFalse(CreateFunnelQueriesIndex::isFeatureInUse());
 
         $migration = new OptimizeStatsIndexes($this->db(['PRIMARY', 'wp_stats_searchterms_idx', 'idx_goal_queries', 'idx_funnel_queries']));
         $this->assertTrue($migration->run());
         $this->assertSame([
             'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_searchterms_idx`, ALGORITHM=INPLACE, LOCK=NONE',
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_funnel_queries`, ALGORITHM=INPLACE, LOCK=NONE',
         ], $this->queries);
     }
 
@@ -225,14 +228,17 @@ class OptimizeStatsIndexesTest extends WpSlimstatTestCase
         $this->assertArrayNotHasKey('optimize-stats-indexes', \wp_slimstat::$degradations);
     }
 
-    public function test_unused_goal_and_funnel_index_migrations_report_diagnostics_without_type_error(): void
+    public function test_unused_goal_and_retired_funnel_index_migrations_report_diagnostics_without_type_error(): void
     {
-        $db = $this->db(['PRIMARY']);
-        foreach ([new CreateGoalQueriesIndex($db), new CreateFunnelQueriesIndex($db)] as $migration) {
-            $this->assertFalse($migration->shouldRun());
-            $diag = $migration->getDiagnostics();
-            $this->assertCount(1, $diag);
-            $this->assertFalse($diag[0]['exists']);
-        }
+        $db   = $this->db(['PRIMARY']);
+        $goal = new CreateGoalQueriesIndex($db);
+        $this->assertFalse($goal->shouldRun());
+        $diag = $goal->getDiagnostics();
+        $this->assertCount(1, $diag);
+        $this->assertFalse($diag[0]['exists']);
+
+        $funnel = new CreateFunnelQueriesIndex($db);
+        $this->assertFalse($funnel->shouldRun());
+        $this->assertSame([], $funnel->getDiagnostics());
     }
 }
