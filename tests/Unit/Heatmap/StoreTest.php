@@ -4,6 +4,7 @@ namespace WpSlimstat\Tests\Unit\Heatmap;
 
 use Brain\Monkey\Functions;
 use SlimStat\Heatmap\Store;
+use SlimStat\StorageOptimization\SiteStorage;
 use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
 
 class StoreTest extends WpSlimstatTestCase
@@ -97,6 +98,26 @@ class StoreTest extends WpSlimstatTestCase
 			Store::maybeSetup();
 			self::assertSame([], $this->heatmapQueries(), $label);
 		}
+	}
+
+	/** A new table would stop an open storage change, so setup waits and later runs without a click. */
+	public function test_setup_waits_while_a_storage_change_is_open(): void
+	{
+		\wp_slimstat::$settings['heatmap_capture'] = 'full';
+		Functions\when('has_filter')->justReturn(true);
+		Functions\when('wp_doing_cron')->justReturn(false);
+		Functions\when('wp_doing_ajax')->justReturn(false);
+		Functions\when('current_user_can')->justReturn(true);
+		$GLOBALS['slimstat_test_options'] = [SiteStorage::OPTION => ['phase' => 'active']];
+
+		Store::maybeSetup();
+		self::assertSame([], $this->queries);
+		self::assertArrayNotHasKey(Store::STATE, $GLOBALS['slimstat_test_options'], 'waiting is not a failure');
+
+		unset($GLOBALS['slimstat_test_options'][SiteStorage::OPTION]);
+		$this->result = false;
+		Store::maybeSetup();
+		self::assertStringStartsWith('CREATE TABLE IF NOT EXISTS', $this->heatmapQueries()[0] ?? '', 'setup runs once the change is closed');
 	}
 
 	/** A failed CREATE is recorded for the Retry card, capture stays off, the claim is released. */

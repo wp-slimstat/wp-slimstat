@@ -114,6 +114,10 @@ final class Store
 			self::failure('SLIMSTAT_DISABLE_MIGRATIONS is set, so heatmap tables were not created.');
 			throw new \RuntimeException('Heatmap setup is disabled.');
 		}
+		// A new foreign key to the pageviews would stop a storage conversion. Not recorded as an error, so the next admin load tries again.
+		if (get_option(SiteStorage::OPTION)) {
+			throw new \RuntimeException('Heatmap setup waits until the storage change is finished.');
+		}
 		$token = OptionClaim::acquire(self::CLAIM, 300);
 		if (null === $token) {
 			throw new \RuntimeException('Heatmap setup is already running.');
