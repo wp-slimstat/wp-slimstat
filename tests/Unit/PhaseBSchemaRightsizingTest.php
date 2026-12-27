@@ -59,7 +59,7 @@ class PhaseBSchemaRightsizingTest extends WpSlimstatTestCase
         $this->assertLessThan(48500, $maxBytes, 'right-sizing must reclaim >13 KB of MySQL 65,535-byte row headroom');
     }
 
-    public function test_write_boundary_clamps_searchterms_and_user_agent(): void
+    public function test_write_boundary_clamps_utf8_safely_without_breaking_long_bot_ua_detection(): void
     {
         Functions\stubs([
             'wp_parse_url'        => static fn($u) => parse_url((string) $u),
@@ -67,17 +67,33 @@ class PhaseBSchemaRightsizingTest extends WpSlimstatTestCase
             'wp_unslash'          => static fn($s) => is_string($s) ? stripslashes($s) : $s,
         ]);
 
+        // ASCII search terms clamp to 255 chars.
         $longQuery   = str_repeat('a', 400);
         $searchTerms = Utils::getSearchTerms('https://www.google.com/search?q=' . $longQuery);
         $this->assertSame(255, strlen($searchTerms));
 
-        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 ' . str_repeat('x', 800);
-        $method = new \ReflectionMethod(Browscap::class, '_get_user_agent');
-        if (\PHP_VERSION_ID < 80100) {
-            $method->setAccessible(true);
-        }
-        $ua = $method->invoke(null);
-        $this->assertSame(512, strlen((string) $ua));
+        // Multibyte UTF-8 strings that fit in VARCHAR(255) (e.g. 200x 'é' = 400 bytes) must
+        // survive intact in both primary and no-mbstring fallback paths; >255 chars must cut
+        // cleanly on a character boundary without emitting invalid UTF-8.
+        $utf8Fits = str_repeat('é', 200);
+        $this->assertSame($utf8Fits, Utils::truncateChars($utf8Fits, 255));
+        $this->assertSame($utf8Fits, Utils::truncateUtf8Fallback($utf8Fits, 255));
+
+        $utf8Over = str_repeat('é', 300);
+        $cutMain  = Utils::truncateChars($utf8Over, 255);
+        $cutFall  = Utils::truncateUtf8Fallback($utf8Over, 255);
+        $this->assertSame(str_repeat('é', 255), $cutMain);
+        $this->assertSame(str_repeat('é', 255), $cutFall);
+        $this->assertSame(1, preg_match('//u', $cutFall), 'no-mbstring fallback must never split a UTF-8 character');
+
+        // Browscap must preserve full UAs past 512 chars so crawler tokens near the end are
+        // still detected as bots before Processor clamps at the storage boundary.
+        $longBotUa                  = 'Mozilla/5.0 (' . str_repeat('x', 510) . ') Googlebot/2.1';
+        $_SERVER['HTTP_USER_AGENT'] = $longBotUa;
+        $browser                    = Browscap::get_browser();
+        $this->assertSame($longBotUa, $browser['user_agent']);
+        $this->assertSame(1, (int) $browser['browser_type'], '536-char UA ending in Googlebot/2.1 must still classify as bot (type 1)');
+        $this->assertSame(512, strlen(Utils::truncateChars($browser['user_agent'], 512)));
     }
 
     public function test_category_filter_uses_exact_find_in_set_preventing_substring_false_positives(): void

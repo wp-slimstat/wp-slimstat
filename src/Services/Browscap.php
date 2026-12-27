@@ -349,6 +349,6 @@ class Browscap
             $user_agent = $real_user_agent;
         }
 
-        return function_exists('mb_substr') ? mb_substr($user_agent, 0, 512) : substr($user_agent, 0, 512);
+        return $user_agent;
     }
 }

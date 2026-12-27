@@ -634,7 +634,46 @@ class Utils
 		}
 
 		$searchterms = sanitize_text_field($searchterms);
-		return function_exists('mb_substr') ? mb_substr($searchterms, 0, 255) : substr($searchterms, 0, 255);
+		return self::truncateChars($searchterms, 255);
+	}
+
+	/**
+	 * Truncate a UTF-8 string to at most $maxChars characters without splitting multibyte sequences.
+	 */
+	public static function truncateChars(string $value, int $maxChars): string
+	{
+		if ($maxChars <= 0 || '' === $value) {
+			return '';
+		}
+
+		// Every UTF-8 character is at least 1 byte, so <= $maxChars bytes is guaranteed <= $maxChars chars.
+		if (strlen($value) <= $maxChars) {
+			return $value;
+		}
+
+		if (function_exists('mb_substr')) {
+			return mb_substr($value, 0, $maxChars, 'UTF-8');
+		}
+
+		return self::truncateUtf8Fallback($value, $maxChars);
+	}
+
+	/**
+	 * Character-safe UTF-8 prefix fallback when the mbstring extension is unavailable.
+	 */
+	public static function truncateUtf8Fallback(string $value, int $maxChars): string
+	{
+		if ($maxChars <= 0 || '' === $value) {
+			return '';
+		}
+
+		if (1 === @preg_match('/\A.{0,' . $maxChars . '}/us', $value, $matches)) {
+			return $matches[0];
+		}
+
+		// Invalid UTF-8 input: cut by bytes and strip any incomplete trailing UTF-8 sequence.
+		$cut = substr($value, 0, $maxChars);
+		return (string) preg_replace('/[\xC0-\xFF][\x80-\xBF]*\z|[\x80-\xBF]+\z/', '', $cut);
 	}
 
 	public static function getParamFromQueryString($query = '', $parameter = '')
