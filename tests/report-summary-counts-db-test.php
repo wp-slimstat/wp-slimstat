@@ -94,7 +94,7 @@ try {
                 5 => wp_slimstat_db::count_records('id', 'browser_type = 1'),
             ];
             $overview = [3 => wp_slimstat_db::count_records('id', 'searchterms IS NOT NULL'), 4 => wp_slimstat_db::count_records('ip')];
-            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 3], 'overview' => [$overview, 5]] as $name => [$expected, $budget]) {
+            foreach (['traffic_sources' => [$traffic, 4], 'visitors' => [$visitors, 2], 'overview' => [$overview, 2]] as $name => [$expected, $budget]) {
                 $clear();
                 $selects = [];
                 $method = 'get_' . $name . '_summary';
@@ -115,12 +115,18 @@ try {
     foreach (wp_slimstat_db::get_visits_duration() as $row) {
         $check(null === $row['value'], 'Empty duration percentages and average stay unavailable');
     }
+    // Single-pass visit duration must match the scalar HAVING oracle in <= 1 stats scan.
+    $clear();
+    $selects = [];
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 6];
-    foreach (array_slice(wp_slimstat_db::get_visits_duration(), 0, 7) as $row) {
+    $durRows = wp_slimstat_db::get_visits_duration();
+    $check(count($selects) <= 1, 'get_visits_duration scanned stats ' . count($selects) . ' times; budget 1');
+    foreach (array_slice($durRows, 0, 7) as $row) {
         // All three human visits span at most one second; only the first bucket is occupied.
         $percent = '0 - 30 seconds' === $row['metric'] ? 100 : 0;
         $check(number_format_i18n($percent, 2) . '%' === $row['value'], 'Measured duration buckets retain their numeric percentages');
     }
+    $check($durRows === wp_slimstat_db::get_visits_duration(), 'Warm get_visits_duration cache matches cold result');
 
     // A low-traffic site must not turn a nonzero daily average into zero.
     wp_slimstat_db::$filters_normalized['utime'] = ['start' => $start, 'end' => $start + 28 * DAY_IN_SECONDS];

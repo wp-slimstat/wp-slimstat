@@ -13,13 +13,7 @@
   },
   {
     "report": "slim_p1_03",
-    "sql": "SELECT COUNT(id) as counthits FROM {prefix}slim_stats WHERE (dt > {timestamp})",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p1_03",
-    "sql": "SELECT COUNT(id) as counthits FROM {prefix}slim_stats WHERE (dt BETWEEN {timestamp} AND {timestamp})",
+    "sql": "SELECT COUNT(CASE WHEN dt > {timestamp} THEN id END) AS last_30m, COUNT(CASE WHEN dt > {timestamp} THEN id END) AS today, COUNT(CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN id END) AS yesterday FROM {prefix}slim_stats WHERE (dt >= {timestamp})",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -97,13 +91,7 @@
   },
   {
     "report": "slim_p2_02",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING COUNT(id) = 1 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_02",
-    "sql": "SELECT AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits FROM (SELECT count(*) counthits, visit_id FROM {prefix}slim_stats WHERE (visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp} GROUP BY visit_id) AS ts1",
+    "sql": "SELECT AVG(ts1.counthits) AS avghits, MAX(ts1.counthits) AS maxhits, COALESCE(SUM(CASE WHEN ts1.humanhits = 1 THEN 1 ELSE 0 END), 0) AS single_page_visits FROM (SELECT count(*) counthits, SUM(CASE WHEN browser_type <> 1 THEN 1 ELSE 0 END) AS humanhits, visit_id FROM {prefix}slim_stats WHERE (visit_id > 0) AND dt BETWEEN {timestamp} AND {timestamp} GROUP BY visit_id) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -145,49 +133,7 @@
   },
   {
     "report": "slim_p2_12",
-    "sql": "SELECT COUNT(DISTINCT visit_id) as counthits FROM {prefix}slim_stats WHERE dt BETWEEN '{timestamp}' AND '{timestamp}' AND (visit_id > 0 AND browser_type <> 1)",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600 ) AS ts1",
-    "max_ms": 500,
-    "max_reads_per_row": 2
-  },
-  {
-    "report": "slim_p2_12",
-    "sql": "SELECT COUNT(*) as counthits FROM ( SELECT DISTINCT visit_id FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id HAVING GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600 ) AS ts1",
+    "sql": "SELECT COUNT(*) AS total_visits, COALESCE(SUM(CASE WHEN ts1.dur >= 0 AND ts1.dur <= 30 THEN 1 ELSE 0 END), 0) AS b0, COALESCE(SUM(CASE WHEN ts1.dur > 30 AND ts1.dur <= 60 THEN 1 ELSE 0 END), 0) AS b1, COALESCE(SUM(CASE WHEN ts1.dur > 60 AND ts1.dur <= 180 THEN 1 ELSE 0 END), 0) AS b2, COALESCE(SUM(CASE WHEN ts1.dur > 180 AND ts1.dur <= 300 THEN 1 ELSE 0 END), 0) AS b3, COALESCE(SUM(CASE WHEN ts1.dur > 300 AND ts1.dur <= 420 THEN 1 ELSE 0 END), 0) AS b4, COALESCE(SUM(CASE WHEN ts1.dur > 420 AND ts1.dur <= 600 THEN 1 ELSE 0 END), 0) AS b5, COALESCE(SUM(CASE WHEN ts1.dur > 600 THEN 1 ELSE 0 END), 0) AS b6 FROM (SELECT GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) AS dur FROM {prefix}slim_stats WHERE visit_id <> 0 AND ((visit_id > 0 AND browser_type <> 1) AND dt BETWEEN {timestamp} AND {timestamp}) GROUP BY visit_id) AS ts1",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -391,7 +337,7 @@
   },
   {
     "report": "slim_p4_22",
-    "sql": "SELECT AVG(server_latency) FROM {prefix}slim_stats WHERE server_latency != '0'",
+    "sql": "SELECT AVG(server_latency) FROM {prefix}slim_stats WHERE (server_latency > 0)",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
