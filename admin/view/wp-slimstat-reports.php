@@ -3064,7 +3064,7 @@ class wp_slimstat_reports
                     continue;
                 }
 
-                $filter_value = \SlimStat\Ecommerce\Report::isFilter($a_filter_label) || 0 === strpos($a_filter_label, 'utm_') || in_array($a_filter_label, ['traffic_source', 'resource'], true)
+                $filter_value = \SlimStat\Ecommerce\Report::isLiteralFilter($a_filter_label)
                     ? $a_filter_details[1] : str_replace('\\', '', $a_filter_details[1]);
                 $a_filter_value_no_slashes = in_array($a_filter_details[0], wp_slimstat_db::$valueless_operators, true) ? '' : htmlentities($filter_value, ENT_QUOTES, 'UTF-8');
                 $filters_html .= '<li>' . strtolower($names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . $names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
@@ -3136,7 +3136,7 @@ class wp_slimstat_reports
         // Columns
         if (!empty($fn['columns'])) {
             foreach ($fn['columns'] as $a_key => $a_filter) {
-                $value = \SlimStat\Ecommerce\Report::isFilter($a_key) || 0 === strpos($a_key, 'utm_') || in_array($a_key, ['traffic_source', 'resource'], true)
+                $value = \SlimStat\Ecommerce\Report::isLiteralFilter($a_key)
                     ? $a_filter[1] : str_replace('=', '%3D', $a_filter[1]);
                 $request_uri .= sprintf('&amp;fs%%5B%s%%5D=', $a_key) . urlencode($a_filter[0] . ' ' . $value);
             }

@@ -26,6 +26,12 @@ final class Report
 		return self::CURRENCY_FILTER === $key || (0 === strpos($key, 'addon_ecommerce_') && in_array(substr($key, 16), self::DIMENSIONS, true));
 	}
 
+	/** These values are stored exactly as received, so filter readers must not decode or unslash them. */
+	public static function isLiteralFilter(string $key): bool
+	{
+		return self::isFilter($key) || 0 === strpos($key, 'utm_') || in_array($key, ['traffic_source', 'resource'], true);
+	}
+
 	public static function filterNames(): array
 	{
 		$names = [self::CURRENCY_FILTER => [__('Order currency', 'wp-slimstat'), 'varchar']];

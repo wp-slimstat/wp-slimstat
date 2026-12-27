@@ -233,7 +233,7 @@ class wp_slimstat_db
                 }
                 $safe_name  = sanitize_text_field(wp_unslash($a_request_filter_name));
                 $safe_value = str_replace('&&&', '', sanitize_text_field(wp_unslash($a_request_filter_value)));
-                if (\SlimStat\Ecommerce\Report::isFilter($safe_name) || 0 === strpos($safe_name, 'utm_') || in_array($safe_name, ['traffic_source', 'resource'], true)) {
+                if (\SlimStat\Ecommerce\Report::isLiteralFilter($safe_name)) {
                     // HTTP already decoded these values. The filter grammar decodes once more;
                     // protect literal '+', '%xx', '&' and delimiters before handing it the value.
                     $safe_value = rawurlencode(trim(wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($a_request_filter_value)))));
@@ -260,7 +260,7 @@ class wp_slimstat_db
             $filters_array[sanitize_text_field(wp_unslash($_POST['f']))] = sprintf('%s %s ', sanitize_text_field(wp_unslash($_POST[ 'f' ])), sanitize_text_field(wp_unslash($_POST[ 'o' ]))) . (isset($_POST['v']) ? sanitize_text_field(wp_unslash($_POST['v'])) : '');
             // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
             $field = sanitize_text_field(wp_unslash($_POST['f']));
-            if (\SlimStat\Ecommerce\Report::isFilter($field) || 0 === strpos($field, 'utm_') || in_array($field, ['traffic_source', 'resource'], true)) {
+            if (\SlimStat\Ecommerce\Report::isLiteralFilter($field)) {
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Read-only page/date/presentation selection; no privileged mutation is performed by this input. Read-only filter parser validates dimensions/operators and binds values; UTM values preserve percent encoding, input dates are cast to integers.
                 $value = isset($_POST['v']) ? wp_strip_all_tags(wp_check_invalid_utf8(wp_unslash($_POST['v']))) : '';
                 // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Read-only page/date/presentation selection; no privileged mutation is performed by this input.
@@ -1043,7 +1043,7 @@ class wp_slimstat_db
                         $filter_op    = $a_filter[2];
                         $filter_value = $a_filter[3] ?? '';
                         // These values are stored literally, including entities and backslashes.
-                        if (!\SlimStat\Ecommerce\Report::isFilter($a_filter[1]) && 0 !== strpos($a_filter[1], 'utm_') && !in_array($a_filter[1], ['traffic_source', 'resource'], true)) {
+                        if (!\SlimStat\Ecommerce\Report::isLiteralFilter($a_filter[1])) {
                             $filter_value = str_replace('\\', '', htmlspecialchars_decode($filter_value));
                         }
                         if (in_array($filter_op, self::$valueless_operators, true)) {

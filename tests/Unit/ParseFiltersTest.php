@@ -232,4 +232,15 @@ class ParseFiltersTest extends WpSlimstatTestCase
         $fn = \wp_slimstat_db::parse_filters('minute equals 30');
         $this->assertSame(30, $fn['date']['minute']);
     }
+
+    /** URL and attribution values are stored exactly as received, so no reader may decode them again. */
+    public function test_literal_filters_cover_urls_attribution_and_store_groups(): void
+    {
+        foreach (['resource', 'traffic_source', 'utm_source', 'utm_id', 'addon_ecommerce_currency', 'addon_ecommerce_product'] as $key) {
+            $this->assertTrue(\SlimStat\Ecommerce\Report::isLiteralFilter($key), $key);
+        }
+        foreach (['', 'referer', 'traffic_channel', 'browser', 'my_utm_source', 'addon_ecommerce_journey', 'addon_other'] as $key) {
+            $this->assertFalse(\SlimStat\Ecommerce\Report::isLiteralFilter($key), $key);
+        }
+    }
 }

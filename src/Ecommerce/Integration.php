@@ -404,7 +404,7 @@ final class Integration
 				foreach ($ids as $id) {
 					try { self::sync((int) $id); } catch (\Throwable $error) { /* sync preserves the recovery pointer. */ }
 				}
-				$state = array_merge($state, array_intersect_key(get_option(self::STATE, []), array_flip(['error', 'failed_order', 'failed_reason', 'failed_orders', 'failed_overflow'])));
+				$state = self::withRecordedFailures($state);
 				$state['recent_cursor'] = $ids ? (int) end($ids) : 0;
 				$state['recent_complete'] = count($ids) < 50;
 				$state['imported'] += count($ids);
@@ -434,7 +434,7 @@ final class Integration
 			$state['cursor'] = count($ids) === 50 ? (int) end($ids) : $upper;
 			$state['imported'] += count($ids);
 			$state['complete'] = $state['cursor'] >= $state['ceiling'];
-			$state = array_merge($state, array_intersect_key(get_option(self::STATE, []), array_flip(['error', 'failed_order', 'failed_reason', 'failed_orders', 'failed_overflow'])));
+			$state = self::withRecordedFailures($state);
 			self::changeState(static function ($latest) use ($state) { return array_replace($latest, array_intersect_key($state, array_flip(['cursor', 'imported', 'complete']))); });
 			if (!$state['complete']) {
 				// A delayed successor avoids an unbounded loop in one background request.
@@ -667,6 +667,12 @@ final class Integration
 			}
 		}
 		return $row;
+	}
+
+	/** sync() records failures in the stored state while a batch is running; carry them into the local copy. */
+	private static function withRecordedFailures(array $state): array
+	{
+		return array_merge($state, array_intersect_key(get_option(self::STATE, []), array_flip(['error', 'failed_order', 'failed_reason', 'failed_orders', 'failed_overflow'])));
 	}
 
 	/** Preserve concurrent import progress and failures using the existing options CAS primitive. */
