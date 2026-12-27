@@ -820,10 +820,12 @@ class Processor
 			// Ignore consent upgrade errors to avoid breaking tracking.
         }
 
-        // Duplicate check for anonymous mode without PII (no cookies available)
+        // Duplicate check for anonymous mode without PII (no cookies available).
+        // Skip when $cookie_has_been_set is true: ensureVisitId() just minted a brand-new
+        // sequential visit_id from the atomic counter, so no existing row can share it.
         $isAnonymousTracking = ('on' === (\wp_slimstat::$settings['anonymous_tracking'] ?? 'off'));
         $piiAllowed = Consent::piiAllowed();
-        if ($isAnonymousTracking && !$piiAllowed && !empty($stat['visit_id']) && !empty($stat['resource'])) {
+        if (!$cookie_has_been_set && $isAnonymousTracking && !$piiAllowed && !empty($stat['visit_id']) && !empty($stat['resource'])) {
             // Use session_duration (default 30 minutes) to match normal tracking behavior
             // In normal mode, cookies persist for session_duration, so we replicate that here
             $session_duration = !empty(\wp_slimstat::$settings['session_duration']) ? intval(\wp_slimstat::$settings['session_duration']) : 1800;

@@ -959,18 +959,24 @@ class wp_slimstat
         // degrades only that sub-feature instead of skipping the rest and, worse,
         // white-screening every page and the wp-login screen.
 
-        // Include our browser detector library.
-        try {
-            \SlimStat\Services\Browscap::init();
-        } catch (\Throwable $e) {
-            self::record_degradation('browscap', $e);
+        // Include our browser detector library only when Browscap is enabled or on
+        // maintenance screens that display its local version/schedule updates.
+        if (self::is_maintenance_request() || 'on' === (self::$settings['enable_browscap'] ?? '')) {
+            try {
+                \SlimStat\Services\Browscap::init();
+            } catch (\Throwable $e) {
+                self::record_degradation('browscap', $e);
+            }
         }
 
-        // Make sure the upload directory exists and is protected.
-        try {
-            self::create_upload_directory();
-        } catch (\Throwable $e) {
-            self::record_degradation('upload_directory', $e);
+        // Keep upload-directory filesystem checks off public HTML and tracking hits;
+        // maintenance/admin/cron paths and downloaders ensure the directory exists.
+        if (self::is_maintenance_request()) {
+            try {
+                self::create_upload_directory();
+            } catch (\Throwable $e) {
+                self::record_degradation('upload_directory', $e);
+            }
         }
 
         // Session and IP hashing also mint on demand, including the first hit after midnight.
@@ -982,13 +988,14 @@ class wp_slimstat
             }
         }
 
-        // Initialize adblock bypass functionality.
-        try {
-            \SlimStat\Tracker\Tracker::rewrite_rule_tracker();
-            add_action('template_redirect', [\SlimStat\Tracker\Tracker::class, 'adblocker_javascript']);
-            add_action('init', [\SlimStat\Tracker\Tracker::class, 'rewrite_rule_tracker']);
-        } catch (\Throwable $e) {
-            self::record_degradation('adblock_bypass', $e);
+        // Initialize adblock bypass rewrite rules only when that transport is selected.
+        if (in_array(self::$settings['tracking_request_method'] ?? '', ['adblock_bypass', 'adblock'], true)) {
+            try {
+                \SlimStat\Tracker\Tracker::rewrite_rule_tracker();
+                add_action('template_redirect', [\SlimStat\Tracker\Tracker::class, 'adblocker_javascript']);
+            } catch (\Throwable $e) {
+                self::record_degradation('adblock_bypass', $e);
+            }
         }
     }
 
