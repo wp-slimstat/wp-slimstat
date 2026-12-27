@@ -59,7 +59,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
      */
     private $shouldRunCache;
 
-    /** @var array{present:string[], missing:string[], malformed:string[]}|null */
+    /** @var array{present:string[], missing:string[], malformed:string[], omitted?:string[]}|null */
     private $indexState;
 
     public function run(): bool
@@ -75,8 +75,9 @@ abstract class AbstractIndexMigration extends AbstractMigration
             return true;
         }
 
-        // A refused/unknown definition is not a completed migration.
-        return in_array($this->getIndexName(), $this->indexState['present'] ?? [], true);
+        // Schema marks omissions only after verifying the compact replacement indexes.
+        return in_array($this->getIndexName(), $this->indexState['present'] ?? [], true)
+            || in_array($this->getIndexKey(), $this->indexState['omitted'] ?? [], true);
     }
 
     /**

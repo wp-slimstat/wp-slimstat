@@ -12,7 +12,8 @@ import { test, expect } from '@playwright/test';
 import {
   closeDb,
 } from './helpers/setup';
-import { BASE_URL, MYSQL_CONFIG, PLUGIN_DIR } from './helpers/env';
+import { assertSafeTestDatabase, BASE_URL, MYSQL_CONFIG, PLUGIN_DIR } from './helpers/env';
+import { runWordPressFixture } from './helpers/chart';
 
 // Direct DB pool for assertions
 import * as mysql from 'mysql2/promise';
@@ -20,6 +21,7 @@ import * as path from 'path';
 let db: mysql.Pool;
 
 test.beforeAll(async () => {
+  assertSafeTestDatabase();
   db = mysql.createPool({ ...MYSQL_CONFIG, connectionLimit: 3 });
 });
 
@@ -144,53 +146,67 @@ test.describe('WP Consent API Safe Guard', () => {
 
 // ─── Test 5: DB index migration ──────────────────────────────────────
 test.describe('Index Migration', () => {
+  const visitColumns = ['dt', 'visit_id'];
+
+  function expectIndex(rows: mysql.RowDataPacket[], name: string, columns: string[]) {
+    const parts = rows.filter(row => row.Key_name === name)
+      .sort((a, b) => a.Seq_in_index - b.Seq_in_index);
+    expect(parts.map(row => row.Column_name), name).toEqual(columns);
+    parts.forEach((row, i) => {
+      expect(Number(row.Seq_in_index)).toBe(i + 1);
+      expect(Number(row.Non_unique)).toBe(1);
+      expect(row).toMatchObject({ Sub_part: null, Index_type: 'BTREE', Collation: 'A' });
+      if ('Visible' in row) expect(row.Visible).toBe('YES');
+      if ('Ignored' in row) expect(row.Ignored).toBe('NO');
+    });
+  }
+
   test('(dt, visit_id) covering index exists in the deployed schema', async () => {
-    const [rows] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name = 'wp_stats_dt_visit_idx'"
-    ) as any;
-    expect(rows.sort((a: any, b: any) => a.Seq_in_index - b.Seq_in_index)
-      .map((row: any) => row.Column_name)).toEqual(['dt', 'visit_id']);
+    const [rows] = await db.execute<mysql.RowDataPacket[]>('SHOW INDEX FROM wp_slim_stats');
+    // Detect a compact layout even if its report key has gone missing.
+    const compact = rows.some(row => row.Key_name.startsWith('idx_compact_'));
+    if (compact) {
+      expectIndex(rows, 'idx_compact_report', [
+        ...visitColumns, 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height',
+      ]);
+    }
+    if (!compact || rows.some(row => row.Key_name === 'wp_stats_dt_visit_idx')) {
+      expectIndex(rows, 'wp_stats_dt_visit_idx', visitColumns);
+    }
   });
 
-  test('upgrade migration creates the index on version bump', async () => {
-    // Check if index already exists
-    const [existing] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name LIKE '%dt_visit%'"
-    ) as any;
-
-    if (existing.length === 0) {
-      // Index doesn't exist yet — simulate upgrade by triggering
-      // the admin page load which runs update_tables_and_options
-      // First, verify version in DB is < 5.4.3
-      const [rows] = await db.execute(
-        "SELECT option_value FROM wp_options WHERE option_name = 'slimstat_options'"
-      ) as any;
-      const raw: string = rows[0].option_value;
-      const versionMatch = raw.match(/s:\d+:"version";s:\d+:"([^"]*)"/);
-
-      if (versionMatch && versionMatch[1] < '5.4.3') {
-        // Create the index manually to verify it works
-        try {
-          await db.execute(
-            'CREATE INDEX wp_stats_dt_visit_idx ON wp_slim_stats (dt, visit_id)'
-          );
-        } catch (e: any) {
-          // Index might already exist with different name
-          if (!e.message.includes('Duplicate')) throw e;
-        }
-      }
-    }
-
-    // Verify index now exists
-    const [indexRows] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name LIKE '%dt_visit%'"
-    ) as any;
-    expect(indexRows.length).toBeGreaterThan(0);
-
-    // Verify the index covers both columns
-    const columns = indexRows.map((r: any) => r.Column_name);
-    expect(columns).toContain('dt');
-    expect(columns).toContain('visit_id');
+  test('upgrade restores the missing (dt, visit_id) index on a standard table', async () => {
+    const result = JSON.parse(runWordPressFixture(String.raw`<?php
+use SlimStat\Schema\Schema;
+global $wpdb;
+if (!defined('WP_CLI') || !WP_CLI || DB_NAME !== 'tests-wordpress' || $wpdb->get_var('SELECT DATABASE()') !== DB_NAME) {
+    throw new RuntimeException('Disposable tests-wordpress required');
+}
+$prefix = 'pr178_' . bin2hex(random_bytes(6)) . '_';
+if ($wpdb->get_col($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($prefix) . '%')) || $wpdb->last_error) {
+    throw new RuntimeException('Expected an unused test prefix');
+}
+$table = $prefix . 'slim_stats';
+$key = $prefix . 'stats_dt_visit_idx';
+$collation = static function () use ($wpdb) { return Schema::targetCollation($wpdb); };
+$run = static function ($sql) use ($wpdb) {
+    if (false === $wpdb->query($sql)) throw new RuntimeException($wpdb->last_error);
+};
+try {
+    $run(Schema::createTableSql('slim_stats', $prefix, $collation()));
+    $run("ALTER TABLE {$table} DROP INDEX {$key}");
+    $read = $wpdb->prepare("SHOW INDEX FROM {$table} WHERE Key_name = %s", $key);
+    if ($wpdb->get_results($read) !== [] || $wpdb->last_error) throw new RuntimeException('Expected missing legacy key');
+    $report = Schema::ensure($wpdb, $prefix, $collation);
+    echo wp_json_encode(['key' => $key, 'created' => $report['indexes'], 'failed' => $report['failed'],
+        'rows' => $wpdb->get_results($read, ARRAY_A)]);
+} finally {
+    foreach (Schema::tables() as $suffix) $run("DROP TABLE IF EXISTS {$prefix}{$suffix}");
+}
+`));
+    expect(result.failed).toEqual([]);
+    expect(result.created).toContain(result.key);
+    expectIndex(result.rows, result.key, visitColumns);
   });
 
   test('consent category cookie values match expected format', async ({ page }) => {

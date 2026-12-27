@@ -514,6 +514,23 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['indexes_deferred_to_migration']);
         $this->assertNotContains('idx_goal_queries', $report['present']);
 
+        // Apply All also calls run() for indexes that shouldRun() declined.
+        $db = $this->db($tables, $indexes);
+        $db->prefix = 'wp_';
+        foreach ([
+            new \SlimStat\Migration\Migrations\CreateDtScreenIndex($db),
+            new \SlimStat\Migration\Migrations\CreateDtBrowserIndex($db),
+            new \SlimStat\Migration\Migrations\CreateDtPlatformIndex($db),
+            new \SlimStat\Migration\Migrations\CreateGoalQueriesIndex($db),
+            new \SlimStat\Migration\Migrations\CreateFunnelQueriesIndex($db),
+            new \SlimStat\Migration\Migrations\CreateEventsNotesDtIndex($db),
+        ] as $migration) {
+            $this->assertFalse($migration->shouldRun(), $migration->getId());
+            $this->assertTrue($migration->run(), $migration->getId());
+            $this->assertFalse($migration->getDiagnostics()[0]['exists'], $migration->getId());
+        }
+        $this->assertSame([], $this->queries);
+
         // A restored layout may also have the long keys. Cleanup verifies coverage after a drop.
         $indexes['wp_slim_stats'][] = 'idx_goal_queries';
         $mixed = Schema::indexState($this->db($tables, $indexes), 'slim_stats', 'wp_');
