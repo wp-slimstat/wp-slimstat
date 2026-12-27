@@ -95,6 +95,8 @@ export function resolveSite(requested) {
   }
 
   const url = devsiteLoopbackUrl(chosen.slug)
+    || (chosen.env.LOOPBACK_URL ? chosen.env.LOOPBACK_URL.replace(/\/$/, '') : null)
+    || (chosen.env.LOOPBACK_PORT ? `http://localhost:${chosen.env.LOOPBACK_PORT}` : null)
     || (chosen.env.PORT ? `http://localhost:${chosen.env.PORT}` : null);
   if (!url) {
     throw new Failure(`Could not determine loopback URL for devsite "${chosen.slug}"`, {
@@ -105,8 +107,8 @@ export function resolveSite(requested) {
   return {
     slug: chosen.slug,
     url,
-    adminUser: chosen.env.WP_ADMIN_USER || chosen.env.ADMIN_USER || 'admin',
-    adminPass: chosen.env.WP_ADMIN_PASS || chosen.env.ADMIN_PASS || 'password',
+    adminUser: chosen.env.WP_USER || chosen.env.WP_ADMIN_USER || chosen.env.ADMIN_USER || 'admin',
+    adminPass: chosen.env.WP_PASS || chosen.env.WP_ADMIN_PASS || chosen.env.ADMIN_PASS || 'password',
     siteDir: chosen.siteDir,
     reason,
   };

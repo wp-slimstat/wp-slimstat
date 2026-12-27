@@ -63,7 +63,7 @@ export async function doctor(site) {
           'statsRows' => $statsCount,
           'eventsRows' => $eventsCount,
           'debugLog' => defined('WP_DEBUG_LOG') ? WP_DEBUG_LOG : false,
-          'extObjectCache' => function_exists('wp_using_ext_object_cache') ? wp_using_ext_object_cache() : false,
+          'extObjectCache' => function_exists('wp_using_ext_object_cache') ? (bool) wp_using_ext_object_cache() : false,
         ]);
       `);
 

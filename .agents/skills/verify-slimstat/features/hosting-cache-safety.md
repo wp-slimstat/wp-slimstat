@@ -20,7 +20,7 @@ Preconditions:
 - `node bin/drive.mjs doctor --site <slug>` passes.
 
 - **Anonymous HTML cacheability & tracker delivery (L3).** Run `node bin/drive.mjs page / --site <slug>`. Expect `ok: true`, `status: 200`, `cacheSafe: true`, `setCookie: []`, `phpNotices: []`, `trackerScript` non-null (`wp-slimstat.min.js`), and `slimstatParams` non-null.
-- **Repeat-hit zero-option-write check (L2).** Run `node bin/drive.mjs hit --site <slug>` twice. Expect the second hit to report `ok: true` and `optionWrites: []`.
+- **Repeat-hit zero-unexpected-option-write check (L2).** Run `node bin/drive.mjs hit --site <slug>` twice. Expect the second hit to report `ok: true` and `unexpectedOptionWrites: []` (only the atomic `slimstat_visit_id_counter` counter may advance for a brand-new visit).
 - **Full release qualification guard (L5).** On a committed release candidate, run `python3 tests/hosting/guard.py` (or verify the `Hosting compatibility` job on GitHub Actions) and inspect `tests/perf/results/hosting.json`.
 
 ## Gotchas

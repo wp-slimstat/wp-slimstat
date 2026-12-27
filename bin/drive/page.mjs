@@ -72,7 +72,9 @@ export async function page(site, positional, flags) {
             ajaxurl: slimstatParams.ajaxurl || null,
             baseurl: slimstatParams.baseurl || null,
             transport: slimstatParams.transport || null,
-            gdpr: slimstatParams.gdpr ?? null,
+            gdpr_enabled: slimstatParams.gdpr_enabled ?? null,
+            anonymous_tracking: slimstatParams.anonymous_tracking ?? null,
+            set_tracker_cookie: slimstatParams.set_tracker_cookie ?? null,
             keys: Object.keys(slimstatParams),
           }
         : slimstatParams),

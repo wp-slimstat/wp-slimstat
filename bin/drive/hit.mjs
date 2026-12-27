@@ -86,6 +86,7 @@ export async function hit(site, positional, flags) {
     }
   }
 
+  const unexpectedOptionWrites = optionWrites.filter((k) => k !== 'slimstat_visit_id_counter');
   const ok = res.status === 200 && Boolean(insertedId) && (!site.slug || Boolean(storedRow));
 
   return {
@@ -100,6 +101,7 @@ export async function hit(site, positional, flags) {
     insertedId,
     storedRow,
     optionWrites,
+    unexpectedOptionWrites,
     cleanedUp,
   };
 }

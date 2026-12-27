@@ -22,8 +22,8 @@ Preconditions:
 - `node bin/drive.mjs doctor --site <slug>` passes (`plugin`, `tables`, `bundle` green).
 - `javascript_mode` is `on` and tracking is enabled in `slimstat_options`.
 
-- **REST tracking + DB readback + option write check.** Run `node bin/drive.mjs hit --site <slug>`. Expect `ok: true`, `status: 200`, `insertedId > 0`, `storedRow.resource` matching the requested path, `optionWrites: []`, and `cleanedUp: true`.
-- **AJAX fallback tracking.** Run `node bin/drive.mjs hit --transport ajax --site <slug>`. Expect `ok: true`, `status: 200`, `insertedId > 0`, `storedRow.id === insertedId`, and `optionWrites: []`.
+- **REST tracking + DB readback + option write check.** Run `node bin/drive.mjs hit --site <slug>`. Expect `ok: true`, `status: 200`, `insertedId > 0`, `storedRow.resource` matching the requested path, `unexpectedOptionWrites: []` (the atomic `slimstat_visit_id_counter` increment is expected for a new visit), and `cleanedUp: true`.
+- **AJAX fallback tracking.** Run `node bin/drive.mjs hit --transport ajax --site <slug>`. Expect `ok: true`, `status: 200`, `insertedId > 0`, `storedRow.id === insertedId`, and `unexpectedOptionWrites: []`.
 - **Browser end-to-end hit.** Run `node bin/drive.mjs browser / --requests-filter slimstat/v1/hit --wait-ms 1500 --site <slug>`. Expect `ok: true`, `consoleErrors: []`, `failedRequests: []`, and at least one HTTP `200` POST in `matchedRequests`.
 
 ## Gotchas
