@@ -1,7 +1,7 @@
 [
   {
     "report": "slim_p1_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -73,13 +73,13 @@
   },
   {
     "report": "slim_p1_19_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -193,7 +193,7 @@
   },
   {
     "report": "slim_p2_22_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (username IS NOT NULL) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -253,7 +253,7 @@
   },
   {
     "report": "slim_p3_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -361,7 +361,7 @@
   },
   {
     "report": "slim_p4_26_01",
-    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR(dt / 3600) * 3600 WITH ROLLUP",
+    "sql": "SELECT FLOOR(dt / 3600) * 3600 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (outbound_resource IS NOT NULL) GROUP BY FLOOR(dt / 3600) * 3600 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -379,31 +379,31 @@
   },
   {
     "report": "slim_p1_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( id ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p1_19_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( searchterms ) AS v1, COUNT( DISTINCT searchterms ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND ((searchterms <> \"_\" AND searchterms IS NOT NULL AND searchterms <> \"\")) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT visit_id ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((visit_id > 0 AND browser_type <> 1))) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p2_22_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( username ) AS v1, COUNT( DISTINCT username ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (username IS NOT NULL) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
   {
     "report": "slim_p3_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( DISTINCT referer ) AS v1, COUNT( DISTINCT ip ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (((referer IS NOT NULL AND referer NOT LIKE \"%{home}%\"))) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },
@@ -415,7 +415,7 @@
   },
   {
     "report": "slim_p4_26_01",
-    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2, CASE WHEN dt BETWEEN {timestamp} AND {timestamp} THEN 'current' ELSE 'previous' END AS period FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) GROUP BY period, FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
+    "sql": "SELECT FLOOR((dt + 259200) / 604800) * 604800 - 259200 AS dt, MIN(dt) AS sort_dt, COUNT( outbound_resource ) AS v1, COUNT( DISTINCT outbound_resource ) AS v2 FROM {prefix}slim_stats WHERE ((dt BETWEEN {timestamp} AND {timestamp})) AND (outbound_resource IS NOT NULL) GROUP BY FLOOR((dt + 259200) / 604800) * 604800 - 259200 WITH ROLLUP",
     "max_ms": 500,
     "max_reads_per_row": 2
   },

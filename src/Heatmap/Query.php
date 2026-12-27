@@ -2,7 +2,9 @@
 /** @license GPL-2.0-or-later */
 namespace SlimStat\Heatmap;
 
+use SlimStat\Schema\Schema;
 use SlimStat\Schema\SurrogateKey;
+use SlimStat\Utils\Query as SlimQuery;
 
 /**
  * One read contract for heatmaps, shared by Free's page list and Pro's viewer.
@@ -27,6 +29,15 @@ final class Query
 
 	/** Upper bound on grouped rows returned to a viewer. */
 	public const MAX_POINTS = 20000;
+
+	/** @var array<string,bool> Per-request memo of whether idx_goal_queries exists on slim_stats. */
+	private static $goalIndexCache = [];
+
+	/** Reset per-request idx_goal_queries probe memo (for tests). */
+	public static function resetGoalIndexCache(): void
+	{
+		self::$goalIndexCache = [];
+	}
 
 	/** Upper bound on rows in the Heatmaps page list. */
 	public const MAX_PAGES = 500;
@@ -124,11 +135,19 @@ final class Query
 	 */
 	public static function legacyPoints(string $pageKey, string $device, string $scope = '1=1'): array
 	{
+		$db      = self::db();
+		$prefix  = $GLOBALS['wpdb']->prefix;
+		$idWhere = '';
+		if (!self::hasGoalQueriesIndex($db, $prefix)) {
+			$dtRange = self::extractScopeDtRange($scope);
+			if (null !== $dtRange) {
+				$idWhere = self::statsIdRangeWhere($db, $prefix, $dtRange[0], $dtRange[1]);
+			}
+		}
 		$scope = '(' . $scope . ') AND ' . self::authorScope('t1.id');
-		$prefix = $GLOBALS['wpdb']->prefix;
-		$rows   = self::rows("SELECT te.notes, te.position, CAST(SUBSTRING_INDEX(t1.resolution,'x',1) AS UNSIGNED) vw, CAST(SUBSTRING_INDEX(t1.resolution,'x',-1) AS UNSIGNED) vh, COUNT(*) n
+		$rows  = self::rows("SELECT te.notes, te.position, CAST(SUBSTRING_INDEX(t1.resolution,'x',1) AS UNSIGNED) vw, CAST(SUBSTRING_INDEX(t1.resolution,'x',-1) AS UNSIGNED) vh, COUNT(*) n
 			FROM {$prefix}slim_events te INNER JOIN {$prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . self::pageWhere($pageKey) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::VALID_POSITION_SQL . self::legacyProbe() . " AND ({$scope})
+			WHERE " . self::pageWhere($pageKey) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::VALID_POSITION_SQL . self::legacyProbe() . " AND ({$scope})
 			GROUP BY te.notes, te.position, vw, vh ORDER BY n DESC LIMIT " . self::MAX_POINTS);
 
 		$points = [];
@@ -194,9 +213,10 @@ final class Query
 			$pages[$page]  = $entry;
 		};
 
-		$legacy = self::rows($db->prepare('SELECT ' . self::pageKeySql('t1.resource') . ' page, COUNT(*) clicks, ' . self::deviceSplit() . ", MAX(te.dt) last
+		$evIdWhere = self::eventsIdRangeWhere($db, $prefix, $start, $end);
+		$legacy    = self::rows($db->prepare('SELECT ' . self::pageKeySql('t1.resource') . ' page, COUNT(*) clicks, ' . self::deviceSplit() . ", MAX(te.dt) last
 			FROM {$prefix}slim_events te INNER JOIN {$prefix}slim_stats t1 ON te.id = t1.id
-			WHERE te.dt BETWEEN %d AND %d AND " . self::VALID_POSITION_SQL . ' AND ' . self::deviceWhere($device) . "{$probe}
+			WHERE te.dt BETWEEN %d AND %d{$evIdWhere} AND " . self::VALID_POSITION_SQL . ' AND ' . self::deviceWhere($device) . "{$probe}
 			GROUP BY page ORDER BY clicks DESC LIMIT " . self::MAX_PAGES, $start, $end));
 		foreach ($legacy as $row) {
 			$add((string) $row['page'], $row);
@@ -265,12 +285,28 @@ final class Query
 			return [];
 		}
 
-		// ponytail: one OR'd range per page over idx_goal_queries; chunk it if 500 ranges ever exceed the range optimizer's memory.
-		$match = implode(' OR ', array_map(static function (string $page): string {
-			return '(' . self::pageWhere($page) . ')';
-		}, array_keys($pages)));
-		$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
-			WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+		if (self::hasGoalQueriesIndex($db, $prefix)) {
+			// ponytail: one OR'd range per page over idx_goal_queries; chunk it if 500 ranges ever exceed the range optimizer's memory.
+			$match = implode(' OR ', array_map(static function (string $page): string {
+				return '(' . self::pageWhere($page) . ')';
+			}, array_keys($pages)));
+			$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+		} else {
+			// Without idx_goal_queries (e.g. Free installs using the lean on-demand index set),
+			// evaluating up to 500 OR'd LIKE predicates per row takes 10-22s on 1.5M rows.
+			// Bound the scan via lossless primary-key range pruning and filter rows before
+			// GROUP BY with a binary-searched IN (...) list so the temporary aggregation table
+			// never exceeds MAX_PAGES (500) groups even on high-cardinality 404/bot sites.
+			$pageKey = self::pageKeySql('t1.resource');
+			$idWhere = self::statsIdRangeWhere($db, $prefix, $start, $end);
+			$keys    = array_keys($pages);
+			$in      = implode(', ', array_fill(0, count($keys), '%s'));
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Column expression is fixed and IN list is bounded to MAX_PAGES keys.
+			$pageIn  = $db->prepare("{$pageKey} IN ({$in})", $keys);
+			$views   = self::rows("SELECT {$pageKey} page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
+				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . $idWhere . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScope('t1.id') . " AND ({$scope}) AND {$pageIn} GROUP BY page");
+		}
 		foreach ($views as $row) {
 			if (isset($pages[$row['page']])) {
 				$pages[$row['page']]['pageviews']  = (int) $row['n'];
@@ -278,6 +314,127 @@ final class Query
 			}
 		}
 		return array_values($pages);
+	}
+
+	/**
+	 * Whether idx_goal_queries is present on slim_stats. Returns true conservatively for
+	 * disconnected/mock wpdb handles or unreadable tables so existing query plans stay intact.
+	 */
+	private static function hasGoalQueriesIndex(\wpdb $db, string $prefix): bool
+	{
+		if (empty($db->ready)) {
+			return true;
+		}
+		$cacheKey = spl_object_id($db) . '|' . $prefix;
+		if (array_key_exists($cacheKey, self::$goalIndexCache)) {
+			return self::$goalIndexCache[$cacheKey];
+		}
+
+		$existing = Schema::existingIndexNames($db, 'slim_stats', $prefix);
+		if (null === $existing) {
+			return true;
+		}
+
+		return self::$goalIndexCache[$cacheKey] = isset($existing['idx_goal_queries']);
+	}
+
+	/** Lossless primary-key id bound for slim_stats alias t1, or '' when pruning does not apply. */
+	private static function statsIdRangeWhere(\wpdb $db, string $prefix, int $start, int $end): string
+	{
+		$today = intdiv((int) \wp_slimstat::now(), 86400) * 86400;
+		$range = SlimQuery::resolveStatsIdRange($db, $prefix . 'slim_stats', $start, $end, $today);
+		if (!is_array($range)) {
+			return '';
+		}
+
+		return null === $range['max_id']
+			? sprintf(' AND t1.id >= %d', $range['min_id'])
+			: sprintf(' AND t1.id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
+	}
+
+	/** Lossless primary-key event_id bound for slim_events alias te, or '' when pruning does not apply. */
+	private static function eventsIdRangeWhere(\wpdb $db, string $prefix, int $start, int $end): string
+	{
+		$today = intdiv((int) \wp_slimstat::now(), 86400) * 86400;
+		$range = SlimQuery::resolveStatsIdRange($db, $prefix . 'slim_events', $start, $end, $today, 'event_id');
+		if (!is_array($range)) {
+			return '';
+		}
+
+		return null === $range['max_id']
+			? sprintf(' AND te.event_id >= %d', $range['min_id'])
+			: sprintf(' AND te.event_id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
+	}
+
+	/**
+	 * Extract a leading non-OR-ed `t1.dt BETWEEN <start> AND <end>` range from a prepared
+	 * scope string so legacyPoints() can apply lossless PK pruning when idx_goal_queries is absent.
+	 *
+	 * @return array{0:int,1:int}|null
+	 */
+	private static function extractScopeDtRange(string $scope): ?array
+	{
+		if (!preg_match('/\A\s*t1\.dt\s+BETWEEN\s+(\d+)\s+AND\s+(\d+)(?:\s*\z|\s+AND\b)/i', $scope, $m)) {
+			return null;
+		}
+		// Bail on any unparenthesized top-level OR/XOR/||, SQL comments, backtick-quoted
+		// identifiers, or unbalanced quotes/parens so we never tighten a wider scope.
+		$depth = 0;
+		$len   = strlen($scope);
+		$quote = '';
+		$top   = '';
+		for ($i = 0; $i < $len; $i++) {
+			$ch   = $scope[$i];
+			$next = $i + 1 < $len ? $scope[$i + 1] : '';
+			if ('' !== $quote) {
+				if ('\\' === $ch && $i + 1 < $len) {
+					$i++;
+					continue;
+				}
+				if ($ch === $quote) {
+					$quote = '';
+					if (0 === $depth) {
+						$top .= ' ';
+					}
+				}
+				continue;
+			}
+			if ('`' === $ch || '#' === $ch || ('/' === $ch && '*' === $next) || ('-' === $ch && '-' === $next)) {
+				return null;
+			}
+			if ("'" === $ch || '"' === $ch) {
+				$quote = $ch;
+				if (0 === $depth) {
+					$top .= ' ';
+				}
+				continue;
+			}
+			if ('(' === $ch) {
+				if (0 === $depth) {
+					$top .= ' ';
+				}
+				$depth++;
+				continue;
+			}
+			if (')' === $ch) {
+				if (0 === $depth) {
+					return null;
+				}
+				$depth--;
+				if (0 === $depth) {
+					$top .= ' ';
+				}
+				continue;
+			}
+			if (0 === $depth) {
+				$top .= $ch;
+			}
+		}
+		if ('' !== $quote || 0 !== $depth || preg_match('/\b(?:OR|XOR)\b|\|\|/i', $top)) {
+			return null;
+		}
+
+		return [(int) $m[1], (int) $m[2]];
 	}
 
 	/** Whether this site has ever recorded a click: an empty list then means "not yet", not "not in this range". */
@@ -394,13 +551,15 @@ final class Query
 	 */
 	public static function deviceViews(string $pageKey, int $start, int $end, string $scope = '1=1'): array
 	{
-		$scope = '(' . $scope . ') AND ' . self::authorScope('t1.id');
-		$db    = self::db();
-		$since = Store::ready() ? (int) (get_option(Store::STATE, [])['since'] ?? 0) : PHP_INT_MAX;
+		$scope     = '(' . $scope . ') AND ' . self::authorScope('t1.id');
+		$db        = self::db();
+		$prefix    = $GLOBALS['wpdb']->prefix;
+		$since     = Store::ready() ? (int) (get_option(Store::STATE, [])['since'] ?? 0) : PHP_INT_MAX;
 		$uncovered = self::legacyProbe('t1.id');
-		$row   = self::rows($db->prepare('SELECT COUNT(*) views, ' . self::deviceSplit() . ', SUM(t1.dt < %d' . $uncovered . ') older, MAX(t1.content_id) content_id
-			FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats t1
-			WHERE t1.dt BETWEEN %d AND %d AND ', $since, $start, $end) . self::pageWhere($pageKey) . " AND ({$scope})")[0] ?? [];
+		$idWhere   = self::hasGoalQueriesIndex($db, $prefix) ? '' : self::statsIdRangeWhere($db, $prefix, $start, $end);
+		$row       = self::rows($db->prepare('SELECT COUNT(*) views, ' . self::deviceSplit() . ', SUM(t1.dt < %d' . $uncovered . ') older, MAX(t1.content_id) content_id
+			FROM ' . $prefix . 'slim_stats t1
+			WHERE t1.dt BETWEEN %d AND %d', $since, $start, $end) . $idWhere . ' AND ' . self::pageWhere($pageKey) . " AND ({$scope})")[0] ?? [];
 
 		$views = [];
 		foreach (['views', 'desktop', 'tablet', 'mobile', 'older', 'content_id'] as $key) {
