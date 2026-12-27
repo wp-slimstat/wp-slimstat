@@ -12,6 +12,8 @@ class AlterOnlineTest extends WpSlimstatTestCase
     {
         $db = \Mockery::mock(\wpdb::class);
         $db->last_error = '';
+        $db->shouldReceive('suppress_errors')->with(true)->once()->andReturn(false);
+        $db->shouldReceive('suppress_errors')->with(false)->once()->andReturn(true);
         $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->andReturn('600');
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 5')->once()->andReturn(0);
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 600')->once()->andReturn(0);
@@ -60,5 +62,15 @@ class AlterOnlineTest extends WpSlimstatTestCase
         $db = $this->database();
         $db->shouldReceive('query')->with(\Mockery::pattern('/^ALTER TABLE /'))->times(3)->andReturn(false);
         self::assertFalse(Schema::alterOnline($db, 'ALTER TABLE wp_slim_stats ADD COLUMN x INT NULL'));
+    }
+
+    public function test_alter_online_restores_previous_error_suppression_even_on_early_refusal(): void
+    {
+        $db = \Mockery::mock(\wpdb::class);
+        $db->last_error = 'access denied';
+        $db->shouldReceive('suppress_errors')->with(true)->once()->ordered()->andReturn(true);
+        $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->once()->ordered()->andReturn(null);
+        $db->shouldReceive('suppress_errors')->with(true)->once()->ordered()->andReturn(true);
+        self::assertFalse(Schema::alterOnline($db, 'ALTER TABLE wp_slim_stats DROP INDEX idx_goal_queries', false));
     }
 }

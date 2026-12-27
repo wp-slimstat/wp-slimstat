@@ -26,4 +26,38 @@ class CreateFunnelQueriesIndex extends AbstractIndexMigration
     {
         return 'slim_stats';
     }
+
+    /**
+     * Funnels (Pro) are the only consumer of idx_funnel_queries (145 MB at 1.5M rows).
+     * Sites with no funnels skip creating this index on demand.
+     */
+    public static function isFeatureInUse(): bool
+    {
+        if (function_exists('get_option')) {
+            $funnels = get_option('slimstat_funnels', []);
+            if (is_array($funnels) && [] !== $funnels) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function shouldRun(): bool
+    {
+        if (!self::isFeatureInUse()) {
+            return false;
+        }
+
+        return parent::shouldRun();
+    }
+
+    public function run(): bool
+    {
+        if (!self::isFeatureInUse()) {
+            return true;
+        }
+
+        return parent::run();
+    }
 }

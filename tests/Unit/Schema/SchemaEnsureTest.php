@@ -201,7 +201,8 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         $this->assertSame([], $report['tables']);
         $this->assertSame([], $report['indexes']);
         $this->assertSame([], $report['failed']);
-        // 14 on slim_stats (idx_vid_hash_dt joined for D68) + 2 on slim_events + 1 on
+        // 9 default on slim_stats (retired legacy prefix indexes removed; idx_goal_queries,
+        // idx_funnel_queries, and idx_ecommerce_visit are on-demand) + 2 on slim_events + 1 on
         // slim_events_archive + 2 on slim_user_agents. slim_stats_archive inherits
         // slim_stats' set via `like` but is not reconciled, so it contributes none.
         //
@@ -210,7 +211,7 @@ class SchemaEnsureTest extends WpSlimstatTestCase
         // update this number deliberately, which is the point.
         // Ecommerce enabled: three projection indexes; the opt-in visit index is unmanaged here.
         // Heatmaps enabled: two capture indexes; the element dictionary has none.
-        $this->assertCount(24, $report['present']);
+        $this->assertCount(19, $report['present']);
 
         // One patterned SHOW TABLES for ALL tables, then per RECONCILED table one SHOW INDEX and
         // one SHOW COLUMNS: 1 + 4 + 4 (slim_events, slim_events_archive, slim_stats,
@@ -244,11 +245,11 @@ class SchemaEnsureTest extends WpSlimstatTestCase
     {
         [$tables, $indexes] = $this->healthy();
         $tables = array_values(array_diff($tables, ['wp_slim_ecommerce', 'wp_slim_heatmap', 'wp_slim_heatmap_elements']));
-        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], ['idx_ecommerce_visit']));
+        $indexes['wp_slim_stats'] = array_values(array_diff($indexes['wp_slim_stats'], ['idx_ecommerce_visit', 'idx_goal_queries', 'idx_funnel_queries']));
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
-        $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce or heatmap DDL');
+        $this->assertSame([], $this->queries, 'ordinary sites incur no Ecommerce, Goal/Funnel, or heatmap DDL');
         $this->assertSame([], $report['failed']);
-        $this->assertCount(19, $report['present']);
+        $this->assertCount(14, $report['present']);
         $this->assertCount(11, $this->probes, 'one additional archive metadata probe on activation/upgrade, never per request');
     }
 
@@ -449,19 +450,96 @@ class SchemaEnsureTest extends WpSlimstatTestCase
 
     public function testEnsureDefersMigrationOwnedIndexes(): void
     {
-        // B2 (release review 2026-10-13): these three are prefix indexes over the whole fact
-        // table, and ensure() runs on admin_init right after the update. Built there, the
-        // first admin page after updating sits through them; the Migration page owns them.
+        // B2 (release review 2026-10-13): prefix indexes over large tables belong to the
+        // Migration page, not admin_init. Goal/funnel indexes are now on-demand (excluded
+        // from wantedIndexes entirely); slim_events.idx_events_notes_dt stays migration-owned.
         [$tables, $indexes] = $this->healthy();
-        $deferred = ['idx_goal_queries', 'idx_funnel_queries'];
-        $indexes['wp_slim_stats']  = array_values(array_diff($indexes['wp_slim_stats'], $deferred));
+        $indexes['wp_slim_stats']  = array_values(array_diff($indexes['wp_slim_stats'], ['idx_goal_queries', 'idx_funnel_queries']));
         $indexes['wp_slim_events'] = array_values(array_diff($indexes['wp_slim_events'], ['idx_events_notes_dt']));
 
         $report = Schema::ensure($this->db($tables, $indexes), 'wp_', static fn() => 'utf8mb4_unicode_ci');
 
-        $this->assertSame([], $this->queries, 'ensure() must leave migration-owned indexes to the Migration page');
-        $this->assertSame([...$deferred, 'idx_events_notes_dt'], $report['indexes_deferred_to_migration']);
+        $this->assertSame([], $this->queries, 'ensure() must leave migration-owned and on-demand indexes off admin_init');
+        $this->assertSame(['idx_events_notes_dt'], $report['indexes_deferred_to_migration']);
         $this->assertSame([], $report['failed']);
+    }
+
+    public function testFreshInstallExcludesOnDemandAndRetiredIndexes(): void
+    {
+        $sql = Schema::createTableSql('slim_stats', 'wp_', 'utf8mb4_unicode_ci');
+
+        preg_match_all('/^\s*INDEX\s+([a-z0-9_]+)\s*\(/mi', $sql, $matches);
+        $created = $matches[1] ?? [];
+
+        $this->assertCount(9, $created, 'fresh slim_stats should ship with exactly 9 lean secondary indexes');
+        $this->assertContains('wp_stats_fingerprint_idx', $created, 'fingerprint lookup index must remain for O(1) isNewVisitor()');
+        foreach (['idx_goal_queries', 'idx_funnel_queries', 'idx_ecommerce_visit', 'wp_stats_searchterms_idx', 'wp_stats_browser_idx', 'wp_stats_resource_idx'] as $excluded) {
+            $this->assertNotContains($excluded, $created, "{$excluded} must not be created on a fresh install");
+        }
+    }
+
+    public function testDropIndexSqlAllowsRetiredOptionalOnDemandAndRefusesMandatory(): void
+    {
+        $this->assertSame(
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_searchterms_idx`',
+            Schema::dropIndexSql('slim_stats', '{prefix}stats_searchterms_idx', 'wp_')
+        );
+        $this->assertSame(
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `wp_stats_fingerprint_idx`',
+            Schema::dropIndexSql('slim_stats', '{prefix}stats_fingerprint_idx', 'wp_')
+        );
+        $this->assertSame(
+            'ALTER TABLE `wp_slim_stats` DROP INDEX `idx_goal_queries`',
+            Schema::dropIndexSql('slim_stats', 'idx_goal_queries', 'wp_')
+        );
+        $this->assertSame(
+            'ALTER TABLE `wp_slim_stats_archive` DROP INDEX `idx_funnel_queries`',
+            Schema::dropIndexSql('slim_stats_archive', 'idx_funnel_queries', 'wp_')
+        );
+
+        // Optional index from another table must be refused on slim_events.
+        try {
+            Schema::dropIndexSql('slim_events', '{prefix}stats_fingerprint_idx', 'wp_');
+            $this->fail('cross-table optional index drop must throw');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('refusing to drop', $e->getMessage());
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        Schema::dropIndexSql('slim_stats', '{prefix}slim_stats_dt_idx', 'wp_');
+    }
+
+    public function testEnsureOnDemandIndexBuildsOnSmallTableAndDefersOnLargeTable(): void
+    {
+        foreach ([5000 => true, 250000 => false] as $approxRows => $expectBuild) {
+            $queries = [];
+            $db      = \Mockery::mock(\wpdb::class);
+            $db->last_error = '';
+            $db->shouldReceive('suppress_errors')->andReturn(false);
+            $db->shouldReceive('esc_like')->andReturnUsing(static fn($s) => $s);
+            $db->shouldReceive('prepare')->andReturnUsing(static fn($sql) => $sql);
+            $db->shouldReceive('get_results')->with('SHOW INDEX FROM `wp_slim_stats`', ARRAY_A)->once()->andReturn([]);
+            $db->shouldReceive('get_row')->once()->andReturn(['Rows' => (string) $approxRows]);
+
+            if ($expectBuild) {
+                $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->once()->andReturn('600');
+                $db->shouldReceive('query')->andReturnUsing(static function ($sql) use (&$queries) {
+                    $queries[] = $sql;
+                    return 0;
+                });
+            } else {
+                $db->shouldNotReceive('query');
+            }
+
+            $ok = Schema::ensureOnDemandIndex($db, 'slim_stats', 'idx_goal_queries', 'wp_');
+            $this->assertSame($expectBuild, $ok, "rows={$approxRows}");
+            if ($expectBuild) {
+                $this->assertContains(
+                    'ALTER TABLE wp_slim_stats ADD INDEX idx_goal_queries (resource(191), dt, fingerprint(20)), ALGORITHM=INPLACE, LOCK=NONE',
+                    $queries
+                );
+            }
+        }
     }
 
     public function testColumnStateReportsAHealthyTableAsFullyPresent(): void

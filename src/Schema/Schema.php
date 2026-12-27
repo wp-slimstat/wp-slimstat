@@ -349,11 +349,11 @@ final class Schema
             'indexes' => [
                 // Present inline in the CREATE TABLE since 4.8.4, so on every install born
                 // after it — and added by the version-gated ALTER block on every install born
-                // before. Both paths now read these six from here.
+                // before. The legacy prefix indexes (resource(20), browser(10), searchterms(15))
+                // are retired in RETIRED_INDEXES: searchterms(15) and browser(10) triggered
+                // random-I/O query traps on large tables, and resource(20) is superseded by
+                // primary-key range pruning and on-demand idx_goal_queries.
                 '{prefix}slim_stats_dt_idx'         => 'dt',
-                '{prefix}stats_resource_idx'        => 'resource(20)',
-                '{prefix}stats_browser_idx'         => 'browser(10)',
-                '{prefix}stats_searchterms_idx'     => 'searchterms(15)',
                 '{prefix}stats_fingerprint_idx'     => 'fingerprint(20)',
                 '{prefix}stats_dt_visit_idx'        => 'dt, visit_id',
                 // Added by $index_defs on the create path only, so absent from any install
@@ -363,8 +363,8 @@ final class Schema
                 'idx_dt_browser_browser_version'    => 'dt, browser, browser_version',
                 'idx_dt_platform'                   => 'dt, platform',
                 'idx_dt_out'                        => 'dt_out',
-                // Added on the upgrade path only, so absent from every fresh install — the
-                // clearest single instance of the divergence C39 measured.
+                // On-demand feature indexes (170 MB + 145 MB at 1.5M rows): excluded from fresh
+                // installs and ensure() until Goals, Funnels, or Heatmaps are actually used.
                 //
                 // `resource(191)` is 764 bytes at utf8mb4, three under the 767-byte COMPACT
                 // prefix limit. The gate recomputes that margin; do not widen it by hand.
@@ -379,11 +379,7 @@ final class Schema
                 'idx_vid_hash_dt'                   => 'vid_hash, dt',
                 'idx_ecommerce_visit'               => 'visit_id, dt, id',
             ],
-            'on_demand_indexes' => ['idx_ecommerce_visit'],
-            // Built from the Migration page, never by ensure() on admin_init: each is a prefix
-            // index over the whole fact table (release review 2026-10-13, B2). Fresh installs
-            // still get them inline from createTableSql().
-            'migration_indexes' => ['idx_goal_queries', 'idx_funnel_queries'],
+            'on_demand_indexes' => ['idx_ecommerce_visit', 'idx_goal_queries', 'idx_funnel_queries'],
         ],
 
         'slim_stats_archive' => [
@@ -447,10 +443,31 @@ final class Schema
      * @var array<string,string>
      */
     private const OPTIONAL_INDEXES = [
-        '{prefix}stats_resource_idx'    => 'db_indexes',
-        '{prefix}stats_browser_idx'     => 'db_indexes',
-        '{prefix}stats_searchterms_idx' => 'db_indexes',
         '{prefix}stats_fingerprint_idx' => 'db_indexes',
+    ];
+
+    /**
+     * Indexes created by older versions that are no longer part of the active manifest and
+     * may be dropped online by OptimizeStatsIndexes.
+     *
+     * On `slim_stats_archive`, goal/funnel indexes are also retired because no report queries
+     * the archive table.
+     *
+     * @var array<string,string[]>
+     */
+    private const RETIRED_INDEXES = [
+        'slim_stats' => [
+            '{prefix}stats_searchterms_idx',
+            '{prefix}stats_browser_idx',
+            '{prefix}stats_resource_idx',
+        ],
+        'slim_stats_archive' => [
+            '{prefix}stats_searchterms_idx',
+            '{prefix}stats_browser_idx',
+            '{prefix}stats_resource_idx',
+            'idx_goal_queries',
+            'idx_funnel_queries',
+        ],
     ];
 
     /**
@@ -788,13 +805,13 @@ final class Schema
      * @param  string[] $disabledGroups
      * @return array<string,string>
      */
-    private static function wantedIndexes(string $suffix, array $disabledGroups): array
+    private static function wantedIndexes(string $suffix, array $disabledGroups, bool $includeOnDemand = false): array
     {
         $off    = array_flip($disabledGroups);
         $wanted = [];
 
         foreach (self::indexes($suffix) as $name => $columns) {
-            if (self::isOnDemandIndex($suffix, $name)) {
+            if (!$includeOnDemand && self::isOnDemandIndex($suffix, $name)) {
                 continue;
             }
             $group = self::optionalIndexGroup($name);
@@ -807,11 +824,22 @@ final class Schema
     }
 
     /** Optional integrations build these explicitly, never on unrelated admin requests. */
-    private static function isOnDemandIndex(string $suffix, string $name): bool
+    public static function isOnDemandIndex(string $suffix, string $name): bool
     {
         $definition = self::table($suffix);
         $definition = isset($definition['like']) ? self::table($definition['like']) : $definition;
         return in_array($name, $definition['on_demand_indexes'] ?? [], true);
+    }
+
+    /**
+     * Retired index keys for a declared table, `{prefix}` unresolved.
+     *
+     * @return string[]
+     */
+    public static function retiredIndexes(string $suffix): array
+    {
+        self::table($suffix);
+        return self::RETIRED_INDEXES[$suffix] ?? [];
     }
 
     /** Upgrades build these from the Migration page (an AbstractIndexMigration), not ensure(). */
@@ -962,6 +990,118 @@ final class Schema
     }
 
     /**
+     * The `ALTER TABLE … DROP INDEX` for a retired, optional, or on-demand index, ready for
+     * Schema::alterOnline(). Refuses mandatory active indexes so a bug cannot drop an index
+     * every fresh install relies on.
+     *
+     * @throws \InvalidArgumentException when the index is mandatory or unknown.
+     */
+    public static function dropIndexSql(string $suffix, string $index, string $prefix): string
+    {
+        $allowed = in_array($index, self::retiredIndexes($suffix), true)
+            || (isset(self::indexes($suffix)[$index]) && null !== self::optionalIndexGroup($index))
+            || self::isOnDemandIndex($suffix, $index);
+
+        if (!$allowed) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain exception diagnostics, not HTML output; presentation layers escape or JSON-encode caught messages.
+            throw new \InvalidArgumentException(sprintf(
+                'Schema: refusing to drop "%s" from %s — only retired, optional, or on-demand indexes may be dropped.',
+                $index,
+                $suffix
+            ));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        return sprintf(
+            'ALTER TABLE `%s` DROP INDEX `%s`',
+            $prefix . $suffix,
+            self::resolve($index, $prefix)
+        );
+    }
+
+    /** Approximate row count from table metadata (O(1) SHOW TABLE STATUS), or null when unreadable. */
+    public static function tableApproxRows(wpdb $db, string $suffix, string $prefix): ?int
+    {
+        $table      = self::tableName($suffix, $prefix);
+        $suppressed = $db->suppress_errors(true);
+        $status     = $db->get_row($db->prepare('SHOW TABLE STATUS LIKE %s', $db->esc_like($table)), ARRAY_A);
+        $error      = (string) $db->last_error;
+        $db->suppress_errors($suppressed);
+
+        if ('' !== $error || !is_array($status) || !isset($status['Rows']) || !is_numeric($status['Rows'])) {
+            return null;
+        }
+
+        return (int) $status['Rows'];
+    }
+
+    /**
+     * Lowercased Key_name => actual Key_name map from one SHOW INDEX probe, or null when the
+     * table cannot be read (fail-closed).
+     *
+     * @return array<string,string>|null
+     */
+    public static function existingIndexNames(wpdb $db, string $suffix, string $prefix): ?array
+    {
+        $table      = self::tableName($suffix, $prefix);
+        $suppressed = $db->suppress_errors(true);
+        $found      = $db->get_results(sprintf('SHOW INDEX FROM `%s`', $table), ARRAY_A);
+        $error      = (string) $db->last_error;
+        $db->suppress_errors($suppressed);
+
+        if ('' !== $error || !is_array($found)) {
+            return null;
+        }
+
+        $names = [];
+        foreach ($found as $row) {
+            if (!is_array($row) || !isset($row['Key_name']) || !is_string($row['Key_name']) || '' === $row['Key_name']) {
+                return null;
+            }
+            $names[strtolower($row['Key_name'])] = $row['Key_name'];
+        }
+
+        return $names;
+    }
+
+    /**
+     * Ensure an on-demand index exists when the target table is small enough for an instant
+     * online build (<= $maxApproxRows). On larger tables, returns false so callers can defer
+     * to the Migration screen without stalling an interactive save.
+     *
+     * @throws \InvalidArgumentException when $index is not declared on-demand for $suffix.
+     */
+    public static function ensureOnDemandIndex(wpdb $db, string $suffix, string $index, string $prefix, int $maxApproxRows = 50000): bool
+    {
+        if (!self::isOnDemandIndex($suffix, $index)) {
+            // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain exception diagnostics, not HTML output; presentation layers escape or JSON-encode caught messages.
+            throw new \InvalidArgumentException(sprintf(
+                'Schema: "%s" is not an on-demand index on %s.',
+                $index,
+                $suffix
+            ));
+            // phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+        }
+
+        $state    = self::indexState($db, $suffix, $prefix, [], true);
+        $resolved = self::resolve($index, $prefix);
+
+        if (in_array($resolved, $state['present'], true)) {
+            return true;
+        }
+        if (!in_array($index, $state['missing'], true)) {
+            return false;
+        }
+
+        $rows = self::tableApproxRows($db, $suffix, $prefix);
+        if (null === $rows || $rows > $maxApproxRows) {
+            return false;
+        }
+
+        return false !== self::alterOnline($db, self::addIndexSql($suffix, $index, $prefix), false);
+    }
+
+    /**
      * Metadata-only additions first, then online DDL. Migrations disallow the
      * compatibility copy used by setup callers. The timeout bounds each metadata
      * lock acquisition, not the runtime of an online rebuild.
@@ -969,6 +1109,17 @@ final class Schema
      * @return int|bool wpdb::query() result; false also when session restoration fails.
      */
     public static function alterOnline(wpdb $db, string $sql, bool $allowCopy = true)
+    {
+        $suppressed = $db->suppress_errors(true);
+        try {
+            return self::executeAlterOnline($db, $sql, $allowCopy);
+        } finally {
+            $db->suppress_errors($suppressed);
+        }
+    }
+
+    /** @return int|bool */
+    private static function executeAlterOnline(wpdb $db, string $sql, bool $allowCopy)
     {
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Manifest-built DDL; the saved session timeout is validated and integer-cast.
         $oldTimeout = $db->get_var('SELECT @@SESSION.lock_wait_timeout');
@@ -1529,10 +1680,10 @@ final class Schema
      * @param  string[] $disabledGroups
      * @return array{present:string[], missing:string[], malformed:string[]}
      */
-    public static function indexState(wpdb $db, string $suffix, string $prefix, array $disabledGroups = []): array
+    public static function indexState(wpdb $db, string $suffix, string $prefix, array $disabledGroups = [], bool $includeOnDemand = false): array
     {
         $state  = ['present' => [], 'missing' => [], 'malformed' => []];
-        $wanted = self::wantedIndexes($suffix, $disabledGroups);
+        $wanted = self::wantedIndexes($suffix, $disabledGroups, $includeOnDemand);
 
         if ($wanted === []) {
             return $state;

@@ -201,9 +201,6 @@ $alter_exempt = [
         . 'tables the manifest names, to the collation the manifest targets. Declares nothing.',
     'admin/view/wp-slimstat-db.php' => 'RENAME TO, between two temp tables of its own making '
         . 'inside one function. Names no persistent object.',
-    'admin/config/index.php' => 'DROP INDEX with both the table and the index arriving as %s from '
-        . 'the manifest — the runner for a declaration, the same exemption AbstractIndexMigration '
-        . 'has in section 1.',
 ];
 
 // ONE pass, three questions. The first draft walked $own_files twice with byte-identical
@@ -518,14 +515,10 @@ if (method_exists($schema, 'indexes')) {
         }
     }
 
-    // The 15 indexes an upgraded install carries, which a fresh install must now also get.
-    // Written out rather than derived: this list is the statement of what C39 found, and
-    // deriving it from the manifest would make it true by construction.
+    // The active + on-demand indexes declared by the manifest (excluding the three legacy
+    // prefix indexes retired in Schema::RETIRED_INDEXES).
     $required = [
         '{prefix}slim_stats_dt_idx',
-        '{prefix}stats_resource_idx',
-        '{prefix}stats_browser_idx',
-        '{prefix}stats_searchterms_idx',
         '{prefix}stats_fingerprint_idx',
         '{prefix}stats_dt_visit_idx',
         'idx_country_dt',
@@ -544,6 +537,16 @@ if (method_exists($schema, 'indexes')) {
     if ($missing !== []) {
         $failures[] = 'the manifest is missing ' . implode(', ', $missing) . '. An install that '
             . 'had these before v6 would silently lose them, and fresh/upgraded diverge again';
+    }
+
+    $retired = ['{prefix}stats_searchterms_idx', '{prefix}stats_browser_idx', '{prefix}stats_resource_idx'];
+    foreach ($retired as $retired_key) {
+        if (isset($schema::indexes('slim_stats')[$retired_key])) {
+            $failures[] = "retired index {$retired_key} is still declared as an active index on slim_stats";
+        }
+        if (!in_array($retired_key, $schema::retiredIndexes('slim_stats'), true)) {
+            $failures[] = "retired index {$retired_key} is missing from Schema::retiredIndexes('slim_stats')";
+        }
     }
 }
 

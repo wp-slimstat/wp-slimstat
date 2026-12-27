@@ -40,6 +40,13 @@ if (!function_exists('__')) {
         return $text;
     }
 }
+$GLOBALS['gfim_options'] = [];
+if (!function_exists('get_option')) {
+    function get_option($key, $default = false)
+    {
+        return array_key_exists($key, $GLOBALS['gfim_options']) ? $GLOBALS['gfim_options'][$key] : $default;
+    }
+}
 if (!class_exists('wp_slimstat')) {
     class wp_slimstat
     {
@@ -169,6 +176,20 @@ foreach ($spec as $short => $expectedSql) {
         }
         return [new $class($db), $db];
     };
+
+    // On-demand goal/funnel indexes stay quiet (shouldRun() === false, run() === no-op)
+    // when neither Goals nor Funnels are configured on the site.
+    $GLOBALS['gfim_options'] = [];
+    if ($short === 'CreateGoalQueriesIndex' || $short === 'CreateFunnelQueriesIndex') {
+        [$m, $db] = $fresh(false);
+        gfim_assert($m->shouldRun() === false, "{$short}: shouldRun() false when feature is unused", $failures);
+        $db->lastQuery = '';
+        gfim_assert($m->run() === true && $db->lastQuery === '', "{$short}: run() is a no-op when feature is unused", $failures);
+        // Enable the feature for the active-migration assertions below.
+        $GLOBALS['gfim_options'] = $short === 'CreateGoalQueriesIndex'
+            ? ['slimstat_goals' => [['id' => 1, 'name' => 'Signup', 'active' => true]]]
+            : ['slimstat_funnels' => [['id' => 1, 'name' => 'Checkout', 'steps' => []]]];
+    }
 
     // shouldRun(): true when index missing, false when present.
     [$m, $db] = $fresh(false);

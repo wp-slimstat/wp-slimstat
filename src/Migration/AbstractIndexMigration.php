@@ -93,7 +93,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
             return $this->shouldRunCache;
         }
 
-        $this->indexState = Schema::indexState($this->wpdb, $this->getTableSuffix(), $this->tablePrefix());
+        $this->indexState = Schema::indexState($this->wpdb, $this->getTableSuffix(), $this->tablePrefix(), [], true);
         if ($this->probeFailed()) {
             return $this->shouldRunCache = false;
         }
@@ -116,7 +116,7 @@ abstract class AbstractIndexMigration extends AbstractMigration
         return [
             [
                 'key'     => $this->getIndexName(),
-                'exists'  => in_array($this->getIndexName(), $this->indexState['present'], true),
+                'exists'  => in_array($this->getIndexName(), $this->indexState['present'] ?? [], true),
                 'table'   => $this->getTableName(),
                 'columns' => implode(', ', $this->getIndexColumns()),
             ]

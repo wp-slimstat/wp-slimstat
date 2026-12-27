@@ -762,7 +762,7 @@ $settings = [
             'db_indexes' => [
                 'title'       => __('Increase performance', 'wp-slimstat'),
                 'type'        => 'toggle',
-                'description' => __('Enable this option to add column indexes to the main SlimStat table. This will make SQL queries faster and increase the size of the table by about 30%.', 'wp-slimstat'),
+                'description' => __('Enable this option to maintain the optional visitor fingerprint lookup index on the main SlimStat table. Keeping it on makes returning-visitor checks fast while adding a small amount of index storage.', 'wp-slimstat'),
             ],
 
             // Maintenance - Danger Zone
@@ -903,18 +903,12 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                         break;
                     }
                     if ('on' === $posted_options['db_indexes']) {
-                        // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
-                        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
-                        if ($slimstat_malformed || ($slimstat_missing && false === wp_slimstat::$wpdb->query(\SlimStat\Schema\Schema::createIndexSql($slimstat_suffix, $slimstat_index, $slimstat_prefix)))) {
+                        if ($slimstat_malformed || ($slimstat_missing && false === \SlimStat\Schema\Schema::alterOnline(wp_slimstat::$wpdb, \SlimStat\Schema\Schema::addIndexSql($slimstat_suffix, $slimstat_index, $slimstat_prefix)))) {
                             $slimstat_indexes_changed = false;
-                        // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
                             break;
                         }
-                    // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
-                    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.DirectDatabaseQuery.SchemaChange -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
-                    } elseif (!$slimstat_missing && false === wp_slimstat::$wpdb->query(sprintf('ALTER TABLE %s DROP INDEX %s', $slimstat_prefix . $slimstat_suffix, $slimstat_resolved))) {
+                    } elseif (!$slimstat_missing && false === \SlimStat\Schema\Schema::alterOnline(wp_slimstat::$wpdb, \SlimStat\Schema\Schema::dropIndexSql($slimstat_suffix, $slimstat_index, $slimstat_prefix))) {
                         $slimstat_indexes_changed = false;
-                    // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
                         break;
                     }
                 }
@@ -1077,20 +1071,20 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
     }
 }
 
-$index_names = [
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_resource_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_browser_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_searchterms_idx',
-    $GLOBALS[ 'wpdb' ]->prefix . 'stats_fingerprint_idx',
-];
 $missing_indexes = [];
-foreach ($index_names as $idx) {
-    // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
-    // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
-    $exists = wp_slimstat::$wpdb->get_results(wp_slimstat::$wpdb->prepare("SHOW INDEX FROM {$GLOBALS['wpdb']->prefix}slim_stats WHERE Key_name = %s", $idx));
-    // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
-    if (empty($exists)) {
-        $missing_indexes[] = $idx;
+if ('on' === (wp_slimstat::$settings['db_indexes'] ?? 'on')) {
+    $slimstat_prefix = $GLOBALS['wpdb']->prefix;
+    $slimstat_by_table = [];
+    foreach (\SlimStat\Schema\Schema::optionalGroup('db_indexes') as [$slimstat_suffix, $slimstat_index]) {
+        $slimstat_by_table[$slimstat_suffix][] = $slimstat_index;
+    }
+    foreach ($slimstat_by_table as $slimstat_suffix => $slimstat_indexes) {
+        $slimstat_state = \SlimStat\Schema\Schema::indexState(wp_slimstat::$wpdb, $slimstat_suffix, $slimstat_prefix);
+        foreach ($slimstat_indexes as $slimstat_index) {
+            if (in_array($slimstat_index, $slimstat_state['missing'], true)) {
+                $missing_indexes[] = \SlimStat\Schema\Schema::resolve($slimstat_index, $slimstat_prefix);
+            }
+        }
     }
 }
 if ([] !== $missing_indexes) {

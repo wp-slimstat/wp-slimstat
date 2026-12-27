@@ -31,7 +31,7 @@ class MigrationManager
      */
     private const PROBE_TTL = 12 * HOUR_IN_SECONDS;
 
-    private const TRANSIENT_PROBE = 'slimstat_migration_probe';
+    public const TRANSIENT_PROBE = 'slimstat_migration_probe';
 
     /**
      * The OFFERED set's cache, separate from TRANSIENT_PROBE because it answers a different
@@ -39,7 +39,7 @@ class MigrationManager
      * them into one key would mean invalidating one invalidates the other, which is true today by
      * coincidence and would stop being true the moment either gains its own trigger.
      */
-    private const TRANSIENT_OFFERED = 'slimstat_migration_offered';
+    public const TRANSIENT_OFFERED = 'slimstat_migration_offered';
 
     /** @var array<int, MigrationInterface> */
     private $migrations = [];
