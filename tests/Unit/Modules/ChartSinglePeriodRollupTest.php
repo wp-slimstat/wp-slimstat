@@ -228,4 +228,165 @@ class ChartSinglePeriodRollupTest extends WpSlimstatTestCase
         $this->assertSame(0, (int) $data['totals'][0]->v1, 'current period must clear when previous period fails');
         $this->assertSame(0, (int) $data['totals'][1]->v1, 'previous period must be zero on failure');
     }
+
+    public function test_live_comparison_chart_writes_single_transient_and_hits_on_repeat(): void
+    {
+        \wp_slimstat::$settings['comparison_chart'] = 'on';
+        $transients = [];
+        $setCalls   = [];
+        Functions\when('get_transient')->alias(static function ($key) use (&$transients) {
+            return $transients[$key] ?? false;
+        });
+        Functions\when('set_transient')->alias(static function ($key, $val, $ttl) use (&$transients, &$setCalls) {
+            $transients[$key] = $val;
+            $setCalls[]       = [$key, $ttl];
+            return true;
+        });
+        Functions\when('wp_json_encode')->alias(static fn($v, $flags = 0) => json_encode($v, $flags));
+
+        $now   = (int) \wp_slimstat::now();
+        $end   = (int) (floor($now / 60) * 60);
+        $start = $end - 7 * 86400 + 1;
+        $calls = 0;
+        $wpdb  = $GLOBALS['wpdb'];
+        $wpdb->shouldReceive('get_results')->andReturnUsing(static function () use (&$calls, $start, $end) {
+            $calls++;
+            if (1 === $calls) {
+                return [
+                    ['dt' => (int) (floor($end / 86400) * 86400), 'sort_dt' => $end, 'v1' => 120, 'v2' => 45],
+                    ['dt' => null, 'sort_dt' => $end, 'v1' => 120, 'v2' => 45],
+                ];
+            }
+            return [
+                ['dt' => (int) (floor(($start - 1) / 86400) * 86400), 'sort_dt' => $start - 1, 'v1' => 90, 'v2' => 30],
+                ['dt' => null, 'sort_dt' => $start - 1, 'v1' => 90, 'v2' => 30],
+            ];
+        });
+
+        $chart = new Chart();
+        $fetch = new \ReflectionMethod(Chart::class, 'fetchChartData');
+        $fetch->setAccessible(true);
+        $args = [
+            'start'       => $start,
+            'end'         => $now,
+            'granularity' => 'daily',
+            'chart_data'  => [
+                'data1' => 'COUNT( id )',
+                'data2' => 'COUNT( DISTINCT ip )',
+            ],
+        ];
+
+        $first  = $fetch->invoke($chart, $args);
+        $second = $fetch->invoke($chart, $args);
+
+        $this->assertSame(2, $calls, 'miss runs 2 split period queries; repeat hits single combined live cache');
+        $this->assertCount(1, $setCalls, 'must write at most 1 transient on live comparison chart miss');
+        $expectedTtl = (new \ReflectionClassConstant(Chart::class, 'CACHE_LIVE_BUCKET_SECONDS'))->getValue();
+        $this->assertSame($expectedTtl, $setCalls[0][1]);
+        $this->assertSame(120, (int) $first['totals'][0]->v1);
+        $this->assertSame(90, (int) $first['totals'][1]->v1);
+        $this->assertSame(120, (int) $second['totals'][0]->v1);
+        $this->assertSame(90, (int) $second['totals'][1]->v1);
+    }
+
+    public function test_live_comparison_chart_uses_ext_object_cache_with_zero_transient_writes(): void
+    {
+        \wp_slimstat::$settings['comparison_chart'] = 'on';
+        $objCache   = [];
+        $transients = 0;
+        Functions\when('wp_using_ext_object_cache')->justReturn(true);
+        Functions\when('set_transient')->alias(static function () use (&$transients) {
+            $transients++;
+            return true;
+        });
+        Functions\when('wp_cache_get')->alias(static function ($key, $group = '') use (&$objCache) {
+            return $objCache[$group . ':' . $key] ?? false;
+        });
+        Functions\when('wp_cache_set')->alias(static function ($key, $val, $group = '', $ttl = 0) use (&$objCache) {
+            $objCache[$group . ':' . $key] = $val;
+            return true;
+        });
+
+        $now   = (int) \wp_slimstat::now();
+        $end   = (int) (floor($now / 60) * 60);
+        $start = $end - 7 * 86400 + 1;
+        $calls = 0;
+        $wpdb  = $GLOBALS['wpdb'];
+        $wpdb->shouldReceive('get_results')->andReturnUsing(static function () use (&$calls, $start, $end) {
+            $calls++;
+            if (1 === $calls) {
+                return [
+                    ['dt' => (int) (floor($end / 86400) * 86400), 'sort_dt' => $end, 'v1' => 50, 'v2' => 20],
+                    ['dt' => null, 'sort_dt' => $end, 'v1' => 50, 'v2' => 20],
+                ];
+            }
+            return [
+                ['dt' => (int) (floor(($start - 1) / 86400) * 86400), 'sort_dt' => $start - 1, 'v1' => 40, 'v2' => 15],
+                ['dt' => null, 'sort_dt' => $start - 1, 'v1' => 40, 'v2' => 15],
+            ];
+        });
+
+        $chart = new Chart();
+        $fetch = new \ReflectionMethod(Chart::class, 'fetchChartData');
+        $fetch->setAccessible(true);
+        $args = [
+            'start'       => $start,
+            'end'         => $now,
+            'granularity' => 'daily',
+            'chart_data'  => [
+                'data1' => 'COUNT( id )',
+                'data2' => 'COUNT( DISTINCT ip )',
+            ],
+        ];
+
+        $first  = $fetch->invoke($chart, $args);
+        $second = $fetch->invoke($chart, $args);
+
+        $this->assertSame(0, $transients, 'external object cache must write zero wp_options transients');
+        $this->assertSame(2, $calls, 'second call within 60s bucket hits external object cache');
+        $this->assertCount(1, $objCache);
+        $this->assertSame(50, (int) $first['totals'][0]->v1);
+        $this->assertSame(40, (int) $second['totals'][1]->v1);
+    }
+
+    public function test_live_partial_failure_does_not_write_live_cache(): void
+    {
+        \wp_slimstat::$settings['comparison_chart'] = 'on';
+        $writes = 0;
+        Functions\when('set_transient')->alias(static function () use (&$writes) {
+            $writes++;
+            return true;
+        });
+
+        $now   = (int) \wp_slimstat::now();
+        $start = $now - 7 * 86400 + 1;
+        $calls = 0;
+        $wpdb  = $GLOBALS['wpdb'];
+        $wpdb->shouldReceive('get_results')->andReturnUsing(static function () use (&$calls, $wpdb, $now) {
+            $calls++;
+            if (1 === $calls) {
+                $wpdb->last_error = '';
+                return [['dt' => null, 'sort_dt' => $now, 'v1' => 88, 'v2' => 33]];
+            }
+            $wpdb->last_error = 'Lost connection to MySQL server';
+            return [];
+        });
+
+        $chart = new Chart();
+        $fetch = new \ReflectionMethod(Chart::class, 'fetchChartData');
+        $fetch->setAccessible(true);
+        $data = $fetch->invoke($chart, [
+            'start'       => $start,
+            'end'         => $now,
+            'granularity' => 'daily',
+            'chart_data'  => [
+                'data1' => 'COUNT( id )',
+                'data2' => 'COUNT( DISTINCT ip )',
+            ],
+        ]);
+
+        $this->assertSame(0, $writes, 'failed partial live query must never cache zeros');
+        $this->assertSame(0, (int) $data['totals'][0]->v1);
+        $this->assertSame(0, (int) $data['totals'][1]->v1);
+    }
 }

@@ -276,52 +276,76 @@ class Chart
         $prevArgs = $this->calculatePreviousArgs($args);
         $sqlInfo  = $this->buildSql($args, $prevArgs);
 
-        // Historical windows are immutable, so they keep the long TTL. Live ones expire
-        // with their bucket: a stale entry must never outlive the window it describes
-        // (prevStart also moves with the live quantized end, so both share the 60s TTL).
-        $expiration = $isLive ? self::CACHE_LIVE_BUCKET_SECONDS : DAY_IN_SECONDS;
+        // Historical windows are immutable, so each period keeps a reusable 24h query cache.
+        // Live windows move every 60s (including prevStart), so they share ONE combined cache
+        // entry (in the external object cache when available for zero wp_options writes, or a
+        // single 60s transient on shared hosts — never doubling wp_options writes per miss).
+        $results      = [];
+        $totals       = [];
+        $liveCacheKey = '';
+        $liveCacheHit = false;
 
-        $results = [];
-        $totals  = [];
-
-        // Each period runs its own 1-level GROUP BY <bucket> WITH ROLLUP instead of a
-        // combined 2-level GROUP BY period, <bucket> WITH ROLLUP. That avoids computing
-        // (and discarding) a 180-day (NULL, NULL) COUNT(DISTINCT) grand total that spills
-        // out of tmp_table_size, drops the per-row CASE/period sort, and keeps each half
-        // inside Wave 4A's lossless primary-key range pruning window.
-        $periodQueries = ['current' => $sqlInfo['current'] ?? null];
-        if (self::comparisonEnabled() && isset($sqlInfo['previous']) && $sqlInfo['previous'] instanceof Query) {
-            $periodQueries['previous'] = $sqlInfo['previous'];
+        if ($isLive) {
+            $db           = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+            $liveCacheKey = 'wp_slimstat_chart_' . substr(Query::cacheHash($db, (string) ($sqlInfo['cache_sig'] ?? '')), 0, 16);
+            if (!Query::isLiveCacheBypassed()) {
+                $cached = self::getLiveChartCache($liveCacheKey);
+                if (null !== $cached) {
+                    $results      = $cached['results'];
+                    $totals       = $cached['totals'];
+                    $liveCacheHit = true;
+                }
+            }
         }
 
-        foreach ($periodQueries as $periodName => $periodQuery) {
-            if (!$periodQuery instanceof Query) {
-                continue;
-            }
-            $periodQuery->allowCaching(true, $expiration);
-            $rows = $periodQuery->getAll();
-            if ($periodQuery->failed()) {
-                // Fail symmetrically like the legacy single query so a transient DB error on
-                // one half never renders real current numbers next to a fake zero previous period.
-                $results = [];
-                $totals  = [];
-                break;
+        if (!$liveCacheHit) {
+            // Each period runs its own 1-level GROUP BY <bucket> WITH ROLLUP instead of a
+            // combined 2-level GROUP BY period, <bucket> WITH ROLLUP. That avoids computing
+            // (and discarding) a 180-day (NULL, NULL) COUNT(DISTINCT) grand total that spills
+            // out of tmp_table_size, drops the per-row CASE/period sort, and keeps each half
+            // inside Wave 4A's lossless primary-key range pruning window.
+            $periodQueries = ['current' => $sqlInfo['current'] ?? null];
+            if (self::comparisonEnabled() && isset($sqlInfo['previous']) && $sqlInfo['previous'] instanceof Query) {
+                $periodQueries['previous'] = $sqlInfo['previous'];
             }
 
-            // A bucket expression over a valid dt is never NULL, so dt IS NULL identifies
-            // this period's ROLLUP total row on every supported MySQL version.
-            foreach ($rows as $row) {
-                $dt = self::rowField($row, 'dt');
-                if (is_array($row)) {
-                    $row['period'] = $periodName;
-                } elseif (is_object($row)) {
-                    $row->period = $periodName;
-                }
-                if (null === $dt) {
-                    $totals[] = $row;
+            $failed = false;
+            foreach ($periodQueries as $periodName => $periodQuery) {
+                if (!$periodQuery instanceof Query) {
                     continue;
                 }
-                $results[] = $row;
+                if (!$isLive) {
+                    $periodQuery->allowCaching(true, DAY_IN_SECONDS);
+                }
+                $rows = $periodQuery->getAll();
+                if ($periodQuery->failed()) {
+                    // Fail symmetrically like the legacy single query so a transient DB error on
+                    // one half never renders real current numbers next to a fake zero previous period.
+                    $results = [];
+                    $totals  = [];
+                    $failed  = true;
+                    break;
+                }
+
+                // A bucket expression over a valid dt is never NULL, so dt IS NULL identifies
+                // this period's ROLLUP total row on every supported MySQL version.
+                foreach ($rows as $row) {
+                    $dt = self::rowField($row, 'dt');
+                    if (is_array($row)) {
+                        $row['period'] = $periodName;
+                    } elseif (is_object($row)) {
+                        $row->period = $periodName;
+                    }
+                    if (null === $dt) {
+                        $totals[] = $row;
+                        continue;
+                    }
+                    $results[] = $row;
+                }
+            }
+
+            if ($isLive && !$failed && '' !== $liveCacheKey) {
+                self::setLiveChartCache($liveCacheKey, $results, $totals);
             }
         }
 
@@ -521,12 +545,86 @@ class Chart
 
         $currentQuery  = $buildPeriodQuery($start, $end);
         $previousQuery = self::comparisonEnabled() ? $buildPeriodQuery($prevStart, $prevEnd) : null;
+        $cacheSig      = implode('|', [
+            $GLOBALS['wpdb']->prefix . 'slim_stats',
+            $fields,
+            $filterWhere,
+            $dtExpr,
+            $start,
+            $end,
+            self::comparisonEnabled() ? $prevStart . '-' . $prevEnd : 'no-cmp',
+        ]);
 
         return [
-            'current'  => $currentQuery,
-            'previous' => $previousQuery,
-            'params'   => ['label' => $periods[$gran]['label'], 'gran' => $gran],
+            'current'   => $currentQuery,
+            'previous'  => $previousQuery,
+            'cache_sig' => $cacheSig,
+            'params'    => ['label' => $periods[$gran]['label'], 'gran' => $gran],
         ];
+    }
+
+    /**
+     * Read the single combined 60s live chart entry from external object cache (when active)
+     * or a single transient on shared hosts.
+     *
+     * @return array{results:array,totals:array}|null
+     */
+    private static function getLiveChartCache(string $cacheKey): ?array
+    {
+        try {
+            if (self::canUseExternalObjectCache()) {
+                $raw = wp_cache_get($cacheKey, Query::LIVE_CACHE_GROUP);
+                if (is_array($raw) && isset($raw['results'], $raw['totals']) && is_array($raw['results']) && is_array($raw['totals'])) {
+                    return $raw;
+                }
+                return null;
+            }
+
+            $raw = get_transient($cacheKey);
+            if (!is_string($raw)) {
+                return null;
+            }
+            $decoded = json_decode($raw, true);
+            if (JSON_ERROR_NONE === json_last_error() && is_array($decoded) && isset($decoded['results'], $decoded['totals']) && is_array($decoded['results']) && is_array($decoded['totals'])) {
+                return $decoded;
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return null;
+    }
+
+    /**
+     * Store the combined live chart result under a single key so split period queries never
+     * double wp_options transient writes (and write zero wp_options rows with Redis/Memcached).
+     */
+    private static function setLiveChartCache(string $cacheKey, array $results, array $totals): void
+    {
+        try {
+            if (self::canUseExternalObjectCache()) {
+                wp_cache_set($cacheKey, ['results' => $results, 'totals' => $totals], Query::LIVE_CACHE_GROUP, self::CACHE_LIVE_BUCKET_SECONDS);
+                return;
+            }
+
+            $payload = ['results' => $results, 'totals' => $totals];
+            $encoded = function_exists('wp_json_encode')
+                ? wp_json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                : json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if (is_string($encoded)) {
+                set_transient($cacheKey, $encoded, self::CACHE_LIVE_BUCKET_SECONDS);
+            }
+        } catch (\Throwable $e) {
+            // Cache writes are best-effort; never fail a chart render.
+        }
+    }
+
+    private static function canUseExternalObjectCache(): bool
+    {
+        return function_exists('wp_using_ext_object_cache')
+            && wp_using_ext_object_cache()
+            && function_exists('wp_cache_get')
+            && function_exists('wp_cache_set');
     }
 
     /**
