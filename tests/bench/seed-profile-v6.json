@@ -27,6 +27,7 @@
     "cookieless_rate": 0.25,
     "correlated_dimensions": true,
     "time_curve": true,
+    "chronological": true,
     "live_window_visits": 80,
     "acquisition": true,
     "utm_entry_rate": 0.16,

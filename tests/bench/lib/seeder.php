@@ -498,6 +498,82 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
         }
 
         /**
+         * Sample a visit start timestamp within a specific calendar day ($day_ago = 0 is today),
+         * following the 24-hour diurnal curve while keeping id and dt co-monotonic across days.
+         */
+        private function sampleVisitStartOnDay(int $now, int $day_ago, bool $force_live): int
+        {
+            if ($force_live) {
+                return $this->sampleVisitStart($now, 1, true);
+            }
+
+            $day_midnight = (int) (floor(($now - $day_ago * DAY_IN_SECONDS) / DAY_IN_SECONDS) * DAY_IN_SECONDS);
+            if ($day_ago === 0) {
+                $elapsed = max(60, $now - $day_midnight);
+                $max_h   = min(23, intdiv($elapsed, 3600));
+                $cap     = $this->hour_cumulative[$max_h] ?? $this->hour_total;
+                $target  = $this->rng->nextInt(1, max(1, $cap));
+                $hour    = 0;
+                foreach ($this->hour_cumulative as $idx => $cum) {
+                    if ($idx > $max_h) {
+                        break;
+                    }
+                    if ($target <= $cum) {
+                        $hour = $idx;
+                        break;
+                    }
+                }
+                $ts = $day_midnight + ($hour * 3600) + $this->rng->nextInt(0, 3599);
+                return max(1, min($now - 1, $ts));
+            }
+
+            $h_target = $this->rng->nextInt(1, $this->hour_total);
+            $hour     = 12;
+            foreach ($this->hour_cumulative as $idx => $cum) {
+                if ($h_target <= $cum) {
+                    $hour = $idx;
+                    break;
+                }
+            }
+            return max(1, $day_midnight + ($hour * 3600) + $this->rng->nextInt(0, 3599));
+        }
+
+        /**
+         * Compute per-day row targets from oldest ($days-1) to today (0) using the same
+         * weekday/weekend dip and mild recent-growth tilt as sampleVisitStart().
+         *
+         * @return list<array{0:int,1:int}> list of [day_ago, cumulative_target_rows]
+         */
+        private function buildDailySchedule(int $need, int $days, int $now): array
+        {
+            $days    = max(1, $days);
+            $weights = [];
+            $sum     = 0.0;
+            for ($day_ago = $days - 1; $day_ago >= 0; $day_ago--) {
+                $day_ts = $now - ($day_ago * DAY_IN_SECONDS);
+                $dow    = (int) gmdate('N', $day_ts);
+                $w      = ($dow >= 6 ? 0.72 : 1.0) * (1.0 - 0.18 * ($day_ago / $days));
+                if ($day_ago === 0) {
+                    // Scale today proportionally to elapsed fraction of UTC day (floor 0.15 so live day is well-populated).
+                    $day_midnight = (int) (floor($now / DAY_IN_SECONDS) * DAY_IN_SECONDS);
+                    $w *= max(0.15, min(1.0, ($now - $day_midnight) / DAY_IN_SECONDS));
+                }
+                $weights[] = [$day_ago, $w];
+                $sum      += $w;
+            }
+
+            $schedule = [];
+            $cum_w    = 0.0;
+            $last_idx = count($weights) - 1;
+            foreach ($weights as $idx => [$day_ago, $w]) {
+                $cum_w += $w;
+                $target = ($idx === $last_idx) ? $need : (int) round($need * ($cum_w / $sum));
+                $schedule[] = [$day_ago, $target];
+            }
+            return $schedule;
+        }
+
+        /**
          * Correlated client archetypes (browser, version, platform, UA, resolution,
          * browser_type, bot_channel, bot_source) for a pre-rolled $type (0=human, 1=bot, 2=preview).
          *
@@ -899,6 +975,10 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
             $cookieless_rate = (float) $this->realistic('cookieless_rate', 0.0);
             $live_remaining  = $realistic ? max(0, (int) $this->realistic('live_window_visits', 80)) : 0;
             $ec_journey_rate = $realistic && (float) $this->realistic('ecommerce_order_rate', 0.0) > 0.0 ? 0.06 : 0.0;
+            $chronological   = $realistic && (bool) $this->realistic('chronological', false);
+            $day_schedule    = $chronological ? $this->buildDailySchedule($need, $days, $now) : [];
+            $day_cursor      = 0;
+            $day_count       = count($day_schedule);
 
             /** @var list<array<string,mixed>> $visitor_pool */
             $visitor_pool = [];
@@ -915,17 +995,33 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
                     $visit_id++;
                     $length = $this->visitLength();
 
-                    $force_live = $live_remaining > 0;
-                    if ($force_live) {
-                        $live_remaining--;
-                        // Keep live visits concise so they reflect active browsing sessions.
-                        $length = min($length, 5);
+                    $so_far = $inserted + count($rows);
+                    if ($chronological) {
+                        while ($day_cursor < $day_count - 1 && $so_far >= $day_schedule[$day_cursor][1]) {
+                            $day_cursor++;
+                        }
+                        $cur_day_ago = $day_schedule[$day_cursor][0];
+                        // Emit active live-window visits at the tail of today (day 0) so
+                        // id and dt stay monotonic all the way into the live window.
+                        $force_live = $live_remaining > 0 && ($need - $so_far) <= ($live_remaining * 3);
+                        if ($force_live) {
+                            $live_remaining--;
+                            $length = min($length, 5);
+                        }
+                        $visit_start = $this->sampleVisitStartOnDay($now, $cur_day_ago, $force_live);
+                    } else {
+                        $force_live = $live_remaining > 0;
+                        if ($force_live) {
+                            $live_remaining--;
+                            // Keep live visits concise so they reflect active browsing sessions.
+                            $length = min($length, 5);
+                        }
+                        $visit_start = $this->sampleVisitStart($now, $days, $force_live);
                     }
-                    $visit_start = $this->sampleVisitStart($now, $days, $force_live);
-                    // Avoid clamping hundreds of hits from a long bot crawl onto the exact
-                    // second `$now` when a multi-hundred-pageview visit lands near day 0.
-                    if (!$force_live && $length > 10 && ($visit_start + $length * 20) > $now) {
-                        $visit_start = max(1, $visit_start - max(DAY_IN_SECONDS, $length * 30));
+                    // Avoid clamping hundreds of hits from a long visit onto the exact
+                    // second `$now` when a long session lands near the end of day 0.
+                    if (!$force_live && $length > 10 && ($visit_start + $length * 10) > $now) {
+                        $visit_start = max(1, $visit_start - max(3600, $length * 10));
                     }
 
                     // Roll browser_type first so returning-human reuse never skews the
@@ -981,9 +1077,14 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
                     [$w, $h] = array_pad(explode('x', (string) $v['screen'], 2), 2, '0');
                     $ec_visit = $ec_journey_rate > 0.0 && $v['type'] === 0 && $this->chance($ec_journey_rate);
 
+                    $dt = $visit_start;
                     for ($i = 0; $i < $length; $i++) {
-                        $dt = $visit_start + ($i * $this->rng->nextInt(20, 600));
-                        if ($dt > $now) {
+                        if ($i > 0) {
+                            $step = $v['type'] === 1
+                                ? $this->rng->nextInt(1, 4)
+                                : ($length > 30 ? $this->rng->nextInt(5, 30) : $this->rng->nextInt(15, 240));
+                            $dt = min($now, $dt + $step);
+                        } elseif ($dt > $now) {
                             $dt = $now;
                         }
                         // Clamp dt_out to <= $now so live analytics never see future timestamps.
@@ -1387,9 +1488,11 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
             $sampled   = 0;
             $cap_views = 35000;
 
+            // Walk newest IDs first so recent 30d/90d reports always have full heatmap
+            // coverage even when chronological seeds exceed $cap_views (e.g. 1.5M–5M rows).
             $this->db->query('SET autocommit = 0');
-            for ($lo = $min_id; $lo <= $max_id && $sampled < $cap_views; $lo += $step) {
-                $hi    = min($max_id, $lo + $step - 1);
+            for ($hi = $max_id; $hi >= $min_id && $sampled < $cap_views; $hi -= $step) {
+                $lo    = max($min_id, $hi - $step + 1);
                 $limit = min(5000, $cap_views - $sampled);
                 $views = $this->db->get_results(
                     "SELECT s.id, s.resource, s.dt, s.screen_width, s.screen_height
@@ -1536,9 +1639,11 @@ if (!class_exists('SlimStat_Bench_Seeder')) {
 
             static $coupons = ['WELCOME10', 'SAVE15', 'BF2026', 'PRO20', 'AGENCY25', 'RENEW10', 'VIP30', 'FLASH15', 'PARTNER10', 'SPRING20', 'FREESHIP', 'BUNDLE25'];
 
+            // Walk newest IDs first so recent 30d/90d Ecommerce reports always have full
+            // order density even when chronological seeds reach 1.5M–5M rows.
             $this->db->query('SET autocommit = 0');
-            for ($lo = $min_id; $lo <= $max_id && $orders < $cap_orders; $lo += 50000) {
-                $hi    = min($max_id, $lo + 49999);
+            for ($hi = $max_id; $hi >= $min_id && $orders < $cap_orders; $hi -= 50000) {
+                $lo    = max($min_id, $hi - 49999);
                 $limit = min(4000, $cap_orders - $orders);
                 $hits  = $this->db->get_results(
                     "SELECT s.id, s.dt, s.username{$acq_select}

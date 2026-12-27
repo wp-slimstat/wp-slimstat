@@ -17,6 +17,7 @@
 //   no-heatmaps          Skip slim_heatmap population
 //   no-ecommerce         Skip slim_ecommerce population
 //   no-wp-entities       Skip creating starter WP users / goals / funnels
+//   scattered            Disable chronological insertion (worst-case random dt vs id)
 //
 // No declare(strict_types=1): `wp eval-file` eval()s this file, where a
 // declare() is not the first statement of the script and fatals.
@@ -62,6 +63,8 @@ try {
             $options['ecommerce_order_rate'] = 0.0;
         } elseif ($norm === 'no-wp-entities') {
             $options['wp_entities'] = false;
+        } elseif ($norm === 'scattered') {
+            $options['chronological'] = false;
         } elseif ($a !== '') {
             $positional[] = $a;
         }
