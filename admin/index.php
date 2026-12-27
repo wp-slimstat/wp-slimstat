@@ -1529,13 +1529,27 @@ class wp_slimstat_admin
             return false;
         }
 
-        // #318: only claim the goals indexes are done once all three are CONFIRMED present. A
-        // large-table ALTER that times out leaves this unset, which is what makes
-        // MigrationService surface its one-click retry.
+        // #318: only claim the goals indexes are done once required indexes are CONFIRMED present.
+        // idx_goal_queries and idx_funnel_queries are now on-demand (built when Goals, Funnels,
+        // or Heatmaps are actually used), so ordinary sites only check idx_events_notes_dt here.
         if (empty(wp_slimstat::$settings['goals_indexes'])) {
-            $goal_indexes = ['idx_goal_queries', 'idx_funnel_queries', 'idx_events_notes_dt'];
+            $goal_indexes = ['idx_events_notes_dt'];
+            $confirmed    = $schema_report['present'];
 
-            if ([] === array_diff($goal_indexes, $schema_report['present'])) {
+            $need_goal   = \SlimStat\Migration\Migrations\CreateGoalQueriesIndex::isFeatureInUse();
+            $need_funnel = \SlimStat\Migration\Migrations\CreateFunnelQueriesIndex::isFeatureInUse();
+            if ($need_goal || $need_funnel) {
+                if ($need_goal) {
+                    $goal_indexes[] = 'idx_goal_queries';
+                }
+                if ($need_funnel) {
+                    $goal_indexes[] = 'idx_funnel_queries';
+                }
+                $on_demand_state = Schema::indexState($my_wpdb, 'slim_stats', $GLOBALS['wpdb']->prefix, [], true);
+                $confirmed       = array_merge($confirmed, $on_demand_state['present']);
+            }
+
+            if ([] === array_diff($goal_indexes, $confirmed)) {
                 wp_slimstat::$settings['goals_indexes'] = 'on';
             }
         }
@@ -3246,7 +3260,29 @@ class wp_slimstat_admin
 
         update_option('slimstat_goals', $goals, false);
         self::clear_goals_cache();
+        self::maybe_ensure_on_demand_index('slim_stats', 'idx_goal_queries');
         wp_send_json_success(['goals' => $goals]);
+    }
+
+    /**
+     * Ensure an on-demand feature index exists after a Goal or Funnel save. Small tables get
+     * an immediate online index build; larger tables defer cleanly to the Migration screen
+     * without stalling the AJAX request.
+     */
+    private static function maybe_ensure_on_demand_index(string $suffix, string $index): void
+    {
+        if (class_exists(\SlimStat\Migration\MigrationService::class)) {
+            $deferred = false;
+            if (!\SlimStat\Migration\MigrationService::migrationsDisabled()
+                && wp_slimstat::$wpdb instanceof \wpdb
+                && isset($GLOBALS['wpdb'])
+                && is_object($GLOBALS['wpdb'])
+                && !empty($GLOBALS['wpdb']->prefix)
+            ) {
+                $deferred = !Schema::ensureOnDemandIndex(wp_slimstat::$wpdb, $suffix, $index, (string) $GLOBALS['wpdb']->prefix);
+            }
+            \SlimStat\Migration\MigrationService::forgetProbe($deferred);
+        }
     }
 
     /**
@@ -3276,6 +3312,9 @@ class wp_slimstat_admin
 
         update_option('slimstat_goals', $filtered, false);
         self::clear_goals_cache();
+        if (class_exists(\SlimStat\Migration\MigrationService::class)) {
+            \SlimStat\Migration\MigrationService::forgetProbe();
+        }
         wp_send_json_success(['goals' => $filtered]);
     }
 
@@ -3355,6 +3394,8 @@ class wp_slimstat_admin
 
         update_option('slimstat_funnels', $funnels, false);
         self::clear_goals_cache();
+        self::maybe_ensure_on_demand_index('slim_stats', 'idx_goal_queries');
+        self::maybe_ensure_on_demand_index('slim_stats', 'idx_funnel_queries');
         wp_send_json_success(['funnels' => $funnels]);
     }
 
@@ -3385,6 +3426,9 @@ class wp_slimstat_admin
 
         update_option('slimstat_funnels', $filtered, false);
         self::clear_goals_cache();
+        if (class_exists(\SlimStat\Migration\MigrationService::class)) {
+            \SlimStat\Migration\MigrationService::forgetProbe();
+        }
         wp_send_json_success(['funnels' => $filtered]);
     }
 
@@ -5223,6 +5267,7 @@ class wp_slimstat_admin
             'add_visit_identity'   => __('Migration: visit identity column', 'wp-slimstat'),
             'legacy_column_width_repair' => __('Migration: legacy column widths', 'wp-slimstat'),
             'add_user_agent_dimension' => __('Migration: browser dimension column', 'wp-slimstat'),
+            'optimize-stats-indexes'   => __('Migration: redundant index cleanup', 'wp-slimstat'),
             'event insert stored no row' => __('Event could not be recorded', 'wp-slimstat'),
             'anonymous visit reuse'      => __('Cookieless visit grouping', 'wp-slimstat'),
             'purge (lock limits)'         => __('Retention: database lock limits', 'wp-slimstat'),

@@ -16,6 +16,7 @@ use SlimStat\Migration\Migrations\CreateDtScreenIndex;
 use SlimStat\Migration\Migrations\CreateEventsNotesDtIndex;
 use SlimStat\Migration\Migrations\CreateFunnelQueriesIndex;
 use SlimStat\Migration\Migrations\CreateGoalQueriesIndex;
+use SlimStat\Migration\Migrations\OptimizeStatsIndexes;
 use SlimStat\Migration\Migrations\RecoverCorruptedHeatmapPositions;
 
 /**
@@ -30,6 +31,37 @@ class MigrationService
     public static function manager(): ?MigrationManager
     {
         return self::$manager;
+    }
+
+    /** Invalidate cached migration/offer probe state after feature toggles or on-demand DDL. */
+    public static function forgetProbe(bool $rearmNotice = false): void
+    {
+        if (null !== self::$manager) {
+            if ($rearmNotice) {
+                self::$manager->resetDismissal();
+            } else {
+                self::$manager->forgetProbe();
+            }
+            return;
+        }
+
+        if ($rearmNotice && function_exists('get_current_user_id') && function_exists('get_current_blog_id') && function_exists('get_user_meta') && function_exists('update_user_meta') && function_exists('delete_user_meta')) {
+            $user_id = (int) get_current_user_id();
+            if ($user_id > 0) {
+                $key = 'slimstat_notice_dismissals_' . get_current_blog_id();
+                delete_user_meta($user_id, $key . '_migration');
+                $records = get_user_meta($user_id, $key, true);
+                if (is_array($records) && isset($records['migration'])) {
+                    unset($records['migration']);
+                    update_user_meta($user_id, $key, $records);
+                }
+            }
+        }
+
+        if (function_exists('delete_transient')) {
+            delete_transient(MigrationManager::TRANSIENT_PROBE);
+            delete_transient(MigrationManager::TRANSIENT_OFFERED);
+        }
     }
 
     /**
@@ -138,6 +170,7 @@ class MigrationService
             $manager->register(new RecoverCorruptedHeatmapPositions($analytics, $core));
             $manager->register(new ConvertTablesToUtf8mb4($analytics, $core));
             $manager->register(new RepairLegacyColumnWidths($analytics, $core));
+            $manager->register(new OptimizeStatsIndexes($analytics, $core));
 
             $admin = new MigrationAdmin($manager);
             $admin->hooks();

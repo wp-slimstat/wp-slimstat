@@ -144,6 +144,10 @@ final class Store
 			$state = get_option(self::STATE, []);
 			update_option(self::STATE, ['schema' => self::SCHEMA, 'since' => (int) ($state['since'] ?? \wp_slimstat::now()), 'error' => ''], false);
 			self::invalidate();
+			// Heatmap page summaries use idx_goal_queries on slim_stats. Build inline on small
+			// tables; on large tables defer cleanly to CreateGoalQueriesIndex on the Migration screen.
+			$goalIndexReady = Schema::ensureOnDemandIndex($db, 'slim_stats', 'idx_goal_queries', $prefix);
+			MigrationService::forgetProbe(!$goalIndexReady);
 		} catch (\Throwable $error) {
 			self::failure($error->getMessage());
 			throw $error;

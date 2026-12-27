@@ -77,6 +77,7 @@ class IntegrationFailureTest extends WpSlimstatTestCase
     {
         $db = \Mockery::mock(\wpdb::class);
         $db->last_error = '';
+        $db->shouldReceive('suppress_errors')->andReturn(false);
         $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->andReturn('600');
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 5')->once()->andReturn(0);
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 600')->once()->andReturn(0);
@@ -90,6 +91,7 @@ class IntegrationFailureTest extends WpSlimstatTestCase
     {
         $db = \Mockery::mock(\wpdb::class);
         $db->last_error = '';
+        $db->shouldReceive('suppress_errors')->andReturn(false);
         $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->andReturn('600');
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 5')->once()->andReturn(0);
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 600')->once()->andReturn(0);
@@ -102,6 +104,7 @@ class IntegrationFailureTest extends WpSlimstatTestCase
     {
         $db = \Mockery::mock(\wpdb::class);
         $db->last_error = '';
+        $db->shouldReceive('suppress_errors')->andReturn(false);
         $db->shouldReceive('get_var')->with('SELECT @@SESSION.lock_wait_timeout')->andReturn('600');
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 5')->once()->andReturn(0);
         $db->shouldReceive('query')->with('SET SESSION lock_wait_timeout = 600')->once()->andReturn(0);

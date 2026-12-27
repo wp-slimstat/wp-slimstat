@@ -4,7 +4,9 @@ namespace SlimStat\Schema {
         public static $states = [];
         public static function optionalGroup($group) { return [['slim_stats', 'a'], ['slim_stats', 'b']]; }
         public static function resolve($index, $prefix) { return $prefix . $index; }
-        public static function createIndexSql($table, $index, $prefix) { return 'CREATE INDEX ' . $prefix . $index; }
+        public static function addIndexSql($table, $index, $prefix) { return 'ALTER TABLE ' . $prefix . $table . ' ADD INDEX ' . $prefix . $index . ' (col)'; }
+        public static function dropIndexSql($table, $index, $prefix) { return 'ALTER TABLE `' . $prefix . $table . '` DROP INDEX `' . $prefix . $index . '`'; }
+        public static function alterOnline($db, $sql, $allowCopy = true) { return $db->query($sql); }
         public static function indexState($db, $table, $prefix) { return array_shift(self::$states); }
     }
 }

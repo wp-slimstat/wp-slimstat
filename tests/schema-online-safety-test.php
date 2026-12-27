@@ -9,6 +9,7 @@ class wpdb {
     public $failRestore = false;
     public $throwAlter = false;
     public $outcomes = [[0, '']];
+    public function suppress_errors($suppress = true) { return false; }
     public function get_var($sql) { $this->queries[] = $sql; return $this->timeout; }
     public function query($sql) {
         $this->queries[] = $sql; $this->last_error = '';
