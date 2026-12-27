@@ -14,9 +14,11 @@ const filterArg = process.argv.slice(2).find((a) => a.startsWith('--filter='));
 const filter = filterArg ? filterArg.slice('--filter='.length) : '';
 
 function discover() {
+  // heatmap-capture.cjs launches Playwright Chromium and runs in browser lanes (`npm run test:heatmap-capture`).
+  const browserOnly = new Set(['heatmap-capture.cjs']);
   const files = [];
   for (const name of readdirSync(join(root, 'tests')).sort()) {
-    if (name.endsWith('.cjs')) files.push(join('tests', name));
+    if (name.endsWith('.cjs') && !browserOnly.has(name)) files.push(join('tests', name));
   }
   if (existsSync(join(root, 'tests/hosting/load-test.mjs'))) {
     files.push('tests/hosting/load-test.mjs');

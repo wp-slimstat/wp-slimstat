@@ -205,7 +205,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE" "$WP_PATH/wp-content/plugins/wp-slimstat"
           wp plugin activate wp-slimstat --path="$WP_PATH"
           wp eval 'require_once WP_PLUGIN_DIR . "/wp-slimstat/admin/index.php"; wp_slimstat_admin::init_tables($GLOBALS["wpdb"]);' --path="$WP_PATH"
-          php "$WP_PATH/wp-content/plugins/wp-slimstat/tests/reports-output-escaping-test.php"
+          TESTS_WP_LOAD_PATH="$WP_PATH/wp-load.php" php "$WP_PATH/wp-content/plugins/wp-slimstat/tests/reports-output-escaping-test.php"
           for script in \
             tests/acquisition-reports-db-test.php \
             tests/report-summary-counts-db-test.php \
@@ -620,6 +620,7 @@ jobs:
           WP_ADMIN_PASS: password
         run: |
           if [ "${WP_VERSION}" = "6.4" ]; then
+            npm run test:heatmap-capture
             npm run test:e2e -- --grep-invert "@woocommerce"
           elif [ "${WP_VERSION}" = "${WOO_E2E_LANE}" ]; then
             npm run test:e2e -- --grep "@compat|@woocommerce"

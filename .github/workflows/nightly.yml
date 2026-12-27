@@ -135,7 +135,9 @@ jobs:
           echo "MYSQL_USER=root" >> $GITHUB_ENV
           echo "MYSQL_PASSWORD=password" >> $GITHUB_ENV
           echo "MYSQL_DATABASE=${DB_NAME:-wordpress}" >> $GITHUB_ENV
-      - run: npm run test:e2e -- --grep "@compat"
+      - run: |
+          npm run test:heatmap-capture
+          npm run test:e2e -- --grep "@compat"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
