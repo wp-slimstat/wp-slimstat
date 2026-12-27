@@ -1877,6 +1877,15 @@ class wp_slimstat_reports
 
     public static function show_chart($args)
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($args['is_widget'])) {
+            // Enqueue Chart.js + slimstat_chart_vars on the HTML shell without running
+            // the heavy chart aggregation synchronously; admin.js loads charts in the
+            // slimstat_load_reports AJAX batch and calls reinitializeSlimStatCharts().
+            \SlimStat\Modules\Chart::enqueueAssets([
+                'end' => wp_slimstat_db::$filters_normalized['utime']['end'] ?? null,
+            ]);
+            return;
+        }
         $chart = new \SlimStat\Modules\Chart();
         $chart->showChart($args);
         if (defined('DOING_AJAX') && DOING_AJAX) {
@@ -1887,6 +1896,9 @@ class wp_slimstat_reports
 
     public static function show_events($_args = [])
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($_args['is_widget'])) {
+            return;
+        }
         $all_results = call_user_func($_args['raw'], $_args);
 
         $start_from = (!empty($_args['type']) && $_args['type'] === 'recent')
@@ -2557,6 +2569,9 @@ class wp_slimstat_reports
 
     public static function show_group_by($_args = [])
     {
+        if ('on' == wp_slimstat::$settings['async_load'] && !wp_doing_ajax() && empty($_args['is_widget'])) {
+            return;
+        }
         $all_results = call_user_func($_args['raw'], $_args);
 
         $results = [];

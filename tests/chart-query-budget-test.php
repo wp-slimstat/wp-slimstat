@@ -135,6 +135,12 @@ if (!preg_match('/const\s+CACHE_LIVE_BUCKET_SECONDS\s*=\s*\d+/', $source)) {
         . 'be a named constant, not a literal buried in a call';
 }
 
+if (!preg_match('/FLOOR\s*\(\s*dt\s*\/\s*3600\s*\)/', $sqlFor)
+    || !preg_match('/FLOOR\s*\(\s*dt\s*\/\s*86400\s*\)/', $sqlFor)
+    || !preg_match('/FLOOR\s*\(\s*\(\s*dt\s*\+\s*%d\s*\)\s*\/\s*604800\s*\)/', $sqlFor)) {
+    $failures[] = 'sqlFor() lost integer FLOOR() bucketing for UTC HOUR/DAY/WEEK charts';
+}
+
 // ── Report ─────────────────────────────────────────────────────────────────
 // Native SQL coverage is in pageview-chart-mysql.php; pin both shipped entry points here.
 $registry = file_get_contents($plugin_root . '/admin/view/wp-slimstat-reports.php');

@@ -420,18 +420,37 @@ class Chart
 
         $startOfWeek = (int) get_option('start_of_week', 1); // default Monday
 
+        // On UTC database servers (offset = 0), HOUR/DAY/WEEK bucket timestamps are exact
+        // integer multiples of 3600 / 86400 / 604800 seconds — avoiding four nested datetime
+        // conversions (FROM_UNIXTIME/CONVERT_TZ/DATE_FORMAT/UNIX_TIMESTAMP) per scanned row.
+        // Epoch 0 (1970-01-01) was Thursday (dow=4), so shifting by ((4 - startOfWeek + 7) % 7)
+        // days aligns every 7-day bucket cleanly to the configured start_of_week.
+        // Non-UTC servers keep the CONVERT_TZ path to honor server-local DST rules.
+        $isUtcServer = (0 === $totalOffsetSeconds);
+
         switch ($gran) {
             case 'HOUR':
-                $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d %%H:00:00'))", $tzOffset);
+                $dtExpr = $isUtcServer
+                    ? 'FLOOR(dt / 3600) * 3600'
+                    : sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d %%H:00:00'))", $tzOffset);
                 break;
             case 'DAY':
-                $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d'))", $tzOffset);
+                $dtExpr = $isUtcServer
+                    ? 'FLOOR(dt / 86400) * 86400'
+                    : sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d'))", $tzOffset);
                 break;
             case 'MONTH':
                 $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-01'))", $tzOffset);
                 break;
             case 'WEEK':
-                $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s')) - 1 - %d + 7) %% 7) DAY), '%%Y-%%m-%%d'))", $tzOffset, $tzOffset, $startOfWeek);
+                if ($isUtcServer) {
+                    $weekShift = ((4 - ($startOfWeek % 7) + 7) % 7) * 86400;
+                    $dtExpr    = 0 === $weekShift
+                        ? 'FLOOR(dt / 604800) * 604800'
+                        : sprintf('FLOOR((dt + %d) / 604800) * 604800 - %d', $weekShift, $weekShift);
+                } else {
+                    $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s')) - 1 - %d + 7) %% 7) DAY), '%%Y-%%m-%%d'))", $tzOffset, $tzOffset, $startOfWeek);
+                }
                 break;
             case 'YEAR':
                 $dtExpr = sprintf("UNIX_TIMESTAMP(STR_TO_DATE(CONCAT(YEAR(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s')), '-01-01'), '%%Y-%%m-%%d'))", $tzOffset);
@@ -463,7 +482,13 @@ class Chart
         $rowsQuery = Query::select($fields)
             ->from($GLOBALS['wpdb']->prefix . 'slim_stats');
         if (self::comparisonEnabled()) {
-            $rowsQuery->whereRaw('((dt BETWEEN %d AND %d) OR (dt BETWEEN %d AND %d))', [$prevStart, $prevEnd, $start, $end]);
+            // calculatePreviousArgs() produces contiguous adjacent intervals ($prevEnd + 1 === $start),
+            // so a single BETWEEN gives MySQL one contiguous range scan instead of an OR split.
+            if ($prevEnd + 1 === $start) {
+                $rowsQuery->whereRaw('(dt BETWEEN %d AND %d)', [$prevStart, $end]);
+            } else {
+                $rowsQuery->whereRaw('((dt BETWEEN %d AND %d) OR (dt BETWEEN %d AND %d))', [$prevStart, $prevEnd, $start, $end]);
+            }
         } else {
             $rowsQuery->whereRaw('(dt BETWEEN %d AND %d)', [$start, $end]);
         }

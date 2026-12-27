@@ -385,7 +385,10 @@ class wp_slimstat_admin
         // Load the library of functions to generate the reports
         if ($is_slimstat_page || (!empty($_POST['action']) && in_array($_POST['action'], ['slimstat_load_report', 'slimstat_load_reports'], true))) {
             include_once(plugin_dir_path(__FILE__) . 'view/wp-slimstat-reports.php');
-            wp_slimstat_reports::init();
+            // On an async HTML shell, widgets arrive via slimstat_load_reports AJAX and compute
+            // $pageviews there; skip the unused COUNT(id) scan on the initial shell request.
+            $load_initial_counts = !($is_slimstat_page && !wp_doing_ajax() && 'on' == (wp_slimstat::$settings['async_load'] ?? 'no'));
+            wp_slimstat_reports::init(true, $load_initial_counts);
             add_action('wp_ajax_slimstat_load_reports', ['wp_slimstat_reports', 'load_reports']);
 
             if (!empty($_POST['report_id']) && is_string($_POST['report_id'])) {
@@ -1617,9 +1620,10 @@ class wp_slimstat_admin
         // Initialize the new Reports system FIRST before legacy system loads
         \SlimStat\Reports\Bootstrap::get_instance()->init();
 
-        // The Reports library is only loaded on the plugin's screens
+        // The Reports library is only loaded on the plugin's screens.
+        // WP Dashboard widgets always load asynchronously via AJAX, so skip the unused COUNT(id).
         include_once(plugin_dir_path(__FILE__) . 'view/wp-slimstat-reports.php');
-        wp_slimstat_reports::init();
+        wp_slimstat_reports::init(true, false);
 
         if (!empty(wp_slimstat_reports::$user_reports['dashboard']) && is_array(wp_slimstat_reports::$user_reports['dashboard'])) {
             foreach (wp_slimstat_reports::$user_reports['dashboard'] as $a_report_id) {
