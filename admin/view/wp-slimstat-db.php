@@ -1789,13 +1789,49 @@ class wp_slimstat_db
         return $query->getAll();
     }
 
+    /**
+     * Lossless slim_stats primary-key bound for direct SQL paths (events, goals, funnels)
+     * that bypass the Query builder. Returns empty string on small/scattered/network queries.
+     */
+    private static function stats_id_range_sql(string $alias = 't1', string $extra_alias = ''): string
+    {
+        if (!class_exists(Query::class) || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())) {
+            return '';
+        }
+
+        $start = intval(self::$filters_normalized['utime']['start'] ?? 0);
+        $end   = intval(self::$filters_normalized['utime']['end'] ?? 0);
+        $today = intdiv((int) wp_slimstat::now(), 86400) * 86400;
+        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $range = Query::resolveStatsIdRange(wp_slimstat::$wpdb, $table, $start, $end, $today);
+        if (null === $range) {
+            return '';
+        }
+
+        $parts = [];
+        foreach ('' !== $extra_alias ? [$alias, $extra_alias] : [$alias] as $colAlias) {
+            $prefix  = '' !== $colAlias ? $colAlias . '.' : '';
+            $parts[] = null === $range['max_id']
+                ? sprintf('%sid >= %d', $prefix, $range['min_id'])
+                : sprintf('%sid BETWEEN %d AND %d', $prefix, $range['min_id'], $range['max_id']);
+        }
+
+        return implode(' AND ', $parts);
+    }
+
     public static function get_recent_events()
     {
+        $where   = wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1');
+        $idBound = self::stats_id_range_sql('t1', 'te');
+        if ('' !== $idBound) {
+            $where = sprintf('(%s) AND %s', $where, $idBound);
+        }
+
         return self::get_results(
             "
 			SELECT te.*, t1.ip, t1.resource
 			FROM {$GLOBALS[ 'wpdb' ]->prefix}slim_events te INNER JOIN {$GLOBALS[ 'wpdb' ]->prefix}slim_stats t1 ON te.id = t1.id
-			WHERE " . wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1') . '
+			WHERE " . $where . '
 			ORDER BY te.dt DESC',
             'te.*, t1.resource',
             'dt DESC'
@@ -2720,6 +2756,10 @@ class wp_slimstat_db
             // entirely — the shape get_funnel_results() already uses.
             $filters_where  = self::get_combined_where('', '*', true, 't1');
             $where_combined = self::and_extra_where($goal_where . ' AND ' . $filters_where, $extra_where);
+            $id_bound       = self::stats_id_range_sql('t1', $is_event ? 'te' : '');
+            if ('' !== $id_bound) {
+                $where_combined = sprintf('(%s) AND %s', $where_combined, $id_bound);
+            }
 
             if ($is_event) {
                 $from = sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats);
@@ -2797,9 +2837,14 @@ class wp_slimstat_db
         // Same NULL-safe visitor identity as the goal numerator (count_unique_visitors)
         // so the conversion-rate denominator and numerator stay consistent. (#3)
         // The WHERE is built only past the cache check — it drives the query, not the key.
+        $uv_where = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
+        $id_bound = self::stats_id_range_sql('t1');
+        if ('' !== $id_bound) {
+            $uv_where = sprintf('(%s) AND %s', $uv_where, $id_bound);
+        }
         $total = self::count_unique_visitors(
             sprintf('%s t1', $GLOBALS['wpdb']->prefix . 'slim_stats'),
-            self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where)
+            $uv_where
         );
 
         if ($cacheable) {
@@ -3024,6 +3069,10 @@ class wp_slimstat_db
         // The caller's scope rides inside $date_where because both step-query shapes
         // below embed it — one append covers every step of the chain.
         $date_where = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
+        $id_bound   = self::stats_id_range_sql('t1');
+        if ('' !== $id_bound) {
+            $date_where = sprintf('(%s) AND %s', $date_where, $id_bound);
+        }
 
         $table_stats  = $GLOBALS['wpdb']->prefix . 'slim_stats';
         $table_events = $GLOBALS['wpdb']->prefix . 'slim_events';

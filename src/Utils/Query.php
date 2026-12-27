@@ -50,6 +50,21 @@ class Query
 
     public const LIVE_CACHE_GROUP = 'slimstat_live';
 
+    /** Minimum slim_stats primary-key span before lossless id-range pruning activates. */
+    public const ID_PRUNE_MIN_TABLE_SPAN = 50000;
+
+    /** Skip id-range pruning when the requested window spans more than 45% of the table. */
+    public const ID_PRUNE_MAX_FRACTION = 0.45;
+
+    /** @var array<string, array{min_id:int, max_id:int, min_dt:int, max_dt:int, scattered:bool}|false> */
+    private static $statsTableMetaCache = [];
+
+    /** @var array<string, array{min_id:int, max_id:int|null}|false> */
+    private static $statsIdRangeCache = [];
+
+    /** Un-pruned SQL used for cache keys when execution SQL adds a lossless id bound. */
+    private $cacheSqlOverride = '';
+
     private $allowCaching = false;
 
     private $allowHistoricalCaching = false;
@@ -955,6 +970,9 @@ class Query
      */
     protected function setCachedResultForQuery($query, $args, $result, $expiration = 300)
     {
+        if ('' !== $this->cacheSqlOverride) {
+            $query = $this->cacheSqlOverride;
+        }
         if ($this->extractDateRangesFromWhere()) {
             $now = self::$processingTimestamp ?? \wp_slimstat::now();
             $graceRemaining = $this->getTodayDate() + 1800 - $now;
@@ -1075,6 +1093,238 @@ class Query
             return;
         }
         wp_cache_set($this->liveCacheKey($sql, $ttl), ['v' => $value], self::LIVE_CACHE_GROUP, $ttl);
+    }
+
+    /** Clear per-request slim_stats id-range pruning memos (for tests and table resets). */
+    public static function resetIdRangeCache(): void
+    {
+        self::$statsTableMetaCache = [];
+        self::$statsIdRangeCache   = [];
+    }
+
+    /**
+     * Only run O(1) metadata and index-only id-range probes against a connected wpdb
+     * (or delegating EXPLAIN wrapper), never against bare unit-test mock doubles.
+     *
+     * @param mixed $db
+     */
+    private static function canProbeStatsTable($db): bool
+    {
+        if (!is_object($db) || !method_exists($db, 'get_row')) {
+            return false;
+        }
+        if ($db instanceof \wpdb) {
+            return (bool) $db->ready;
+        }
+
+        return isset($db->ready) && true === $db->ready;
+    }
+
+    /**
+     * Read wpdb->last_error cleanly without PHPStan narrowing across sequential queries.
+     *
+     * @phpstan-impure
+     */
+    private static function dbHasError(object $db): bool
+    {
+        return '' !== (string) ($db->last_error ?? '');
+    }
+
+    /**
+     * Resolve lossless primary-key bounds covering every row in `$table` with
+     * `dt BETWEEN $start AND $end`, memoized per request.
+     *
+     * Returns null when the table is small (<50k rows), non-chronological (scattered),
+     * NetworkMerge is active, or the window covers >45% of the table. For live ranges
+     * (`$end >= $todayStart`), `max_id` is null so callers emit open-ended `id >= min_id`
+     * and never miss concurrent inserts.
+     *
+     * @param mixed $db
+     * @return array{min_id:int, max_id:int|null}|null
+     */
+    public static function resolveStatsIdRange($db, string $table, int $start, int $end, int $todayStart): ?array
+    {
+        if (
+            $start <= 0
+            || $end < $start
+            || !self::canProbeStatsTable($db)
+            || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())
+            || !preg_match('/\A[a-zA-Z0-9_]+\z/', $table)
+        ) {
+            return null;
+        }
+
+        $tableKey = (string) ($db->dbhost ?? '') . '|' . (string) ($db->dbname ?? '') . '|' . $table;
+        if (!array_key_exists($tableKey, self::$statsTableMetaCache)) {
+            $idRow = $db->get_row(sprintf('SELECT MIN(id) AS min_id, MAX(id) AS max_id FROM `%s`', $table));
+            if (self::dbHasError($db) || !is_object($idRow) || null === ($idRow->min_id ?? null) || null === ($idRow->max_id ?? null)) {
+                self::$statsTableMetaCache[$tableKey] = false;
+                return null;
+            }
+            $minId     = (int) $idRow->min_id;
+            $maxId     = (int) $idRow->max_id;
+            $tableSpan = $maxId - $minId + 1;
+            if ($tableSpan < self::ID_PRUNE_MIN_TABLE_SPAN) {
+                self::$statsTableMetaCache[$tableKey] = false;
+                return null;
+            }
+
+            $dtRow = $db->get_row(sprintf('SELECT MIN(dt) AS min_dt, MAX(dt) AS max_dt FROM `%s`', $table));
+            if (self::dbHasError($db) || !is_object($dtRow) || null === ($dtRow->min_dt ?? null) || null === ($dtRow->max_dt ?? null)) {
+                self::$statsTableMetaCache[$tableKey] = false;
+                return null;
+            }
+            $minDt = (int) $dtRow->min_dt;
+            $maxDt = (int) $dtRow->max_dt;
+            if ($maxDt <= $minDt) {
+                self::$statsTableMetaCache[$tableKey] = false;
+                return null;
+            }
+
+            self::$statsTableMetaCache[$tableKey] = [
+                'min_id'    => $minId,
+                'max_id'    => $maxId,
+                'min_dt'    => $minDt,
+                'max_dt'    => $maxDt,
+                'scattered' => false,
+            ];
+        }
+
+        $meta = self::$statsTableMetaCache[$tableKey];
+        if (false === $meta || $meta['scattered']) {
+            return null;
+        }
+
+        $clampedStart = max($start, $meta['min_dt']);
+        $clampedEnd   = min($end, $meta['max_dt']);
+        if ($clampedEnd < $clampedStart) {
+            return null;
+        }
+
+        $timeSpan     = max(1, $meta['max_dt'] - $meta['min_dt'] + 1);
+        $timeFraction = ($clampedEnd - $clampedStart + 1) / $timeSpan;
+        if ($timeFraction > self::ID_PRUNE_MAX_FRACTION) {
+            return null;
+        }
+
+        $isLive   = ($end >= $todayStart);
+        $rangeKey = $tableKey . '|' . $start . '|' . ($isLive ? 'live' : (string) $end);
+
+        if (!array_key_exists($rangeKey, self::$statsIdRangeCache)) {
+            $probeSql = $isLive
+                ? sprintf('SELECT MIN(id) AS min_id FROM `%s` WHERE dt >= %d', $table, $start)
+                : sprintf('SELECT MIN(id) AS min_id, MAX(id) AS max_id FROM `%s` WHERE dt BETWEEN %d AND %d', $table, $start, $end);
+
+            $row = $db->get_row($probeSql);
+            if (self::dbHasError($db) || !is_object($row) || null === ($row->min_id ?? null)) {
+                self::$statsIdRangeCache[$rangeKey] = false;
+                return null;
+            }
+
+            $rangeMin = (int) $row->min_id;
+            $rangeMax = $isLive ? null : (isset($row->max_id) ? (int) $row->max_id : null);
+            if (!$isLive && (null === $rangeMax || $rangeMax < $rangeMin)) {
+                self::$statsIdRangeCache[$rangeKey] = false;
+                return null;
+            }
+
+            $tableSpan  = max(1, $meta['max_id'] - $meta['min_id'] + 1);
+            $idSpan     = ($isLive ? max($meta['max_id'], $rangeMin) : (int) $rangeMax) - $rangeMin + 1;
+            $idFraction = $idSpan / $tableSpan;
+
+            if ($idFraction > self::ID_PRUNE_MAX_FRACTION) {
+                if ($timeFraction <= 0.25 && $idFraction >= 0.80) {
+                    self::$statsTableMetaCache[$tableKey]['scattered'] = true;
+                }
+                self::$statsIdRangeCache[$rangeKey] = false;
+                return null;
+            }
+
+            self::$statsIdRangeCache[$rangeKey] = [
+                'min_id' => $rangeMin,
+                'max_id' => $rangeMax,
+            ];
+        }
+
+        $resolved = self::$statsIdRangeCache[$rangeKey];
+        return false === $resolved ? null : $resolved;
+    }
+
+    /**
+     * Rewrite a single-table slim_stats `WHERE ... dt BETWEEN ...` predicate into its
+     * logically equivalent `(dt BETWEEN ... AND id ...)` form so InnoDB uses a bounded
+     * PRIMARY KEY range scan instead of a full-table scan or random secondary-index reads.
+     */
+    protected function pruneStatsIdRange(string $sql): string
+    {
+        if (
+            'select' !== $this->operation
+            || (class_exists(NetworkMerge::class) && NetworkMerge::isMerging())
+            || false !== stripos($sql, ' UNION ')
+        ) {
+            return $sql;
+        }
+
+        $prefix = (string) ($GLOBALS['wpdb']->prefix ?? '');
+        if ('' === $prefix) {
+            return $sql;
+        }
+        $statsTable = $prefix . 'slim_stats';
+        if (false === stripos($sql, $statsTable)) {
+            return $sql;
+        }
+
+        // Only prune queries whose physical FROM/JOIN tables are exclusively slim_stats.
+        // Strip SQL string/date functions that use the FROM keyword (e.g. TRIM(TRAILING "/" FROM resource)).
+        $sqlForTableScan = (string) preg_replace('/\b(?:TRIM|SUBSTRING|EXTRACT)\s*\([^()]*\bFROM\b[^()]*\)/i', '', $sql);
+        if (!preg_match_all('/\b(?:FROM|JOIN)\s+(?!\()`?([a-zA-Z0-9_]+)`?/i', $sqlForTableScan, $tableMatches)) {
+            return $sql;
+        }
+        foreach ($tableMatches[1] as $referencedTable) {
+            if (0 !== strcasecmp($referencedTable, $statsTable)) {
+                return $sql;
+            }
+        }
+
+        // Locate an unaliased `FROM slim_stats WHERE ` scope so `id` is unambiguous and
+        // `SELECT ... CASE WHEN dt BETWEEN ...` expressions are never touched.
+        $quoted = preg_quote($statsTable, '/');
+        if (!preg_match('/\bFROM\s+`?' . $quoted . '`?\s+WHERE\s+/i', $sql, $fromWhere, PREG_OFFSET_CAPTURE)) {
+            return $sql;
+        }
+
+        $whereStart = (int) $fromWhere[0][1] + strlen($fromWhere[0][0]);
+        $tail       = substr($sql, $whereStart);
+        $segmentLen = strlen($tail);
+        if (preg_match('/\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|CROSS\s+JOIN|JOIN)\b/i', $tail, $endMatch, PREG_OFFSET_CAPTURE)) {
+            $segmentLen = (int) $endMatch[0][1];
+        }
+        $whereSegment = substr($tail, 0, $segmentLen);
+
+        // Skip if an explicit id predicate is already present in this WHERE clause.
+        if (preg_match('/\bid\s*(?:BETWEEN|>=|<=|>|<|=|IN\b)/i', $whereSegment)) {
+            return $sql;
+        }
+
+        if (!preg_match('/\bdt\s+BETWEEN\s+(\'?)(\d+)\1\s+AND\s+(\'?)(\d+)\3/i', $whereSegment, $dtMatch, PREG_OFFSET_CAPTURE)) {
+            return $sql;
+        }
+
+        $start = (int) $dtMatch[2][0];
+        $end   = (int) $dtMatch[4][0];
+        $range = self::resolveStatsIdRange($this->db, $statsTable, $start, $end, $this->getTodayDate());
+        if (null === $range) {
+            return $sql;
+        }
+
+        $matchedPredicate = $dtMatch[0][0];
+        $matchOffset      = $whereStart + (int) $dtMatch[0][1];
+        $idBound          = null === $range['max_id']
+            ? sprintf('id >= %d', $range['min_id'])
+            : sprintf('id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
+        $replacement      = sprintf('(%s AND %s)', $matchedPredicate, $idBound);
+
+        return substr($sql, 0, $matchOffset) . $replacement . substr($sql, $matchOffset + strlen($matchedPredicate));
     }
 
     /**
@@ -1542,8 +1792,9 @@ class Query
      */
     public function getVar(string $networkAggregate = '')
     {
-        $this->cacheResultType = 'var';
-        $this->lastQueryFailed = false;
+        $this->cacheResultType  = 'var';
+        $this->cacheSqlOverride = '';
+        $this->lastQueryFailed  = false;
         $liveSql               = '';
         if ('' === $networkAggregate && $this->liveCacheTtl() > 0) {
             $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
@@ -1601,12 +1852,19 @@ class Query
             }
         }
 
+        if ('' === $networkAggregate) {
+            $this->cacheSqlOverride = $query;
+            $query                  = $this->pruneStatsIdRange($query);
+        }
+
         $result = $this->db->get_var($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
         $this->lastQueryFailed = $this->queryFailed();
         if ($useCache && !$this->lastQueryFailed) {
             $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
         }
+
+        $this->cacheSqlOverride = '';
 
         if (!$useCache && !$this->lastQueryFailed && '' !== $liveSql) {
             $this->setLiveCached($liveSql, $result);
@@ -1748,7 +2006,8 @@ class Query
      */
     public function getRow()
     {
-        $this->cacheResultType = 'row';
+        $this->cacheResultType  = 'row';
+        $this->cacheSqlOverride = '';
         $useCache = $this->allowCaching;
         if ($useCache) {
             [$split] = $this->getSplitDateRanges();
@@ -1775,15 +2034,20 @@ class Query
             }
         }
 
+        $cacheQuery             = $query;
+        $this->cacheSqlOverride = $cacheQuery;
+        $query                  = $this->pruneStatsIdRange($query);
+
         $result = $this->db->get_row($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
         if (!$this->queryFailed()) {
             if ($useCache) {
                 $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
             } else {
-                $this->setLiveCached($query, $result);
+                $this->setLiveCached($cacheQuery, $result);
             }
         }
+        $this->cacheSqlOverride = '';
 
         return $result;
     }
@@ -1797,7 +2061,8 @@ class Query
      */
     public function getCol()
     {
-        $this->cacheResultType = 'col';
+        $this->cacheResultType  = 'col';
+        $this->cacheSqlOverride = '';
         $useCache = $this->allowCaching;
         if ($useCache) {
             [$split] = $this->getSplitDateRanges();
@@ -1822,15 +2087,20 @@ class Query
             }
         }
 
+        $cacheQuery             = $query;
+        $this->cacheSqlOverride = $cacheQuery;
+        $query                  = $this->pruneStatsIdRange($query);
+
         $result = $this->db->get_col($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
         if (!$this->queryFailed()) {
             if ($useCache) {
                 $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
             } else {
-                $this->setLiveCached($query, $result);
+                $this->setLiveCached($cacheQuery, $result);
             }
         }
+        $this->cacheSqlOverride = '';
 
         return $result;
     }
@@ -2034,15 +2304,18 @@ class Query
         }
 
         if (null !== $this->_isLiveQuery && $this->_isLiveQuery) {
-            $query = $this->buildQuery();
-            $query = $this->prepareQuery($query, $this->valuesToPrepare);
-            $result = $this->db->get_results($query, ARRAY_A);
+            $this->cacheSqlOverride = '';
+            $query                  = $this->buildQuery();
+            $query                  = $this->prepareQuery($query, $this->valuesToPrepare);
+            $query                  = $this->pruneStatsIdRange($query);
+            $result                 = $this->db->get_results($query, ARRAY_A);
             self::recordSqlDebug($query, $this->db->last_error ?? '');
             $this->lastQueryFailed = $this->queryFailed();
             return $result;
         }
 
-        $liveSql = '';
+        $this->cacheSqlOverride = '';
+        $liveSql                = '';
         if ($this->liveCacheTtl() > 0) {
             $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
             $liveFound  = false;
@@ -2221,6 +2494,9 @@ class Query
             }
         }
 
+        $this->cacheSqlOverride = $query;
+        $query                  = $this->pruneStatsIdRange($query);
+
         try {
             $result                = $this->db->get_results($query, ARRAY_A);
             self::recordSqlDebug($query, $this->db->last_error ?? '');
@@ -2239,6 +2515,8 @@ class Query
         } elseif (!$this->lastQueryFailed && '' !== $liveSql) {
             $this->setLiveCached($liveSql, $result);
         }
+
+        $this->cacheSqlOverride = '';
 
         return $result;
     }
