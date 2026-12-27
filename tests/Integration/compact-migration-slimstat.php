@@ -51,12 +51,20 @@ $db->exec("INSERT INTO actual_slim_heatmap (id,kind,seq,page) VALUES (1,1,1,UNHE
 $db->exec("INSERT INTO actual_slim_ecommerce (order_id,stat_id,currency,net) VALUES (1,1,'USD',12.340000),(2,2,'USD',23.450000),(18446744073709551614,NULL,'JPY',-0.000001)");
 $q = $db->prepare('INSERT INTO actual_slim_ecommerce (order_id,landing,source,campaign) VALUES (4,?,?,?)');
 $q->execute([$random(255), $random(191), $random(191)]);
+// Form visits: a page without a visit has a negative key, and one visit can use several forms.
+$form = $db->prepare("INSERT INTO actual_slim_form_sessions (cohort,form_id,form,stat_id,dt,updated,day,fields) VALUES (?,CRC32(?),?,?,1,1,0,?)");
+foreach ([[-1, 'cf7:1', 1, ''], [-2, 'cf7:1', 2, ''], [2, 'cf7:1', 2, ''], [4, 'wpforms:4', 4, $random(4000)], [9223372036854775807, 'cf7:1', 4294967290, '']] as [$cohort, $key, $stat, $fields]) {
+    $form->execute([$cohort, $key, $key, $stat, $fields]);
+}
+$db->exec("INSERT INTO actual_slim_form_daily (day,form,loaded) VALUES (0,'cf7:1',5)");
 $db->exec("INSERT INTO actual_slim_user_agents (ua_id,browser) VALUES (UNHEX('0102030405060708'),'Fixture browser')");
 $db->exec("INSERT INTO actual_slim_meta (meta_key,meta_value) VALUES ('install_uuid','fixture-identity')");
 $db->exec("INSERT INTO actual_slim_heatmap_elements (sel,selector,label) VALUES (UNHEX('0102030405060708'),'#fixture','Fixture element')");
 // 21,600 rows under a key of three columns: many batches of at most 1,000.
 $db->exec('INSERT INTO actual_slim_stats (id,dt) WITH RECURSIVE n (i) AS (SELECT 100 UNION ALL SELECT i+1 FROM n WHERE i<999) SELECT i,i FROM n');
 $db->exec("INSERT INTO actual_slim_heatmap (id,kind,seq,page) SELECT s.id,k.kind,q.seq,UNHEX('0102030405060708') FROM actual_slim_stats s JOIN (SELECT 1 kind UNION SELECT 2) k JOIN (SELECT id-99 seq FROM actual_slim_stats WHERE id BETWEEN 100 AND 111) q WHERE s.id BETWEEN 100 AND 999");
+// Forms that every visit saw: the second key column alone must not carry the copy.
+$db->exec("INSERT INTO actual_slim_form_sessions (cohort,form_id,form,stat_id,dt,updated,day,fields) SELECT s.id,CRC32(k.form),k.form,s.id,s.dt,s.dt,0,'' FROM actual_slim_stats s JOIN (SELECT 'cf7:1' form UNION SELECT 'cf7:2' UNION SELECT 'wpforms:4') k WHERE s.id BETWEEN 100 AND 999");
 // Browser texts: many rows with the same few, two that differ only in case, an empty one, one in the longest size and one with quotes.
 $db->exec("UPDATE actual_slim_stats SET user_agent = CONCAT('Mozilla/5.0 (Fixture ', id % 7, ')') WHERE id >= 100");
 $db->exec("UPDATE actual_slim_stats SET user_agent = 'MOZILLA/5.0 (fixture 1)' WHERE id = 1");
@@ -112,6 +120,7 @@ runTo($e, 'rolled_back');
 check(rows($db, $all) === $after, 'the way back keeps later tracking and erasures');
 check((int) $db->query('SELECT COUNT(*) FROM actual_slim_events WHERE id=2')->fetchColumn() === 0, 'event cascade retained');
 check((int) $db->query('SELECT COUNT(*) FROM actual_slim_heatmap WHERE id=2')->fetchColumn() === 0, 'composite heatmap cascade retained');
+check($db->query('SELECT GROUP_CONCAT(cohort ORDER BY cohort) FROM actual_slim_form_sessions WHERE cohort<100 OR cohort>999')->fetchColumn() === '-1,4,9223372036854775807', 'form cascade retained, other form visits kept');
 check($db->query('SELECT stat_id FROM actual_slim_ecommerce WHERE order_id=2')->fetchColumn() === null, 'composite ecommerce SET NULL retained');
 check(array_map(static function (string $table) use ($db): string { return ddl($db, $table); }, $all) === $definitions, 'rolling back restores the original tables');
 $e->cleanup();
@@ -150,4 +159,4 @@ $plain = static function (string $ddl): array {
 foreach ($all as $i => $table) {
     check($plain(ddl($db, $table)) === $plain($definitions[$i]), 'the standard definition is back: ' . $table . "\n" . ddl($db, $table) . "\n" . $definitions[$i]);
 }
-echo "PASS: every SlimStat table, five moved with every value and browser text intact, given up twice, rolled back, moved again, cleaned and returned to standard\n";
+echo "PASS: every SlimStat table, six moved with every value and browser text intact, given up twice, rolled back, moved again, cleaned and returned to standard\n";

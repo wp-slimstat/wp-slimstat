@@ -8,6 +8,12 @@ namespace SlimStat\Schema {
         public static function indexState($db, $table, $prefix) { return array_shift(self::$states); }
     }
 }
+namespace SlimStat\Forms {
+    class Store {
+        public static $ready = false;
+        public static function ready() { return self::$ready; }
+    }
+}
 namespace {
     if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
     require_once __DIR__ . '/lib/agents-stub.php';
@@ -40,6 +46,15 @@ namespace {
         $failed = in_array(false, $results, true);
         check((wp_slimstat_admin::$message[1] === 'error') === $failed, 'failed delete/optimize never claims success');
         check(count($db->queries) === count($results), 'maintenance stops after first failure and accepts zero affected rows');
+    }
+    \SlimStat\Forms\Store::$ready = true;
+    foreach ([[0, 0, 0, 0, 5], [0, 0, 0, 0, false]] as $results) {
+        $GLOBALS['wpdb'] = wp_slimstat::$wpdb = $db = new MaintenanceDb();
+        $db->results = $results;
+        wp_slimstat::$bumps = 0;
+        eval($truncate);
+        check(end($db->queries) === 'DELETE d FROM wp_slim_form_daily d', 'form totals go together with the visits they were counted from');
+        check(wp_slimstat::$bumps === (false === end($results) ? 0 : 1) && (wp_slimstat_admin::$message[1] === 'error') === (false === end($results)), 'form totals follow the same result rules');
     }
     $start = strpos($source, "        if (!empty(\$posted_options['db_indexes'])) {");
     $end = strpos($source, '// Geolocation settings save', $start);

@@ -668,8 +668,8 @@ $settings = [
             'delete_all_records' => [
                 'title'             => __('Delete active records', 'wp-slimstat'),
                 'type'              => 'plain-text',
-                'after_input_field' => '<a class="button-link button-link-delete" href="' . wp_slimstat_admin::$config_url . $current_tab . '&amp;action=truncate-table&amp;slimstat_update_settings=' . wp_create_nonce('slimstat_update_settings') . '" onclick="return( confirm( \'' . esc_js(__('Delete active pageviews and events? Archives, Ecommerce order summaries and settings will remain. This cannot be undone.', 'wp-slimstat')) . '\' ) )">' . esc_html__('Delete Active Records', 'wp-slimstat') . '</a>',
-                'description'       => __('Permanently delete active pageview and event records, including linked full Heatmaps records through database relationships. Archives, Ecommerce order summaries, and settings remain. Archive tables may contain older records, but are not a backup of the records being deleted. Restore a database backup to recover deleted records.', 'wp-slimstat'),
+                'after_input_field' => '<a class="button-link button-link-delete" href="' . wp_slimstat_admin::$config_url . $current_tab . '&amp;action=truncate-table&amp;slimstat_update_settings=' . wp_create_nonce('slimstat_update_settings') . '" onclick="return( confirm( \'' . esc_js(__('Delete active pageviews, events and form activity? Archives, Ecommerce order summaries and settings will remain. This cannot be undone.', 'wp-slimstat')) . '\' ) )">' . esc_html__('Delete Active Records', 'wp-slimstat') . '</a>',
+                'description'       => __('Permanently delete active pageview and event records, including linked full Heatmaps records and Form Analytics. Archives, Ecommerce order summaries, and settings remain. Archive tables may contain older records, but are not a backup of the records being deleted. Restore a database backup to recover deleted records.', 'wp-slimstat'),
             ],
             'reset_all_settings' => [
                 'title'             => __('Reset all settings', 'wp-slimstat'),
@@ -856,7 +856,12 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
 
             case 'truncate-table':
                 $slimstat_deleted = true;
-                foreach (['DELETE te FROM %sslim_events te', 'OPTIMIZE TABLE %sslim_events', 'DELETE t1 FROM %sslim_stats t1', 'OPTIMIZE TABLE %sslim_stats'] as $slimstat_statement) {
+                $slimstat_statements = ['DELETE te FROM %sslim_events te', 'OPTIMIZE TABLE %sslim_events', 'DELETE t1 FROM %sslim_stats t1', 'OPTIMIZE TABLE %sslim_stats'];
+                if (\SlimStat\Forms\Store::ready()) {
+                    // Form activity goes with its pageview; the daily totals have no link to one.
+                    $slimstat_statements[] = 'DELETE d FROM %sslim_form_daily d';
+                }
+                foreach ($slimstat_statements as $slimstat_statement) {
                     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
                     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
                     $slimstat_result = wp_slimstat::$wpdb->query(sprintf($slimstat_statement, $GLOBALS['wpdb']->prefix));

@@ -34,7 +34,7 @@ echo '<input type="submit" value="' . esc_attr__('Apply', 'wp-slimstat') . '" cl
 
 $saved_filters = get_option('slimstat_filters', []);
 if (!empty($saved_filters)) {
-    echo '<a href="#" id="slimstat-load-saved-filters" class="button-secondary noslimstat" title="' . esc_attr__('Saved Filters', 'wp-slimstat') . '">' . esc_html__('Saved Filters', 'wp-slimstat') . '</a>';
+    echo '<button type="button" disabled id="slimstat-load-saved-filters" class="button-secondary noslimstat" title="' . esc_attr__('Saved Filters', 'wp-slimstat') . '">' . esc_html__('Saved Filters', 'wp-slimstat') . '</button>';
 }
 ?></fieldset><!-- #slimstat-filters -->
 

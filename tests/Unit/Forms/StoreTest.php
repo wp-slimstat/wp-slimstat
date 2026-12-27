@@ -1,0 +1,43 @@
+<?php
+/** @license GPL-2.0-or-later */
+namespace WpSlimstat\Tests\Unit\Forms;
+
+use Brain\Monkey\Functions;
+use SlimStat\Forms\Store;
+use SlimStat\StorageOptimization\SiteStorage;
+use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
+
+class StoreTest extends WpSlimstatTestCase
+{
+	protected function setUp(): void
+	{
+		parent::setUp();
+		// Neither case may reach the database: a mock without expectations fails on any call.
+		$GLOBALS['wpdb']         = \Mockery::mock(\wpdb::class);
+		$GLOBALS['wpdb']->prefix = 'wp_';
+	}
+
+	protected function tearDown(): void
+	{
+		$GLOBALS['slimstat_test_options'] = [];
+		parent::tearDown();
+	}
+
+	/** A new table would point at the pageview table that the conversion is about to replace. */
+	public function test_setup_waits_for_an_open_storage_conversion_without_recording_an_error(): void
+	{
+		$GLOBALS['slimstat_test_options'] = [SiteStorage::OPTION => ['phase' => 'copying']];
+		self::assertFalse(Store::setup());
+		self::assertArrayNotHasKey(Store::STATE, $GLOBALS['slimstat_test_options'], 'the next admin visit tries again by itself');
+	}
+
+	/** Pageviews without a person have an empty address, so an invalid one must not match them. */
+	public function test_privacy_requests_need_a_valid_address(): void
+	{
+		Functions\when('is_email')->justReturn(false);
+		foreach (['', 'not-an-address', null, ['a@example.com']] as $email) {
+			self::assertSame(['data' => [], 'done' => true], Store::export($email));
+			self::assertSame(['items_removed' => false, 'items_retained' => false, 'messages' => [], 'done' => true], Store::erase($email));
+		}
+	}
+}

@@ -13,6 +13,7 @@ class wp_slimstat_reports
         'slimview5' => [],
         'slimview6' => [],
         'slimview7' => [],
+        'slimforms' => [],
         'dashboard' => [],
         'inactive'  => [],
     ];
@@ -950,6 +951,15 @@ class wp_slimstat_reports
             ],
 
             // Goals & Funnels reports
+            'slim_forms_01' => [
+                'title' => __('Form performance', 'wp-slimstat'),
+                'callback' => [\SlimStat\Forms\Report::class, 'render'],
+                'callback_args' => ['raw' => [\SlimStat\Forms\Report::class, 'raw']],
+                'classes' => ['full-width', 'slimstat-forms-box'],
+                'locations' => ['slimforms'],
+                'pinned' => true,
+                'tooltip' => __('Visits that saw, started or successfully completed a form. Completions require confirmation from the form plugin. These are not counts of qualified leads or purchases. Completion rate excludes confirmations without a recorded view.', 'wp-slimstat'),
+            ],
             'slim_p10_01' => [
                 'title' => __('Ecommerce', 'wp-slimstat'),
                 'callback' => [\SlimStat\Ecommerce\Report::class, 'render'],
@@ -3057,6 +3067,9 @@ class wp_slimstat_reports
     {
         $filters_html = '';
         $names = wp_slimstat_db::$columns_names + \SlimStat\Ecommerce\Report::filterNames();
+        if (isset(wp_slimstat_db::$all_columns_names['addon_form'])) {
+            $names['addon_form'] = wp_slimstat_db::$all_columns_names['addon_form'];
+        }
 
         if (!empty($_filters_array)) {
             foreach ($_filters_array as $a_filter_label => $a_filter_details) {
@@ -3067,12 +3080,17 @@ class wp_slimstat_reports
                 $filter_value = \SlimStat\Ecommerce\Report::isLiteralFilter($a_filter_label)
                     ? $a_filter_details[1] : str_replace('\\', '', $a_filter_details[1]);
                 $a_filter_value_no_slashes = in_array($a_filter_details[0], wp_slimstat_db::$valueless_operators, true) ? '' : htmlentities($filter_value, ENT_QUOTES, 'UTF-8');
-                $filters_html .= '<li>' . strtolower($names[$a_filter_label][0]) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . $names[$a_filter_label][0] . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
+                $filters_html .= '<li>' . esc_html(strtolower($names[$a_filter_label][0])) . ' ' . esc_html(wp_slimstat_db::$operator_names[$a_filter_details[0]] ?? str_replace('_', ' ', $a_filter_details[0])) . sprintf(" %s <a class='slimstat-filter-link slimstat-font-cancel' title='", $a_filter_value_no_slashes) . htmlentities(__('Remove filter for', 'wp-slimstat'), ENT_QUOTES, 'UTF-8') . ' ' . esc_attr($names[$a_filter_label][0]) . "' href='" . self::fs_url($a_filter_label . ' equals ') . "'></a></li>";
             }
         }
 
         if ('' !== $filters_html && '0' !== $filters_html) {
-            $filters_html = sprintf("<ul class='slimstat-filter-list'>%s</ul><a href='#' id='slimstat-save-filter' class='slimstat-filter-action-button button-secondary noslimstat' data-filter-array='", $filters_html) . htmlentities(wp_json_encode($_filters_array), ENT_QUOTES, 'UTF-8') . "'>" . __('Save', 'wp-slimstat') . '</a>';
+            $filters_html = sprintf(
+                "<ul class='slimstat-filter-list'>%s</ul><button type='button' disabled id='slimstat-save-filter' class='slimstat-filter-action-button button-secondary noslimstat' data-filter-array='%s'>%s</button>",
+                $filters_html,
+                htmlentities(wp_json_encode($_filters_array), ENT_QUOTES, 'UTF-8'),
+                esc_html(__('Save', 'wp-slimstat'))
+            );
         }
 
         if ('' !== $filters_html && '0' !== $filters_html) {
@@ -3282,6 +3300,11 @@ class wp_slimstat_reports
             $report_id = sanitize_key(wp_unslash($_POST['report_id']));
         } elseif (!empty($_args['id'])) {
             $report_id = $_args['id'];
+        }
+
+        // A shared layout may place the owner-only form widget on another stats screen.
+        if ('slim_forms_01' === $report_id && !\SlimStat\Forms\Report::canView()) {
+            return [];
         }
 
         if (!empty(self::$reports[$report_id]) && is_array(self::$reports[$report_id])) {

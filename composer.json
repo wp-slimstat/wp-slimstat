@@ -61,6 +61,8 @@
     }
   },
   "scripts": {
+    "test:forms-mysql": "wp eval-file tests/forms-mysql-test.php",
+    "test:forms": ["php tests/forms-outcomes-test.php", "php tests/forms-metrics-test.php", "php tests/forms-report-test.php"],
     "test:privacy-url-redaction": "php tests/privacy-url-redaction-test.php",
     "test:privacy-data-wp": ["wp eval-file tests/privacy-data-wp-test.php", "wp eval-file tests/privacy-stored-data-wp-test.php"],
     "test:privacy-review-wp": "wp eval-file tests/privacy-review-wp-test.php",
@@ -288,6 +290,7 @@
     "test:dismissible-notice": "php tests/dismissible-notice-test.php",
     "test:custom-db-notice": "php tests/custom-db-notice-test.php",
     "test:source-level": [
+      "@test:forms",
       "@test:tracker-unavailable",
       "@test:dismissible-notice",
       "@test:custom-db-notice",

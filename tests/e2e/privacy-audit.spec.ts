@@ -339,6 +339,8 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
       const page = await context.newPage();
       await page.goto(`${BASE_URL}/?privacy_audit=reopen`);
       await expect(page.locator('#slimstat-gdpr-banner')).toBeVisible();
+      const saved = page.locator('.slimstat-gdpr-choice');
+      await expect(saved).toBeEmpty();
       // Both clicks in one task, so the reopen always lands before the close that the decision scheduled.
       await page.evaluate(() => {
         (document.querySelector('[data-consent="accepted"]') as HTMLElement).click();
@@ -346,8 +348,12 @@ test.describe('privacy audit: real visitor consent boundaries', () => {
       });
       await page.waitForTimeout(600); // the scheduled close is due 350 ms after the decision
       await expect(page.locator('#slimstat-gdpr-banner')).toBeVisible();
+      await expect(saved).toHaveText('You previously accepted analytics cookies.');
       await page.locator('[data-consent="denied"]').click();
       await expect.poll(async () => (await context.cookies()).find(c => c.name === 'slimstat_gdpr_consent')?.value).toBe('denied');
+      await page.reload();
+      await page.locator('.slimstat-privacy-settings').first().click();
+      await expect(saved).toHaveText('You previously declined analytics cookies.');
     } finally { await context.close(); }
   });
 

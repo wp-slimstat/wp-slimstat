@@ -125,6 +125,63 @@ final class Schema
 				'idx_ecommerce_product' => 'product_id',
 			),
 		),
+        // Form-session state: one mutable summary, never a raw interaction log. A layout change of the visit
+        // tables copies this table too, so its key is whole numbers, the one with many values first.
+        'slim_form_sessions' => [
+            'on_demand' => true,
+            'columns' => [
+                // The visit, or the page as a negative number when it has no visit.
+                'cohort' => 'BIGINT NOT NULL',
+                // CRC32 of form.
+                'form_id' => 'INT UNSIGNED NOT NULL',
+                'form' => 'VARCHAR(48) NOT NULL',
+                'stat_id' => 'INT UNSIGNED NOT NULL',
+                'visit_id' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'dt' => 'INT UNSIGNED NOT NULL',
+                'updated' => 'INT UNSIGNED NOT NULL',
+                'day' => 'INT UNSIGNED NOT NULL',
+                'device' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'channel' => "VARCHAR(32) NOT NULL DEFAULT ''",
+                'flags' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'started_at' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'submitted_at' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'duration' => 'INT UNSIGNED NOT NULL DEFAULT 0',
+                'fields' => 'TEXT NOT NULL',
+            ],
+            'primary' => 'cohort, form_id',
+            'foreign_key' => [
+                'name' => 'fk_{prefix}slim_form_session_stat',
+                'column' => 'stat_id', 'references' => 'slim_stats', 'on' => 'id', 'delete' => 'CASCADE',
+            ],
+            'indexes' => [
+                'idx_forms_stat' => 'stat_id',
+                'idx_forms_period' => 'day',
+                'idx_forms_detail' => 'form, day',
+                'idx_forms_visit' => 'visit_id, form',
+            ],
+        ],
+        'slim_form_daily' => [
+            'on_demand' => true,
+            'columns' => [
+                'day' => 'INT UNSIGNED NOT NULL',
+                'form' => 'VARCHAR(48) NOT NULL',
+                'device' => 'TINYINT UNSIGNED NOT NULL DEFAULT 0',
+                'channel' => "VARCHAR(32) NOT NULL DEFAULT ''",
+                'loaded' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'seen' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'started' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'submitted' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'converted' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'completed_starts' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'invalid' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'spam' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'failed' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'duration' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+                'timed' => 'BIGINT UNSIGNED NOT NULL DEFAULT 0',
+            ],
+            'primary' => 'day, form, device, channel',
+            'indexes' => ['idx_forms_detail' => 'form, day'],
+        ],
 		// Rebuildable WooCommerce projection, one row per order. Created only by Ecommerce setup;
         // declaring it here keeps inventory, recovery and uninstall consistent.
         // An empty refund, discount, tax or shipping is zero. Empty base_* columns mean "the same
@@ -545,7 +602,7 @@ final class Schema
      * The tables a layout change moves together: pageviews, their archive and every table with a
      * foreign key to pageviews. Tables without a smaller layout of their own come back unchanged.
      */
-    private const COMPACT_TABLES = ['slim_stats', 'slim_stats_archive', 'slim_events', 'slim_heatmap', 'slim_ecommerce'];
+    private const COMPACT_TABLES = ['slim_stats', 'slim_stats_archive', 'slim_events', 'slim_heatmap', 'slim_ecommerce', 'slim_form_sessions'];
 
     /**
      * Indexes the user can switch off, and the setting that switches them.
