@@ -682,6 +682,9 @@ class wp_slimstat_admin
         }
         foreach (require SLIMSTAT_DIR . '/src/cron-hooks.php' as $hook) {
             wp_clear_scheduled_hook($hook);
+            if (function_exists('wp_unschedule_hook')) {
+                wp_unschedule_hook($hook);
+            }
         }
         if (function_exists('as_unschedule_all_actions')) {
             as_unschedule_all_actions('', [], \SlimStat\Ecommerce\Integration::GROUP);
@@ -1687,7 +1690,9 @@ class wp_slimstat_admin
             $params[] = $user->user_login;
         }
         // Bound each DELETE batch so marking spam from a prolific IP/bot cannot hold long table locks.
-        $total_deleted = 0;
+        // If more than 5,000 rows match, schedule an asynchronous WP-Cron continuation so cleanup finishes completely.
+        $total_deleted  = 0;
+        $more_remaining = false;
         for ($pass = 0; $pass < 5; $pass++) {
             $deleted = $my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where . ' LIMIT 1000', $params));
             if (false === $deleted || $deleted <= 0) {
@@ -1695,15 +1700,79 @@ class wp_slimstat_admin
             }
             $total_deleted += (int) $deleted;
             if ((int) $deleted < 1000) {
+                $more_remaining = false;
                 break;
             }
+            $more_remaining = true;
         }
         if ($total_deleted > 0) {
             wp_slimstat::bump_data_version();
         }
+        if ($more_remaining && function_exists('wp_schedule_single_event')) {
+            $cron_args = [(string) $_comment->comment_author_IP, $user ? (string) $user->user_login : ''];
+            if (!function_exists('wp_next_scheduled') || !wp_next_scheduled('slimstat_continue_spam_cleanup', $cron_args)) {
+                wp_schedule_single_event(time() + 10, 'slimstat_continue_spam_cleanup', $cron_args);
+            }
+        }
     }
 
     // END: remove_spam
+
+    /**
+     * Drains remaining spam rows asynchronously when remove_spam() hits its per-request 5,000-row cap.
+     *
+     * @param string $ip       Validated IPv4/IPv6 spammer address.
+     * @param string $username Optional verified WordPress login associated with the spam comment.
+     */
+    // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared -- Batched spam deletion on the analytics table; all filter values are prepared.
+    public static function continue_spam_cleanup($ip = '', $username = '')
+    {
+        if (!is_string($ip) || !filter_var($ip, FILTER_VALIDATE_IP)) {
+            return;
+        }
+        $my_wpdb = apply_filters('slimstat_custom_wpdb', $GLOBALS['wpdb']);
+        $where   = 'CAST(ip AS CHAR) = %s';
+        $params  = [$ip];
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+            $where   .= ' OR CAST(ip AS CHAR) = %s';
+            $params[] = sprintf('%u', ip2long($ip));
+        }
+        $clean_user = is_string($username) ? $username : '';
+        if ('' !== $clean_user) {
+            $where   .= ' OR username = %s';
+            $params[] = $clean_user;
+        }
+
+        $total_deleted  = 0;
+        $more_remaining = false;
+        $deadline       = microtime(true) + 5.0;
+        for ($pass = 0; $pass < 20; $pass++) {
+            if ($pass > 0 && microtime(true) >= $deadline) {
+                break;
+            }
+            $deleted = $my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where . ' LIMIT 1000', $params));
+            if (false === $deleted || $deleted <= 0) {
+                $more_remaining = false;
+                break;
+            }
+            $total_deleted += (int) $deleted;
+            if ((int) $deleted < 1000) {
+                $more_remaining = false;
+                break;
+            }
+            $more_remaining = true;
+        }
+        if ($total_deleted > 0) {
+            wp_slimstat::bump_data_version();
+        }
+        if ($more_remaining && function_exists('wp_schedule_single_event')) {
+            $cron_args = [$ip, $clean_user];
+            if (!function_exists('wp_next_scheduled') || !wp_next_scheduled('slimstat_continue_spam_cleanup', $cron_args)) {
+                wp_schedule_single_event(time() + 30, 'slimstat_continue_spam_cleanup', $cron_args);
+            }
+        }
+    }
+    // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.NotPrepared
 
     /**
      * Loads a custom stylesheet file for the administration panels

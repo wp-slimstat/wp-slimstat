@@ -2633,6 +2633,17 @@ class wp_slimstat
             self::record_degradation('deactivation', $e);
         }
     }
+
+    /**
+     * Continue batched spam-row deletion scheduled by wp_slimstat_admin::remove_spam().
+     * Registered unconditionally so WP-Cron (where is_admin() is false) always executes it.
+     */
+    public static function continue_spam_cleanup($ip = '', $username = '')
+    {
+        include_once plugin_dir_path(__FILE__) . 'admin/index.php';
+
+        wp_slimstat_admin::continue_spam_cleanup($ip, $username);
+    }
     // end register_widget
 
     /**
@@ -2917,6 +2928,7 @@ if (function_exists('add_action')) {
 
     // Load textdomain at init (required by WordPress 6.7.0+)
     add_action('init', ['wp_slimstat', 'load_textdomain'], 1);
+    add_action('slimstat_continue_spam_cleanup', ['wp_slimstat', 'continue_spam_cleanup'], 10, 2);
 
     // Add the appropriate actions
     \SlimStat\Services\ProLicense::register();

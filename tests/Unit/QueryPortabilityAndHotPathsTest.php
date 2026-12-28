@@ -425,4 +425,47 @@ class QueryPortabilityAndHotPathsTest extends WpSlimstatTestCase
         $this->assertStringContainsString("id > '10'", $sql);
         $this->assertStringContainsString("'%shop%'", $sql);
     }
+
+    public function test_remove_spam_schedules_continuation_and_drains_over_5000_rows(): void
+    {
+        if (!class_exists('wp_slimstat_admin', false)) {
+            require_once dirname(__DIR__, 2) . '/admin/index.php';
+        }
+
+        $remaining = 6001;
+        $deletes   = 0;
+        $db        = Mockery::mock(\wpdb::class);
+        $db->prefix = 'wp_';
+        $db->shouldReceive('prepare')->andReturnUsing(static fn($sql) => (string) $sql);
+        $db->shouldReceive('query')->andReturnUsing(static function ($sql) use (&$remaining, &$deletes) {
+            $deletes++;
+            $limit     = preg_match('/LIMIT\s+(\d+)/i', (string) $sql, $m) ? (int) $m[1] : $remaining;
+            $batch     = min($remaining, $limit);
+            $remaining -= $batch;
+            return $batch;
+        });
+        $GLOBALS['wpdb']    = $db;
+        \wp_slimstat::$wpdb = $db;
+
+        $scheduled = [];
+        Functions\when('wp_next_scheduled')->justReturn(false);
+        Functions\when('wp_schedule_single_event')->alias(static function ($ts, $hook, $args = []) use (&$scheduled) {
+            $scheduled[] = [$hook, $args];
+            return true;
+        });
+        Functions\when('get_userdata')->justReturn(false);
+
+        \wp_slimstat_admin::remove_spam('spam', 'approved', (object) ['comment_author_IP' => '192.0.2.99', 'user_id' => 0]);
+
+        $this->assertSame(5, $deletes, 'inline remove_spam must stop at 5 bounded 1000-row batches');
+        $this->assertSame(1001, $remaining);
+        $this->assertSame([['slimstat_continue_spam_cleanup', ['192.0.2.99', '']]], $scheduled);
+
+        $scheduled = [];
+        \wp_slimstat_admin::continue_spam_cleanup('192.0.2.99', '');
+
+        $this->assertSame(0, $remaining, 'cron continuation must drain all remaining rows');
+        $this->assertSame(7, $deletes, '5 inline batches + 2 cron batches (1000 + 1)');
+        $this->assertSame([], $scheduled, 'completed continuation must not reschedule itself');
+    }
 }
