@@ -39,6 +39,11 @@ $private = [
     'business status' => '/\bsent \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|\b(?:form|page) to do\b'
         . '|\broute (?:not found|that)\b|\bcheck (?:route|maker)\b|\bwaits? for (?:the )?owner\b|\bheld:/i',
     'business word'   => '/\b(?:partner(?:s|ships?)?|outreach|helpdesk|freescout)\b/i',
+    // ponytail: common wordings only, a word list cannot know every business note. Add the wording when one slips through.
+    'business note'   => '/(?:\$|€|£) ?\d[\d.,]*.{0,60}\b(?:year|month|listing|placement|sponsor)|\b(?:fee|quoted?|budget|offer(?:ed)?)\b.{0,30}(?:\$|€|£) ?\d'
+        . '|\b\d{1,2} ?(?:%|percent) (?:of|on) (?:the|each|every) (?:first|sale|payment|order|revenue|price)|\brevenue share'
+        . '|\bsaid (?:yes|no) to\b|\bwaiting (?:for|on) (?:their|his|her|your) |\bthank(?:s| you) for your (?:reply|answer|message|e-?mail|interest)\b'
+        . '|\b(?:ask|remind) them (?:in|for|to|about|again|next)\b/i',
     // Not reserved test domains, image names (logo@2x.png), or addresses in third-party code and user agents.
     'contact address' => '/(?<![\w.+-])(?!\+?(?:info@veronalabs|spider-feedback@bytedance|claudebot@anthropic|pass@wp-slimstat)\.com)'
         . '[\w.+-]{1,64}@(?!(?:[\w-]+\.)*(?:example\.[a-z]+|test|invalid|local|localhost)\b)(?!\dx\.)[\w-]+\.[a-z]{2,}/i',
@@ -99,6 +104,14 @@ $samples = [
     ['docs/private/notes.md', 'Nothing special.', 1],
     ['a.private.json', '{}', 1],
     ['README.md', 'Our partnerships are listed here.', 1],
+    ['a.md', 'It costs $1 a year.', 1],
+    ['a.md', 'They quoted us €1.', 1],
+    ['a.md', 'Terms: 1 percent of the first sale.', 1],
+    ['a.md', 'The maker said yes to a test.', 1],
+    ['a.md', 'Still waiting for their team.', 1],
+    ['a.md', 'Hello, thank you for your message.', 1],
+    ['a.md', 'Ask them again in spring.', 1],
+    ['a.md', 'Orders: $5. Affiliates, 10% of the rows, waiting for a step, ask the database.', 0],
     ['a.txt', 'qa@example.test, admin@example.com, logo@2x.png, info@veronalabs.com', 0],
     ['tests/compat/a.json', '{', 1],
     ['tests/compat/a.json', '{"targets":[{"slug":"x","status":"pass","detail":"Medipartner, REST route, WP-01"}]}', 0],
