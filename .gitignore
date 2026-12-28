@@ -81,3 +81,7 @@ __pycache__/
 tests/e2e/.tmp/
 
 /tests/perf/results/
+
+# Private working notes never belong in this public repository.
+/private/
+*.private.*
