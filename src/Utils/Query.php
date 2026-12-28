@@ -34,6 +34,8 @@ class Query
 
     private $joinClauses = [];
 
+    private $joinValuesToPrepare = [];
+
     private $whereClauses = [];
 
     private $rawWhereClause = [];
@@ -519,7 +521,7 @@ class Query
                     $cond     = $this->generateCondition($field, $operator, $value);
                     if (!empty($cond)) {
                         $joinClause .= ' AND ' . $cond['condition'];
-                        $this->valuesToPrepare = array_merge($this->valuesToPrepare, $cond['values']);
+                        $this->joinValuesToPrepare = array_merge($this->joinValuesToPrepare, $cond['values']);
                     }
                 }
             }
@@ -771,15 +773,39 @@ class Query
      *
      * @throws InvalidArgumentException If the operation type is unknown.
      */
-    protected function buildQuery()
+    protected function buildQuery(bool $prepare = false)
     {
+        $query        = '';
+        $allValues    = [];
+        $insertValues = [];
+
+        // Precompute whether outer prepareQuery() will run so raw SQL fragments (fields,
+        // derived FROM subqueries, whereRaw, groupBy, having, orderBy) escape literal `%`
+        // before a single whole-query prepare(). Prefer wpdb::placeholder_escape() so
+        // pre-escaped `%%s`/`%%d` in callers never trip wpdb::prepare()'s regex.
+        $hasBoundValues = $prepare && (
+            !empty($this->setValuesToPrepare)
+            || !empty($this->joinValuesToPrepare)
+            || !empty($this->valuesToPrepare)
+            || ('insert' === $this->operation && !empty($this->insertValues))
+        );
+        $escapeToken = ($hasBoundValues && method_exists($this->db, 'placeholder_escape'))
+            ? (string) $this->db->placeholder_escape()
+            : '%%';
+        $escapeRaw = static function (string $fragment) use ($hasBoundValues, $escapeToken): string {
+            return $hasBoundValues ? str_replace('%', $escapeToken, $fragment) : $fragment;
+        };
+
         switch ($this->operation) {
             case 'select':
-                $query = sprintf('SELECT %s FROM %s', $this->fields, $this->table);
+                $query = sprintf('SELECT %s FROM %s', $escapeRaw((string) $this->fields), $escapeRaw((string) $this->table));
                 break;
             case 'update':
                 $operation = $this->ignore ? 'UPDATE IGNORE' : 'UPDATE';
-                $query = sprintf('%s %s SET ', $operation, $this->table) . implode(', ', $this->setClauses);
+                $query     = sprintf('%s %s SET ', $operation, $this->table) . implode(', ', $this->setClauses);
+                if ($prepare && !empty($this->setValuesToPrepare)) {
+                    $allValues = array_merge($allValues, $this->setValuesToPrepare);
+                }
                 break;
             case 'delete':
                 $query = 'DELETE FROM ' . $this->table;
@@ -799,12 +825,19 @@ class Query
                     $placeholders = [];
                     foreach ($row as $column => $value) {
                         $placeholders[] = in_array($column, $this->insertHexColumns, true) ? 'UNHEX(%s)' : '%s';
-                        $this->valuesToPrepare[] = $value;
+                        if ($prepare) {
+                            $insertValues[] = $value;
+                        } else {
+                            $this->valuesToPrepare[] = $value;
+                        }
                     }
                     $valueSets[] = '(' . implode(', ', $placeholders) . ')';
                 }
 
                 $query .= implode(', ', $valueSets);
+                if ($prepare && !empty($insertValues)) {
+                    $allValues = array_merge($allValues, $insertValues);
+                }
                 break;
             case 'union':
                 $query = implode(' UNION ', $this->queries);
@@ -815,14 +848,20 @@ class Query
 
         if (!empty($this->joinClauses)) {
             $query .= ' ' . implode(' ', $this->joinClauses);
+            if ($prepare && !empty($this->joinValuesToPrepare)) {
+                $allValues = array_merge($allValues, $this->joinValuesToPrepare);
+            }
         }
 
         if (!empty($this->whereClauses)) {
             $query .= ' WHERE ' . implode(sprintf(' %s ', $this->whereRelation), $this->whereClauses);
+            if ($prepare && !empty($this->valuesToPrepare)) {
+                $allValues = array_merge($allValues, $this->valuesToPrepare);
+            }
         }
 
         if (!empty($this->rawWhereClause)) {
-            $wrappedClauses = array_map(fn($clause) => "($clause)", $this->rawWhereClause);
+            $wrappedClauses = array_map(static fn($clause) => '(' . $escapeRaw((string) $clause) . ')', $this->rawWhereClause);
             if (!empty($this->whereClauses)) {
                 $query .= ' AND ' . implode(' AND ', $wrappedClauses);
             } else {
@@ -831,19 +870,24 @@ class Query
         }
 
         if (!empty($this->groupByClause)) {
-            $query .= ' ' . $this->groupByClause;
+            $query .= ' ' . $escapeRaw((string) $this->groupByClause);
         }
 
         if (!empty($this->havingClauses)) {
-            $query .= ' HAVING ' . implode(' AND ', $this->havingClauses);
+            $escapedHaving = array_map(static fn($clause) => $escapeRaw((string) $clause), $this->havingClauses);
+            $query        .= ' HAVING ' . implode(' AND ', $escapedHaving);
         }
 
         if (!empty($this->orderClause)) {
-            $query .= ' ' . $this->orderClause;
+            $query .= ' ' . $escapeRaw((string) $this->orderClause);
         }
 
         if (!empty($this->limitClause)) {
             $query .= ' ' . $this->limitClause;
+        }
+
+        if ($prepare && !empty($allValues)) {
+            $query = $this->prepareQuery($query, $allValues);
         }
 
         return $query;
@@ -863,8 +907,9 @@ class Query
      */
     protected function prepareQuery($query, $args = [])
     {
-        if (preg_match('/%[i|s|f|d]/', $query)) {
-            $placeholder_count = preg_match_all('/%[i|s|f|d]/', $query, $matches);
+        $unquoted = str_replace('%%', '', (string) $query);
+        if (preg_match('/%[isfd]/', $unquoted)) {
+            $placeholder_count = preg_match_all('/%[isfd]/', $unquoted, $matches);
             $args_count        = is_array($args) ? count($args) : (empty($args) ? 0 : 1);
             if (1 === $placeholder_count) {
                 $query = is_array($args) ? $this->db->prepare($query, reset($args)) : $this->db->prepare($query, $args);
@@ -1991,7 +2036,7 @@ class Query
         $this->lastQueryFailed  = false;
         $liveSql               = '';
         if ('' === $networkAggregate && $this->liveCacheTtl() > 0) {
-            $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
+            $liveSql    = $this->buildQuery(true);
             $liveFound  = false;
             $liveCached = $this->getLiveCached($liveSql, $liveFound);
             if ($liveFound) {
@@ -2019,8 +2064,7 @@ class Query
             }
         }
 
-        $query = $this->buildQuery();
-        $query = $this->prepareQuery($query, $this->valuesToPrepare);
+        $query = $this->buildQuery(true);
 
         // D22 — where the network scoping happens, and it happens HERE because here is where the
         // SQL is finished. `admin/view/wp-slimstat-db.php` applied this filter around its legacy
@@ -2210,8 +2254,8 @@ class Query
             }
         }
 
-        $query = $this->buildQuery();
-        $query = $this->prepareQuery($query, $this->valuesToPrepare);
+        $this->lastQueryFailed = false;
+        $query = $this->buildQuery(true);
         if ($useCache) {
             $cachedResult = $this->getCachedResultForQuery($query, $this->valuesToPrepare);
             if (false !== $cachedResult) {
@@ -2234,7 +2278,8 @@ class Query
 
         $result = $this->db->get_row($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
-        if (!$this->queryFailed()) {
+        $this->lastQueryFailed = $this->queryFailed();
+        if (!$this->lastQueryFailed) {
             if ($useCache) {
                 $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
             } else {
@@ -2265,8 +2310,8 @@ class Query
             }
         }
 
-        $query = $this->buildQuery();
-        $query = $this->prepareQuery($query, $this->valuesToPrepare);
+        $this->lastQueryFailed = false;
+        $query = $this->buildQuery(true);
         if ($useCache) {
             $cachedResult = $this->getCachedResultForQuery($query, $this->valuesToPrepare);
             if (false !== $cachedResult) {
@@ -2287,7 +2332,8 @@ class Query
 
         $result = $this->db->get_col($query);
         self::recordSqlDebug($query, $this->db->last_error ?? '');
-        if (!$this->queryFailed()) {
+        $this->lastQueryFailed = $this->queryFailed();
+        if (!$this->lastQueryFailed) {
             if ($useCache) {
                 $this->setCachedResultForQuery($query, $this->valuesToPrepare, $result, $this->cacheExpiration);
             } else {
@@ -2392,15 +2438,11 @@ class Query
             throw new \Exception('execute() cannot be used for SELECT queries. Use getAll(), getVar(), getRow(), or getCol().');
         }
 
-        $query = $this->buildQuery();
+        $prepared_query = $this->buildQuery(true);
 
-        if (empty($query)) {
+        if (empty($prepared_query)) {
             return false;
         }
-
-        // SET values must come before WHERE values to match SQL clause order
-        $allValues = array_merge($this->setValuesToPrepare, $this->valuesToPrepare);
-        $prepared_query = $this->prepareQuery($query, $allValues);
 
         $result = $this->db->query($prepared_query);
 
@@ -2428,10 +2470,7 @@ class Query
 
     public function getSqlQuery()
     {
-        $query = $this->buildQuery();
-        // SET values must come before WHERE values to match SQL clause order
-        $allValues = array_merge($this->setValuesToPrepare, $this->valuesToPrepare);
-        return $this->prepareQuery($query, $allValues);
+        return $this->buildQuery(true);
     }
 
     /**
@@ -2464,7 +2503,8 @@ class Query
         // make results cacheable, and a cross-blog result is not cacheable under a per-blog key
         // anyway — so the two mechanisms have nothing to trade.
         if (NetworkMerge::SUM === $networkIntent && NetworkMerge::isMerging()) {
-            $query = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
+            $this->lastQueryFailed = false;
+            $query = $this->buildQuery(true);
 
             // The outer aggregates: the merge itself, plus whatever aggregate the caller adds
             // (`MAX(dt) AS dt` on the "Recent …" reports). Both belong outside the union — an
@@ -2494,13 +2534,13 @@ class Query
 
             $result = (array) $this->db->get_results($sql, ARRAY_A);
             self::recordSqlDebug($sql, $this->db->last_error ?? '');
+            $this->lastQueryFailed = $this->queryFailed();
             return $result;
         }
 
         if (null !== $this->_isLiveQuery && $this->_isLiveQuery) {
             $this->cacheSqlOverride = '';
-            $query                  = $this->buildQuery();
-            $query                  = $this->prepareQuery($query, $this->valuesToPrepare);
+            $query                  = $this->buildQuery(true);
             $query                  = $this->pruneStatsIdRange($query);
             $result                 = $this->db->get_results($query, ARRAY_A);
             self::recordSqlDebug($query, $this->db->last_error ?? '');
@@ -2511,7 +2551,7 @@ class Query
         $this->cacheSqlOverride = '';
         $liveSql                = '';
         if ($this->liveCacheTtl() > 0) {
-            $liveSql    = $this->prepareQuery($this->buildQuery(), $this->valuesToPrepare);
+            $liveSql    = $this->buildQuery(true);
             $liveFound  = false;
             $liveCached = $this->getLiveCached($liveSql, $liveFound);
             if ($liveFound) {
@@ -2673,8 +2713,7 @@ class Query
 
         $this->lastQueryFailed = false;
         $useCache              = $this->allowCaching && !$splitRefused;
-        $query                 = $this->buildQuery();
-        $query                 = $this->prepareQuery($query, $this->valuesToPrepare);
+        $query                 = $this->buildQuery(true);
         if ($useCache) {
             try {
                 $cachedResult = $this->getCachedResultForQuery($query, $this->valuesToPrepare);

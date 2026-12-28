@@ -63,8 +63,9 @@ final class Meta
     {
         return false !== $db->query($db->prepare(
             "INSERT INTO {$prefix}slim_meta (meta_key, meta_value, dt) VALUES (%s, %s, 0)
-             ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)",
+             ON DUPLICATE KEY UPDATE meta_value = %s",
             $key,
+            $value,
             $value
         ));
     }
@@ -99,11 +100,11 @@ final class Meta
      * unexpired dt — never inferred from the upsert's return value.
      *
      * The steal condition is in the SQL so it is atomic under the row lock: the update
-     * fires when the standing lease is expired (dt < now) or already mine. Assignment
-     * order matters and is load-bearing: `dt` is decided FIRST, while `meta_value` still
-     * holds the OLD holder; `meta_value` then keys off whether `dt` just became the new
-     * expiry (MySQL evaluates ON DUPLICATE KEY UPDATE assignments left to right, each
-     * seeing the previous ones' effects).
+     * fires when the standing lease is expired (dt < now) or already mine. Both columns
+     * evaluate the identical steal predicate with bound parameters (no deprecated VALUES(),
+     * no same-second dt=VALUES(dt) steal), and `meta_value` is assigned FIRST so both
+     * MySQL/MariaDB left-to-right evaluation and MariaDB SIMULTANEOUS_ASSIGNMENT mode
+     * agree identically on every case.
      */
     public static function claimLease(wpdb $db, string $prefix, string $name, string $holder, int $ttl, int $now): bool
     {
@@ -113,12 +114,17 @@ final class Meta
         $written = $db->query($db->prepare(
             "INSERT INTO {$prefix}slim_meta (meta_key, meta_value, dt) VALUES (%s, %s, %d)
              ON DUPLICATE KEY UPDATE
-                 dt         = IF(meta_value = VALUES(meta_value) OR dt < %d, VALUES(dt), dt),
-                 meta_value = IF(dt = VALUES(dt), VALUES(meta_value), meta_value)",
+                 meta_value = IF(meta_value = %s OR dt < %d, %s, meta_value),
+                 dt         = IF(meta_value = %s OR dt < %d, %d, dt)",
             $key,
             $holder,
             $expiry,
-            $now
+            $holder,
+            $now,
+            $holder,
+            $holder,
+            $now,
+            $expiry
         ));
 
         if (false === $written) {

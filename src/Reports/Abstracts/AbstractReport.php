@@ -326,7 +326,7 @@ abstract class AbstractReport implements ReportInterface, RenderableInterface {
 		return [
 			'title'          => $this->get_title(),
 			'callback'       => [ $this, 'render_content' ],
-			'callback_args'  => $this->get_callback_args(),
+			'callback_args'  => $this->get_registration_callback_args(),
 			'classes'        => $this->get_classes(),
 			'locations'      => $this->get_locations(),
 			'tooltip'        => $this->get_tooltip(),
@@ -334,6 +334,17 @@ abstract class AbstractReport implements ReportInterface, RenderableInterface {
 			'postbox_config' => $this->get_postbox_config(),
 			'priority'       => $this->get_priority(),
 		];
+	}
+
+	/**
+	 * Lightweight callback_args used during report registration (to_array()).
+	 * Subclasses whose get_callback_args() runs expensive live queries override this
+	 * so registering metadata never executes SQL on unrelated admin screens/AJAX calls.
+	 *
+	 * @return array<string, mixed>
+	 */
+	protected function get_registration_callback_args(): array {
+		return $this->get_callback_args();
 	}
 
 	/**

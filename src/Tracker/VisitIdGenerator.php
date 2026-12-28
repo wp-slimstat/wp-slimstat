@@ -78,10 +78,12 @@ class VisitIdGenerator
         global $wpdb;
         $added = $wpdb->query($wpdb->prepare(
             "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %d, %s)
-            ON DUPLICATE KEY UPDATE option_value = IF(LEFT(TRIM(option_value), 1) = '-', VALUES(option_value), GREATEST(CAST(option_value AS UNSIGNED), CAST(VALUES(option_value) AS UNSIGNED)))",
+            ON DUPLICATE KEY UPDATE option_value = IF(LEFT(TRIM(option_value), 1) = '-', %d, GREATEST(CAST(option_value AS UNSIGNED), CAST(%d AS UNSIGNED)))",
             self::OPTION_NAME,
             $initial_value,
-            'no'
+            'no',
+            $initial_value,
+            $initial_value
         ));
         wp_cache_delete(self::OPTION_NAME, 'options');
         wp_cache_delete('notoptions', 'options');

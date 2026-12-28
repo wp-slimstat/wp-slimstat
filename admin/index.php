@@ -257,12 +257,20 @@ class wp_slimstat_admin
         self::$screens_info = apply_filters('slimstat_screens_info', self::$screens_info);
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
-        // If the plugin was network activated, the tables might not have been created for this specific site
-        $table_list = wp_slimstat::$wpdb->get_results(wp_slimstat::$wpdb->prepare("SHOW TABLES LIKE %s", wp_slimstat::$wpdb->esc_like($GLOBALS['wpdb']->prefix . 'slim_stats')));
-        // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
-        if (empty($table_list)) {
-            self::init_environment();
+        // If the plugin was network activated (or not yet initialized on this site), the tables
+        // might not have been created yet. Skip the SHOW TABLES round-trip on initialized single-site
+        // installs and memoize per prefix/database within the request.
+        static $tables_checked = [];
+        $check_key = $GLOBALS['wpdb']->prefix . '|' . (string) (wp_slimstat::$wpdb->dbname ?? '');
+        if ((is_multisite() || empty(wp_slimstat::$settings['version']) || wp_slimstat::$wpdb !== $GLOBALS['wpdb']) && empty($tables_checked[$check_key])) {
+            $table_list = wp_slimstat::$wpdb->get_results(wp_slimstat::$wpdb->prepare("SHOW TABLES LIKE %s", wp_slimstat::$wpdb->esc_like($GLOBALS['wpdb']->prefix . 'slim_stats')));
+            if (empty($table_list)) {
+                self::init_environment();
+            } else {
+                $tables_checked[$check_key] = true;
+            }
         }
+        // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
 
         // Settings URL
         if (!is_network_admin()) {
@@ -1564,8 +1572,8 @@ class wp_slimstat_admin
         for ($sweep = 0; $sweep < 50 && (time() - $upgrade_began) < self::SCHEMA_UPGRADE_TIME_BUDGET; $sweep++) {
             $deleted = $GLOBALS['wpdb']->query(
                 "DELETE FROM {$GLOBALS['wpdb']->options}
-                  WHERE option_name LIKE '\_transient\_wp\_slimstat\_query\_%'
-                     OR option_name LIKE '\_transient\_timeout\_wp\_slimstat\_query\_%'
+                  WHERE option_name LIKE '\_transient\_wp\_slimstat\_query\_%' ESCAPE 0x5c
+                     OR option_name LIKE '\_transient\_timeout\_wp\_slimstat\_query\_%' ESCAPE 0x5c
                   LIMIT 1000"
             );
 
@@ -1678,7 +1686,19 @@ class wp_slimstat_admin
             $where .= ' OR username = %s';
             $params[] = $user->user_login;
         }
-        if ($my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where, $params)) > 0) {
+        // Bound each DELETE batch so marking spam from a prolific IP/bot cannot hold long table locks.
+        $total_deleted = 0;
+        for ($pass = 0; $pass < 5; $pass++) {
+            $deleted = $my_wpdb->query($my_wpdb->prepare('DELETE FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $where . ' LIMIT 1000', $params));
+            if (false === $deleted || $deleted <= 0) {
+                break;
+            }
+            $total_deleted += (int) $deleted;
+            if ((int) $deleted < 1000) {
+                break;
+            }
+        }
+        if ($total_deleted > 0) {
             wp_slimstat::bump_data_version();
         }
     }
@@ -2544,8 +2564,8 @@ class wp_slimstat_admin
             self::$data_for_column['url'][$a_post->ID] = self::$data_for_column['url'][$a_post->ID]['path'] . (empty(self::$data_for_column['url'][$a_post->ID]['query']) ? '' : '?' . self::$data_for_column['url'][$a_post->ID]['query']);
             $url = self::$data_for_column['url'][$a_post->ID];
             $separator = false === strpos($url, '?') ? '?' : '&';
-            // Preserve exact URL boundaries and case when counting variants in SQL.
-            $clause = '(BINARY resource = %s OR BINARY resource LIKE %s ESCAPE 0x5c OR BINARY resource LIKE %s ESCAPE 0x5c)';
+            // Preserve exact URL boundaries and case when counting variants in SQL (CAST avoids MySQL 8.4 BINARY deprecation).
+            $clause = '(CAST(resource AS BINARY) = CAST(%s AS BINARY) OR CAST(resource AS BINARY) LIKE CAST(%s AS BINARY) ESCAPE 0x5c OR CAST(resource AS BINARY) LIKE CAST(%s AS BINARY) ESCAPE 0x5c)';
             $resource_values[] = $url;
             $resource_values[] = wp_slimstat::$wpdb->esc_like($url . $separator) . '%';
             $resource_values[] = wp_slimstat::$wpdb->esc_like($url . '#') . '%';
@@ -2564,14 +2584,15 @@ class wp_slimstat_admin
             return 0;
         }
 
-        wp_slimstat_db::init('interval equals -' . wp_slimstat::$settings['posts_column_day_interval']);
+        wp_slimstat_db::init('interval equals -' . wp_slimstat::$settings['posts_column_day_interval'], false, false);
 
-        $column = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
-        $where  = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
-        $counts = [];
+        $column   = ('on' == wp_slimstat::$settings['posts_column_pageviews']) ? 'id' : 'ip';
+        $distinct = ('id' === $column) ? '' : 'DISTINCT ';
+        $where    = wp_slimstat_db::get_combined_where('(' . implode(' OR ', $resource_clauses) . ')', '*', true);
+        $counts   = [];
         foreach ($resource_clauses as $post_id => $clause) {
-            // One distinct set per post prevents IPs recurring across URL variants from being summed.
-            $counts[] = "COUNT(DISTINCT CASE WHEN {$clause} THEN {$column} END) AS post_{$post_id}";
+            // Distinct set per post prevents IPs recurring across URL variants from being summed; id is already primary-key unique.
+            $counts[] = "COUNT({$distinct}CASE WHEN {$clause} THEN {$column} END) AS post_{$post_id}";
         }
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
@@ -4058,19 +4079,19 @@ class wp_slimstat_admin
         $current_minute_start = (int) floor(wp_slimstat::now() / 60) * 60;
         $window_start = $current_minute_start - (29 * 60); // 30-minute window
 
+        // Split the dt / dt_out OR into a 2-branch UNION so branch 1 uses idx_dt_bt_vid / idx_dt
+        // and branch 2 uses idx_dt_out without index_merge or full scans. Since $window_start is
+        // minute-aligned (floor(now/60)*60 - 1740), any visit matching either branch already satisfies
+        // the 30-minute active-session window without MAX(CASE ...) or HAVING.
         $count = (int) $wpdb->get_var($wpdb->prepare(
             "SELECT COUNT(*) FROM (
-                SELECT visit_id, MAX(
-                    CASE
-                        WHEN dt_out IS NOT NULL AND dt_out > 0 AND dt_out >= dt THEN dt_out
-                        ELSE dt
-                    END
-                ) AS last_activity
+                SELECT visit_id
                 FROM {$table}
-                WHERE ({$scope['humans']}) AND visit_id > 0
-                    AND (dt >= %d OR (dt_out IS NOT NULL AND dt_out >= %d))
-                GROUP BY visit_id
-                HAVING (FLOOR(last_activity / 60) * 60 + 59) >= %d
+                WHERE ({$scope['humans']}) AND visit_id > 0 AND dt >= %d
+                UNION
+                SELECT visit_id
+                FROM {$table}
+                WHERE ({$scope['humans']}) AND visit_id > 0 AND dt < %d AND dt_out IS NOT NULL AND dt_out >= %d
             ) live_sessions",
             $window_start, $window_start, $window_start
         ));
@@ -5188,10 +5209,10 @@ class wp_slimstat_admin
         }
 
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- SQL uses core-prefix/schema identifiers or allowlisted dimensions; dynamic filter values are prepared before execution.
-        // Built from the manifest, not from the columns this handler was handed. The button and
-        // the reconciler have to create the same object or the retry silently builds a shape
-        // nothing else expects.
-        $result = $wpdb->query(Schema::createIndexSql('slim_stats', $index_key, $prefix));
+        // Built from the manifest and routed through Schema::alterOnline() so manual clicks
+        // try ALGORITHM=INPLACE, LOCK=NONE with a bounded lock_wait_timeout first and still
+        // fall back cleanly on MyISAM tables where online DDL is unsupported.
+        $result = Schema::alterOnline($wpdb, Schema::addIndexSql('slim_stats', $index_key, $prefix));
         // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
         if (false !== $result) {
             update_option($option_key, 'yes');

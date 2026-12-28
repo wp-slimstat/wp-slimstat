@@ -2939,18 +2939,38 @@ function wp_slimstat_clear_cache_handler()
     }
 
     global $wpdb;
-    $transients = $wpdb->get_col(
-        $wpdb->prepare(
-            "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
-            $wpdb->esc_like('_transient_wp_slimstat_query_') . '%',
-            $wpdb->esc_like('_transient_timeout_wp_slimstat_query_') . '%'
-        )
-    );
-    $count = 0;
-    foreach ($transients as $transient) {
-        delete_option($transient);
-        $count++;
+    $prefixes = [
+        '_transient_wp_slimstat_query_',
+        '_transient_timeout_wp_slimstat_query_',
+        '_transient_slimstat_hm_pages_',
+        '_transient_timeout_slimstat_hm_pages_',
+        '_transient_slimstat_ec_',
+        '_transient_timeout_slimstat_ec_',
+        '_transient_slimstat_fopts_',
+        '_transient_timeout_slimstat_fopts_',
+    ];
+    $like_clauses = [];
+    $like_values  = [];
+    foreach ($prefixes as $prefix) {
+        $like_clauses[] = 'option_name LIKE %s ESCAPE 0x5c';
+        $like_values[]  = $wpdb->esc_like($prefix) . '%';
     }
+    $where_sql = implode(' OR ', $like_clauses);
+
+    // Batched DELETE avoids N+1 delete_option() loops and boundedly sweeps all plugin cache families.
+    $count = 0;
+    for ($pass = 0; $pass < 50; $pass++) {
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Clauses are fixed literal LIKE templates bound via prepare().
+        $deleted = $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE {$where_sql} LIMIT 1000", $like_values));
+        if (false === $deleted || $deleted <= 0) {
+            break;
+        }
+        $count += (int) $deleted;
+        if ((int) $deleted < 1000) {
+            break;
+        }
+    }
+    wp_slimstat::bump_data_version();
     /* translators: %d: number of cache items cleared. */
     wp_send_json_success(sprintf(__('SlimStat cache cleared (%d items)', 'wp-slimstat'), $count));
 }

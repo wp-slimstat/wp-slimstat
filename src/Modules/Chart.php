@@ -116,7 +116,7 @@ class Chart
             include_once SLIMSTAT_DIR . '/admin/view/wp-slimstat-db.php';
         }
         if (empty(\wp_slimstat_db::$columns_names) || empty(\wp_slimstat_db::$filters_normalized)) {
-            \wp_slimstat_db::init();
+            \wp_slimstat_db::init('', false, false);
         }
 
         // Restore filters from args if provided; validate column keys against known schema
@@ -410,11 +410,11 @@ class Chart
         $data1 = $this->validateSqlExpression($data1);
         $data2 = $this->validateSqlExpression($data2);
         
-        // Ensure timestamps are integers (defense in depth)
-        $start = absint($args['start']);
-        $end   = absint($args['end']);
-        $prevStart = absint($prevArgs['start']);
-        $prevEnd = absint($prevArgs['end']);
+        // Ensure non-negative integer timestamps without absint() flipping negative spans positive.
+        $start     = max(0, (int) $args['start']);
+        $end       = max(0, (int) $args['end']);
+        $prevStart = max(0, (int) $prevArgs['start']);
+        $prevEnd   = max(0, (int) $prevArgs['end']);
 
         // Build WHERE clause from active filters (excluding time filters)
         $filterWhere = $this->buildFilterWhere();
@@ -451,57 +451,45 @@ class Chart
             $filterWhere = !empty($filterWhere) ? $filterWhere . ' AND ' . $wrapped : $wrapped;
         }
 
-        // One probe per request, shared with DataBuckets, which asks the same question
-        // of the same connection. The sign below is INVERTED relative to it, and that
-        // is INTENTIONAL: FROM_UNIXTIME(dt) returns server-local time while CONVERT_TZ
-        // declares its source as UTC, so the inversion cancels the implicit shift and
-        // produces actual UTC. DataBuckets then applies the offset for display.
+        // One probe per request, shared with DataBuckets. Compute buckets using pure
+        // integer / DATETIME (TIMESTAMPADD + TIMESTAMPDIFF) arithmetic rather than
+        // FROM_UNIXTIME / CONVERT_TZ / UNIX_TIMESTAMP so charts are free of 2038
+        // 32-bit TIMESTAMP limits, server-local DST spring-forward/fall-back skew, and
+        // empty MySQL time_zone tables. Subtracting $totalOffsetSeconds cancels the
+        // offset DataBuckets::addRow() adds back via wp_date() for non-UTC DB servers.
         $totalOffsetSeconds = DataBuckets::serverTimezoneOffset();
-        $sign               = ($totalOffsetSeconds < 0) ? '+' : '-';
-        $abs                = abs($totalOffsetSeconds);
-        $h                  = floor($abs / 3600);
-        $m                  = floor(($abs % 3600) / 60);
-        $tzOffset           = sprintf('%s%02d:%02d', $sign, $h, $m);
-
-        $startOfWeek = (int) get_option('start_of_week', 1); // default Monday
-
-        // On UTC database servers (offset = 0), HOUR/DAY/WEEK bucket timestamps are exact
-        // integer multiples of 3600 / 86400 / 604800 seconds — avoiding four nested datetime
-        // conversions (FROM_UNIXTIME/CONVERT_TZ/DATE_FORMAT/UNIX_TIMESTAMP) per scanned row.
-        // Epoch 0 (1970-01-01) was Thursday (dow=4), so shifting by ((4 - startOfWeek + 7) % 7)
-        // days aligns every 7-day bucket cleanly to the configured start_of_week.
-        // Non-UTC servers keep the CONVERT_TZ path to honor server-local DST rules.
-        $isUtcServer = (0 === $totalOffsetSeconds);
+        $startOfWeek        = (int) get_option('start_of_week', 1); // default Monday
 
         switch ($gran) {
             case 'HOUR':
-                $dtExpr = $isUtcServer
-                    ? 'FLOOR(dt / 3600) * 3600'
-                    : sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d %%H:00:00'))", $tzOffset);
+                $bucketExpr = 'FLOOR(dt / 3600) * 3600';
                 break;
             case 'DAY':
-                $dtExpr = $isUtcServer
-                    ? 'FLOOR(dt / 86400) * 86400'
-                    : sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-%%d'))", $tzOffset);
+                $bucketExpr = 'FLOOR(dt / 86400) * 86400';
                 break;
             case 'MONTH':
-                $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), '%%Y-%%m-01'))", $tzOffset);
+                $bucketExpr = "TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', DATE_FORMAT(TIMESTAMPADD(SECOND, dt, '1970-01-01 00:00:00'), '%Y-%m-01 00:00:00'))";
                 break;
             case 'WEEK':
-                if ($isUtcServer) {
-                    $weekShift = ((4 - ($startOfWeek % 7) + 7) % 7) * 86400;
-                    $dtExpr    = 0 === $weekShift
-                        ? 'FLOOR(dt / 604800) * 604800'
-                        : sprintf('FLOOR((dt + %d) / 604800) * 604800 - %d', $weekShift, $weekShift);
-                } else {
-                    $dtExpr = sprintf("UNIX_TIMESTAMP(DATE_FORMAT(DATE_SUB(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s'), INTERVAL ((DAYOFWEEK(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s')) - 1 - %d + 7) %% 7) DAY), '%%Y-%%m-%%d'))", $tzOffset, $tzOffset, $startOfWeek);
-                }
+                // Epoch 0 (1970-01-01) was Thursday (dow=4); shift aligns 7-day buckets to start_of_week.
+                $weekShift  = ((4 - ($startOfWeek % 7) + 7) % 7) * 86400;
+                $bucketExpr = 0 === $weekShift
+                    ? 'FLOOR(dt / 604800) * 604800'
+                    : sprintf('FLOOR((dt + %d) / 604800) * 604800 - %d', $weekShift, $weekShift);
                 break;
             case 'YEAR':
-                $dtExpr = sprintf("UNIX_TIMESTAMP(STR_TO_DATE(CONCAT(YEAR(CONVERT_TZ(FROM_UNIXTIME(dt), '+00:00', '%s')), '-01-01'), '%%Y-%%m-%%d'))", $tzOffset);
+                $bucketExpr = "TIMESTAMPDIFF(SECOND, '1970-01-01 00:00:00', DATE_FORMAT(TIMESTAMPADD(SECOND, dt, '1970-01-01 00:00:00'), '%Y-01-01 00:00:00'))";
                 break;
             default:
                 throw new \WP_Error('invalid_granularity');
+        }
+
+        if (0 === $totalOffsetSeconds) {
+            $dtExpr = $bucketExpr;
+        } elseif ($totalOffsetSeconds > 0) {
+            $dtExpr = sprintf('(%s - %d)', $bucketExpr, $totalOffsetSeconds);
+        } else {
+            $dtExpr = sprintf('(%s + %d)', $bucketExpr, abs($totalOffsetSeconds));
         }
 
         $periods = [
@@ -526,7 +514,6 @@ class Chart
         // floor is 5.6, and processResults() keys every row into DataBuckets by (dt, period).
         $fields = implode(",\n                ", [
             $dtExpr . ' AS dt',
-            'MIN(dt) AS sort_dt',
             $data1 . ' AS v1',
             $data2 . ' AS v2',
         ]);
@@ -720,6 +707,8 @@ class Chart
             'resolution', 'screen_width', 'screen_height',
             'content_type', 'category', 'author', 'content_id',
             'outbound_resource',
+            'traffic_channel', 'traffic_source',
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'utm_id',
             'tz_offset', 'dt_out', 'dt'
         ];
 
@@ -810,7 +799,7 @@ class Chart
             return [];
         }
 
-        \wp_slimstat_reports::init();
+        \wp_slimstat_reports::init(false, false);
 
         $cache = [];
         foreach ((array) \wp_slimstat_reports::$reports as $report) {

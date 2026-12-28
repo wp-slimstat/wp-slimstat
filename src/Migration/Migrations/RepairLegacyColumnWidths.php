@@ -187,7 +187,7 @@ class RepairLegacyColumnWidths extends AbstractMigration
         if ([] === $state['pending']) { return true; }
         $oldTimeout = $this->wpdb->get_var('SELECT @@SESSION.lock_wait_timeout');
         if (!ctype_digit((string) $oldTimeout)
-            || false === $this->wpdb->query('SET SESSION lock_wait_timeout = 5')) {
+            || false === $this->wpdb->query('SET SESSION lock_wait_timeout = ' . min(5, (int) $oldTimeout))) {
             return $this->fail(__('Legacy width repair could not set a safe metadata-lock wait; no columns were changed.', 'wp-slimstat'));
         }
         $ok = true;

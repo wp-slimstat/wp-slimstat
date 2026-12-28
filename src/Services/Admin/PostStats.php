@@ -91,7 +91,7 @@ final class PostStats {
 		$endInclusive = max( $start, $end - 1 );
 		$query = Query::select( $select )->from( $table )
 			->where( 'resource', '=', $resource )
-			->whereRaw( \wp_slimstat::$wpdb->prepare( 'BINARY resource = BINARY %s', $resource ) )
+			->whereRaw( \wp_slimstat::$wpdb->prepare( 'CAST(resource AS BINARY) = CAST(%s AS BINARY)', $resource ) )
 			->whereRaw( 'dt BETWEEN %d AND %d', [ $start, $endInclusive ] )
 			->whereRaw( \wp_slimstat::report_scope()['where'] )
 			->allowCaching( false );

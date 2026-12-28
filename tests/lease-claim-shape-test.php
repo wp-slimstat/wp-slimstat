@@ -33,24 +33,25 @@ if ('' === $source) {
 } else {
     $claim = slimstat_function_body($source, 'claimLease');
 
-    if (!preg_match('/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*VALUES\(meta_value\)\s*OR\s*dt\s*<\s*%d\s*,\s*VALUES\(dt\)\s*,\s*dt\s*\)/', $claim)) {
+    if (!preg_match('/meta_value\s*=\s*IF\s*\(\s*meta_value\s*=\s*%s\s+OR\s+dt\s*<\s*%d\s*,\s*%s\s*,\s*meta_value\s*\)/', $claim)) {
         $failures[] = 'claimLease(): the steal condition is not `expired (dt < %d) or already '
             . 'mine` — inverted or loosened, every live lease is stealable by any concurrent '
             . 'claimer, which un-single-flights everything the lease protects';
     }
 
-    if (!preg_match('/meta_value\s*=\s*IF\s*\(\s*dt\s*=\s*VALUES\(dt\)\s*,\s*VALUES\(meta_value\)\s*,\s*meta_value\s*\)/', $claim)) {
-        $failures[] = 'claimLease(): meta_value is no longer keyed off dt\'s outcome — the holder '
-            . 'can change without the expiry changing, or vice versa, splitting the lease row\'s '
-            . 'two halves between two claimers';
+    if (!preg_match('/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*%s\s+OR\s+dt\s*<\s*%d\s*,\s*%d\s*,\s*dt\s*\)/', $claim)) {
+        $failures[] = 'claimLease(): dt is not guarded by the identical steal condition '
+            . '`meta_value = %s OR dt < %d` — the holder can change without the expiry changing, '
+            . 'or vice versa, splitting the lease row\'s two halves between two claimers';
     }
 
     $dt_at    = strpos($claim, 'dt         = IF(');
     $value_at = strpos($claim, 'meta_value = IF(');
-    if (false === $dt_at || false === $value_at || $dt_at > $value_at) {
-        $failures[] = 'claimLease(): dt must be assigned BEFORE meta_value — assignments run left '
-            . 'to right and the second reads the first\'s effect; reordered, the dt assignment '
-            . 'compares against the NEW holder and self-poisons';
+    if (false === $dt_at || false === $value_at || $value_at > $dt_at) {
+        $failures[] = 'claimLease(): meta_value must be assigned BEFORE dt — in left-to-right '
+            . 'evaluation dt observes the updated meta_value = %s after a steal, while under '
+            . 'MariaDB SIMULTANEOUS_ASSIGNMENT both see the original dt < %d; assigning dt first '
+            . 'causes left-to-right mode to see the new unexpired dt and leave meta_value unchanged';
     }
 
     if (!preg_match('/SELECT meta_value, dt FROM/', $claim)
@@ -76,6 +77,6 @@ if ([] !== $failures) {
     exit(1);
 }
 
-echo "PASS: the lease claim steals only expired-or-mine, assigns dt before meta_value, "
+echo "PASS: the lease claim steals only expired-or-mine, assigns meta_value before dt, "
     . "answers from a read-back, and releases only its own row\n";
 exit(0);

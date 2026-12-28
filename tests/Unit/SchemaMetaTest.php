@@ -122,7 +122,8 @@ class SchemaMetaTest extends WpSlimstatTestCase
         $this->assertTrue(Meta::put($this->db, 'wp_', 'owner_site_url', 'https://new.example'));
         $this->assertCount(1, $this->statements);
         $this->assertMatchesRegularExpression('/^\s*INSERT INTO wp_slim_meta/i', $this->statements[0]);
-        $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE meta_value = VALUES\(meta_value\)/i', $this->statements[0]);
+        $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE meta_value = %s/i', $this->statements[0]);
+        $this->assertStringNotContainsString('VALUES(meta_value)', $this->statements[0]);
         // No IGNORE: overwriting is this method's whole reason to exist (SLIMSTAT_EXT_DB_ADOPT).
         $this->assertStringNotContainsStringIgnoringCase('IGNORE', $this->statements[0]);
     }
@@ -182,21 +183,21 @@ class SchemaMetaTest extends WpSlimstatTestCase
         $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE/i', $upsert);
         // The steal condition's SHAPE is the contract, asserted literally: a lease is
         // stolen when EXPIRED (dt < now — flip that and every live lease is stealable),
-        // and the assignments run dt FIRST (while meta_value still holds the OLD holder)
-        // then meta_value keyed off dt's outcome — MySQL evaluates them left to right,
-        // so reordering them silently changes who wins.
+        // both assignments use bound scalars (zero MySQL 8.4 VALUES() deprecation) and
+        // identical steal predicates, and meta_value runs BEFORE dt so MariaDB
+        // SIMULTANEOUS_ASSIGNMENT and same-second retries cannot wedge or steal a live lease.
         $this->assertMatchesRegularExpression(
-            '/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*VALUES\(meta_value\)\s*OR\s*dt\s*<\s*%d\s*,\s*VALUES\(dt\)\s*,\s*dt\s*\)/i',
+            '/meta_value\s*=\s*IF\s*\(\s*meta_value\s*=\s*%s\s*OR\s*dt\s*<\s*%d\s*,\s*%s\s*,\s*meta_value\s*\)/i',
             $upsert
         );
         $this->assertMatchesRegularExpression(
-            '/meta_value\s*=\s*IF\s*\(\s*dt\s*=\s*VALUES\(dt\)\s*,\s*VALUES\(meta_value\)\s*,\s*meta_value\s*\)/i',
+            '/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*%s\s*OR\s*dt\s*<\s*%d\s*,\s*%d\s*,\s*dt\s*\)/i',
             $upsert
         );
         $this->assertLessThan(
-            stripos($upsert, 'meta_value = IF'),
             stripos($upsert, 'dt         = IF'),
-            'dt must be assigned BEFORE meta_value — the second assignment reads the first\'s outcome'
+            stripos($upsert, 'meta_value = IF'),
+            'meta_value must be assigned BEFORE dt so the steal predicate evaluates the pre-update holder'
         );
         // The read-back is a second statement; the verdict never comes from the upsert.
         $this->assertGreaterThanOrEqual(2, count($this->statements));

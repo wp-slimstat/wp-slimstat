@@ -447,68 +447,6 @@ class Ajax
 
                 // GDPR Compliance: Duplicate check for anonymous mode (same as Processor.php)
                 // In Anonymous Tracking Mode without PII, simulate normal session behavior
-                // This prevents duplicate records from page refreshes while still allowing:
-                // - New visits to different pages (different resource)
-                // - New sessions after session_duration expires
-                // - New visits from different browsers/devices (different visit_id)
-                $isAnonymousTracking = ('on' === (\wp_slimstat::$settings['anonymous_tracking'] ?? 'off'));
-                $piiAllowed = Consent::piiAllowed();
-
-                if ($isAnonymousTracking && !$piiAllowed && !empty($stat['visit_id']) && !empty($stat['resource'])) {
-                    $db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
-                    $session_duration = !empty(\wp_slimstat::$settings['session_duration']) ? intval(\wp_slimstat::$settings['session_duration']) : 1800;
-                    $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
-                    $min_timestamp = $stat['dt'] - $session_duration;
-
-                    $db->query('START TRANSACTION');
-
-                    try {
-                        $fingerprint_check = '';
-                        $fingerprint_value = null;
-                        if (!empty($stat['fingerprint'])) {
-                            $fingerprint_check = ' AND fingerprint = %s';
-                            $fingerprint_value = $stat['fingerprint'];
-                        }
-                        $sql = "SELECT id, dt FROM {$table}
-                                WHERE visit_id = %d
-                                AND resource = %s
-                                AND dt >= %d
-                                AND dt <= %d
-                                {$fingerprint_check}
-                                ORDER BY dt DESC
-                                LIMIT 1
-                                FOR UPDATE";
-
-                        $prepare_args = [
-                            $stat['visit_id'],
-                            $stat['resource'],
-                            $min_timestamp,
-                            $stat['dt']
-                        ];
-
-                        if ($fingerprint_value !== null) {
-                            $prepare_args[] = $fingerprint_value;
-                        }
-
-                        $existing_record = $db->get_row(
-                            $db->prepare($sql, ...$prepare_args),
-                            OBJECT
-                        );
-
-                        if (!empty($existing_record)) {
-                            $stat['id'] = intval($existing_record->id);
-                            \wp_slimstat::set_stat($stat);
-                            $db->query('COMMIT');
-                            return Utils::getValueWithChecksum($stat['id'], Utils::DOMAIN_PAGEVIEW);
-                        }
-
-                        $db->query('COMMIT');
-                    } catch (\Exception $e) {
-                        // Rollback on error
-                        $db->query('ROLLBACK');
-                    }
-                }
-
                 $id = Storage::updateRow($stat)->id();
                 if ($id > 0 && $existingVisit <= 0) {
                     // Another first assignment can win after our read. Its session
@@ -521,11 +459,13 @@ class Ajax
                         \wp_slimstat::set_stat($stat);
                         $remaining = null;
                         if ('on' !== (\wp_slimstat::$settings['extend_session'] ?? 'off')) {
-                            $started = (int) Query::select('dt')
+                            $duration = (int) (\wp_slimstat::$settings['session_duration'] ?: 1800);
+                            $dtFloor  = \wp_slimstat::now() - max(2 * $duration, 3600);
+                            $started  = (int) Query::select('dt')
                                 ->from($GLOBALS['wpdb']->prefix . 'slim_stats')
+                                ->where('dt', '>=', $dtFloor)
                                 ->where('visit_id', '=', $winner)
                                 ->orderBy('dt', 'ASC')->limit(1)->getVar();
-                            $duration = (int) (\wp_slimstat::$settings['session_duration'] ?: 1800);
                             $remaining = max(0, $started + $duration - \wp_slimstat::now());
                         }
                         Session::setTrackingCookie($winner, 'visit', $remaining);

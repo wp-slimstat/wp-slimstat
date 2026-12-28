@@ -154,22 +154,40 @@
         var hasAdminBar = document.querySelector(".slimstat-adminbar__stats-grid");
         if (!hasAdminBar) return;
 
+        var currentMinuteKey = function () {
+            return Math.floor(Date.now() / 60000);
+        };
+
+        // Mark initial minute so we start polling on the next minute boundary.
+        lastTriggerMinute = currentMinuteKey();
+
         // When admin.js fires slimstat:minute_pulse (only on pages with a
         // .refresh-timer, i.e. Live Analytics), it already calls
         // slimstatUpdateAdminBar(). Mark the minute as handled to avoid
         // a duplicate fetch.
         window.addEventListener("slimstat:minute_pulse", function () {
-            lastTriggerMinute = new Date().getMinutes();
+            lastTriggerMinute = currentMinuteKey();
         });
 
-        // Poll every 200ms, fetch at :00 of each new minute unless
-        // admin.js already handled this minute via the pulse event.
-        setInterval(function () {
-            var now = new Date();
-            if (now.getSeconds() === 0 && lastTriggerMinute !== now.getMinutes()) {
-                lastTriggerMinute = now.getMinutes();
+        var maybeRefresh = function () {
+            if (document.hidden) {
+                return;
+            }
+            var minuteKey = currentMinuteKey();
+            if (lastTriggerMinute !== minuteKey) {
+                lastTriggerMinute = minuteKey;
                 fetchAdminBarStats();
             }
-        }, 200);
+        };
+
+        // Refresh immediately if a backgrounded tab returns after a minute elapsed.
+        document.addEventListener("visibilitychange", function () {
+            if (!document.hidden) {
+                maybeRefresh();
+            }
+        });
+
+        // Poll once per second (instead of 200ms) and stay completely idle while hidden.
+        setInterval(maybeRefresh, 1000);
     });
 })();

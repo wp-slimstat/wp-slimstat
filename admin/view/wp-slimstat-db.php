@@ -468,7 +468,7 @@ class wp_slimstat_db
         switch ($_dimension) {
             case 'ip':
             case 'other_ip':
-                $filter_empty = '= "0.0.0.0"';
+                $filter_empty = "= '0.0.0.0'";
                 break;
             default:
                 break;
@@ -558,10 +558,16 @@ class wp_slimstat_db
                 break;
 
             case 'matches':
+                if ('' === (string) $where[1]) {
+                    return '1=0';
+                }
                 $where[0] = sprintf('%s REGEXP %%s', $column_with_alias);
                 break;
 
             case 'does_not_match':
+                if ('' === (string) $where[1]) {
+                    return '1=1';
+                }
                 $where[0] = sprintf('%s NOT REGEXP %%s', $column_with_alias);
                 break;
 
@@ -629,15 +635,16 @@ class wp_slimstat_db
     {
         $_sql = apply_filters('slimstat_get_results_sql', $_sql, $_select_no_aggregate_values, $_order_by, $_group_by, $_aggregate_values_add);
 
-        $table    = $GLOBALS['wpdb']->prefix . 'slim_stats';
-        $sql_trim = ltrim($_sql);
+        $table     = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $sql_trim  = ltrim($_sql);
         $cache_key = '';
+        $cacheable = 0 === stripos($sql_trim, 'select') && false !== stripos($sql_trim, $table) && self::window_is_cacheable();
 
-        if (0 === stripos($sql_trim, 'select') && false !== stripos($sql_trim, $table)) {
-            // Cache SELECTs on the analytics table; key rationale and the write-back gate
-            // are documented at the write below.
-            // Normalize only the cache key; the caller's SQL still reaches wpdb unchanged.
-            $cache_key = 'slimstat_query_' . Query::cacheHash(wp_slimstat::$wpdb, $_sql);
+        if ($cacheable) {
+            // Cache historical SELECTs on the analytics table under the shared wp_slimstat_query_
+            // prefix so Clear Cache and upgrade sweeps remove them cleanly. Live windows skip the
+            // read too, avoiding wasted wp_options SELECTs guaranteed to miss.
+            $cache_key      = 'wp_slimstat_query_raw_' . Query::cacheHash(wp_slimstat::$wpdb, $_sql);
             $cached_results = get_transient($cache_key);
             if (false !== $cached_results) {
                 Query::recordSqlDebug($_sql, '', true);
@@ -720,72 +727,79 @@ class wp_slimstat_db
         return (int) self::$filters_normalized['utime']['end'] < intdiv(wp_slimstat::now(), 86400) * 86400;
     }
 
-    protected static function is_simple_count_query($sql)
-    {
-        $sql_trim = ltrim($sql);
-        if (preg_match('/^select\s+count\s*\(.*\)\s+as\s+[a-z_][a-z0-9_]*\s+from\s+[`\w]+/i', $sql_trim) && (false === stripos($sql_trim, ' join ') && false === stripos($sql_trim, ' group by ') && false === stripos($sql_trim, ' having ') && false === stripos($sql_trim, ' union ') && false === stripos($sql_trim, ' as sub') && stripos($sql_trim, '(') === stripos($sql_trim, 'count('))) {
-            // no subquery before count
-            return true;
-        }
-
-        return preg_match('/^select\s+count\s*\(\s*distinct\s+.*\)\s+as\s+[a-z_][a-z0-9_]*\s+from\s+[`\w]+/i', $sql_trim) && (false === stripos($sql_trim, ' join ') && false === stripos($sql_trim, ' group by ') && false === stripos($sql_trim, ' having ') && false === stripos($sql_trim, ' union ') && false === stripos($sql_trim, ' as sub'));
-    }
-
     // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom analytics SQL is compiled by validated query builders; SELECTs delegate to Query caching; non-SELECT fallback requires fresh database state.
     public static function get_var($_sql = '', $_aggregate_value = '')
     {
         $_sql = apply_filters('slimstat_get_var_sql', $_sql, $_aggregate_value);
 
-        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
-        $sql_trim = ltrim($_sql);
+        $table      = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $table_re   = preg_quote($table, '/');
+        $sql_trim   = ltrim($_sql);
 
-        // Try to convert to Query class for better performance
-        if (0 === stripos($sql_trim, 'select') && false !== stripos($sql_trim, $table)) {
-            // Parse simple count queries
-            if (preg_match('/^SELECT\s+COUNT\s*\(\s*(\*|DISTINCT\s+(\w+))\s*\)\s+AS\s+(\w+)\s+FROM\s+[`\w]+(?:\s+WHERE\s+(.+?))?$/i', $sql_trim, $matches)) {
-                $count_field = $matches[1];
-                $alias = $matches[3];
+        // Try to convert simple single-table aggregates to Query class for ID pruning and caching.
+        // Reject complex clauses (JOIN/GROUP BY/HAVING/ORDER BY/LIMIT/UNION) so trailing SQL is
+        // never captured inside a WHERE predicate, and anchor FROM to the exact live stats table
+        // so queries against wp_slim_stats_archive are never rewritten to wp_slim_stats.
+        $is_simple = 0 === stripos($sql_trim, 'select')
+            && 1 === preg_match('/\bFROM\s+`?' . $table_re . '`?(?=\s|$)/i', $sql_trim)
+            && !preg_match('/\b(?:join|group\s+by|having|order\s+by|limit|union)\b/i', $sql_trim);
+
+        if ($is_simple) {
+            // Parse simple COUNT(*|DISTINCT col) queries, keeping COUNT(...) intact.
+            if (preg_match('/^SELECT\s+COUNT\s*\(\s*(\*|DISTINCT\s+(\w+))\s*\)\s+AS\s+(\w+)\s+FROM\s+`?' . $table_re . '`?(?:\s+WHERE\s+(.+?))?$/i', $sql_trim, $matches)) {
+                $count_field  = $matches[1];
+                $alias        = $matches[3];
                 $where_clause = isset($matches[4]) ? trim($matches[4]) : '';
 
-                $query = Query::select($count_field)->from($table);
+                $query = Query::select(sprintf('COUNT(%s) AS %s', $count_field, $alias))->from($table);
 
                 if ($where_clause !== '' && $where_clause !== '0') {
                     $query->whereRaw($where_clause);
                 }
 
-                $query->allowCaching(true);
+                self::maybe_enable_query_cache($query);
                 return $query->getVar();
             }
 
-            // Parse other aggregate queries
-            if (preg_match('/^SELECT\s+(\w+\([^)]+\))\s+AS\s+(\w+)\s+FROM\s+[`\w]+(?:\s+WHERE\s+(.+?))?$/i', $sql_trim, $matches)) {
-                $aggregate = $matches[1];
-                $alias = $matches[2];
+            // Parse other simple single-aggregate queries.
+            if (preg_match('/^SELECT\s+(\w+\([^)]+\))\s+AS\s+(\w+)\s+FROM\s+`?' . $table_re . '`?(?:\s+WHERE\s+(.+?))?$/i', $sql_trim, $matches)) {
+                $aggregate    = $matches[1];
+                $alias        = $matches[2];
                 $where_clause = isset($matches[3]) ? trim($matches[3]) : '';
 
-                $query = Query::select($aggregate)->from($table);
+                $query = Query::select(sprintf('%s AS %s', $aggregate, $alias))->from($table);
 
                 if ($where_clause !== '' && $where_clause !== '0') {
                     $query->whereRaw($where_clause);
                 }
 
-                $query->allowCaching(true);
+                self::maybe_enable_query_cache($query);
                 return $query->getVar();
             }
         }
 
-        // Fallback to wpdb for complex queries
-        if (0 === stripos(trim($_sql), 'select')) {
-            $query = Query::select('*')->from('(' . $_sql . ') as sub');
-            self::maybe_enable_query_cache($query);
-            return $query->getVar();
-        } else {
-            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Shared query layer: validated aliases/temporary identifiers and SQL compiled by the filter/query builders; values are prepared upstream.
-            $result = wp_slimstat::$wpdb->get_var($_sql);
-            Query::recordSqlDebug($_sql, wp_slimstat::$wpdb->last_error ?? '');
-            return $result;
-            // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
+        // Execute complex SELECTs verbatim (no redundant `SELECT * FROM (...) as sub` wrapper)
+        // with historical-window transient caching, matching get_results().
+        $cache_key = '';
+        if (0 === stripos($sql_trim, 'select') && false !== stripos($sql_trim, $table) && self::window_is_cacheable()) {
+            $cache_key = 'wp_slimstat_query_var_' . Query::cacheHash(wp_slimstat::$wpdb, $_sql);
+            $cached    = get_transient($cache_key);
+            if (false !== $cached) {
+                Query::recordSqlDebug($_sql, '', true);
+                return $cached;
+            }
         }
+
+        // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Shared query layer: validated aliases/temporary identifiers and SQL compiled by the filter/query builders; values are prepared upstream.
+        $result = wp_slimstat::$wpdb->get_var($_sql);
+        Query::recordSqlDebug($_sql, wp_slimstat::$wpdb->last_error ?? '');
+        // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
+
+        if ('' !== $cache_key && null !== $result && '' === (string) (wp_slimstat::$wpdb->last_error ?? '')) {
+            set_transient($cache_key, $result, 10 * MINUTE_IN_SECONDS);
+        }
+
+        return $result;
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
@@ -1146,7 +1160,7 @@ class wp_slimstat_db
      */
     public static function count_bouncing_pages()
     {
-        $where = self::get_combined_where('visit_id > 0 AND content_type <> "404"', 'resource');
+        $where = self::get_combined_where("visit_id > 0 AND content_type <> '404'", 'resource');
 
         return intval(self::get_var(
             "
@@ -1633,9 +1647,9 @@ class wp_slimstat_db
         $results[4]['tooltip'] = __('Used to differentiate between multiple requests to download a file from one internet address (IP) and requests originating from many distinct addresses.', 'wp-slimstat');
 
         $last_30m_cutoff = wp_slimstat::now() - 1800;
-        $today_start     = (int) wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')));
-        $yesterday_start = (int) wp_slimstat::date_i18n('U', mktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
-        $yesterday_end   = (int) wp_slimstat::date_i18n('U', mktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
+        $today_start     = (int) wp_slimstat::date_i18n('U', gmmktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d'), (int) wp_slimstat::date_i18n('Y')));
+        $yesterday_start = (int) wp_slimstat::date_i18n('U', gmmktime(0, 0, 0, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
+        $yesterday_end   = (int) wp_slimstat::date_i18n('U', gmmktime(23, 59, 59, (int) wp_slimstat::date_i18n('m'), (int) wp_slimstat::date_i18n('d') - 1, (int) wp_slimstat::date_i18n('Y')));
 
         $recent_counts = null;
         if (!NetworkMerge::isMerging()) {
@@ -1643,7 +1657,7 @@ class wp_slimstat_db
             // over the last ~48h; never cached so live counters stay fresh.
             $floor = min($yesterday_start, $last_30m_cutoff);
             $recent_query = Query::select(sprintf(
-                'COUNT(CASE WHEN dt > %d THEN id END) AS last_30m, COUNT(CASE WHEN dt > %d THEN id END) AS today, COUNT(CASE WHEN dt BETWEEN %d AND %d THEN id END) AS yesterday',
+                'COUNT(CASE WHEN dt > %d THEN id END) AS last_30m, COUNT(CASE WHEN dt >= %d THEN id END) AS today, COUNT(CASE WHEN dt BETWEEN %d AND %d THEN id END) AS yesterday',
                 $last_30m_cutoff,
                 $today_start,
                 $yesterday_start,
@@ -1672,7 +1686,7 @@ class wp_slimstat_db
         if (null === $recent_counts) {
             $recent_counts = [
                 'last_30m'  => wp_slimstat_db::count_records('id', 'dt > ' . $last_30m_cutoff, false),
-                'today'     => wp_slimstat_db::count_records('id', 'dt > ' . $today_start, false),
+                'today'     => wp_slimstat_db::count_records('id', 'dt >= ' . $today_start, false),
                 'yesterday' => wp_slimstat_db::count_records('id', 'dt BETWEEN ' . $yesterday_start . ' AND ' . $yesterday_end, false),
             ];
         }
@@ -1725,7 +1739,21 @@ class wp_slimstat_db
     public static function get_recent($_column = 'id', $_where = '', $_having = '', $_use_date_filters = true, $_as_column = '', $_more_columns = '', $_order_by = 'dt DESC')
     {
         if (is_array($_column)) {
-            $_where            = empty($_column['where']) ? '' : $_column['where'];
+            $where_params = !empty($_column['_where_combined'])
+                ? (!empty($_column['_raw_where_params']) ? $_column['_raw_where_params'] : [])
+                : (!empty($_column['where_params']) ? $_column['where_params'] : []);
+            $_where = !empty($_column['_where_combined'])
+                ? (!empty($_column['_raw_where']) ? $_column['_raw_where'] : '')
+                : (empty($_column['where']) ? '' : $_column['where']);
+
+            if (
+                !empty($_where)
+                && !empty($where_params)
+                && (false !== strpos($_where, '%s') || false !== strpos($_where, '%d') || false !== strpos($_where, '%f'))
+            ) {
+                $_where = is_array($where_params) ? $GLOBALS['wpdb']->prepare($_where, ...$where_params) : $GLOBALS['wpdb']->prepare($_where, $where_params);
+            }
+
             $_having           = empty($_column['having']) ? '' : $_column['having'];
             $_use_date_filters = $_column['use_date_filters'] ?? true;
             $_as_column        = empty($_column['as_column']) ? '' : $_column['as_column'];
@@ -1829,7 +1857,7 @@ class wp_slimstat_db
 
     public static function get_recent_events()
     {
-        $where   = wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1');
+        $where   = wp_slimstat_db::get_combined_where("te.notes NOT LIKE '_ype:click%'", 'te.notes', true, 't1');
         $idBound = self::stats_id_range_sql('t1', 'te');
         if ('' !== $idBound) {
             $where = sprintf('(%s) AND %s', $where, $idBound);
@@ -1886,8 +1914,12 @@ class wp_slimstat_db
 
         // This function can be passed individual arguments, or an array of arguments
         if (is_array($_column)) {
-            $where_params = !empty($_column['where_params']) ? $_column['where_params'] : [];
-            $_where       = !empty($_column['where']) ? $_column['where'] : '';
+            $where_params = !empty($_column['_where_combined'])
+                ? (!empty($_column['_raw_where_params']) ? $_column['_raw_where_params'] : [])
+                : (!empty($_column['where_params']) ? $_column['where_params'] : []);
+            $_where = !empty($_column['_where_combined'])
+                ? (!empty($_column['_raw_where']) ? $_column['_raw_where'] : '')
+                : (!empty($_column['where']) ? $_column['where'] : '');
 
 			if (
 				!empty($_where)
@@ -2060,9 +2092,17 @@ class wp_slimstat_db
         // preserve exactly what those callers got before.
         $_use_date_filters = true;
         $_as_column        = '';
+        $_having           = '';
+        $_where_params     = [];
 
         if (is_array($_column)) {
-            $_where               = empty($_column['where']) ? '' : $_column['where'];
+            if (!empty($_column['_where_combined']) && array_key_exists('_raw_where', $_column)) {
+                $_where        = (string) $_column['_raw_where'];
+                $_where_params = is_array($_column['_raw_where_params'] ?? null) ? $_column['_raw_where_params'] : [];
+            } else {
+                $_where        = empty($_column['where']) ? '' : $_column['where'];
+                $_where_params = is_array($_column['where_params'] ?? null) ? $_column['where_params'] : [];
+            }
             $_having              = empty($_column['having']) ? '' : $_column['having'];
             // isset(), not empty(): `empty()` reads a declared `false` as "not set" and
             // flips it back to true, which is exactly the value a report would be
@@ -2074,40 +2114,25 @@ class wp_slimstat_db
             $_column              = $_column['columns'];
         }
 
-        if (!empty($_as_column)) {
-            $_column = sprintf('%s AS %s', $_column, $_as_column);
-        } else {
-            $_as_column = $_column;
+        $group_column = $_column;
+        $select_col   = !empty($_as_column) ? sprintf('%s AS %s', $_column, $_as_column) : $_column;
+
+        $_where = self::get_combined_where($_where, $group_column, $_use_date_filters, '', $_where_params);
+        $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+
+        $subQuerySql = sprintf('SELECT %s, %s(id) as aggrid FROM %s WHERE %s GROUP BY %s', $select_col, $_aggr_function, $table, $_where, $group_column);
+
+        // ONLY_FULL_GROUP_BY-compliant: outer query groups by $_outer_select_column only.
+        $query = Query::select(sprintf('%s, COUNT(*) as counthits', $_outer_select_column))
+            ->from(sprintf('(%s) AS ts1', $subQuerySql))
+            ->join($table . ' t1', 'ts1.aggrid', 't1.id')
+            ->groupBy($_outer_select_column);
+
+        if (!empty($_having)) {
+            $query->havingRaw($_having);
         }
 
-        // `$_use_date_filters` is HONOURED, and until now it was parsed and thrown away: the
-        // array form reads `use_date_filters` at the top of this function and nothing ever
-        // consulted it, so `get_combined_where()` was called with two arguments and defaulted to
-        // true. Every caller asking for an unfiltered aggregate got a date-filtered one.
-        //
-        // Found through the bench harness rather than a report: the two `uniques_*` answers
-        // could not opt out, so they alone moved with the clock in a byte-comparison harness
-        // whose entire contract is that answers do not. Crossing local midnight mid-run would
-        // have produced DIFFERENCES with no code difference — and this harness escalates a
-        // difference to "a defect or an EXPECTED-DIFFS entry, never a shrug".
-        //
-        // get_top()'s D62 note applies to the flag itself: `isset()` rather than `empty()`,
-        // because `empty()` reads a declared `false` as "not set" and flips it back to true,
-        // which is the value a caller would be declaring on purpose.
-        $_where = self::get_combined_where($_where, $_column, $_use_date_filters);
-        $table  = $GLOBALS['wpdb']->prefix . 'slim_stats';
-
-		$subQuerySql = sprintf('SELECT %s, %s(id) as aggrid FROM %s WHERE %s GROUP BY %s', $_column, $_aggr_function, $table, $_where, $_column);
-
-		$query = Query::select(sprintf('%s, ts1.aggrid as %s, COUNT(*) as counthits', $_outer_select_column, $_column))
-			->from(sprintf('(%s) AS ts1', $subQuerySql))
-            ->join($table . ' t1', 'ts1.aggrid', 't1.id')
-            ->groupBy($_outer_select_column)
-            // The tie-break is load-bearing: ORDER BY an aggregate alone leaves equal-count
-            // rows in plan order, and this derived-table shape's plan order varies BETWEEN
-            // EXECUTIONS on MySQL 5.7 — measured as a failed same-corpus null control (two
-            // identical runs, rows 19/20 swapped). Tied rows also flap between page refreshes
-            // for a human. Grouped column second makes the order a property of the DATA.
+        $query
             ->orderBy(sprintf('counthits DESC, %s ASC', $_outer_select_column))
             ->limit(max(1, intval(self::$filters_normalized['misc']['limit_results'])));
 
@@ -2123,12 +2148,12 @@ class wp_slimstat_db
         if (empty(self::$filters_normalized['columns'])) {
             $query = Query::select('te.notes, COUNT(*) as counthits')
                 ->from($table_events . ' te')
-                ->whereRaw(wp_slimstat_db::get_combined_where('notes NOT LIKE "type:click%"', 'notes'));
+                ->whereRaw(wp_slimstat_db::get_combined_where("notes NOT LIKE 'type:click%'", 'notes'));
         } else {
             $query = Query::select('te.notes, COUNT(*) as counthits')
                 ->from($table_events . ' te')
                 ->join($table_stats . ' t1', 'te.id', 't1.id')
-                ->whereRaw(wp_slimstat_db::get_combined_where('te.notes NOT LIKE "_ype:click%"', 'te.notes', true, 't1'));
+                ->whereRaw(wp_slimstat_db::get_combined_where("te.notes NOT LIKE '_ype:click%'", 'te.notes', true, 't1'));
         }
 
         $query->groupBy('te.notes')->orderBy('counthits DESC');
@@ -2304,7 +2329,7 @@ class wp_slimstat_db
         $results[6]['tooltip'] = __('Percentage of single-page visits, i.e. visits in which the person left your site from the entrance page.', 'wp-slimstat');
 
         $results[7]['metric']  = __('Currently from search engines', 'wp-slimstat');
-        $results[7]['value']   = number_format_i18n(wp_slimstat_db::count_records('id', $serp_where . ' AND dt > UNIX_TIMESTAMP() - 300', false, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%']));
+        $results[7]['value']   = number_format_i18n(wp_slimstat_db::count_records('id', $serp_where . ' AND dt > %d', false, ['%' . $GLOBALS['wpdb']->esc_like(home_url()) . '%', wp_slimstat::now() - 300]));
         $results[7]['tooltip'] = __('Visitors who clicked on a link to your website listed on a search engine result page (SERP), tracked in the last 5 minutes.', 'wp-slimstat');
 
         return $results;
@@ -2313,13 +2338,13 @@ class wp_slimstat_db
     public static function get_visits_duration()
     {
         $buckets = [
-            ['label' => __('0 - 30 seconds', 'wp-slimstat'), 'weight' => 30, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 30'],
-            ['label' => __('31 - 60 seconds', 'wp-slimstat'), 'weight' => 60, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 60'],
-            ['label' => __('1 - 3 minutes', 'wp-slimstat'), 'weight' => 180, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 180'],
-            ['label' => __('3 - 5 minutes', 'wp-slimstat'), 'weight' => 300, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 300'],
-            ['label' => __('5 - 7 minutes', 'wp-slimstat'), 'weight' => 420, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 420'],
-            ['label' => __('7 - 10 minutes', 'wp-slimstat'), 'weight' => 600, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) <= 600'],
-            ['label' => __('More than 10 minutes', 'wp-slimstat'), 'weight' => 900, 'having' => 'GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) > 600'],
+            ['label' => __('0 - 30 seconds', 'wp-slimstat'), 'weight' => 30, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) >= 0 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 30'],
+            ['label' => __('31 - 60 seconds', 'wp-slimstat'), 'weight' => 60, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 30 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 60'],
+            ['label' => __('1 - 3 minutes', 'wp-slimstat'), 'weight' => 180, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 60 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 180'],
+            ['label' => __('3 - 5 minutes', 'wp-slimstat'), 'weight' => 300, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 180 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 300'],
+            ['label' => __('5 - 7 minutes', 'wp-slimstat'), 'weight' => 420, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 300 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 420'],
+            ['label' => __('7 - 10 minutes', 'wp-slimstat'), 'weight' => 600, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 420 AND GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) <= 600'],
+            ['label' => __('More than 10 minutes', 'wp-slimstat'), 'weight' => 900, 'having' => 'GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) > 600'],
         ];
 
         $total_human_visits = null;
@@ -2331,7 +2356,7 @@ class wp_slimstat_db
             $where = self::get_combined_where('visit_id > 0 AND browser_type <> 1', 'visit_id');
             $table = $GLOBALS['wpdb']->prefix . 'slim_stats';
             $subQuery = sprintf(
-                'SELECT GREATEST( MAX( dt ), MAX( dt_out ) ) - MIN( dt ) AS dur FROM %s WHERE %s GROUP BY visit_id',
+                'SELECT GREATEST( MAX( dt ), COALESCE( MAX( dt_out ), 0 ) ) - MIN( dt ) AS dur FROM %s WHERE %s GROUP BY visit_id',
                 $table,
                 $where
             );
@@ -2804,7 +2829,9 @@ class wp_slimstat_db
             // total_visitors is the CR denominator — returned so the card can show
             // "N of M uniques" and make the percentage legible without re-querying. (#13)
             $result = ['total' => $total, 'uniques' => $uniques, 'cr' => $cr, 'total_visitors' => $total_visitors];
-            set_transient($cache_key, $result, 5 * MINUTE_IN_SECONDS);
+            if ('' === (string) (wp_slimstat::$wpdb->last_error ?? '')) {
+                set_transient($cache_key, $result, 5 * MINUTE_IN_SECONDS);
+            }
         }
 
         $request_memo[$memo_key] = $result;
@@ -2820,24 +2847,16 @@ class wp_slimstat_db
      */
     private static function get_total_unique_visitors($extra_where = '')
     {
-        // Keyed memo, not a scalar: the per-author email loop asks for a different
-        // scope per author within one request, and a scalar memo would hand author
-        // two the denominator of author one.
+        // Keyed on the full cache key (includes active date window, filters, scope and cache_ver)
+        // so switching date ranges or author scopes within one request never returns a stale denominator.
         static $request_cache = [];
-        $memo_key = md5($extra_where);
-        if (isset($request_cache[$memo_key])) {
-            return $request_cache[$memo_key];
+        $extra_hash = '' === $extra_where ? '' : md5($extra_where);
+        $cache_ver  = get_option('slimstat_goals_cache_ver', '0');
+        $cache_key  = self::results_cache_key('uv', $extra_hash, $cache_ver);
+        if (isset($request_cache[$cache_key])) {
+            return $request_cache[$cache_key];
         }
 
-        // Version-key like the goal/funnel transients so a CRUD cache bump (which
-        // also runs the GC in clear_goals_cache()) rotates this denominator too.
-        $cache_ver = get_option('slimstat_goals_cache_ver', '0');
-        // Same shared builder as goals and funnels — this denominator is the single
-        // most expensive statement on the goals screen, and it was recomputed on every
-        // render for the same reason. (D37) Empty extra keeps the exact pre-D58 key.
-        // The memo token IS the transient's scope token — one digest, computed once, so
-        // the two layers cannot disagree about what a scope is.
-        $cache_key = self::results_cache_key('uv', '' === $extra_where ? '' : $memo_key, $cache_ver);
         // A window reaching today is counted fresh: a goal recomputed at 10:06 divided by a
         // total cached at 10:00 could pass 100% (PITFALLS 277 class). Historical windows keep
         // the transient.
@@ -2845,8 +2864,8 @@ class wp_slimstat_db
         $cached    = $cacheable ? get_transient($cache_key) : false;
 
         if (false !== $cached) {
-            $request_cache[$memo_key] = intval($cached);
-            return $request_cache[$memo_key];
+            $request_cache[$cache_key] = intval($cached);
+            return $request_cache[$cache_key];
         }
 
         // Same NULL-safe visitor identity as the goal numerator (count_unique_visitors)
@@ -2862,10 +2881,12 @@ class wp_slimstat_db
             $uv_where
         );
 
-        if ($cacheable) {
-            set_transient($cache_key, $total, 15 * MINUTE_IN_SECONDS);
+        if ('' === (string) (wp_slimstat::$wpdb->last_error ?? '')) {
+            if ($cacheable) {
+                set_transient($cache_key, $total, 15 * MINUTE_IN_SECONDS);
+            }
+            $request_cache[$cache_key] = $total;
         }
-        $request_cache[$memo_key] = $total;
         return $total;
     }
 
@@ -3083,15 +3104,18 @@ class wp_slimstat_db
         // cache key, so a memo/transient hit skips this get_combined_where() work.
         // The caller's scope rides inside $date_where because both step-query shapes
         // below embed it — one append covers every step of the chain.
-        $date_where = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
-        $id_bound   = self::stats_id_range_sql('t1');
-        if ('' !== $id_bound) {
-            $date_where = sprintf('(%s) AND %s', $date_where, $id_bound);
-        }
+        $base_date_where  = self::and_extra_where(self::get_combined_where('', '*', true, 't1'), $extra_where);
+        $stats_id_bound   = self::stats_id_range_sql('t1');
+        $event_id_bound   = self::stats_id_range_sql('t1', 'te');
+        $date_where       = '' !== $stats_id_bound ? sprintf('(%s) AND %s', $base_date_where, $stats_id_bound) : $base_date_where;
+        $event_date_where = '' !== $event_id_bound ? sprintf('(%s) AND %s', $base_date_where, $event_id_bound) : $base_date_where;
 
         $table_stats  = $GLOBALS['wpdb']->prefix . 'slim_stats';
         $table_events = $GLOBALS['wpdb']->prefix . 'slim_events';
-        $visitor_id   = self::visitor_id_expr('t1');
+        // Cap derived vid at 191 chars (preserving source collation) so KEY(vid) fits
+        // both 767B InnoDB COMPACT and 1000B MyISAM limits on utf8mb4 without ERROR 1089
+        // when pre-fingerprint tables derive a narrower column.
+        $visitor_id   = 'LEFT(' . self::visitor_id_expr('t1') . ', 191)';
 
         // Two-table swap pattern: READ holds previous step's visitors,
         // WRITE receives current step's results. After each step, WRITE
@@ -3185,13 +3209,14 @@ class wp_slimstat_db
             $from_sql = $is_event
                 ? sprintf('%s te INNER JOIN %s t1 ON te.id = t1.id', $table_events, $table_stats)
                 : sprintf('%s t1', $table_stats);
+            $step_date_where = $is_event ? $event_date_where : $date_where;
 
             if ($step_index === 0) {
                 // Step 1: per-visitor MIN(dt) within the date window, carrying the row that
                 // achieved it.
                 $select_sql = sprintf(
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s WHERE %s AND %s GROUP BY vid",
-                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $date_where
+                    $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $step_where, $step_date_where
                 );
             } else {
                 // Step N>1: JOIN temp_read and require the new row's dt at or after the
@@ -3212,7 +3237,7 @@ class wp_slimstat_db
                     "SELECT %s AS vid, MIN(%s) AS t, %s AS rid FROM %s INNER JOIN %s r ON r.vid = %s"
                         . " WHERE %s AND %s AND %s >= r.t%s GROUP BY vid",
                     $visitor_id, $dt_expr, $argmin_row_id, $from_sql, $temp_read, $visitor_id,
-                    $step_where, $date_where, $dt_expr, $exclude_prev
+                    $step_where, $step_date_where, $dt_expr, $exclude_prev
                 );
             }
 
@@ -3255,6 +3280,7 @@ class wp_slimstat_db
             // VARCHAR(256) and the question no longer arises. (D53, D16)
             wp_slimstat::$wpdb->query("DROP TEMPORARY TABLE IF EXISTS $temp_write");
             // phpcs:enable WordPress.DB.PreparedSQL.NotPrepared
+            // $visitor_id is bounded to 191 chars via LEFT(..., 191), keeping KEY(vid) <= 764B on utf8mb4.
             $created = wp_slimstat::$wpdb->query("CREATE TEMPORARY TABLE $temp_write (KEY(vid)) AS $select_sql");
 
             // If CREATE … AS SELECT failed (malformed step rule, STRICT-mode

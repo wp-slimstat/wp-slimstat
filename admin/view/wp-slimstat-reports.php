@@ -168,7 +168,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'         => 'recent',
                     'columns'      => 'searchterms',
-                    'where'        => 'searchterms <> "_" AND searchterms <> "" AND searchterms IS NOT NULL',
+                    'where'        => "searchterms <> '_' AND searchterms <> '' AND searchterms IS NOT NULL",
                     'more_columns' => 'referer, resource',
                     'raw'          => ['wp_slimstat_db', 'get_recent'],
                 ],
@@ -193,7 +193,7 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'         => 'top',
-                    'columns'      => 'REPLACE( SUBSTRING_INDEX( ( SUBSTRING_INDEX( ( SUBSTRING_INDEX( referer, "://", -1 ) ), "/", 1 ) ), ".", -5 ), "www.", "" )',
+                    'columns'      => "REPLACE( SUBSTRING_INDEX( ( SUBSTRING_INDEX( ( SUBSTRING_INDEX( referer, '://', -1 ) ), '/', 1 ) ), '.', -5 ), 'www.', '' )",
                     'as_column'    => 'referer',
                     'filter_op'    => 'contains',
                     'where'        => 'referer NOT LIKE %s',
@@ -221,7 +221,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'searchterms',
-                    'where'   => 'searchterms <> "_" AND searchterms <> "" AND searchterms IS NOT NULL',
+                    'where'   => "searchterms <> '_' AND searchterms <> '' AND searchterms IS NOT NULL",
                     'empty_title' => __('No search terms in this date range.', 'wp-slimstat'),
                     'empty_hint' => __('Only pageviews with a recorded search term appear here. Dashed chart lines show the previous period.', 'wp-slimstat'),
                     'raw'     => ['wp_slimstat_db', 'get_top'],
@@ -273,7 +273,7 @@ class wp_slimstat_reports
                     'columns' => 'username',
                     // Group OR conditions explicitly to help MySQL use indexes effectively
                     // AND filter excludes anonymous/empty usernames from the deduplication
-                    'where'            => '((dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ')) AND username <> "" AND username IS NOT NULL',
+                    'where'            => '((dt_out > ' . (wp_slimstat::now() - 300) . ') OR (dt > ' . (wp_slimstat::now() - 300) . ")) AND username <> '' AND username IS NOT NULL",
                     'use_date_filters' => false,
                     'raw'              => ['wp_slimstat_db', 'get_top'],
                     'empty_title'      => __('No logged-in users in the last 5 minutes.', 'wp-slimstat'),
@@ -290,7 +290,7 @@ class wp_slimstat_reports
                     'chart_data' => [
                         'data1' => 'COUNT( searchterms )',
                         'data2' => 'COUNT( DISTINCT searchterms )',
-                        'where' => 'searchterms <> "_" AND searchterms IS NOT NULL AND searchterms <> ""',
+                        'where' => "searchterms <> '_' AND searchterms IS NOT NULL AND searchterms <> ''",
                     ],
                     'chart_labels' => [
                         __('Search Terms', 'wp-slimstat'),
@@ -493,7 +493,7 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'      => 'top',
-                    'columns'   => 'CONCAT( "p-", SUBSTRING( platform, 1, 3 ) )',
+                    'columns'   => "CONCAT( 'p-', SUBSTRING( platform, 1, 3 ) )",
                     'as_column' => 'platform',
                     'filter_op' => 'contains',
                     'raw'       => ['wp_slimstat_db', 'get_top'],
@@ -508,7 +508,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'        => 'top',
                     'columns'     => 'username',
-                    'where'       => 'notes LIKE "%user:%"',
+                    'where'       => "notes LIKE '%user:%'",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -522,7 +522,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'username',
-                    'where'   => 'notes LIKE "%user:%"',
+                    'where'   => "notes LIKE '%user:%'",
                     'raw'     => ['wp_slimstat_db', 'get_top'],
                 ],
                 'classes'   => ['normal'],
@@ -604,7 +604,7 @@ class wp_slimstat_reports
                     'chart_data' => [
                         'data1' => 'COUNT( DISTINCT referer )',
                         'data2' => 'COUNT( DISTINCT ip )',
-                        'where' => '(referer IS NOT NULL AND referer NOT LIKE "%' . home_url() . '%")',
+                        'where' => "(referer IS NOT NULL AND referer NOT LIKE '%" . esc_sql($GLOBALS['wpdb']->esc_like(home_url())) . "%')",
                     ],
                     'chart_labels' => [
                         __('Referring URLs', 'wp-slimstat'),
@@ -636,9 +636,9 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'        => 'top',
-                    'columns'     => 'TRIM( TRAILING "/" FROM resource )',
+                    'columns'     => "TRIM( TRAILING '/' FROM resource )",
                     'as_column'   => 'resource',
-                    'where'       => 'content_type = "post"',
+                    'where'       => "content_type = 'post'",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -665,7 +665,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'        => 'top',
                     'columns'     => 'resource',
-                    'where'       => '(resource LIKE "[404]%" OR content_type LIKE "%404%")',
+                    'where'       => "(resource LIKE '[404]%' OR content_type LIKE '%404%')",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -679,7 +679,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'         => 'recent',
                     'columns'      => 'searchterms',
-                    'where'        => 'content_type LIKE %s AND searchterms <> "" AND searchterms IS NOT NULL',
+                    'where'        => "content_type LIKE %s AND searchterms <> '' AND searchterms IS NOT NULL",
                     'where_params' => ['%search%'],
                     'raw'          => ['wp_slimstat_db', 'get_recent'],
                     'empty_hint'   => __("Shows searches made in your site's search box.", 'wp-slimstat'),
@@ -694,7 +694,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'category',
-                    'where'   => 'content_type LIKE "%category%"',
+                    'where'   => "content_type LIKE '%category%'",
                     'raw'     => ['wp_slimstat_db', 'get_top'],
                     'empty_hint' => __('Shows posts that have categories.', 'wp-slimstat'),
                 ],
@@ -707,7 +707,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'     => 'top',
                     'columns'  => 'resource',
-                    'where'    => 'content_type = "download"',
+                    'where'    => "content_type = 'download'",
                     'raw'      => ['wp_slimstat_db', 'get_top'],
                     /* translators: %s: comma-separated file extensions, e.g. "pdf, doc, xls, zip" */
                     'empty_hint' => sprintf(__('Shows clicks on links to %s files. Change the list in Settings › Tracker.', 'wp-slimstat'), str_replace(',', ', ', (string) wp_slimstat::$settings['extensions_to_track'])),
@@ -733,9 +733,9 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'      => 'top',
-                    'columns'   => 'TRIM( TRAILING "/" FROM resource )',
+                    'columns'   => "TRIM( TRAILING '/' FROM resource )",
                     'as_column' => 'resource',
-                    'where'     => 'content_type = "post"',
+                    'where'     => "content_type = 'post'",
                     'raw'       => ['wp_slimstat_db', 'get_top'],
                 ],
                 'classes'   => ['normal'],
@@ -759,7 +759,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'searchterms',
-                    'where'   => 'content_type LIKE %s AND searchterms <> "" AND searchterms IS NOT NULL',
+                    'where'   => "content_type LIKE %s AND searchterms <> '' AND searchterms IS NOT NULL",
                     'where_params' => ['%search%'],
                     'raw'     => ['wp_slimstat_db', 'get_top'],
                     'empty_hint' => __("Shows searches made in your site's search box.", 'wp-slimstat'),
@@ -772,9 +772,9 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'        => 'top',
-                    'columns'     => 'TRIM( TRAILING "/" FROM resource )',
+                    'columns'     => "TRIM( TRAILING '/' FROM resource )",
                     'as_column'   => 'resource',
-                    'where'       => '(content_type = "category")',
+                    'where'       => "(content_type = 'category')",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -787,9 +787,9 @@ class wp_slimstat_reports
                 'callback'      => [self::class, 'raw_results_to_html'],
                 'callback_args' => [
                     'type'        => 'top',
-                    'columns'     => 'TRIM( TRAILING "/" FROM resource )',
+                    'columns'     => "TRIM( TRAILING '/' FROM resource )",
                     'as_column'   => 'resource',
-                    'where'       => '(content_type = "tag")',
+                    'where'       => "(content_type = 'tag')",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -803,7 +803,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'resource',
-                    'where'   => 'content_type LIKE "%404%"',
+                    'where'   => "content_type LIKE '%404%'",
                     'raw'     => ['wp_slimstat_db', 'get_top'],
                 ],
                 'classes'   => ['normal'],
@@ -827,7 +827,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'    => 'top',
                     'columns' => 'category',
-                    'where'   => '(content_type LIKE "%tag%")',
+                    'where'   => "(content_type LIKE '%tag%')",
                     'raw'     => ['wp_slimstat_db', 'get_top'],
                 ],
                 'classes'   => ['normal'],
@@ -839,7 +839,7 @@ class wp_slimstat_reports
                 'callback_args' => [
                     'type'        => 'top',
                     'columns'     => 'resource',
-                    'where'       => 'content_type = "download"',
+                    'where'       => "content_type = 'download'",
                     'order_by'    => 'MAX(dt) DESC',
                     'more_select' => 'MAX(dt) AS dt',
                     'raw'         => ['wp_slimstat_db', 'get_top'],
@@ -875,7 +875,7 @@ class wp_slimstat_reports
                     'type'      => 'top',
                     'columns'   => 'resource',
                     'filter_op' => 'matches',
-                    'where'     => 'content_type <> "404"',
+                    'where'     => "content_type <> '404'",
                     'having'    => 'HAVING COUNT(visit_id) = 1',
                     'raw'       => ['wp_slimstat_db', 'get_top'],
                 ],

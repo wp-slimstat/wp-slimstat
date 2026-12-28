@@ -132,6 +132,17 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 	/**
 	 * {@inheritDoc}
 	 */
+	protected function get_registration_callback_args(): array {
+		return [
+			'id'               => $this->get_id(),
+			'auto_refresh'     => true,
+			'refresh_interval' => 60000, // 60 seconds
+		];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
 	public function get_callback_args(): array {
 		return [
 			'id'               => $this->get_id(),
@@ -293,7 +304,7 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 			$field     = 'pages' === $metric ? 'resource' : 'LOWER(country)';
 			$condition = 'pages' === $metric ? "resource IS NOT NULL AND resource != ''" : "country REGEXP '^[a-zA-Z]{2}$' AND LOWER(country) <> 'xx'";
 
-			// Use Query class for secure and cached queries
+			// Use Query class for secure minute aggregation (live object cache only; never write 1s wp_options transients)
 			$minuteExpr = 'FLOOR(dt / 60) * 60';
 			$results = Query::select( "{$minuteExpr} as minute_timestamp, COUNT(DISTINCT {$field}) as count" )
 				->from( "{$GLOBALS['wpdb']->prefix}slim_stats" )
@@ -304,7 +315,7 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 					// Use the select alias in GROUP BY and ORDER BY for MySQL 5.7 compatibility
 					->groupBy( 'minute_timestamp' )
 					->orderBy( 'minute_timestamp ASC' )
-					->allowCaching( true, 1 )
+					->allowCaching( false )
 				->getAll();
 
 			$chart_data = $this->format_chart_data( $results );
@@ -620,20 +631,20 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 	 * AJAX handler for getting live analytics data
 	 */
 	public static function ajax_get_live_analytics_data(): void {
-		// Rate limiting check
-		if ( ! self::check_rate_limit() ) {
-			wp_send_json_error( [
-				'message' => __( 'Too many requests. Please try again later.', 'wp-slimstat' ),
-			] );
-			return;
-		}
-
-		// Verify nonce
+		// Verify nonce before touching any rate-limit store.
 		$nonce = sanitize_text_field( wp_unslash( $_POST['nonce'] ?? '' ) );
 		if ( ! wp_verify_nonce( $nonce, 'slimstat_ajax_nonce' ) ) {
 			wp_send_json_error( [
 				'message' => __( 'Security check failed', 'wp-slimstat' ),
 				'nonce_received' => ! empty( $nonce ),
+			] );
+			return;
+		}
+
+		// Rate limiting check (external object cache only — zero wp_options write churn).
+		if ( ! self::check_rate_limit() ) {
+			wp_send_json_error( [
+				'message' => __( 'Too many requests. Please try again later.', 'wp-slimstat' ),
 			] );
 			return;
 		}
@@ -696,26 +707,29 @@ class LiveAnalyticsReport extends AbstractReport implements ReportInterface, Ren
 	 * @return bool
 	 */
 	private static function check_rate_limit(): bool {
-		$user_id = get_current_user_id();
-		$ip_address = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-		$cache_key = 'slimstat_rate_limit_' . md5( $user_id . $ip_address );
+		// Only enforce per-minute counters when backed by an external object cache
+		// (Redis/Memcached) so authenticated admin AJAX polls never churn wp_options.
+		if ( ! function_exists( 'wp_using_ext_object_cache' ) || ! wp_using_ext_object_cache() ) {
+			return true;
+		}
 
-		// Get current request count
-		$request_count = get_transient( $cache_key );
+		$user_id    = get_current_user_id();
+		$ip_address = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$cache_key  = 'slimstat_rate_limit_' . md5( $user_id . $ip_address );
+
+		$request_count = wp_cache_get( $cache_key, Query::LIVE_CACHE_GROUP );
 		if ( false === $request_count ) {
 			$request_count = 0;
 		}
 
-		// Allow 60 requests per minute per user/IP combination
 		$max_requests = 60;
-		$time_window = 60; // seconds
+		$time_window  = 60;
 
-		if ( $request_count >= $max_requests ) {
+		if ( (int) $request_count >= $max_requests ) {
 			return false;
 		}
 
-		// Increment counter
-		set_transient( $cache_key, $request_count + 1, $time_window );
+		wp_cache_set( $cache_key, (int) $request_count + 1, Query::LIVE_CACHE_GROUP, $time_window );
 
 		return true;
 	}

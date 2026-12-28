@@ -424,6 +424,12 @@ class Utils
 			return false;
 		}
 
+		// Optional wp_stats_fingerprint_idx is dropped when db_indexes is disabled; skip
+		// the hot-path existence lookup rather than scanning the entire slim_stats table.
+		if ('no' === (\wp_slimstat::$settings['db_indexes'] ?? 'on')) {
+			return false;
+		}
+
 		// An existence probe, so the cost cannot grow with a visitor's history. This
 		// counted every row the visitor had ever generated in order to learn whether
 		// they had generated any, on every follow-up event. (D43)
