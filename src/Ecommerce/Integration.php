@@ -190,14 +190,19 @@ final class Integration
 				$ids = array_unique(array_merge($ids, $projected));
 				sort($ids, SORT_NUMERIC);
 				$ids = array_slice($ids, 0, 50);
+				$syncedAny = false;
 				foreach ($ids as $id) {
 					try {
-						self::sync((int) $id);
+						self::sync((int) $id, false);
+						$syncedAny = true;
 					} catch (\Throwable $error) {
 						// One corrupt WC object must not block the rest of a store. Keep
 						// a bounded recovery pointer and label all figures provisional.
 						$state['failed_order'] = !empty($state['failed_order']) ? $state['failed_order'] : (int) $id;
 					}
+				}
+				if ($syncedAny) {
+					self::invalidate();
 				}
 			}
 			$state['cursor'] = count($ids) === 50 ? (int) end($ids) : $upper;
@@ -288,7 +293,7 @@ final class Integration
 	}
 
 	/** Atomic replacement prevents half-imported products and duplicate sales. */
-	public static function sync($id): void
+	public static function sync($id, bool $invalidate = true): void
 	{
 		if (!self::ready() || !self::available()) {
 			return;
@@ -330,7 +335,9 @@ final class Integration
 			if (false === $db->query('COMMIT')) {
 				throw new \RuntimeException('Ecommerce commit failed.');
 			}
-			self::invalidate();
+			if ($invalidate) {
+				self::invalidate();
+			}
 			$today = intdiv(\wp_slimstat::now(), DAY_IN_SECONDS) * DAY_IN_SECONDS;
 			if (isset($association['dt']) && (int) $association['dt'] < $today) {
 				\wp_slimstat::bump_data_version();
@@ -555,7 +562,15 @@ final class Integration
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$rows = $db->get_results($db->prepare("SELECT DISTINCT e.order_id, e.stat_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE e.kind = 0 AND p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max(0, (int) $page - 1) * 100), ARRAY_A);
+		$rows = $db->get_results($db->prepare(
+			"SELECT e.order_id, e.stat_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id WHERE e.kind = 0 AND s.email = %s
+			UNION
+			SELECT e.order_id, e.stat_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE e.kind = 0 AND s.visit_id > 0 AND p.email = %s
+			ORDER BY order_id LIMIT 100 OFFSET %d",
+			$email,
+			$email,
+			max(0, (int) $page - 1) * 100
+		), ARRAY_A);
 		if ($db->last_error) { throw new \RuntimeException('Ecommerce privacy export failed.'); }
 		$data = [];
 		foreach ($rows as $row) {
@@ -585,15 +600,25 @@ final class Integration
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$ids = $db->get_col($db->prepare("SELECT DISTINCT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE p.{$column} = %s LIMIT 100", $email));
+		$ids = $db->get_col($db->prepare(
+			"SELECT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id WHERE s.{$column} = %s
+			UNION
+			SELECT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE s.visit_id > 0 AND p.{$column} = %s
+			LIMIT 100",
+			$email,
+			$email
+		));
 		if ($db->last_error) { throw new \RuntimeException('Ecommerce privacy erasure failed.'); }
-		foreach ($ids as $id) {
-			if (false === $db->update($table, ['stat_id' => null, 'erased' => 1, 'source' => '', 'channel' => '', 'campaign' => ''], ['order_id' => (int) $id])) {
+		$cleanIds = array_values(array_unique(array_filter(array_map('intval', (array) $ids), static fn($id) => $id > 0)));
+		if ([] !== $cleanIds) {
+			$placeholders = implode(', ', array_fill(0, count($cleanIds), '%d'));
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Fixed integer IN list from validated order_ids.
+			if (false === $db->query($db->prepare("UPDATE {$table} SET stat_id = NULL, erased = 1, source = '', channel = '', campaign = '' WHERE order_id IN ({$placeholders})", $cleanIds))) {
 				throw new \RuntimeException('Ecommerce privacy erasure failed.');
 			}
+			self::invalidate();
 		}
-		self::invalidate();
-		return ['items_removed' => (bool) $ids, 'items_retained' => false, 'messages' => [], 'done' => count($ids) < 100];
+		return ['items_removed' => [] !== $cleanIds, 'items_retained' => false, 'messages' => [], 'done' => count($ids) < 100];
 	}
 
 	public static function invalidate(): void

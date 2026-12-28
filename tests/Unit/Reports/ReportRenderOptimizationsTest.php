@@ -127,7 +127,10 @@ class ReportRenderOptimizationsTest extends WpSlimstatTestCase
             public function get_results($sql, $output = ARRAY_A): array
             {
                 $this->queries[] = (string) $sql;
-                return [['resource' => '/café/', 'counthits' => '5', 'column_group' => 'alice']];
+                if (1 === count($this->queries)) {
+                    return [['resource' => '/café/', 'counthits' => '5']];
+                }
+                return [['resource' => '/café/', 'column_group' => 'alice']];
             }
         };
 
@@ -152,9 +155,9 @@ class ReportRenderOptimizationsTest extends WpSlimstatTestCase
                 'column_group' => 'username',
             ]);
 
-            $this->assertCount(1, $capturedSql, 'get_group_by(resource, username) must execute one collation-safe SQL query');
-            $this->assertStringContainsString('LEFT JOIN (SELECT resource, GROUP_CONCAT( DISTINCT username', $capturedSql[0]);
-            $this->assertStringContainsString('ON p2.resource = p1.resource', $capturedSql[0]);
+            $this->assertCount(2, $capturedSql, 'get_group_by(resource, username) must run bounded 2-step top-N + IN(...) queries to avoid MariaDB BNL disk temp tables');
+            $this->assertStringNotContainsString('LEFT JOIN', $capturedSql[0]);
+            $this->assertStringContainsString('GROUP_CONCAT( DISTINCT username ORDER BY username ASC', $capturedSql[1]);
             $this->assertSame([['resource' => '/café/', 'counthits' => '5', 'column_group' => 'alice']], $rows);
         } finally {
             \wp_slimstat::$wpdb                  = $savedWpdb;

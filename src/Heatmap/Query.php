@@ -50,11 +50,18 @@ final class Query
 		return \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 	}
 
-	/** Apply the same author boundary to both capture tables and legacy pageviews. */
+	/** Apply the same author boundary to both capture tables and legacy pageviews using PK EXISTS lookup. */
 	private static function authorScope(string $id): string
 	{
 		$scope = \wp_slimstat::report_scope()['where'];
-		return '1=1' === $scope ? '1=1' : $id . ' IN (SELECT id FROM ' . $GLOBALS['wpdb']->prefix . 'slim_stats WHERE ' . $scope . ')';
+		if ('1=1' === $scope) {
+			return '1=1';
+		}
+		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
+		if (1 === preg_match("/\Aauthor = '[^']*'\z/", $scope)) {
+			return 'EXISTS (SELECT 1 FROM ' . $stats . ' _as WHERE _as.id = ' . $id . ' AND (_as.' . $scope . '))';
+		}
+		return 'EXISTS (SELECT 1 FROM ' . $stats . ' _as WHERE _as.id = ' . $id . ' AND (' . $scope . '))';
 	}
 
 	/** Direct author predicate when slim_stats is already joined under `$alias` (avoids an unbounded IN subquery). */
@@ -279,7 +286,7 @@ final class Query
 					return "UNHEX('" . preg_replace('/[^0-9A-F]/i', '', (string) $hex) . "')";
 				}, $stale));
 				foreach (self::rows($db->prepare("SELECT HEX(h.page) page, MIN(s.resource) resource FROM {$table} h INNER JOIN {$prefix}slim_stats s ON s.id = h.id
-					WHERE h.page IN ({$in}) AND h.dt BETWEEN %d AND %d AND LEFT(MD5(" . self::pageKeySql('s.resource') . '), 16) = LOWER(HEX(h.page)) GROUP BY h.page', $start, $end)) as $row) {
+					WHERE h.kind IN (0, 1) AND h.page IN ({$in}) AND h.dt BETWEEN %d AND %d AND LEFT(MD5(" . self::pageKeySql('s.resource') . '), 16) = LOWER(HEX(h.page)) GROUP BY h.page', $start, $end)) as $row) {
 					$byHash[(string) $row['page']] = self::pageKey((string) $row['resource']);
 				}
 			}
@@ -304,12 +311,18 @@ final class Query
 		}
 
 		if (self::hasGoalQueriesIndex($db, $prefix)) {
-			// ponytail: one OR'd range per page over idx_goal_queries; chunk it if 500 ranges ever exceed the range optimizer's memory.
-			$match = implode(' OR ', array_map(static function (string $page): string {
-				return '(' . self::pageWhere($page) . ')';
-			}, array_keys($pages)));
-			$views = self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
-				WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScopeOnStats('t1') . " AND ({$scope}) AND ({$match}) GROUP BY page");
+			// Chunk OR'd ranges to 50 pages per query so MySQL/MariaDB's range optimizer
+			// never exceeds range_optimizer_max_mem_size and degrades to a full scan.
+			$views = [];
+			foreach (array_chunk(array_keys($pages), 50) as $pageChunk) {
+				$match = implode(' OR ', array_map(static function (string $page): string {
+					return '(' . self::pageWhere($page) . ')';
+				}, $pageChunk));
+				foreach (self::rows('SELECT ' . self::pageKeySql('t1.resource') . " page, COUNT(*) n, MAX(t1.content_id) content_id FROM {$prefix}slim_stats t1
+					WHERE " . $db->prepare('t1.dt BETWEEN %d AND %d', $start, $end) . ' AND ' . self::deviceWhere($device) . ' AND ' . self::authorScopeOnStats('t1') . " AND ({$scope}) AND ({$match}) GROUP BY page") as $row) {
+					$views[] = $row;
+				}
+			}
 		} else {
 			// Without idx_goal_queries (e.g. Free installs using the lean on-demand index set),
 			// evaluating up to 500 OR'd LIKE predicates per row takes 10-22s on 1.5M rows.

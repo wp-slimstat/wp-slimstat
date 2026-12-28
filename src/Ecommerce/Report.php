@@ -306,7 +306,9 @@ final class Report
 			$orderBucket = $bucket('e.dt', $offset); $visitBucket = $bucket('p.dt', $offset);
 			$money = count($bins) === 1 ? [array_key_first($bins) => $data[$period]] : array_column($this->query("SELECT {$orderBucket} bucket, SUM(e.net) net, COUNT(*) orders FROM {$this->table} e {$this->join} WHERE {$where} GROUP BY bucket"), null, 'bucket');
 			// Distinct visits per bucket, not summed daily rates. Multiple purchases count once.
-			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) GROUP BY bucket, p.visit_id";
+			$today        = intdiv($this->now, DAY_IN_SECONDS) * DAY_IN_SECONDS;
+			$statsIdWhere = self::idRangeSql(Integration::db(), $this->stats, $retainedFrom, $to, $today, 'p.id', 'id');
+			$cohort = "SELECT {$visitBucket} bucket, p.visit_id FROM {$this->stats} p WHERE p.dt BETWEEN {$retainedFrom} AND {$to}{$statsIdWhere} AND p.visit_id > 0 AND p.browser_type IN (0,2) AND p.notes LIKE '%[ec:eligible]%' AND ({$this->scope}) GROUP BY bucket, p.visit_id";
 			$purchasesWhere = $this->where($from, $to, 0, false);
 			$purchases = "SELECT {$orderBucket} bucket, s.visit_id FROM {$this->table} e INNER JOIN {$this->stats} s ON s.id = e.stat_id WHERE {$purchasesWhere} GROUP BY bucket, s.visit_id";
 			$visits = count($bins) === 1 && 'current' === $period ? [array_key_first($bins) => $data['journey']] : array_column($this->query("SELECT c.bucket, COUNT(*) visits, COUNT(b.visit_id) buyers FROM ({$cohort}) c LEFT JOIN ({$purchases}) b ON b.bucket = c.bucket AND b.visit_id = c.visit_id GROUP BY c.bucket"), null, 'bucket');
@@ -352,13 +354,13 @@ final class Report
 	}
 
 	/** Cached response; email omits interactive rankings/series that it does not render. */
-	public function data(string $interval = 'auto', bool $details = true): array
+	public function data(string $interval = 'auto', bool $details = true, ?string $onlyView = null): array
 	{
-		$data = $this->queryData($interval, $details);
+		$data = $this->queryData($interval, $details, $onlyView);
 		return \wp_slimstat::pro_is_installed() ? $data : self::freeData($data);
 	}
 
-	private function queryData(string $interval = 'auto', bool $details = true): array
+	private function queryData(string $interval = 'auto', bool $details = true, ?string $onlyView = null): array
 	{
 		$this->context();
 		$state = get_option(Integration::STATE, []);
@@ -368,6 +370,8 @@ final class Report
 		// Bound response size even for a manually requested all-time range.
 		if ($days > 366 && 'daily' === $interval) { $interval = 'weekly'; }
 		if ($days > 2562) { $interval = 'monthly'; }
+		$allDimensions = array_merge(['channel', 'product', 'source'], $extra);
+		$viewScope = null !== $onlyView && '' !== $onlyView ? $onlyView : null;
 		$key = 'slimstat_ec_' . md5(wp_json_encode([
 			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, 4, $this->statuses,
 		]));
@@ -380,20 +384,28 @@ final class Report
 			$start = (int) $this->range['start'];
 			$end = (int) $this->range['end'];
 			$span = $end - $start + 1;
+			$needPrevious = null === $viewScope || in_array($viewScope, ['summary', 'trend'], true);
+			$needJourney  = null === $viewScope || in_array($viewScope, ['summary', 'trend', 'journey'], true);
+			$dimensions   = !$details ? [] : (null !== $viewScope ? array_values(array_intersect([$viewScope], $allDimensions)) : $allDimensions);
 			$data = [
 				'currency' => $this->currency, 'range' => [$start, $end], 'previous_range' => [$start - $span, $start - 1],
-				'current' => $this->summary($start, $end), 'previous' => $this->summary($start - $span, $start - 1),
+				'current' => $this->summary($start, $end),
+				'previous' => $needPrevious ? $this->summary($start - $span, $start - 1) : [],
 				'filtered' => '1=1' !== $this->scope,
-				'currencies' => $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency"),
-				'journey' => $this->journey(), 'groups' => [],
+				'currencies' => null === $viewScope ? $this->query("SELECT DISTINCT currency FROM {$this->table} WHERE kind = 0 AND currency <> '' ORDER BY currency") : [],
+				'journey' => $needJourney ? $this->journey() : [],
+				'groups' => [],
 			];
-			foreach ($details ? array_merge(['channel', 'product', 'source'], $extra) : [] as $dimension) {
+			foreach ($dimensions as $dimension) {
 				$data['groups'][$dimension] = $this->queryRows($dimension, 1000);
 			}
-			if ($extCache) {
-				wp_cache_set($key, ['signature' => $signature, 'data' => $data], \SlimStat\Utils\Query::LIVE_CACHE_GROUP, MINUTE_IN_SECONDS);
-			} else {
-				set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+			// Only persist complete responses under the shared dashboard cache key.
+			if (null === $viewScope) {
+				if ($extCache) {
+					wp_cache_set($key, ['signature' => $signature, 'data' => $data], \SlimStat\Utils\Query::LIVE_CACHE_GROUP, MINUTE_IN_SECONDS);
+				} else {
+					set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+				}
 			}
 		}
 		// Active WooPayments currencies can have no orders yet; historical order currencies remain available.
@@ -408,7 +420,7 @@ final class Report
 		$currencies = array_values(array_unique(array_filter($currencies, static function ($code) { return is_string($code) && preg_match('/\A[A-Z0-9]{3,8}\z/', $code); })));
 		sort($currencies);
 		$data['currencies'] = array_map(static function ($code) { return ['currency' => $code]; }, $currencies);
-		if (!$details) { return $data; }
+		if (!$details || (null !== $viewScope && 'trend' !== $viewScope)) { return $data; }
 		// Interval changes reuse summaries/rankings and query only their own trend.
 		$this->range['start'] = $data['range'][0]; $this->range['end'] = $data['range'][1];
 		$locale = is_locale_switched() ? get_locale() : determine_locale();

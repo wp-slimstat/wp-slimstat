@@ -1241,7 +1241,9 @@ class wp_slimstat_reports
 
         if (['wp_slimstat_db', 'get_recent'] === $raw) {
             $start       = max(0, intval(wp_slimstat_db::$filters_normalized['misc']['start_from'] ?? 0));
-            $query_limit = max(1, intval(wp_slimstat_db::$filters_normalized['misc']['limit_results'] ?? $settings_limit));
+            $query_limit = isset($_args['limit']) && intval($_args['limit']) > 0
+                ? intval($_args['limit'])
+                : max(1, intval(wp_slimstat_db::$filters_normalized['misc']['limit_results'] ?? $settings_limit));
             $fetched     = count($all_results);
 
             if ($fetched > 0 && $fetched < $query_limit) {
@@ -1253,11 +1255,13 @@ class wp_slimstat_reports
         }
 
         $use_date_filters = $_args['use_date_filters'] ?? true;
+        $raw_where        = array_key_exists('_raw_where', $_args) ? (string) $_args['_raw_where'] : (!empty($_args['where']) ? (string) $_args['where'] : '');
+        $raw_where_params = array_key_exists('_raw_where_params', $_args) ? ($_args['_raw_where_params'] ?? []) : ($_args['where_params'] ?? []);
         $true_total       = wp_slimstat_db::count_records(
             'id',
-            !empty($_args['where']) ? $_args['where'] : '',
+            $raw_where,
             $use_date_filters,
-            $_args['where_params'] ?? []
+            $raw_where_params
         );
         return min($true_total, $settings_limit);
     }
@@ -1457,7 +1461,11 @@ class wp_slimstat_reports
         }
 
         wp_slimstat_db::$debug_message = '';
-        $all_results = \SlimStat\Reports\ReportData::rawData($_args);
+        // Preserve the uncombined WHERE fragment before ReportData::rawData() expands
+        // $_args['where'] in place, so recent_total_count() never duplicates dt/column filters.
+        $_args['_raw_where']        = $_args['where'] ?? '';
+        $_args['_raw_where_params'] = $_args['where_params'] ?? [];
+        $all_results                = \SlimStat\Reports\ReportData::rawData($_args);
 
         return self::render_raw_data($_args, $all_results);
     }
@@ -1541,6 +1549,12 @@ class wp_slimstat_reports
 
             if (in_array($_args['columns'], ['username', 'author'], true) && in_array('prime_users_by_login', get_class_methods(self::class), true)) {
                 self::prime_users_by_login(array_column($results, $_args['columns']));
+            } elseif ('category' === $_args['columns'] && function_exists('get_terms')) {
+                $term_ids = array_values(array_unique(array_filter(array_map('intval', array_column($results, 'category')), static fn($id) => $id > 0)));
+                if ([] !== $term_ids) {
+                    $tax = (!empty($_args['where']) && false !== strpos($_args['where'], 'tag')) ? 'post_tag' : 'category';
+                    get_terms(['taxonomy' => $tax, 'include' => $term_ids, 'hide_empty' => false]);
+                }
             }
 
             for ($i = 0; $i < $count_page_results; $i++) {
@@ -1737,7 +1751,7 @@ class wp_slimstat_reports
                     case 'username':
                         $element_custom_value = false;
                         if (isset($results[$i]['username']) && '' !== $results[$i]['username']) {
-                            $element_custom_value = get_user_by('login', $results[$i]['username']);
+                            $element_custom_value = self::resolve_user_by_login((string) $results[$i]['username']);
                             if ($element_custom_value) {
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($element_custom_value->ID)) . "' class=\"slimstat-author-link\" title='" . esc_attr($element_custom_value->user_login) . "'>";
                                 $element_value .= get_avatar($element_custom_value->ID, 18);
@@ -1762,7 +1776,7 @@ class wp_slimstat_reports
                     case 'author': // Backward compatibility
                         $author_username = is_array($results[$i]) && isset($results[$i]['author']) ? $results[$i]['author'] : '';
                         if ('' !== $author_username) {
-                            $author = get_user_by('login', $author_username);
+                            $author = self::resolve_user_by_login((string) $author_username);
                             if ($author) {
                                 $author_id     = $author ? $author->ID : 0;
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($author_id)) . "' class=\"slimstat-author-link\" title='" . esc_attr($author->user_login) . "'>";
@@ -2677,7 +2691,7 @@ class wp_slimstat_reports
                 $exploded_group = explode(';;;', $a_result['column_group']);
                 $group_markup   = [];
                 foreach ($exploded_group as $a_item) {
-                    $user = get_user_by('login', $a_item);
+                    $user = self::resolve_user_by_login((string) $a_item);
                     if ($user) {
                         $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . get_avatar($user->ID, 16) . esc_html( $user->display_name ) . '</a>';
                     } else {
@@ -3234,9 +3248,51 @@ class wp_slimstat_reports
         return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
     }
 
+    /** @var array<string,bool> Per-request negative cache for primed logins absent from wp_users. */
+    private static $missing_user_logins = [];
+
+    /**
+     * Normalize a sanitized WordPress user_login for case-insensitive cache lookup
+     * (matching MySQL's user_login collation while preserving non-ASCII characters).
+     */
+    private static function normalize_user_login_cache_key(string $sanitized): string
+    {
+        return function_exists('mb_strtolower') ? mb_strtolower($sanitized, 'UTF-8') : strtolower($sanitized);
+    }
+
+    /**
+     * Resolve a WordPress user by login, short-circuiting logins already proven absent
+     * by prime_users_by_login() so guest/deleted accounts do not fire N+1 wp_users queries.
+     *
+     * @return \WP_User|false
+     */
+    public static function resolve_user_by_login(string $login)
+    {
+        if ('' === $login) {
+            return false;
+        }
+        // Match WP_User::get_data_by('login', ...) by using non-strict sanitize_user() so
+        // non-ASCII WordPress logins are never stripped to empty strings.
+        $sanitized = function_exists('sanitize_user') ? sanitize_user($login, false) : $login;
+        if ('' === $sanitized) {
+            return false;
+        }
+        $cache_key = self::normalize_user_login_cache_key($sanitized);
+        if (isset(self::$missing_user_logins[$cache_key])) {
+            return false;
+        }
+        $user = get_user_by('login', $login);
+        if (!$user) {
+            self::$missing_user_logins[$cache_key] = true;
+            return false;
+        }
+        return $user;
+    }
+
     /**
      * Batch-prime WordPress's user and usermeta object caches for a list of logins
-     * so row renderers calling get_user_by('login', ...) avoid N+1 wp_users queries.
+     * so row renderers calling resolve_user_by_login() avoid N+1 wp_users queries,
+     * including repeated misses for non-WP guest commenter names.
      */
     public static function prime_users_by_login(array $logins): void
     {
@@ -3249,14 +3305,18 @@ class wp_slimstat_reports
             if (!is_string($login) || '' === $login) {
                 continue;
             }
-            $sanitized = sanitize_user($login, true);
-            if ('' === $sanitized || isset($missing[$sanitized])) {
+            $sanitized = sanitize_user($login, false);
+            if ('' === $sanitized) {
+                continue;
+            }
+            $cache_key = self::normalize_user_login_cache_key($sanitized);
+            if (isset($missing[$cache_key]) || isset(self::$missing_user_logins[$cache_key])) {
                 continue;
             }
             if (function_exists('wp_cache_get') && false !== wp_cache_get($sanitized, 'userlogins')) {
                 continue;
             }
-            $missing[$sanitized] = $login;
+            $missing[$cache_key] = $sanitized;
         }
 
         if ([] === $missing) {
@@ -3264,11 +3324,32 @@ class wp_slimstat_reports
         }
 
         // Batch-fetch missing users and their metadata in two IN(...) queries instead of 2*N.
-        get_users([
+        // Pass blog_id = 0 so multisite lookups query wp_users network-wide (matching
+        // get_user_by('login', ...)) instead of excluding valid network users who are not
+        // members of the current subsite, and avoiding an unnecessary capabilities JOIN.
+        $found = get_users([
+            'blog_id'     => 0,
             'login__in'   => array_values($missing),
             'fields'      => 'all_with_meta',
             'count_total' => false,
         ]);
+
+        $found_logins = [];
+        if (is_array($found)) {
+            foreach ($found as $user) {
+                if (is_object($user) && isset($user->user_login) && is_string($user->user_login)) {
+                    $found_key = self::normalize_user_login_cache_key(sanitize_user($user->user_login, false));
+                    if ('' !== $found_key) {
+                        $found_logins[$found_key] = true;
+                    }
+                }
+            }
+        }
+        foreach ($missing as $cache_key => $_sanitized_login) {
+            if (!isset($found_logins[$cache_key])) {
+                self::$missing_user_logins[$cache_key] = true;
+            }
+        }
     }
 
     /** Flush newly resolved resource titles once per widget/batch instead of once per row. */
