@@ -1,10 +1,13 @@
 <?php
 /**
- * Public test results hold technical facts only.
+ * Public files hold technical facts only.
  *
- * This repository is public. Every JSON file under tests/compat may use only the field names
- * listed here, and no file there may hold a contact address, an internal ID or a business
- * status. A new technical field has to be added to the list on purpose.
+ * This repository, its CI logs and its CI reports are public. No tracked text file may hold a
+ * contact address, an internal ID or a business status, and every JSON file under tests/compat
+ * may use only the field names listed here. Add a new technical field to the list on purpose.
+ *
+ * With paths, it checks files a CI job made instead, before the job uploads them:
+ *   php tests/public-results-test.php tests/perf/results
  */
 
 declare(strict_types=1);
@@ -36,20 +39,33 @@ $private = [
     'business status' => '/\bsent \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|\b(?:form|page) to do\b'
         . '|\broute (?:not found|that)\b|\bcheck (?:route|maker)\b|\bwaits? for (?:the )?owner\b|\bheld:/i',
     'business word'   => '/\b(?:partner(?:s|ships?)?|outreach|helpdesk|freescout)\b/i',
-    'contact address' => '/[\w.+-]+@[\w-]+\.[a-z]{2,}/i',
+    // Not reserved test domains, image names (logo@2x.png), or addresses in third-party code and user agents.
+    'contact address' => '/(?<![\w.+-])(?!\+?(?:info@veronalabs|spider-feedback@bytedance|claudebot@anthropic|pass@wp-slimstat)\.com)'
+        . '[\w.+-]{1,64}@(?!(?:[\w-]+\.)*(?:example\.[a-z]+|test|invalid|local|localhost)\b)(?!\dx\.)[\w-]+\.[a-z]{2,}/i',
 ];
+// Ordinary uses of the same words: the rule itself, a product description, a crawler name and code comments.
+$ordinary = [
+    'AGENTS.md'                                  => '/^Commercial partnership data|^terms, prices, internal assessments, helpdesk/',
+    'README.md'                                  => '/which partnerships pull their weight/',
+    'tests/bench/seed-profile.json'              => '/outreach-engine/',
+    'tests/docker/verify-export-fingerprint.php' => '/route that/',
+    'tests/rehearsal-vintage-corpus-test.php'    => '/route that/',
+    'tests/public-results-test.php'              => '/./',
+];
+$source = '/\.(?:json|jsonl|csv|tsv|md|txt|html|ya?ml|sh|py|cjs|mjs|js|ts|php|css|scss|xml|po|pot|svg|log)$/';
 
-$problems = static function (string $name, string $text) use ($allowed, $private): array {
-    $found = [];
+$problems = static function (string $name, string $text) use ($allowed, $private, $ordinary): array {
+    $found = preg_match('~^(?!/)(?:.*/)?private/|\.private\.~', $name) ? ["{$name} is a private working file"] : [];
     foreach (explode("\n", $text) as $i => $line) {
         foreach ($private as $kind => $pattern) {
-            if (preg_match($pattern, $line)) {
+            // A pattern error (false) counts as a hit.
+            if (0 !== preg_match($pattern, $line) && !(isset($ordinary[$name]) && preg_match($ordinary[$name], $line))) {
                 // Place and kind only: CI logs are public too.
                 $found[] = "{$name}:" . ($i + 1) . " {$kind}";
             }
         }
     }
-    if ('.json' !== substr($name, -5)) {
+    if (0 !== strpos($name, 'tests/compat/') || '.json' !== substr($name, -5)) {
         return $found;
     }
     $data = json_decode($text, true);
@@ -72,14 +88,20 @@ $problems = static function (string $name, string $text) use ($allowed, $private
 
 // The check has to be able to fail, and has to leave ordinary results alone.
 $samples = [
-    ['a.json', '{"targets":[{"slug":"x","owner":"y"}]}', 1],
-    ['a.json', '{"detail":"PP-99"}', 1],
-    ['a.json', '{"detail":"sent 1 Jan"}', 1],
-    ['a.json', '{"detail":"form to do"}', 1],
+    ['tests/compat/a.json', '{"targets":[{"slug":"x","owner":"y"}]}', 1],
+    ['tests/compat/a.json', '{"detail":"PP-99"}', 1],
+    ['tests/compat/a.json', '{"detail":"sent 1 Jan"}', 1],
+    ['tests/compat/a.json', '{"detail":"form to do"}', 1],
     ['a.md', 'See partnerships-2000.', 1],
-    ['a.md', 'Write to someone@example.com.', 1],
-    ['a.json', '{', 1],
-    ['a.json', '{"targets":[{"slug":"x","status":"pass","detail":"Medipartner, REST route, WP-01"}]}', 0],
+    ['a.md', 'Write to someone@company.com.', 1],
+    ['a.csv', 'plugin,status,outreach', 1],
+    ['report/results.json', '{"metadata":{"diff":"-  \"partner\": \"P-123\""}}', 2],
+    ['docs/private/notes.md', 'Nothing special.', 1],
+    ['a.private.json', '{}', 1],
+    ['README.md', 'Our partnerships are listed here.', 1],
+    ['a.txt', 'qa@example.test, admin@example.com, logo@2x.png, info@veronalabs.com', 0],
+    ['tests/compat/a.json', '{', 1],
+    ['tests/compat/a.json', '{"targets":[{"slug":"x","status":"pass","detail":"Medipartner, REST route, WP-01"}]}', 0],
 ];
 $failures = [];
 foreach ($samples as [$name, $text, $expected]) {
@@ -89,17 +111,34 @@ foreach ($samples as [$name, $text, $expected]) {
 }
 
 $root  = dirname(__DIR__) . '/';
-$count = 0;
-foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . 'tests/compat', FilesystemIterator::SKIP_DOTS)) as $file) {
-    ++$count;
-    $failures = array_merge($failures, $problems(substr($file->getPathname(), strlen($root)), (string) file_get_contents($file->getPathname())));
+$files = [];
+if (1 < $argc) {
+    // ponytail: the HTML, blob and trace archives beside results.json hold the same run data and are not unpacked.
+    foreach (array_filter(array_slice($argv, 1), 'file_exists') as $path) {
+        foreach (is_file($path) ? [new SplFileInfo($path)] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS)) as $file) {
+            $files[$file->getPathname()] = $file->getPathname();
+        }
+    }
+} else {
+    // Third-party code and translation headers name their own authors.
+    exec('git -C ' . escapeshellarg($root) . " ls-files -- . ':!languages' ':!vendor-prefixed' ':!packages' ':!package-lock.json'", $tracked);
+    foreach ($tracked as $name) {
+        $files[$name] = $root . $name;
+    }
 }
-if (0 === $count) {
-    $failures[] = 'no files found under tests/compat, so nothing was checked';
+$count = 0;
+foreach ($files as $name => $path) {
+    if (preg_match($source, $name) && is_file($path)) {
+        ++$count;
+        $failures = array_merge($failures, $problems($name, (string) file_get_contents($path)));
+    }
+}
+if (0 === $count && 1 === $argc) {
+    $failures[] = 'no tracked files found, so nothing was checked';
 }
 
 if ($failures) {
-    fwrite(STDERR, 'FAIL: ' . count($failures) . " problem(s) in public test results\n  " . implode("\n  ", array_slice($failures, 0, 12)) . "\n");
+    fwrite(STDERR, 'FAIL: ' . count($failures) . " problem(s) in public files\n  " . implode("\n  ", array_slice($failures, 0, 40)) . "\n");
     exit(1);
 }
-echo "OK: {$count} public test result files hold technical fields only\n";
+echo "OK: {$count} public files hold technical facts only\n";

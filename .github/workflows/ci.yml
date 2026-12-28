@@ -916,8 +916,13 @@ jobs:
             npm run test:e2e -- --grep "@compat"
           fi
 
-      - name: Upload Playwright report
+      - name: Check the public report for private data
+        id: public-report
         if: always()
+        run: php tests/public-results-test.php tests/e2e/playwright-report tests/e2e/run-artifacts
+
+      - name: Upload Playwright report
+        if: always() && steps.public-report.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           # upload-artifact@v4 requires a unique name per run — all 7 matrix lanes
@@ -1240,8 +1245,13 @@ jobs:
           mkdir -p tests/perf/results
           docker cp "$web":/tmp/slimstat-runtime-profile.jsonl tests/perf/results/runtime-profile.jsonl
 
-      - name: Upload performance evidence
+      - name: Check the public report for private data
+        id: public-report
         if: ${{ matrix.php == '8.2' && always() }}
+        run: php tests/public-results-test.php tests/perf/results
+
+      - name: Upload performance evidence
+        if: ${{ matrix.php == '8.2' && always() && steps.public-report.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: performance-evidence

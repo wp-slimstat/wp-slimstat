@@ -7,6 +7,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export default defineConfig({
+  // CI reports are public: keep the pull request diff and commit author out of them.
+  captureGitInfo: { commit: false, diff: false },
   testDir: '.',
   testMatch: '**/*.spec.ts',
   timeout: 45_000,

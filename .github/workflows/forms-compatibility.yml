@@ -83,8 +83,12 @@ jobs:
           FORMS_QA_URL: http://127.0.0.1:9434
           FORMS_QA_PASSWORD: form-analytics-disposable
         run: FORMS_QA_FIXTURE="$RUNNER_TEMP/forms-fixture.json" FORMS_QA_BUILDERS="$RUNNER_TEMP/forms-builders.json" FORMS_QA_SITE="$RUNNER_TEMP/forms-site" FORMS_QA_WP="$(command -v wp)" npx playwright test --config=tests/forms/playwright.config.ts
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - name: Check the public report for private data
+        id: public-report
         if: always()
+        run: php tests/public-results-test.php test-results tests/forms/test-results "$RUNNER_TEMP/forms-server.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always() && steps.public-report.outcome == 'success'
         with:
           name: forms-${{ matrix.release }}
           path: |
