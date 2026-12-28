@@ -84,7 +84,7 @@ async function deleteRows(ids: number[]): Promise<void> {
   );
 }
 
-// ─── Expected schema (should match pre-upgrade) ─────────────────
+// ─── Expected schema on the fresh wp-env installation ───────────
 
 const EXPECTED_COLUMNS = [
   'id', 'ip', 'other_ip', 'username', 'email', 'country', 'location', 'city',
@@ -101,6 +101,8 @@ const EXPECTED_COLUMNS = [
   // Acquisition columns are part of the fresh-install schema; existing tables use AddAcquisitionColumns.
   'traffic_channel', 'traffic_source', 'utm_source', 'utm_medium', 'utm_campaign',
   'utm_content', 'utm_term', 'utm_id',
+  // Fresh sites can reference shared browser text. An ordinary upgrade keeps the old table.
+  'agent_id',
 ];
 
 // ─── Tests ───────────────────────────────────────────────────────
@@ -130,7 +132,7 @@ test.describe('Upgrade Safety', () => {
     await closeDb();
   });
 
-  // ─── Test 1: Schema unchanged after upgrade ────────────────────
+  // ─── Test 1: Exact fresh schema ────────────────────────────────
 
   test('wp_slim_stats schema has all expected columns with no additions or removals', async () => {
     const schema = await getTableSchema();
@@ -145,6 +147,11 @@ test.describe('Upgrade Safety', () => {
     for (const col of columnNames) {
       expect(EXPECTED_COLUMNS).toContain(col);
     }
+
+    // The browser key must allow rows with inline text and no reference.
+    expect(schema.find(c => c.Field === 'agent_id')).toMatchObject({
+      Type: 'binary(8)', Null: 'YES', Default: null,
+    });
 
     // visit_id is int unsigned NOT NULL default 0
     const visitIdCol = schema.find((c: ColumnInfo) => c.Field === 'visit_id');
@@ -343,7 +350,7 @@ test.describe('Upgrade Safety', () => {
     expect(bodyText).not.toContain('Parse error');
 
     // Load SlimStat settings — all tabs
-    for (const tab of ['1', '2', '3', '4', '5']) {
+    for (const tab of ['1', '9', '2', '3', '4', '5', '6', '10']) {
       const settingsResponse = await page.goto(`/wp-admin/admin.php?page=slimconfig&tab=${tab}`);
       expect(settingsResponse?.status()).toBeLessThan(500);
       bodyText = await page.textContent('body');

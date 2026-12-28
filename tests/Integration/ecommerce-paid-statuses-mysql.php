@@ -19,10 +19,10 @@ if ('without-woocommerce' === ($args[0] ?? '')) {
 	wp_slimstat_db::$filters_normalized['columns'] = [Report::CURRENCY_FILTER => ['equals', 'USD']];
 	$where = new ReflectionMethod(Report::class, 'where');
 	$where->setAccessible(true);
-	$sql = $where->invoke(new Report(), $now - 60, $now, 0, false);
+	$sql = $where->invoke(new Report(), $now - 60, $now);
 	$db = Integration::db(); $rows = [];
 	foreach (['processing', 'completed', 'refunded', 'pending', 'shipped'] as $status) {
-		$rows[] = $db->prepare('SELECT %s status, %s currency, %d dt, 0 kind', $status, 'USD', $now);
+		$rows[] = $db->prepare('SELECT %s status, %s currency, %d dt, 0 kind, 0 coupon', $status, 'USD', $now);
 	}
 	$actual = $db->get_col('SELECT e.status FROM (' . implode(' UNION ALL ', $rows) . ") e WHERE {$sql} ORDER BY e.status");
 	if (['completed', 'processing', 'refunded'] !== $actual) { throw new RuntimeException('WooCommerce-absent fallback differs: ' . wp_json_encode($actual)); }
@@ -83,7 +83,7 @@ try {
 		ActionScheduler::runner()->process_action($id[0], 'SlimStat regression');
 		$same('complete', ActionScheduler::store()->get_status($id[0]), 'Real background action completes');
 		$db = Integration::db();
-		$same($status, $db->get_var($db->prepare('SELECT status FROM ' . Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id())), 'Projection preserves the WooCommerce status');
+		$same($status, $db->get_var($db->prepare('SELECT status FROM ' . Integration::table() . ' WHERE order_id = %d', $order->get_id())), 'Projection preserves the WooCommerce status');
 	};
 	$transition('shipped');
 	$same('50.000000', $data()['current']['net'], 'Unregistered paid meaning is excluded');

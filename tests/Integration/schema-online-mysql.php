@@ -4,7 +4,8 @@ global $wpdb;
 if (!defined('WP_CLI') || !WP_CLI || !preg_match('/^(tests?[-_]|wordpress$)/', DB_NAME)) {
     throw new RuntimeException('A disposable WordPress test database is required.');
 }
-$previousDegradations = get_option(\wp_slimstat::DEGRADATION_OPTION, []);
+// An earlier fixture can leave an empty option. Only null means it was absent.
+$previousDegradations = get_option(\wp_slimstat::DEGRADATION_OPTION, null);
 $table = 'slimstat_ddl_' . bin2hex(random_bytes(6));
 $db = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
 $holder = new wpdb(DB_USER, DB_PASSWORD, DB_NAME, DB_HOST);
@@ -72,9 +73,10 @@ try {
     } else {
         unset($degradations['utf8mb4 conversion']);
     }
-    if ($degradations) {
+    if ($degradations || null !== $previousDegradations) {
         update_option(\wp_slimstat::DEGRADATION_OPTION, $degradations, false);
     } else {
         delete_option(\wp_slimstat::DEGRADATION_OPTION);
     }
 }
+$check(get_option(\wp_slimstat::DEGRADATION_OPTION, null) === $previousDegradations, 'fixture must leave the stored degradation records as it found them');

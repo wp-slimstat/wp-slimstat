@@ -43,8 +43,10 @@ try {
     wp_slimstat::$wpdb = $wpdb;
     wp_slimstat::$settings['auto_purge'] = '30';
     wp_slimstat::$settings['auto_purge_optimize'] = 'no';
+    // Isolate live-data retention from the independently tested archive expiration job.
+    wp_slimstat::$settings['archive_retention_days'] = 0;
     foreach (['InnoDB', 'MyISAM'] as $engine) {
-        foreach (['complete', 'delete-only', 'partial-archive', 'missing-copy', 'truncated-copy', 'missing-column', 'custom-column', 'case-collision', 'many-events', 'late-event', 'late-edit', 'budget-resume'] as $case) {
+        foreach (['complete', 'delete-only', 'partial-archive', 'missing-copy', 'truncated-copy', 'missing-column', 'custom-column', 'retired-column', 'case-collision', 'many-events', 'late-event', 'late-edit', 'budget-resume'] as $case) {
             try {
                 $setup($engine);
                 $beforeStats = $read('slim_stats', 'id'); $beforeEvents = $read('slim_events', 'event_id');
@@ -58,6 +60,11 @@ try {
                     $run("UPDATE {$prefix}slim_stats_archive SET resource = '/alpha' WHERE id = 1");
                 }
                 if ($case === 'missing-column') { $run("ALTER TABLE {$prefix}slim_stats_archive DROP COLUMN resource"); }
+                if ($case === 'retired-column') {
+                    foreach (['slim_stats', 'slim_stats_archive'] as $suffix) { $run("ALTER TABLE {$prefix}{$suffix} ADD plugins VARCHAR(255)"); }
+                    $run("UPDATE {$prefix}slim_stats SET plugins = 'flash,pdf'");
+                    $beforeStats = $read('slim_stats', 'id');
+                }
                 if ($case === 'custom-column') {
                     foreach (['slim_stats', 'slim_stats_archive'] as $suffix) {
                         $run("ALTER TABLE {$prefix}{$suffix} ADD custom_payload VARCHAR(100)");

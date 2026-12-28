@@ -581,15 +581,26 @@ jobs:
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/acquisition-reports-db-test.php
 
       - name: Native SQL top list accuracy
-        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/query-topn-mysql.php
+        run: |
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/query-topn-mysql.php
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/report-window-mysql.php
 
       - name: Verify metadata-lock timeout and online migration safety
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/schema-online-mysql.php
+
+      - name: Verify optional index cleanup, interrupted upgrade and rollback
+        run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/redundant-indexes-mysql.php
 
       - name: Verified retention, concurrency and resumption
         run: |
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/purge-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/purge-selection-mysql.php
+
+      - name: Browser texts stored once, read back and moved both ways
+        # wp-env's CLI image has mysqli, but the migration uses PDO MySQL.
+        run: |
+          npx wp-env run tests-cli -- sudo --preserve-env=PHP_INI_DIR docker-php-ext-install pdo_mysql
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/browser-texts-mysql.php
 
       - name: Privacy export database boundaries
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/privacy-export-mysql.php
@@ -905,8 +916,13 @@ jobs:
             npm run test:e2e -- --grep "@compat"
           fi
 
-      - name: Upload Playwright report
+      - name: Check the public report for private data
+        id: public-report
         if: always()
+        run: php tests/public-results-test.php tests/e2e/playwright-report tests/e2e/run-artifacts
+
+      - name: Upload Playwright report
+        if: always() && steps.public-report.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           # upload-artifact@v4 requires a unique name per run — all 7 matrix lanes
@@ -1229,8 +1245,13 @@ jobs:
           mkdir -p tests/perf/results
           docker cp "$web":/tmp/slimstat-runtime-profile.jsonl tests/perf/results/runtime-profile.jsonl
 
-      - name: Upload performance evidence
+      - name: Check the public report for private data
+        id: public-report
         if: ${{ matrix.php == '8.2' && always() }}
+        run: php tests/public-results-test.php tests/perf/results
+
+      - name: Upload performance evidence
+        if: ${{ matrix.php == '8.2' && always() && steps.public-report.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: performance-evidence
@@ -1246,7 +1267,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0.46
         env:
           MYSQL_ROOT_PASSWORD: password
           MYSQL_DATABASE: test_slimstat_minimum

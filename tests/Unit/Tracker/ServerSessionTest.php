@@ -35,6 +35,11 @@ class ServerSessionTest extends WpSlimstatTestCase
                 $_COOKIE['slimstat_tracking_code'] = Utils::getValueWithChecksum($cookieVisit);
             }
             $GLOBALS['slimstat_test_options']['slimstat_daily_salt'] = ['date' => gmdate('Y-m-d'), 'salt' => 'server-session-test'];
+            if ('on' === $gdpr) {
+                // A client flag alone is insufficient. Model the provider's decision separately.
+                class_exists(\SlimStat\Utils\Consent::class);
+                \Patchwork\redefine(\SlimStat\Utils\Consent::class . '::piiAllowed', static fn() => true);
+            }
             \wp_slimstat::set_data_js($data);
             \wp_slimstat::set_stat(['dt' => 1700000000, 'fingerprint' => 'enriched-later']);
 
@@ -110,7 +115,7 @@ class ServerSessionTest extends WpSlimstatTestCase
 
     /** @dataProvider durationProvider */
     public function test_reuse_honors_the_fixed_deadline_and_fails_soft(
-        string $extend, ?int $existing, ?int $started, bool $startFails, int $expected, int $queryCount, ?int $expectedRemaining = null
+        string $extend, ?int $existing, ?int $started, bool $startFails, int $expected, ?int $expectedRemaining = null
     ): void {
         $settings = \wp_slimstat::$settings;
         $globalDb = $GLOBALS['wpdb'] ?? null;
@@ -126,9 +131,9 @@ class ServerSessionTest extends WpSlimstatTestCase
         $queries = [];
         $db->shouldReceive('get_var')->andReturnUsing(static function ($sql) use (&$queries, $existing, $started, $startFails, $db) {
             $queries[] = $sql;
-            if (0 === strpos($sql, 'SELECT dt ')) {
+            if (0 === strpos($sql, 'SELECT CONCAT(')) {
                 $db->last_error = $startFails ? 'Connection lost' : '';
-                return $started;
+                return null === $existing || null === $started ? null : $existing . ':' . $started;
             }
             return $existing;
         });
@@ -140,15 +145,21 @@ class ServerSessionTest extends WpSlimstatTestCase
             $remaining = null;
             self::assertSame($expected, $probe->invokeArgs(null, [str_repeat('a', 32), 1700002400, &$remaining]));
             self::assertSame($expectedRemaining, $remaining, 'A recovered cookie must retain the fixed deadline.');
-            self::assertCount($queryCount, $queries);
+            self::assertCount(1, $queries, 'Reuse must read the visit and its fixed deadline in a single database round trip.');
             foreach ($queries as $sql) {
                 self::assertStringContainsString("vid_hash = UNHEX('" . str_repeat('a', 32) . "')", $sql);
                 self::assertStringEndsWith('LIMIT 1', $sql, 'Both lookups must be bounded.');
             }
-            if (2 === $queryCount) {
-                self::assertStringContainsString("visit_id = '91'", $queries[1]);
-                self::assertStringContainsString('ORDER BY dt ASC', $queries[1]);
-                self::assertStringContainsString("dt >= '1699998800'", $queries[1], 'The start lookup is bounded to two session lengths.');
+            self::assertStringContainsString("dt >= '1700000600'", $queries[0], 'The latest visit must be within the idle window.');
+            self::assertStringEndsWith('ORDER BY dt DESC, id DESC LIMIT 1', $queries[0]);
+            if ('on' !== $extend) {
+                self::assertStringContainsString("visit_id = recent.visit_id", $queries[0]);
+                self::assertStringContainsString('ORDER BY dt ASC LIMIT 1', $queries[0]);
+                self::assertStringContainsString("dt >= '1699998800'", $queries[0], 'The start lookup is bounded to two session lengths.');
+                self::assertSame(2, substr_count($queries[0], "vid_hash = UNHEX('" . str_repeat('a', 32) . "')"));
+                self::assertSame(2, substr_count($queries[0], "dt <= '1700002400'"));
+            } else {
+                self::assertStringNotContainsString('SELECT dt ', $queries[0]);
             }
         } finally {
             \wp_slimstat::$settings = $settings;
@@ -160,16 +171,16 @@ class ServerSessionTest extends WpSlimstatTestCase
     public static function durationProvider(): array
     {
         return [
-            'fixed expired despite an intermediate hit' => ['off', 91, 1700000000, false, 0, 2],
-            'fixed still open' => ['off', 91, 1700001200, false, 91, 2, 600],
-            'fixed last second' => ['off', 91, 1700000601, false, 91, 2, 1],
-            'fixed just started' => ['off', 91, 1700002400, false, 91, 2, 1800],
-            'fixed exact boundary' => ['off', 91, 1700000600, false, 0, 2],
-            'legacy no means fixed' => ['no', 91, 1700000000, false, 0, 2],
-            'extend uses only the last-hit lookup' => ['on', 91, 1700000000, false, 91, 1],
-            'idle timeout needs no start lookup' => ['off', null, null, false, 0, 1],
-            'concurrent deletion opens a new visit' => ['off', 91, null, false, 0, 2],
-            'start lookup failure drops identity safely' => ['off', 91, null, true, -1, 2],
+            'fixed expired despite an intermediate hit' => ['off', 91, 1700000000, false, 0],
+            'fixed still open' => ['off', 91, 1700001200, false, 91, 600],
+            'fixed last second' => ['off', 91, 1700000601, false, 91, 1],
+            'fixed just started' => ['off', 91, 1700002400, false, 91, 1800],
+            'fixed exact boundary' => ['off', 91, 1700000600, false, 0],
+            'legacy no means fixed' => ['no', 91, 1700000000, false, 0],
+            'extend uses only the last-hit lookup' => ['on', 91, 1700000000, false, 91],
+            'idle timeout needs no start lookup' => ['off', null, null, false, 0],
+            'missing start opens a new visit' => ['off', 91, null, false, 0],
+            'start lookup failure drops identity safely' => ['off', 91, null, true, -1],
         ];
     }
 }

@@ -220,7 +220,7 @@ if ('chart' === $mode) {
 		$same(120, $daily['journey']['visits'], 'Overall visits remain distinct');
 		$same(240, array_sum(array_column($daily['series']['current'], 'visits')), 'A visit active on both days appears in both daily intervals');
 		$same(0.0, (float) $daily['series']['current'][1]['rate'], 'Measured zero purchases is a valid zero rate');
-		$same(0.0, $daily['series']['current'][1]['aov'], 'No orders plots AOV at zero');
+		$same(null, $daily['series']['current'][1]['aov'], 'No orders leaves AOV unavailable');
 		$monthly = $reportData('monthly');
 		$same(120, $monthly['series']['current'][0]['visits'], 'Month recomputes distinct visits instead of summing daily counts');
 		$same(100 / 120, $monthly['series']['current'][0]['rate'], 'Month recomputes rate from its own cohort');
@@ -270,7 +270,7 @@ if ('safety' === $mode) {
 			$same('/receipt/?x=1', $stored['resource'], 'URL updates cannot reintroduce encoded receipt keys');
 			$same(false, strpos($stored['outbound_resource'], 'wc_order_') !== false, 'Outbound append redacts receipt key');
 			\SlimStat\Tracker\Storage::updateRow(['id' => $redactedId, 'resource' => '/search/?key=ordinary&x=1']);
-			$same('/search/?key=ordinary&x=1', $db->get_var($db->prepare("SELECT resource FROM {$stats} WHERE id=%d", $redactedId)), 'Unrelated key parameters remain intact');
+			$same('/search/?x=1', $db->get_var($db->prepare("SELECT resource FROM {$stats} WHERE id=%d", $redactedId)), 'Sensitive key parameters are redacted regardless of their value');
 		} finally { $db->delete($stats, ['id' => $redactedId]); }
 		foreach (['administrator' => true, 'author' => false, 'subscriber' => false] as $role => $allowed) {
 			$account = wp_insert_user(['user_login' => 'ec-permission-' . wp_generate_password(12, false), 'user_pass' => wp_generate_password(), 'role' => $role]);
@@ -295,37 +295,40 @@ if ('safety' === $mode) {
 		foreach (['tracking' => 'off', 'set_tracker_cookie' => 'off', 'ignore_resources' => '*privacy*', 'ignore_browsers' => '*Chrome*', 'ignore_ip' => '198.51.100.31'] as $setting => $value) {
 			wp_slimstat::$settings[$setting] = $value;
 			Integration::associate($hold); Integration::cart('', 0);
-			$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Association respects ' . $setting);
+			$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Association respects ' . $setting);
 			$same('0', (string) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE id = %d", $page)), 'Cart event respects ' . $setting);
 			wp_slimstat::$settings = $allowedSettings;
 		}
 		$humanAgent = $_SERVER['HTTP_USER_AGENT'];
 		$_SERVER['HTTP_USER_AGENT'] = 'Googlebot/2.1 (+http://www.google.com/bot.html)';
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Changed bot agent cannot reuse a human visit');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Changed bot agent cannot reuse a human visit');
 		$_SERVER['HTTP_USER_AGENT'] = $humanAgent;
 		$_SERVER['HTTP_X_PURPOSE'] = 'preview'; wp_slimstat::$settings['ignore_prefetch'] = 'on';
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Preview request cannot reuse a human visit');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Preview request cannot reuse a human visit');
 		unset($_SERVER['HTTP_X_PURPOSE']);
 		add_filter('slimstat_can_track', '__return_false', 999);
 		Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Consent refusal blocks association');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Consent refusal blocks association');
 		remove_filter('slimstat_can_track', '__return_false', 999);
 		$_COOKIE['slimstat_tracking_code'] .= 'tampered'; Integration::associate($hold);
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Unsigned cookie rejected');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Unsigned cookie rejected');
 		$_COOKIE['slimstat_tracking_code'] = \SlimStat\Tracker\Utils::getValueWithChecksum(1900009999);
 		Integration::associate($hold); Integration::cart('', 0);
-		$same((string) $page, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'Allowed consented association control');
+		$same((string) $page, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'Allowed consented association control');
 		$same('1', (string) $db->get_var($db->prepare("SELECT COUNT(*) FROM {$GLOBALS['wpdb']->prefix}slim_events WHERE id = %d", $page)), 'Allowed successful cart control');
 		do_action('woocommerce_privacy_before_remove_order_personal_data', $hold); Integration::sync($hold->get_id());
-		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d AND item_id = 0", $hold->get_id())), 'WC erasure hook survives reimport');
+		$same(null, $db->get_var($db->prepare("SELECT stat_id FROM {$table} WHERE order_id = %d", $hold->get_id())), 'WC erasure hook survives reimport');
 		$db->update($stats, ['traffic_source' => '', 'utm_campaign' => ''], ['id' => $entry]);
 		$db->update($table, ['source' => 'fallback-must-not-mix', 'campaign' => 'fallback-must-not-mix'], ['order_id' => $fixture['primary']]);
 		Integration::invalidate();
 		$queryRows = new ReflectionMethod(Report::class, 'queryRows'); $queryRows->setAccessible(true);
 		$sources = $queryRows->invoke(new Report(), 'source');
 		$same(false, in_array('fallback-must-not-mix', array_column($sources, 'dimension'), true), 'Attribution uses one provider per order');
+		$paid = wc_get_order($fixture['orders'][1]); $free = new WC_Order_Item_Coupon(); $free->set_code('fixture-freepost'); $paid->add_item($free); $paid->save();
+		Integration::sync($paid->get_id());
+		$same(true, in_array('fixture-freepost', array_column($queryRows->invoke(new Report(), 'coupon'), 'dimension'), true), 'A coupon that takes nothing off the price is in the coupon list');
 		wp_slimstat_admin::deactivate();
 		$rejected = false;
 		try { $reportData(); } catch (RuntimeException $e) { $rejected = strpos($e->getMessage(), 'Rebuild') !== false; }
@@ -333,9 +336,9 @@ if ('safety' === $mode) {
 		Integration::setup();
 		$started = get_option(Integration::STATE)['started'];
 		// A missed deletion is repaired through WC CRUD during a bounded rebuild.
-		$db->insert($table, ['order_id' => 900001, 'item_id' => 0, 'dt' => $fixture['start'], 'currency' => 'USD', 'status' => 'completed', 'net' => '999']);
+		$db->insert($table, ['order_id' => 900001, 'dt' => $fixture['start'], 'currency' => 'USD', 'status' => 'completed', 'net' => '999']);
 		Integration::setup();
-		$pending = get_option(Integration::STATE); $pending['cursor'] = max($fixture['orders']); update_option(Integration::STATE, $pending, false);
+		$pending = get_option(Integration::STATE); $pending['cursor'] = max($fixture['orders']); $pending['recent_complete'] = true; update_option(Integration::STATE, $pending, false);
 		Integration::import();
 		$same('0', (string) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id = 900001"), 'Rebuild removes missed deleted orders');
 		$same($started, get_option(Integration::STATE)['started'], 'Repeated setup preserves tracking start');
@@ -349,12 +352,12 @@ if ('safety' === $mode) {
 		$retention = wp_slimstat::$settings['auto_purge']; wp_slimstat::$settings['auto_purge'] = 1;
 		try { $same([], \SlimStat\Ecommerce\OrderData::rows(wc_get_order($fixture['primary'])), 'Expired orders do not read unnecessary or corrupt item metadata'); }
 		finally { wp_slimstat::$settings['auto_purge'] = $retention; }
-		try { Integration::import(); } finally { remove_filter('woocommerce_order_get_items', $unreadable, 10); }
+		try { for ($i = 0; $i < 5 && !get_option(Integration::STATE)['complete']; ++$i) { Integration::import(); } } finally { remove_filter('woocommerce_order_get_items', $unreadable, 10); }
 		$failed = get_option(Integration::STATE);
 		$same($fixture['primary'], $failed['failed_order'] ?? 0, 'Unreadable order identified without customer data');
 		$same(true, $failed['error'], 'Partial import never presented as reconciled totals');
 		$same(true, $failed['complete'], 'Other orders still imported after one unreadable order');
-		Integration::setup(); Integration::import();
+		Integration::setup(); for ($i = 0; $i < 5 && !get_option(Integration::STATE)['complete']; ++$i) { Integration::import(); }
 		$same(false, get_option(Integration::STATE)['error'], 'Rebuild recovers after order read failure');
 
 		// Database failures must be explicit, not a plausible all-zero dashboard.
@@ -424,8 +427,8 @@ if ('edges' === $mode) {
 	$oldTimezone = get_option('timezone_string');
 	update_option('timezone_string', 'America/New_York');
 	try {
-		$projection = \SlimStat\Ecommerce\OrderData::rows(wc_get_order($fixture['primary']))[0];
-		$same(gmdate('Y-m-d H:i:s', $projection['dt']), wp_date('Y-m-d H:i:s', $projection['created_utc'], wp_timezone()), 'Order projection uses site wall time');
+		$placed = wc_get_order($fixture['primary']); $projection = \SlimStat\Ecommerce\OrderData::rows($placed)[0];
+		$same(gmdate('Y-m-d H:i:s', $projection['dt']), wp_date('Y-m-d H:i:s', $placed->get_date_created()->getTimestamp(), wp_timezone()), 'Order projection uses site wall time');
 		$rejected = false;
 		try { $report(); } catch (RuntimeException $e) { $rejected = strpos($e->getMessage(), 'timezone') !== false; }
 		$same(true, $rejected, 'Timezone changes refuse mixed-date data until rebuild');

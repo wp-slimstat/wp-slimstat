@@ -55,6 +55,7 @@ $declared = [
     // A write-blocking rebuild whose benefit is real (11x on the Pro user join) but whose
     // timing is the owner's to choose. ADR-6.
     'ConvertTablesToUtf8mb4'           => true,
+    'RemoveRedundantIndexes'           => true,
     'RepairLegacyColumnWidths'         => true,
     // Index builds. Online on every supported server, and the reports are slow without them.
     'CreateCountryDtIndex'             => false,
@@ -65,6 +66,12 @@ $declared = [
     'CreateEventsNotesDtIndex'         => false,
     'CreateFunnelQueriesIndex'         => false,
     'CreateGoalQueriesIndex'           => false,
+    // Speed only. Erasure reads ids without locks and locks them by primary key, so without the
+    // index it is slower but blocks no unrelated tracking: tests/privacy-review-wp-test.php
+    // ("unindexed erasure does not block an unrelated visitor insert") and
+    // tests/Unit/Heatmap/StoreTest.php (heatmap rows erased by parent id). As an owed step it was
+    // the only notice after 6.1.5, and MyISAM refuses the online build, so it never cleared there.
+    'CreatePrivacyEmailIndex'          => true,
     // Repairs corrupted rows. Data is wrong until it runs.
     'RecoverCorruptedHeatmapPositions' => false,
 ];

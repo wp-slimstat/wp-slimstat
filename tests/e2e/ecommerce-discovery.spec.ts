@@ -26,28 +26,36 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     const dashboard = page.locator('[data-ecommerce]');
     await expect(dashboard.locator('[data-metric=net]')).toContainText('115.00');
     await expect(dashboard.getByRole('link', { name: 'Unlock Ecommerce insights with Pro' })).toBeVisible();
-    await dashboard.locator('[data-ec-export]').first().click();
+    await dashboard.getByRole('link', { name: 'Unlock Ecommerce insights with Pro' }).click();
     await expect(page.getByRole('heading', { name: 'Turn store activity into your next decision' })).toBeVisible();
-    await expect(page).toHaveURL(/admin\.php\?page=slimpro&.*utm_campaign=export.*#ss-pro-share$/);
+    await expect(page).toHaveURL(/admin\.php\?page=slimpro/);
     const [checkout, footerCta] = [page.locator('.ss-pro-cta').first(), page.locator('.ss-pro-cta').last()];
-    // The page's own two calls to action; the WordPress menu and the brand bar say it too.
-    await expect(page.locator('.ss-pro').getByRole('link', { name: 'Upgrade to Pro' })).toHaveCount(2);
-    expect(new URL(await checkout.getAttribute('href') || '').pathname).toBe('/checkout/wp-slimstat-pro');
-    expect(new URL(await checkout.getAttribute('href') || '').searchParams.get('tier')).toBe('1-site');
-    await expect(checkout).toHaveAttribute('rel', /noopener/);
-    expect(new URL(await checkout.getAttribute('href') || '').searchParams.get('utm_content')).toBe('ecommerce-channel');
+    if (pro.pro_installed) {
+      await expect(checkout).toHaveText('Activate Pro');
+      await expect(checkout).toHaveAttribute('href', /plugins.php/);
+    } else {
+      await expect(page.locator('.ss-pro').getByRole('link', { name: 'Upgrade to Pro' })).toHaveCount(2);
+      expect(new URL(await checkout.getAttribute('href') || '').pathname).toBe('/checkout/wp-slimstat-pro');
+      expect(new URL(await checkout.getAttribute('href') || '').searchParams.get('tier')).toBe('1-site');
+      await expect(checkout).toHaveAttribute('rel', /noopener/);
+      expect(new URL(await checkout.getAttribute('href') || '').searchParams.get('utm_content')).toBe('store-overview');
+      const footer = new URL(await footerCta.getAttribute('href') || '');
+      expect(footer.pathname).toBe('/checkout/wp-slimstat-pro');
+      expect(footer.searchParams.get('utm_content')).toBe('store-overview');
+    }
     const features = page.locator('.ss-pro-feature h3');
     await expect(features).toHaveCount(14);
     await expect(features.first()).toHaveText('Ecommerce Pro');
     await expect(page.locator('#ss-pro-live .ss-pro-lede')).toHaveText(/right now|next visitor arrives/);
-    const footer = new URL(await footerCta.getAttribute('href') || '');
-    expect(footer.pathname).toBe('/checkout/wp-slimstat-pro');
-    expect(footer.searchParams.get('utm_content')).toBe('ecommerce-channel');
     await expect(page.getByText('Will I lose my existing reports or settings?')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('pro-discovery-desktop.png'), fullPage: true, animations: 'disabled' });
     await page.getByText('Already purchased Pro?', { exact: true }).click();
-    await expect(page.getByRole('link', { name: 'Download Pro from your account' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Upload Pro in WordPress' })).toBeVisible();
+    if (pro.pro_installed) {
+      await expect(page.locator('.ss-pro-setup')).toContainText('Enter your license');
+    } else {
+      await expect(page.getByRole('link', { name: 'Download Pro from your account' })).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Upload Pro in WordPress' })).toBeVisible();
+    }
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.locator('.ss-pro').evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath('pro-discovery-mobile.png'), fullPage: true });
@@ -69,7 +77,7 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     await page.reload();
     const notice = page.locator('.slimstat-pro-license-notice:not(.slimstat-custom-db-notice)');
     await expect(page.locator('[data-notice-key=degradation-operational]')).toContainText('Synthetic unrelated maintenance notice');
-    await expect(notice).toContainText('its features stay locked until you activate a license for this site');
+    await expect(notice).toContainText('no license is activated for this site');
     await campaignReport.scrollIntoViewIfNeeded();
     await campaignReport.locator('.slimstat-acquisition__group > summary').filter({ hasText: campaign }).click();
     await expect(campaignReport.getByRole('link', { name: 'View sales in Ecommerce' })).toHaveCount(0);
@@ -87,7 +95,7 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.locator('[data-metric=net]')).toContainText('65.00');
     await expect(page.locator('#slimstat-current-filters')).toContainText(campaign);
-    await expect(dashboard).toContainText('Traffic filters are active');
+    await expect(dashboard).toContainText('This traffic filter leaves out');
     expect(new URL(page.url()).searchParams.get('fs[utm_source]')).toBe('equals google');
 
     await page.goto(`/wp-admin/admin.php?${scope}`);
@@ -99,18 +107,15 @@ test('Ecommerce discovery, checkout links and Pro first insights @woocommerce', 
     await expect(dashboard.locator('[data-metric=net]')).toContainText('65.00');
     expect(new URL(page.url()).searchParams.get('fs[traffic_channel]')).toBe('equals paid_search');
 
-    await page.evaluate(() => (window as any).deleteUserSetting('slimstat_ec_discover'));
     scope.set('page', 'slimview7'); scope.delete('fs[utm_source]');
     scope.set('fs[utm_campaign]', `equals ${campaign}`);
     await page.goto(`/wp-admin/admin.php?${scope}#ss-ec-panel-campaign`);
     await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
     await expect(dashboard.getByRole('tabpanel', { name: 'Campaigns', exact: true })).toBeVisible();
-    await expect(dashboard.getByRole('heading', { name: 'Your Pro reports are ready' })).toBeVisible();
     await expect(dashboard.getByRole('link', { name: 'See what Pro adds to Ecommerce' })).toHaveCount(0);
-    await dashboard.getByRole('button', { name: 'Open campaigns report' }).click();
     const exportUrl = new URL(await dashboard.getByRole('tabpanel', { name: 'Campaigns', exact: true }).getByRole('link', { name: 'Export CSV' }).getAttribute('href') || '');
     expect(exportUrl.searchParams.get('fs[utm_campaign]')).toBe(`equals ${campaign}`);
-    await dashboard.getByRole('button', { name: 'Open coupons report' }).click();
+    await dashboard.getByRole('tabpanel', { name: 'Coupons', exact: true }).scrollIntoViewIfNeeded();
     await expect(dashboard.getByRole('tabpanel', { name: 'Coupons', exact: true })).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath('pro-first-insights-mobile.png'), fullPage: true });
     await expect(dashboard.getByRole('link', { name: 'Check your update license' })).toHaveCount(0);

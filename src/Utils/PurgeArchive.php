@@ -43,7 +43,13 @@ class PurgeArchive
         'id', 'ip', 'other_ip', 'username', 'email', 'country', 'location', 'city', 'referer',
         'resource', 'searchterms', 'notes', 'visit_id', 'server_latency', 'page_performance',
         'browser', 'browser_version', 'browser_type', 'platform', 'language', 'fingerprint',
-        'user_agent', 'resolution', 'screen_width', 'screen_height', 'content_type', 'category',
+		'user_agent',
+		'agent_id',
+		'resolution',
+		'screen_width',
+		'screen_height',
+		'content_type',
+		'category',
         'author', 'content_id', 'tz_offset', 'outbound_resource', 'dt_out', 'dt',
         // ADR-9 Layer 1's dimension key (F10/G3). Added here in the same change that declared
         // it on slim_stats, because the two lists diverging IS the defect this class guards:
@@ -140,6 +146,12 @@ class PurgeArchive
 
         $live    = self::presentColumns($db, $liveSuffix, $prefix, $declared);
         $archive = self::presentColumns($db, $pair['archive'], $prefix, $declared);
+
+        // `plugins` was retired in 4.8.4.1 and is in no manifest, but an older install still has it
+        // in both tables. Archive it with its row; naming it lost would pause retention there.
+        if ('slim_stats' === $liveSuffix && in_array('plugins', $live, true)) {
+            $declared[] = 'plugins';
+        }
 
         // array_intersect keeps the FIRST array's order, so declared order survives both steps
         // even though the tables report their own.
@@ -254,11 +266,12 @@ class PurgeArchive
      *
      * @return array{stats:int,events:int,error:string}
      */
-    public static function purgeBatch($db, string $prefix, int $from, int $to, bool $archive, array $eventColumns, array $statsColumns): array
+    public static function purgeBatch($db, string $prefix, int $from, int $to, bool $archive, array $eventColumns, array $statsColumns, bool $archiveTables = false): array
     {
         $result = ['stats' => 0, 'events' => 0, 'error' => ''];
-        $stats = $prefix . 'slim_stats';
-        $events = $prefix . 'slim_events';
+        $stats = $prefix . 'slim_stats' . ($archiveTables ? '_archive' : '');
+        $events = $prefix . 'slim_events' . ($archiveTables ? '_archive' : '');
+        if ($archiveTables) { $archive = false; }
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Core-prefix tables; bound dates; database keys validated as decimal strings before interpolation.
         try {
             foreach (['events', 'stats'] as $kind) {

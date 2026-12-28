@@ -40,7 +40,7 @@ require_once dirname(__DIR__) . '/src/Schema/Schema.php';
 $check(1 === preg_match('/\$requiredTables = .*?;/s', $probe, $selection), 'required table inventory located');
 eval($selection[0]);
 $check(isset($requiredTables['slim_meta'], $requiredTables['slim_user_agents'], $requiredTables['slim_stats'], $requiredTables['slim_events']), 'activation-owned tables remain required');
-$check(!isset($requiredTables['slim_ecommerce'], $requiredTables['slim_heatmap'], $requiredTables['slim_heatmap_elements']), 'on-demand tables are not activation requirements');
+$check(!isset($requiredTables['slim_ecommerce'], $requiredTables['slim_ecommerce_items'], $requiredTables['slim_heatmap'], $requiredTables['slim_heatmap_elements']), 'on-demand tables are not activation requirements');
 $check(1 === preg_match('/\$id = wp_insert_site\((.*?)\);/s', $probe, $matches), 'real site creation expression located');
 foreach ([false, true] as $subdomains) {
     $i = 2;

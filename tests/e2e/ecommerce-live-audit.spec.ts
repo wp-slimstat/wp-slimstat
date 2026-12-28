@@ -17,7 +17,7 @@ function evidence(run: string): any {
     $orders = wc_get_orders(['billing_email'=>'${run}@example.test','limit'=>20,'orderby'=>'ID','order'=>'ASC']);
     $saved=[]; foreach($orders as $o){
       do_action('slimstat_ecommerce_sync', $o->get_id());
-      $row=SlimStat\\Ecommerce\\Integration::db()->get_row(SlimStat\\Ecommerce\\Integration::db()->prepare('SELECT * FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d AND kind=0',$o->get_id()),ARRAY_A);
+      $row=SlimStat\\Ecommerce\\Integration::db()->get_row(SlimStat\\Ecommerce\\Integration::db()->prepare('SELECT * FROM '.SlimStat\\Ecommerce\\Integration::table().' WHERE order_id=%d',$o->get_id()),ARRAY_A);
       $saved[]=['id'=>$o->get_id(),'status'=>$o->get_status(),'total'=>$o->get_total(),'customer'=>$o->get_customer_id(),'projection'=>$row];
     }
     wp_slimstat_db::init(); wp_slimstat_db::$filters_normalized['columns']=['utm_campaign'=>['equals','${run}']];

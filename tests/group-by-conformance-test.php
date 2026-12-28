@@ -250,6 +250,19 @@ if ('' === $top_body) {
     }
 }
 
+// ── get_top_events's ORDER BY carries a tie-break ───────────────────────────────────────
+//
+// Top Custom Events ordered by the hit count alone, so which events tied at the list's
+// last place made the list, and in what order, was up to the server: on one corpus
+// MySQL 8.0.46 and MariaDB 10.6/10.11/11.4 listed different events among the 26 tied at
+// 542 hits (release qualification 2026-12-22, database matrix). The event name as a
+// second key makes the list a property of the data.
+$events_no_comments = slimstat_blank_comments(slimstat_function_body($db_src, 'get_top_events'), false);
+if (false === strpos($events_no_comments, "orderBy('counthits DESC, te.notes ASC')")) {
+    $failures[] = 'get_top_events() no longer orders by counthits DESC with the event name as '
+        . 'tie-break — events tied at the list boundary then differ between database servers';
+}
+
 // ── the sibling sites hold the same contract at the CALLER ──────────────────
 //
 // get_top_aggr() and get_group_by() interpolate their column argument into GROUP BY and

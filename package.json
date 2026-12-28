@@ -3,7 +3,7 @@
   "scripts": {
     "watch": "watch \"npm run sass-compile\" ./admin/assets/scss",
     "sass-compile": "concurrently \"node-sass admin/assets/scss/admin.scss admin/assets/css/admin.css --output-style compressed\"",
-    "build": "esbuild wp-slimstat.js --bundle --minify --sourcemap --outfile=wp-slimstat.min.js",
+    "build": "esbuild wp-slimstat.js --bundle --minify --sourcemap --outfile=wp-slimstat.min.js && esbuild wp-slimstat-fingerprint.js --bundle --format=iife --global-name=SlimStatFingerprintLibrary --minify --sourcemap --outfile=wp-slimstat-fingerprint.min.js",
     "test:e2e": "npx playwright test --config=tests/e2e/playwright.config.ts",
     "test:consent-decision": "node tests/consent-decision.cjs",
     "test:heatmap-capture": "node tests/heatmap-capture.cjs",
@@ -34,7 +34,10 @@
     "watch": "^0.13.0"
   },
   "overrides": {
-    "@wp-playground/cli": "$@wp-playground/cli"
+    "@wp-playground/cli": "$@wp-playground/cli",
+    "@fingerprintjs/fingerprintjs": {
+      "tslib": "2.8.1"
+    }
   },
   "dependencies": {
     "@fingerprintjs/fingerprintjs": "^4.6.2"

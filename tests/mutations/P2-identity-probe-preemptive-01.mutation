@@ -6,7 +6,7 @@ rationale: Fix the correctness half by asking the schema first - which is the ob
 ---
 --- a/src/Tracker/Session.php
 +++ b/src/Tracker/Session.php
-@@ -289,6 +289,10 @@
+@@ -362,6 +362,10 @@
  		// checked first. Memoising the check inside Schema is not the escape either:
  		// AddVisitIdentity::shouldRun() asks the same question before and after its own
  		// ALTER in one request, and a memo would freeze the migration screen.
@@ -14,6 +14,6 @@ rationale: Fix the correctness half by asking the schema first - which is the ob
 +			return 0;
 +		}
 +
- 		$probe = Query::select('visit_id')
- 			->from($GLOBALS['wpdb']->prefix . 'slim_stats')
- 			// UNHEX in SQL rather than hex2bin in PHP so the comparison stays on the
+ 		$table = $GLOBALS['wpdb']->prefix . 'slim_stats';
+ 		$fixed = 'on' !== (\wp_slimstat::$settings['extend_session'] ?? 'off');
+ 		$fields = 'visit_id';

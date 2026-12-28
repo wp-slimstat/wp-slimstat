@@ -72,6 +72,8 @@ test.describe('issue 445: browser dimension recovery', () => {
   for (const recovery of ['manual SQL', 'InnoDB conversion']) {
     test(`${recovery} recovers both tables and clears the warning`, async ({ page }, info) => {
       test.setTimeout(90000);
+      // The site-wide warning a failed click on 6.1.5 left behind.
+      fixture(`wp_slimstat::record_degradation('add_user_agent_dimension','could not add ua_id',wp_slimstat::DEGRADATION_OPERATIONAL);`);
       await page.goto('/wp-admin/admin.php?page=slimstat_migration');
       const guidance = page.locator('#slimstat-manual-browser-repair');
       await expect(guidance).toBeVisible();
@@ -79,13 +81,19 @@ test.describe('issue 445: browser dimension recovery', () => {
       await expect(guidance.locator('textarea')).toHaveCount(2);
       const before = fixture(`echo json_encode($wpdb->get_results("SELECT id,resource,browser,browser_version,platform FROM {$wpdb->prefix}slim_stats ORDER BY id",ARRAY_A));`);
       const archiveBefore = fixture(`echo json_encode($wpdb->get_results("SELECT * FROM {$wpdb->prefix}slim_stats_archive ORDER BY id",ARRAY_A));`);
-      if (await page.getByText('Advanced (optional)', { exact: true }).locator('..').getAttribute('open') === null) {
-        await page.getByText('Advanced (optional)', { exact: true }).click();
-      }
-      await page.locator('[data-migration="add-user-agent-dimension"]').click();
-      await expect(page.locator('#slimstat-step-add-user-agent-dimension .status')).toHaveText('Failed');
-      await expect(page.locator('#slimstat-step-add-user-agent-dimension a[href="#slimstat-manual-browser-repair"]')).toBeVisible();
-      expect(fixture(`echo isset(wp_slimstat::get_degradations()['add_user_agent_dimension']) ? 'warning' : 'clear';`)).toBe('warning');
+      // MyISAM refuses the online step on every click, so it is explained above and not offered,
+      // and the old warning is gone.
+      await expect(page.locator('[data-migration="add-user-agent-dimension"]')).toHaveCount(0);
+      expect(fixture(`echo isset(wp_slimstat::get_degradations()['add_user_agent_dimension']) ? 'warning' : 'clear';`)).toBe('clear');
+      // A page left open from before the update still has the button: its request must fail, and change nothing.
+      const stale = await page.evaluate(async () => {
+        const { ajaxUrl, nonce } = (window as any).SlimstatMigration;
+        const body = new URLSearchParams({ action: 'slimstat_run_migrations', _ajax_nonce: nonce, migration: 'add-user-agent-dimension' });
+        return (await fetch(ajaxUrl, { method: 'POST', body, credentials: 'same-origin' })).json();
+      });
+      expect(stale.success).toBe(false);
+      expect(stale.data.message).toContain('did not complete');
+      expect(fixture(`echo isset(wp_slimstat::get_degradations()['add_user_agent_dimension']) ? 'warning' : 'clear';`)).toBe('clear');
       for (const suffix of ['slim_stats', 'slim_stats_archive']) {
         expect(fixture(`echo SlimStat\\Schema\\Schema::hasColumn($wpdb,'${suffix}',$wpdb->prefix,'ua_id') ? 'present' : 'missing';`)).toBe('missing');
       }

@@ -2,9 +2,11 @@
 /** Execute the erasers against a shrinking dataset, as WordPress increments the page. */
 define('ABSPATH', '/');
 define('ARRAY_A', 'ARRAY_A');
-class EraserCommerce { public static function ready() { return false; } }
+class EraserCommerce { public static function ready() { return false; } public static function hasStorage() { return false; } }
 class_alias(EraserCommerce::class, 'SlimStat\\Ecommerce\\Integration');
+class_alias(EraserCommerce::class, 'SlimStat\\Heatmap\\Store');
 function __($text, $domain = '') { return $text; }
+function is_email($value) { return filter_var($value, FILTER_VALIDATE_EMAIL); }
 function apply_filters($hook, $value) { return $value; }
 class wp_slimstat {
     public static $wpdb;
@@ -50,6 +52,7 @@ class EraserDb {
         return $before - count($this->rows[$table]);
     }
 }
+require_once __DIR__ . '/lib/agents-stub.php';
 require dirname(__DIR__) . '/src/Utils/Query.php';
 require dirname(__DIR__) . '/src/Services/Privacy/DataEraser.php';
 $db = $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new EraserDb();

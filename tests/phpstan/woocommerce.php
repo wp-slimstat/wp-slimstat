@@ -7,6 +7,10 @@ namespace {
 		public function get_created_via(): string {}
 		public function get_status(): string {}
 	}
+	class WC_Countries { public function get_countries(): array {} }
+	class WooCommerce { public WC_Countries $countries; }
+	function WC(): WooCommerce {}
+	function wc_get_product_term_ids($product_id, $taxonomy): array {}
 	function wc_get_orders(array $args = []) {}
 	function wc_get_order($order = false) {}
 	function wc_get_order_statuses(): array {}

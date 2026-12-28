@@ -2,6 +2,7 @@
 /** Execute privacy exports over independently paged live/archive fixtures. Native SQL is checked in CI. */
 define('ABSPATH', '/');
 function __($text, $domain = '') { return $text; }
+function is_email($value) { return filter_var($value, FILTER_VALIDATE_EMAIL); }
 function get_option($name) { return $name === 'date_format' ? 'Y-m-d' : 'H:i:s'; }
 function date_i18n($format, $time) { return gmdate($format, $time); }
 class WP_Error {}
@@ -48,7 +49,9 @@ class ExportDb {
         return array_map(static function ($row) { return (object) $row; }, array_slice($rows, (int) $page[2], (int) $page[1]));
     }
 }
+require_once __DIR__ . '/lib/agents-stub.php';
 require dirname(__DIR__) . '/src/Services/Privacy/DataExporter.php';
+require dirname(__DIR__) . '/src/Reports/ReportPrivacy.php';
 $check = static function ($ok, $message) { if (!$ok) { throw new RuntimeException($message); } };
 $core = $GLOBALS['wpdb'] = new ExportDb(); $core->failAll = true;
 $db = wp_slimstat::$wpdb = new ExportDb(); $db->prefix = 'wrong_';

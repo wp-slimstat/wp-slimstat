@@ -70,6 +70,10 @@ for required in wp-slimstat/wp-slimstat.php wp-slimstat/uninstall.php wp-slimsta
                 wp-slimstat/vendor-prefixed/autoload.php wp-slimstat/vendor-prefixed/autoload-classmap.php; do
   grep -qxF "$required" "$LIST" || { err "Free ZIP is missing $required"; exit 1; }
 done
+# Split tracking libraries are runtime assets when the frozen entrypoint advertises them.
+if unzip -p "$OUT" wp-slimstat/wp-slimstat.php | grep -F "'fingerprint_url'" >/dev/null; then
+  grep -qxF 'wp-slimstat/wp-slimstat-fingerprint.min.js' "$LIST" || { err "Free ZIP is missing the consent-gated fingerprint library"; exit 1; }
+fi
 # Independent deny rule: the private vendor CLI password executable is not a plugin runtime asset.
 if grep -qxF 'wp-slimstat/vendor-prefixed/veronalabs/browscap-php/src/Symfony/Component/Console/Resources/bin/hiddeninput.exe' "$LIST"; then
   err "Free ZIP contains private Windows interactive-console executable"

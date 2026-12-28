@@ -20,6 +20,7 @@ if (is_network_admin()) {
     esc_html_e('By using the network-wide customizer, all your users will see the same layout you define, and they will not be able to customize it further.', 'wp-slimstat');
     echo ' ';
 }
+do_action('slimstat_customizer_actions');
 ?></p>
 
         <form method="get" action=""><input type="hidden" id="meta-box-order-nonce" name="meta-box-order-nonce" value="<?php echo esc_attr(wp_create_nonce('meta-box-order')) ?>"/></form>

@@ -1,0 +1,1575 @@
+{
+  "date": "2026-12-19",
+  "freeRuntimeCommit": "6b10b04caf682cd10a0963bd21a7c6369881d3cb",
+  "proCommit": "a4c984a9dfaf971938a1dc0d5b1cbbf99b7bb7cf",
+  "environment": {
+    "wordpress": "7.2",
+    "php": "8.2.36",
+    "database": "disposable MySQL 8",
+    "wpConsentApi": "2.1.0",
+    "pageCache": "WP Super Cache 3.1.7 for client modes; off for Server"
+  },
+  "cases": [
+    {
+      "evidence": "complianz-gdpr-premium-rest-free.json",
+      "plugin": "complianz-gdpr-premium",
+      "version": "7.6.7",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "complianz-gdpr-premium-ajax-free.json",
+      "plugin": "complianz-gdpr-premium",
+      "version": "7.6.7",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "complianz-gdpr-premium-adblock_bypass-pro.json",
+      "plugin": "complianz-gdpr-premium",
+      "version": "7.6.7",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "complianz-gdpr-premium-server-pro.json",
+      "plugin": "complianz-gdpr-premium",
+      "version": "7.6.7",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "faz-cookie-manager-rest-free.json",
+      "plugin": "faz-cookie-manager",
+      "version": "1.34.3",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "faz-cookie-manager-ajax-free.json",
+      "plugin": "faz-cookie-manager",
+      "version": "1.34.3",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "faz-cookie-manager-adblock_bypass-pro.json",
+      "plugin": "faz-cookie-manager",
+      "version": "1.34.3",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "faz-cookie-manager-server-pro.json",
+      "plugin": "faz-cookie-manager",
+      "version": "1.34.3",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-rest-free.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-ajax-free.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-adblock_bypass-pro.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-server-pro.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "real-cookie-banner-pro-rest-free.json",
+      "plugin": "real-cookie-banner-pro",
+      "version": "5.4.1-25758",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "real-cookie-banner-pro-ajax-free.json",
+      "plugin": "real-cookie-banner-pro",
+      "version": "5.4.1-25758",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "real-cookie-banner-pro-adblock_bypass-pro.json",
+      "plugin": "real-cookie-banner-pro",
+      "version": "5.4.1-25758",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "real-cookie-banner-pro-server-pro.json",
+      "plugin": "real-cookie-banner-pro",
+      "version": "5.4.1-25758",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 2,
+      "heatmapsAfterWithdraw": 2,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "surecookie-rest-free.json",
+      "plugin": "surecookie",
+      "version": "1.7.0",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "surecookie-ajax-free.json",
+      "plugin": "surecookie",
+      "version": "1.7.0",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "surecookie-adblock_bypass-pro.json",
+      "plugin": "surecookie",
+      "version": "1.7.0",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "surecookie-server-pro.json",
+      "plugin": "surecookie",
+      "version": "1.7.0",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": null,
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-wordpress-rest-free.json",
+      "plugin": "zest-wordpress",
+      "version": "2.8.0",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-wordpress-ajax-free.json",
+      "plugin": "zest-wordpress",
+      "version": "2.8.0",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-wordpress-adblock_bypass-pro.json",
+      "plugin": "zest-wordpress",
+      "version": "2.8.0",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-wordpress-server-pro.json",
+      "plugin": "zest-wordpress",
+      "version": "2.8.0",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-engine-lab-rest-free.json",
+      "plugin": "zest-engine-lab",
+      "version": "3.0.0",
+      "transport": "rest",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-engine-lab-ajax-free.json",
+      "plugin": "zest-engine-lab",
+      "version": "3.0.0",
+      "transport": "ajax",
+      "pro": false,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": null,
+      "heatmapsAfterWithdraw": null,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-engine-lab-adblock_bypass-pro.json",
+      "plugin": "zest-engine-lab",
+      "version": "3.0.0",
+      "transport": "adblock_bypass",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-engine-lab-server-pro.json",
+      "plugin": "zest-engine-lab",
+      "version": "3.0.0",
+      "transport": "server",
+      "pro": true,
+      "scenario": "accept-withdraw-reject",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-wordpress-rest-pro-analytics-only.json",
+      "plugin": "zest-wordpress",
+      "version": "2.8.0",
+      "transport": "rest",
+      "pro": true,
+      "scenario": "analytics-only",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true,
+        "analyticsOnly": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "zest-engine-lab-rest-pro-analytics-only.json",
+      "plugin": "zest-engine-lab",
+      "version": "3.0.0",
+      "transport": "rest",
+      "pro": true,
+      "scenario": "analytics-only",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true,
+        "analyticsOnly": true
+      },
+      "pageviews": [
+        0,
+        1,
+        2,
+        2,
+        2,
+        2
+      ],
+      "trackingCookie": [
+        false,
+        true,
+        true,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 3,
+      "heatmapsAfterWithdraw": 3,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-rest-pro-gpc.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "rest",
+      "pro": true,
+      "scenario": "gpc",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCookie": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 0,
+      "heatmapsAfterWithdraw": 0,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    },
+    {
+      "evidence": "pressidium-cookie-consent-rest-pro-dnt.json",
+      "plugin": "pressidium-cookie-consent",
+      "version": "1.9.2",
+      "transport": "rest",
+      "pro": true,
+      "scenario": "dnt",
+      "pass": true,
+      "checks": {
+        "rows": true,
+        "cookies": true,
+        "noDbError": true,
+        "cache": true,
+        "heatmap": true
+      },
+      "pageviews": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "trackingCookie": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "heatmapsAfterAccept": 0,
+      "heatmapsAfterWithdraw": 0,
+      "sourceHashes": {
+        "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+        "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+      },
+      "browserErrors": []
+    }
+  ],
+  "inventory": {
+    "providedSources": [
+      {
+        "name": "borlabs-cookie",
+        "files": 1813,
+        "sha256Tree": "4d1dec4b522fdb4d0418c643248c831103f167332fdf4fe54e6268102124b38f"
+      },
+      {
+        "name": "complianz-gdpr-premium",
+        "files": 1560,
+        "sha256Tree": "645d192839bc5dbf843f00937a4867ccb720739da519c06d8d328ccf8f64b9c0"
+      },
+      {
+        "name": "faz-cookie-manager",
+        "files": 1404,
+        "sha256Tree": "deab9f4215ed29ed167258e8ba9c1cb06b018e35b2f70bff1cf7bf4963d78aa8"
+      },
+      {
+        "name": "pressidium-cookie-consent",
+        "files": 385,
+        "sha256Tree": "fe3a9bfc77798e55ce6344c2484473af858074946cdc852b93e0e94f5224837a"
+      },
+      {
+        "name": "real-cookie-banner-pro",
+        "files": 1250,
+        "sha256Tree": "98a802c284da28e8923bb4ef637ad6ec3a76beb0abd77d17835c871983195b5b"
+      },
+      {
+        "name": "surecookie",
+        "files": 368,
+        "sha256Tree": "8e5447f2349358331c3bf4effac991245c4c04609583087e0916b75a46e9f90d"
+      },
+      {
+        "name": "zest-wordpress",
+        "files": 26,
+        "sha256Tree": "04b27b3a4c3679e959e8ee91194a6b15e38a862945884b42f168ce86ff77079e"
+      },
+      {
+        "name": "zest-engine",
+        "files": 106,
+        "sha256Tree": "ec7776aee5c7ef10d54e14be6e784f399f72cee0f0c88481912c4f88d6374417"
+      }
+    ],
+    "zipSources": [
+      {
+        "file": "borlabs-cookie.zip",
+        "sha256": "09461dfd9f1b70767afaf8e65874df8ffc6fd4c82562f1d1ea4f8831f8242f66",
+        "pluginHeaders": [
+          {
+            "file": "borlabs-cookie/borlabs-cookie.php",
+            "version": "3.4.6"
+          }
+        ],
+        "comparedFiles": 1813,
+        "changedFromTestSource": 0,
+        "missingFromTestSource": 0,
+        "changedExamples": []
+      },
+      {
+        "file": "complianz-gdpr-premium-7.6.7.zip",
+        "sha256": "d5e868e6730043d97dd0eed748322dbf53572677391ece720c78596f3e76a87b",
+        "pluginHeaders": [
+          {
+            "file": "complianz-gdpr-premium/complianz-gpdr-premium.php",
+            "version": "7.6.7"
+          }
+        ],
+        "comparedFiles": 1560,
+        "changedFromTestSource": 0,
+        "missingFromTestSource": 0,
+        "changedExamples": []
+      },
+      {
+        "file": "pressidium-cookie-consent.zip",
+        "sha256": "8d382cb2f269b3ca2dbdde80aa18e4d5db863accbdf75f52a3e9adb58b44c732",
+        "pluginHeaders": [
+          {
+            "file": "pressidium-cookie-consent/pressidium-cookie-consent.php",
+            "version": "1.9.2"
+          }
+        ],
+        "comparedFiles": 385,
+        "changedFromTestSource": 0,
+        "missingFromTestSource": 0,
+        "changedExamples": []
+      },
+      {
+        "file": "real-cookie-banner-pro-5.4.1-25758-plugin.zip",
+        "sha256": "f9927207e189a9f6bd892d20a63e229794c43f2b571d055545065a8c23f9016e",
+        "pluginHeaders": [
+          {
+            "file": "real-cookie-banner-pro/index.php",
+            "version": "5.4.1-25758"
+          }
+        ],
+        "comparedFiles": 1250,
+        "changedFromTestSource": 0,
+        "missingFromTestSource": 0,
+        "changedExamples": []
+      },
+      {
+        "file": "surecookie-1.7.0.zip",
+        "sha256": "0d0efdf99ce17154fac3d27747da288abddda55e30739331c0c24c2e5627f631",
+        "pluginHeaders": [
+          {
+            "file": "surecookie/surecookie.php",
+            "version": "1.7.0"
+          }
+        ],
+        "comparedFiles": 368,
+        "changedFromTestSource": 0,
+        "missingFromTestSource": 0,
+        "changedExamples": []
+      },
+      {
+        "file": "wp-consent-api.2.1.0.zip",
+        "sha256": "f4fb971b3f47134ad67b7efdba8150a32e0bc5ca14328ae3cd2c4aebd85f7892",
+        "pluginHeaders": [
+          {
+            "file": "wp-consent-api/wp-consent-api.php",
+            "version": "2.1.0"
+          }
+        ],
+        "comparedFiles": 17,
+        "changedFromTestSource": 1,
+        "missingFromTestSource": 0,
+        "changedExamples": [
+          "readme.txt"
+        ]
+      }
+    ]
+  },
+  "hosting": {
+    "pass": true,
+    "wordpress": "7.1.4",
+    "php": "8.2.29",
+    "baseline": "v6.1.4",
+    "baselineCommit": "28436a8e04bb8a6a1d174e548627b928711954cf",
+    "candidateCommit": "6b10b04caf682cd10a0963bd21a7c6369881d3cb",
+    "anonymousHtmlWrites": [
+      0,
+      0
+    ],
+    "anonymousHtmlHeaders": [
+      [],
+      []
+    ],
+    "trackingInserts": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "consentedInserts": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "report": [
+      {
+        "Rows_examined": 178,
+        "Created_tmp_disk_tables": 0,
+        "writes": 0,
+        "Handler_read_first": 2,
+        "Handler_read_key": 27,
+        "Handler_read_last": 0,
+        "Handler_read_next": 231,
+        "Handler_read_prev": 0,
+        "Handler_read_rnd": 0,
+        "Handler_read_rnd_next": 163,
+        "queries": 11,
+        "inserts": 0,
+        "geoip_writes": 0,
+        "option_writes": 0,
+        "handler_reads": 423
+      }
+    ],
+    "jetpack": "synthetic local activation and upgrade; no connected staging qualification"
+  },
+  "limits": [
+    "Borlabs 3.4.6 banner unverified: activation unavailable.",
+    "Cookie Rocks Pro not supplied.",
+    "Zest needs the explicit optional bridge; Real Cookie Banner needs the single-service mapping.",
+    "Multi-region rules, every browser/CDN, multiple CMPs, and multiple independent RCB analytics services are not qualified.",
+    "Server flow includes browser banner JavaScript; full-page caching is disabled.",
+    "Some early matrix runs predate per-file hash capture; final package verification and targeted withdrawal retest identify the shipped bytes.",
+    "Category-level Statistics consent only: per-service or per-cookie exceptions while the category remains allowed need a separately verified mapping; an overall grant must not override a narrower denial."
+  ],
+  "failedAttempts": [
+    "FAZ cached withdrawal kept HttpOnly cookie before the runtime fix; before/after evidence retained.",
+    "Zest initially supplied no WP Consent API signal, then its cookie interceptor prevented saving denial until consent-choice keys were declared necessary.",
+    "Complianz CLI fixture initially omitted its admin-only banner table setup; completed through its native installer before qualification.",
+    "Hosting first used default PHP 8.5/128M, then PHP 8.2/128M; WordPress extraction exhausted memory. Required PHP 8.2/512M passed."
+  ],
+  "pluginCheck": {
+    "version": "2.2.0",
+    "flags": [
+      "--include-experimental",
+      "--include-low-severity-errors",
+      "--include-low-severity-warnings"
+    ],
+    "results": {
+      "wp-slimstat": {
+        "counts": {
+          "WARNING": 1
+        },
+        "findings": [
+          {
+            "line": 0,
+            "column": 0,
+            "type": "WARNING",
+            "code": "trademarked_term",
+            "message": "The plugin slug includes a restricted term. Your plugin slug - \"wp-slimstat\" - contains the restricted term \"wp\" which cannot be used at all in your plugin slug.",
+            "docs": "",
+            "file": "wp-slimstat.php"
+          }
+        ],
+        "stderr": "",
+        "disposition": "Established plugin identity retained; separately distributed Pro updater retained. No findings suppressed. See docs/privacy-audit-2026-11-13/plugin-check-review.md."
+      },
+      "wp-slimstat-pro": {
+        "counts": {
+          "ERROR": 1,
+          "WARNING": 3
+        },
+        "findings": [
+          {
+            "line": 0,
+            "column": 0,
+            "type": "ERROR",
+            "code": "plugin_updater_detected",
+            "message": "Plugin Updater detected. These are not permitted in WordPress.org hosted plugins. Detected: site_transient_update_plugins",
+            "docs": "",
+            "file": "src/Update/NexusUpdater.php"
+          },
+          {
+            "line": 0,
+            "column": 0,
+            "type": "WARNING",
+            "code": "update_modification_detected",
+            "message": "Plugin Updater detected. Detected code which may be altering WordPress update routines. Detected: pre_set_site_transient_update_plugins",
+            "docs": "https://developer.wordpress.org/plugins/wordpress-org/common-issues/#update-checker",
+            "file": "src/Update/NexusUpdater.php"
+          },
+          {
+            "line": 0,
+            "column": 0,
+            "type": "WARNING",
+            "code": "update_modification_detected",
+            "message": "Plugin Updater detected. Detected code which may be altering WordPress update routines. Detected: _site_transient_update_plugins",
+            "docs": "https://developer.wordpress.org/plugins/wordpress-org/common-issues/#update-checker",
+            "file": "src/Update/NexusUpdater.php"
+          },
+          {
+            "line": 0,
+            "column": 0,
+            "type": "WARNING",
+            "code": "trademarked_term",
+            "message": "The plugin slug includes a restricted term. Your plugin slug - \"wp-slimstat-pro\" - contains the restricted term \"wp\" which cannot be used at all in your plugin slug.",
+            "docs": "",
+            "file": "wp-slimstat-pro.php"
+          }
+        ],
+        "stderr": "",
+        "disposition": "Established plugin identity retained; separately distributed Pro updater retained. No findings suppressed. See docs/privacy-audit-2026-11-13/plugin-check-review.md."
+      }
+    }
+  },
+  "artifacts": [
+    {
+      "plugin": "wp-slimstat",
+      "zip": "wp-slimstat-6b10b04c.zip",
+      "sha256": "7a626fc312a3624928b4f34ee3958d880ad3be135d4670a06b11546a22965eab",
+      "files": 1759,
+      "allBytesMatch": true
+    },
+    {
+      "plugin": "wp-slimstat-pro",
+      "zip": "wp-slimstat-pro-a4c984a9.zip",
+      "sha256": "b70c7770823ee7d7cdcf662d26ceed94b6927d0240c426e5d5eb24f257f002b1",
+      "files": 3121,
+      "allBytesMatch": true
+    }
+  ],
+  "artifactFlow": {
+    "slug": "faz-cookie-manager",
+    "mode": "rest",
+    "paired": true,
+    "hashes": {
+      "wp-slimstat.js": "b964a20a78ee33de067810dc6debc5be8664f979050a200cc043d1bf85448b41",
+      "wp-slimstat.min.js": "7a5f8a1b0b224209f071c73e10ad65f3ceb9e6cfaf9a859249244130f07c9a5c"
+    },
+    "errors": [],
+    "acceptedHeatmap": 2,
+    "withdrawnHeatmap": 2,
+    "checks": {
+      "rows": true,
+      "cookies": true,
+      "noDbError": true,
+      "cache": true,
+      "heatmap": true
+    },
+    "pass": true,
+    "cacheRenderTokenMatches": true
+  }
+}

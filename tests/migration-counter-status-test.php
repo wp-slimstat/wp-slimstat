@@ -32,7 +32,8 @@ namespace {
         public static function get_degradations() { return []; }
     }
     class wp_slimstat_admin {
-        public static $retries = 0, $succeeds = false, $drift = [];
+        public static $retries = 0, $succeeds = false, $drift = [], $wait = 0;
+        public static function schema_lock_wait() { return self::$wait; }
         public static function get_template(...$args) {}
         public static function observe_column_drift() { return self::$drift; }
         public static function update_tables_and_options() {
@@ -55,6 +56,7 @@ namespace {
     function __($text, $domain = '') { return $text; }
     function esc_html__($text, $domain = '') { return htmlspecialchars($text, ENT_QUOTES); }
     function esc_attr__($text, $domain = '') { return esc_html__($text); }
+    function _n($one, $many, $count, $domain = '') { return 1 === $count ? $one : $many; }
     function esc_html_e($text, $domain = '') { echo esc_html__($text); }
     function esc_html($text) { return esc_html__($text); }
     function esc_url($text) { return htmlspecialchars($text, ENT_QUOTES); }
@@ -77,6 +79,14 @@ namespace {
     expect_text('Database is up to date', $html, false);
     expect_text('Visit counter initialization has not been verified', $html);
     expect_text('Retry database upgrade', $html);
+    // An interrupted upgrade keeps the lock: say how long, and do not offer a click that does nothing.
+    foreach ([[541, 'SlimStat waits 10 more minutes'], [60, 'SlimStat waits 1 more minute before'], [0, 'SlimStat waits']] as [$seconds, $text]) {
+        wp_slimstat_admin::$wait = $seconds;
+        $html = render($admin);
+        expect_text('class="button button-secondary" disabled aria-describedby="slimstat-upgrade-wait"', $html, $seconds > 0);
+        expect_text('id="slimstat-upgrade-wait"', $html, $seconds > 0);
+        expect_text($text, $html, $seconds > 0);
+    }
     if (wp_slimstat_admin::$retries) { throw new \RuntimeException('Read-only diagnosis attempted repair'); }
     $_POST = ['slimstat_retry_upgrade' => '1', '_wpnonce' => 'valid'];
     foreach ([false, false, true] as $success) {
@@ -109,5 +119,5 @@ namespace {
         }
     }
     if (wp_slimstat_admin::$retries !== 3) { throw new \RuntimeException('Unauthorized retry reached upgrade'); }
-    echo "PASS: counter failure, persistent failure, recovery, pending upgrade, unknown schema and nonce/capability boundaries render honestly\n";
+    echo "PASS: counter failure, persistent failure, recovery, pending upgrade, unknown schema, active upgrade lock and nonce/capability boundaries render honestly\n";
 }

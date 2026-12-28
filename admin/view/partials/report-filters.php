@@ -7,6 +7,7 @@ use SlimStat\Components\DateRangeHelper;
             <fieldset id="slimstat-filters"><?php
                 $filter_name_html = '<div class="form-field"><select name="f" id="slimstat-filter-name" aria-label="' . esc_attr__('Filter dimension', 'wp-slimstat') . '"><option value="" disabled selected>' . esc_html__('Dimension', 'wp-slimstat') . '</option>';
 foreach (wp_slimstat_db::$columns_names as $a_filter_label => $a_filter_info) {
+    if (!\SlimStat\Reports\ReportPrivacy::canFilter($a_filter_label)) { continue; }
     $filter_name_html .= sprintf("<option value='%s'>%s</option>", esc_attr($a_filter_label), esc_html($a_filter_info[0]));
 }
 $filter_name_html .= '</select></div>';
@@ -33,11 +34,17 @@ echo '<input type="submit" value="' . esc_attr__('Apply', 'wp-slimstat') . '" cl
 
 $saved_filters = get_option('slimstat_filters', []);
 if (!empty($saved_filters)) {
-    echo '<a href="#" id="slimstat-load-saved-filters" class="button-secondary noslimstat" title="' . esc_attr__('Saved Filters', 'wp-slimstat') . '">' . esc_html__('Saved Filters', 'wp-slimstat') . '</a>';
+    echo '<button type="button" disabled id="slimstat-load-saved-filters" class="button-secondary noslimstat" title="' . esc_attr__('Saved Filters', 'wp-slimstat') . '">' . esc_html__('Saved Filters', 'wp-slimstat') . '</button>';
 }
 ?></fieldset><!-- #slimstat-filters -->
 
             <?php
+            foreach (array_keys(wp_slimstat_db::$filters_normalized['columns']) as $dimension) {
+                if (!\SlimStat\Reports\ReportPrivacy::canFilter($dimension)) {
+                    echo '<p class="description" role="status">' . esc_html__('Identity and URL filters are unavailable while report masking is on. Remove these filters to see reports.', 'wp-slimstat') . '</p>';
+                    break;
+                }
+            }
             if ($show_date ?? true) {
             $current_range = DateRangeHelper::get_current_date_range();
             wp_slimstat_admin::get_template('date-range-picker', [

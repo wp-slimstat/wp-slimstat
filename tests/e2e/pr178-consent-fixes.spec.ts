@@ -2,7 +2,7 @@
  * PR #178 — Consent tracking fixes E2E tests
  *
  * Tests:
- * 1. JS consent upgrade recovery: CMP null + previous upgrade → allowed
+ * 1. JS consent safety: a stale upgrade cannot override a missing/rejecting CMP
  * 2. JS consent rejection respected: explicit false not overridden
  * 3. PHP canTrack guard: wp_get_consent_type() filter applied
  * 4. Textdomain: init_options defaults stored without __()
@@ -11,13 +11,9 @@
 import { test, expect } from '@playwright/test';
 import {
   closeDb,
-  snapshotSlimstatOptions,
-  restoreSlimstatOptions,
-  installOptionMutator,
-  uninstallOptionMutator,
-  setSlimstatOption,
 } from './helpers/setup';
-import { BASE_URL, MYSQL_CONFIG, PLUGIN_DIR } from './helpers/env';
+import { assertSafeTestDatabase, BASE_URL, MYSQL_CONFIG, PLUGIN_DIR } from './helpers/env';
+import { runWordPressFixture } from './helpers/chart';
 
 // Direct DB pool for assertions
 import * as mysql from 'mysql2/promise';
@@ -25,6 +21,7 @@ import * as path from 'path';
 let db: mysql.Pool;
 
 test.beforeAll(async () => {
+  assertSafeTestDatabase();
   db = mysql.createPool({ ...MYSQL_CONFIG, connectionLimit: 3 });
 });
 
@@ -33,77 +30,34 @@ test.afterAll(async () => {
   await closeDb();
 });
 
-// ─── Test 1: JS consent upgrade check runs before fallback ──────────
-test.describe('JS Consent Upgrade Recovery', () => {
-  test('consent upgrade succeeds when CMP returns null', async ({ page }) => {
-    // Visit front-end, inject sessionStorage to simulate prior upgrade,
-    // then verify SlimStat sees consent as granted
-    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-
-    // Set sessionStorage to simulate a successful prior consent upgrade
-    await page.evaluate(() => {
+// A previous client upgrade never substitutes for the current consent source.
+for (const decision of [null, false]) {
+  test(`stale consent upgrade cannot override CMP ${decision}`, async ({ page }) => {
+    const origin = 'https://slimstat-consent.test';
+    let posts = 0;
+    await page.route(`${origin}/**`, async route => {
+      if (route.request().method() === 'POST') posts++;
+      await route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Consent fixture</title>' });
+    });
+    await page.goto(origin);
+    await page.evaluate(({ origin, decision }) => {
+      const w = window as any;
       sessionStorage.setItem('slimstat_consent_upgrade_state', 'done');
-    });
-
-    // Reload to let SlimStat pick up the upgrade state
-    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-
-    // Wait for SlimStat to initialize and check consent
-    await page.waitForTimeout(2000);
-
-    // Evaluate the consent decision by checking if tracking fired
-    // The consent upgrade check should run BEFORE the fallback normalization
-    const consentResult = await page.evaluate(() => {
-      // Check if SlimStat set tracking mode
-      const ss = sessionStorage.getItem('slimstat_consent_upgrade_state');
-      return {
-        upgradeState: ss,
-        // Check if SlimStat tracker is active (it injects slimstat[id] in forms/tracking)
-        trackerActive: typeof (window as any).SlimStatParams !== 'undefined',
-      };
-    });
-
-    expect(consentResult.upgradeState).toBe('done');
-    // Tracker should be active since upgrade succeeded
-    expect(consentResult.trackerActive).toBe(true);
-  });
-});
-
-// ─── Test 2: JS explicit rejection not overridden ────────────────────
-test.describe('JS Consent Rejection Respected', () => {
-  test('explicit false from CMP is not overridden by upgrade state', async ({ page }) => {
-    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-
-    // Simulate: set consent upgrade as done + inject a CMP that returns false
-    await page.evaluate(() => {
-      sessionStorage.setItem('slimstat_consent_upgrade_state', 'done');
-    });
-
-    // Add route interception to inject consent rejection via WP Consent API
-    await page.addScriptTag({
-      content: `
-        // Simulate WP Consent API returning false (user rejected)
-        window.wp_has_consent = function(category) { return false; };
-        window.wp_consent_type = 'optin';
-      `,
-    });
-
-    await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(2000);
-
-    // The upgrade state being 'done' should NOT override explicit rejection
-    // because the check only applies when cmpAllows === null
+      w.SlimStatParams = { id: '901.abcdef', ajaxurl_rest: `${origin}/hit`, transport: 'rest', gdpr_enabled: 'on', anonymous_tracking: 'off', consent_integration: 'wp_consent_api', is_logged_in: '0' };
+      w.wp_has_consent = () => decision;
+      w.wp_consent_type = 'optin';
+    }, { origin, decision });
+    await page.addScriptTag({ path: path.join(PLUGIN_DIR, 'wp-slimstat.min.js') });
     const result = await page.evaluate(() => {
-      return {
-        upgradeState: sessionStorage.getItem('slimstat_consent_upgrade_state'),
-      };
+      const w = window as any;
+      w.SlimStat.send_to_server('action=slimtrack&id=901.abcdef&fv=1', false);
+      return { consent: w.SlimStat.consent.checkAllowed(w.SlimStatParams), upgrade: sessionStorage.getItem('slimstat_consent_upgrade_state') };
     });
-
-    expect(result.upgradeState).toBe('done');
-    // The key assertion: even though upgrade succeeded before,
-    // if CMP now says false, tracking should respect that
+    expect(result.consent.mode).not.toBe('full');
+    expect(result.upgrade).toBeNull();
+    expect(posts).toBe(0);
   });
-});
+}
 
 // ─── Test 3: PHP textdomain — defaults stored without __() ──────────
 test.describe('Textdomain Timing Fix', () => {
@@ -149,8 +103,9 @@ test.describe('WP Consent API Safe Guard', () => {
     // Verify it includes the wp_get_consent_type guard
     expect(content).toContain("function_exists('wp_get_consent_type') && ! wp_get_consent_type()");
 
-    // Verify filter cleanup in finally block
-    expect(content).toContain("remove_filter('wp_get_consent_type', $callback, 10)");
+    // Strict consent can run after provider filters; cleanup must use the registration priority.
+    expect(content).toContain("add_filter('wp_get_consent_type', $callback, $priority, 1)");
+    expect(content).toContain("remove_filter('wp_get_consent_type', $callback, $priority)");
   });
 
   test('all PHP callers use wpHasConsentSafe instead of raw wp_has_consent', async () => {
@@ -191,53 +146,67 @@ test.describe('WP Consent API Safe Guard', () => {
 
 // ─── Test 5: DB index migration ──────────────────────────────────────
 test.describe('Index Migration', () => {
+  const visitColumns = ['dt', 'visit_id'];
+
+  function expectIndex(rows: mysql.RowDataPacket[], name: string, columns: string[]) {
+    const parts = rows.filter(row => row.Key_name === name)
+      .sort((a, b) => a.Seq_in_index - b.Seq_in_index);
+    expect(parts.map(row => row.Column_name), name).toEqual(columns);
+    parts.forEach((row, i) => {
+      expect(Number(row.Seq_in_index)).toBe(i + 1);
+      expect(Number(row.Non_unique)).toBe(1);
+      expect(row).toMatchObject({ Sub_part: null, Index_type: 'BTREE', Collation: 'A' });
+      if ('Visible' in row) expect(row.Visible).toBe('YES');
+      if ('Ignored' in row) expect(row.Ignored).toBe('NO');
+    });
+  }
+
   test('(dt, visit_id) covering index exists in the deployed schema', async () => {
-    const [rows] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name = 'wp_stats_dt_visit_idx'"
-    ) as any;
-    expect(rows.sort((a: any, b: any) => a.Seq_in_index - b.Seq_in_index)
-      .map((row: any) => row.Column_name)).toEqual(['dt', 'visit_id']);
+    const [rows] = await db.execute<mysql.RowDataPacket[]>('SHOW INDEX FROM wp_slim_stats');
+    // Detect a compact layout even if its report key has gone missing.
+    const compact = rows.some(row => row.Key_name.startsWith('idx_compact_'));
+    if (compact) {
+      expectIndex(rows, 'idx_compact_report', [
+        ...visitColumns, 'browser', 'browser_version', 'platform', 'screen_width', 'screen_height',
+      ]);
+    }
+    if (!compact || rows.some(row => row.Key_name === 'wp_stats_dt_visit_idx')) {
+      expectIndex(rows, 'wp_stats_dt_visit_idx', visitColumns);
+    }
   });
 
-  test('upgrade migration creates the index on version bump', async () => {
-    // Check if index already exists
-    const [existing] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name LIKE '%dt_visit%'"
-    ) as any;
-
-    if (existing.length === 0) {
-      // Index doesn't exist yet — simulate upgrade by triggering
-      // the admin page load which runs update_tables_and_options
-      // First, verify version in DB is < 5.4.3
-      const [rows] = await db.execute(
-        "SELECT option_value FROM wp_options WHERE option_name = 'slimstat_options'"
-      ) as any;
-      const raw: string = rows[0].option_value;
-      const versionMatch = raw.match(/s:\d+:"version";s:\d+:"([^"]*)"/);
-
-      if (versionMatch && versionMatch[1] < '5.4.3') {
-        // Create the index manually to verify it works
-        try {
-          await db.execute(
-            'CREATE INDEX wp_stats_dt_visit_idx ON wp_slim_stats (dt, visit_id)'
-          );
-        } catch (e: any) {
-          // Index might already exist with different name
-          if (!e.message.includes('Duplicate')) throw e;
-        }
-      }
-    }
-
-    // Verify index now exists
-    const [indexRows] = await db.execute(
-      "SHOW INDEX FROM wp_slim_stats WHERE Key_name LIKE '%dt_visit%'"
-    ) as any;
-    expect(indexRows.length).toBeGreaterThan(0);
-
-    // Verify the index covers both columns
-    const columns = indexRows.map((r: any) => r.Column_name);
-    expect(columns).toContain('dt');
-    expect(columns).toContain('visit_id');
+  test('upgrade restores the missing (dt, visit_id) index on a standard table', async () => {
+    const result = JSON.parse(runWordPressFixture(String.raw`<?php
+use SlimStat\Schema\Schema;
+global $wpdb;
+if (!defined('WP_CLI') || !WP_CLI || DB_NAME !== 'tests-wordpress' || $wpdb->get_var('SELECT DATABASE()') !== DB_NAME) {
+    throw new RuntimeException('Disposable tests-wordpress required');
+}
+$prefix = 'pr178_' . bin2hex(random_bytes(6)) . '_';
+if ($wpdb->get_col($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($prefix) . '%')) || $wpdb->last_error) {
+    throw new RuntimeException('Expected an unused test prefix');
+}
+$table = $prefix . 'slim_stats';
+$key = $prefix . 'stats_dt_visit_idx';
+$collation = static function () use ($wpdb) { return Schema::targetCollation($wpdb); };
+$run = static function ($sql) use ($wpdb) {
+    if (false === $wpdb->query($sql)) throw new RuntimeException($wpdb->last_error);
+};
+try {
+    $run(Schema::createTableSql('slim_stats', $prefix, $collation()));
+    $run("ALTER TABLE {$table} DROP INDEX {$key}");
+    $read = $wpdb->prepare("SHOW INDEX FROM {$table} WHERE Key_name = %s", $key);
+    if ($wpdb->get_results($read) !== [] || $wpdb->last_error) throw new RuntimeException('Expected missing legacy key');
+    $report = Schema::ensure($wpdb, $prefix, $collation);
+    echo wp_json_encode(['key' => $key, 'created' => $report['indexes'], 'failed' => $report['failed'],
+        'rows' => $wpdb->get_results($read, ARRAY_A)]);
+} finally {
+    foreach (Schema::tables() as $suffix) $run("DROP TABLE IF EXISTS {$prefix}{$suffix}");
+}
+`));
+    expect(result.failed).toEqual([]);
+    expect(result.created).toContain(result.key);
+    expectIndex(result.rows, result.key, visitColumns);
   });
 
   test('consent category cookie values match expected format', async ({ page }) => {

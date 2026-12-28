@@ -54,16 +54,17 @@ def check_page(headers, metrics):
     require(metrics['writes'] == 0, f'Anonymous HTML wrote to MySQL: {metrics}')
 
 
-def check_hits(hits):
+def check_hits(hits, *, geoip):
     require(len(hits) == 8 and all(h['inserts'] == 1 and h['writes'] > 0 for h in hits),
             'Expected one pageview insert per separate tracking request')
-    require([h['geoip_writes'] for h in hits] == [1] + [0] * 7, 'Expected one missing DB-IP diagnostic')
+    expected = [1] + [0] * 7 if geoip else [0] * 8
+    require([h['geoip_writes'] for h in hits] == expected, f'Expected DB-IP writes {expected}')
     # Each new session may advance the atomic visit counter. No per-hit diagnostic/transient.
     require(all(h['option_writes'] <= 1 for h in hits[1:]), 'Extra tracking option writes')
 
 
 def compare(before, after):
-    for kind, count in [('html', 2), ('tracking', 8), ('report', 1)]:
+    for kind, count in [('html', 2), ('tracking', 8), ('report', 1), ('consented', 8)]:
         for arm in (before, after):
             require(len(arm.get(kind, [])) == count, 'Missing samples for ' + kind)
         for i, (old, new) in enumerate(zip(before[kind], after[kind])):
@@ -164,16 +165,27 @@ define('SAVEQUERIES', true);
             if form:
                 path = '/wp-admin/admin-ajax.php'
                 headers['Content-Type'] = 'application/x-www-form-urlencoded'
-            if cookie:
+            elif cookie:
                 path = '/wp-admin/plugins.php'
+            if cookie:
                 headers['Cookie'] = cookie
             client.request('POST' if form else 'GET', path, urlencode(form) if form else None, headers)
             response = client.getresponse()
             body = response.read().decode()
             require(response.status == 200 and 'Fatal error' not in body, f'HTTP {response.status} for {arm} {path}')
-            return response.headers, body, counters() if not cookie else None
+            return response.headers, body, counters() if form or not cookie else None
         finally:
             client.close()
+
+    def track(kind, ci, *, geoip, cookie=None):
+        for i in range(8):
+            resource = urlsafe_b64encode(f'{url}/?hosting={kind}-{i}'.encode()).decode().rstrip('=')
+            _, reply, data = request({'action': 'slimtrack', 'res': resource, 'ci': ci}, cookie=cookie)
+            samples[kind].append(data)
+            require(re.fullmatch(r'[1-9]\d*\.[0-9a-f]{64}', reply.strip()), 'Tracker did not accept pageview')
+            if i < 7:
+                time.sleep(1.05)  # A same-second retry can hide a timestamp rewrite (#430).
+        check_hits(samples[kind], geoip=geoip)
 
     with serve():
         # Populate core theme caches before activation. Never discard the first SlimStat render.
@@ -193,14 +205,10 @@ define('SAVEQUERIES', true);
                     and params['ajaxurl'] in ('/wp-admin/admin-ajax.php', url + '/wp-admin/admin-ajax.php')
                     and 'wp-slimstat.min.js' in html,
                     'Missing default client tracker')
-        for i in range(8):
-            resource = urlsafe_b64encode(f'{url}/?hosting={i}'.encode()).decode().rstrip('=')
-            _, reply, data = request({'action': 'slimtrack', 'res': resource, 'ci': params['ci']})
-            samples['tracking'].append(data)
-            require(re.fullmatch(r'[1-9]\d*\.[0-9a-f]{64}', reply.strip()), 'Tracker did not accept pageview')
-            if i < 7:
-                time.sleep(1.05)  # A same-second retry can hide a timestamp rewrite (#430).
-        check_hits(samples['tracking'])
+        # Older stable tags permitted GeoIP by default. Fresh installs now require consent.
+        if arm == 'head':
+            require(params['gdpr_enabled'] == 'on', 'Fresh installs must require consent for identifiers')
+        track('tracking', params['ci'], geoip=params['gdpr_enabled'] == 'off')
         # Exercise normal CLI maintenance after the uninterrupted public visit.
         scheduled = wp('eval', """
             $next = wp_next_scheduled('wp_slimstat_update_geoip_database');
@@ -220,6 +228,20 @@ define('SAVEQUERIES', true);
     """)
     samples['report'].append(counters())
     require(json.loads(counts) == {'users': 2, 'pages': 2, 'countries': 2}, 'Live report answers changed: ' + counts)
+
+    # Exercise the missing-file path under the same explicit consent on both versions.
+    wp('eval', """
+        update_option('slimstat_options', array_merge(get_option('slimstat_options'), [
+            'gdpr_enabled' => 'on', 'consent_integration' => 'slimstat_banner',
+            'use_slimstat_banner' => 'on', 'set_tracker_cookie' => 'on',
+        ]));
+        delete_option('slimstat_geoip_error');
+    """)
+    with serve():
+        track('consented', params['ci'], geoip=True, cookie='slimstat_gdpr_consent=accepted')
+    require(wp('eval', """global $wpdb; echo $wpdb->get_var("SELECT COUNT(DISTINCT resource)
+        FROM wp_slim_stats WHERE resource LIKE '%hosting=consented-%'");""") == '8',
+        'Expected eight distinct consented pageviews')
 
     # Real Jetpack and its readiness API with synthetic local registration. No remote account.
     observer.unlink()
@@ -274,7 +296,7 @@ def main():
                 require(version, 'Missing package version at ' + ref)
                 evidence[arm] = dict(commit=Path(str(archive) + '.ref').read_text().strip(), version=version[1],
                                      sha256=Path(str(archive) + '.sha256').read_text().strip(),
-                                     html=[], tracking=[], report=[])
+                                     html=[], tracking=[], report=[], consented=[])
             check_baseline(evidence, head, ROOT)
             run('wp', 'core', 'download', '--version=' + WP, '--path=' + str(directory / 'core'), cwd=directory)
             jetpack = directory / 'jetpack.zip'

@@ -9,8 +9,9 @@ assert(start >= 0 && end > start, 'real loader must be found');
 const loader = source.slice(start, end);
 
 function run(observerSupported, enabled = true, manuallyRefreshed = false) {
-    const widgets = Array.from({ length: 9 }, (_, i) => ({ id: 'slim_p1_' + i, chart: i === 8 }));
+    const widgets = Array.from({ length: 9 }, (_, i) => ({ id: i === 7 ? 'slim_forms_01' : 'slim_p1_' + i, chart: i === 8 }));
     widgets.push({ id: 'slim_p_layout', placeholder: true });
+    widgets.push({ id: 'slim_live_analytics' });
     const started = [], pending = [], observed = new Set();
     let visibility, maximum = 0, active = 0;
     if (manuallyRefreshed) widgets[0]['slimstat-refresh'] = {};
@@ -18,7 +19,10 @@ function run(observerSupported, enabled = true, manuallyRefreshed = false) {
         if (target === 'body') return { hasClass: name => name === 'index-php' };
         if (typeof target === 'string') {
             if (target.startsWith('#')) target = widgets.find(w => w.id === target.slice(1));
-            else return { each: fn => widgets.forEach(w => fn.call(w)) };
+            else {
+                const wanted = id => target.split(', ').some(part => part.startsWith('#') ? part === '#' + id : id.startsWith(/\[id\^=(\w+)\]/.exec(part)[1]));
+                return { each: fn => widgets.filter(w => wanted(w.id)).forEach(w => fn.call(w)) };
+            }
         }
         return { attr: () => target.id, find: () => ({ length: target.chart ? 1 : 0 }), data: key => target[key] };
     }
@@ -70,6 +74,8 @@ function run(observerSupported, enabled = true, manuallyRefreshed = false) {
         assert(!started.includes(widgets[0].id), 'manual request before visibility must not restart');
         assert(!started.includes(widgets[4].id), 'manual request while queued must not restart');
     }
+    assert(started.includes('slim_forms_01'), 'the form report loads like the others');
+    assert(!started.includes('slim_live_analytics'), 'the live panel draws and refreshes itself; loading it again wipes its chart');
     assert(!started.includes('slim_p_layout'), 'layout placeholders must not load reports');
     assert.equal(maximum, 3);
     assert.equal(active, 0);

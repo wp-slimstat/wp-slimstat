@@ -1,5 +1,5 @@
 # Slimstat Analytics #
-Real-time WordPress analytics that stay on your own server. Track pageviews and outbound links, build WooCommerce funnels, and keep every visitor privacy-first and GDPR-ready, with no data ever shared with Google. Thousands of WordPress sites already trust it to keep their numbers honest, fast, and entirely their own.
+Real-time WordPress analytics that stay on your own server. Track pageviews and outbound links, build WooCommerce funnels, and configure consent and retention controls, with no analytics sent to Google. Thousands of WordPress sites already trust it to keep their numbers honest, fast, and entirely their own.
 
 **v6.1.4** — Fixes cookieless sessions, delayed pageview updates, Dashboard filter links, Heatmaps page lists, geolocation downloads on new sites and stuck column-width warnings, and reduces Real-time report database work. Includes the Access Log security fix released in 6.1.3. [Full changelog](https://github.com/wp-slimstat/wp-slimstat/blob/master/CHANGELOG.md).
 
@@ -15,7 +15,7 @@ Real-time WordPress analytics that stay on your own server. Track pageviews and 
 * **Outbound links & downloads** — See which external links and files actually earn clicks, so you know what sends traffic off your site and which partnerships pull their weight.
 * **Know your visitors** — Go past pageviews to the people behind them: returning readers, logged-in users, and a full audience breakdown by country, language, browser, OS and screen size. (Pro's User Overview adds per-visitor journeys, time on site and Gravatars.)
 * **Your data, your server** — No third-party cloud, no Google looking over your shoulder. Every byte lives in your WordPress database, and one-way IP hashing lets you count unique visitors without ever storing who they are.
-* **GDPR, sorted** — Anonymize or hash IPs, honor Do Not Track, auto-purge old records on a schedule, and drop in a translatable consent banner that snaps straight into the WP Consent API (WPML and Polylang welcome). Compliance by design, not an afterthought.
+* **Privacy controls** — Anonymize or hash IPs, honor Do Not Track and Global Privacy Control, auto-purge old records on a schedule, and drop in a translatable consent banner that snaps straight into the WP Consent API (WPML and Polylang welcome). Review these controls against your site’s requirements.
 * **Geolocation & world map** — Put a city and country to every visitor, plus their browser and operating system, powered by [MaxMind](https://www.maxmind.com/) and [Browscap](https://browscap.org). Watch your audience light up across the globe, even from your phone, and click a country to follow it down to its top cities (map by [jsVectorMap](https://github.com/themustafaomar/jsvectormap)).
 * **Shortcodes & Shortcode Playground** — Drop any report, live counter or Ecommerce KPI into a post, page or widget. Browse, preview with your own data and copy the shortcode under SlimStat → Shortcodes.
 * **Admin bar stats** — Keep an eye on the numbers without leaving your work. Online visitors, pageviews and top pages sit one glance away in the WordPress admin bar, on every screen.

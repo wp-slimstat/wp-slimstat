@@ -19,6 +19,7 @@
  */
 
 return [
+    'slimstat_forms_purge',
     // Recurring (wp_schedule_event).
     'wp_slimstat_purge',
     'slimstat_heatmap_purge_continue',
@@ -39,4 +40,5 @@ return [
     'slimstat_initial_marketing_campaign_fetch',
     'wp_slimstat_update_browscap',
     'slimstat_pro_license_refresh', // \SlimStat\Services\ProLicense::HOOK
+    'slimstat_storage_optimization_continue', // \SlimStat\StorageOptimization\SiteStorage::HOOK
 ];

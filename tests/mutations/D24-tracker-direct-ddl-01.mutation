@@ -11,6 +11,7 @@ rationale: D24/D25 requires that every DDL recovery from the tracking path goes 
          }
  
 +        \wp_slimstat_admin::init_environment();
-         $write = Storage::insertRow($stat, $GLOBALS['wpdb']->prefix . 'slim_stats');
+-		$write = Storage::insertRow( $stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $share_agent );
++		$write = Storage::insertRow( $stat, $GLOBALS['wpdb']->prefix . 'slim_stats', $share_agent );
  
          // The error is passed rather than re-read from $wpdb->last_error: insertRow() can

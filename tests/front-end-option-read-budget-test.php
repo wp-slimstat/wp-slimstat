@@ -39,8 +39,22 @@ foreach (['erasers', 'exporters'] as $method) {
 }
 
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/src/Ecommerce/Integration.php'));
-preg_match_all('/update_option\(self::STATE,\s*\$state,\s*([^)]*)\)/', $source, $writes);
-budget_check(count($writes[1]) >= 3 && [] === array_diff($writes[1], ['true']), 'every Ecommerce state write autoloads the small state');
+// Check the multiline array_replace() call as well as both direct $state writes.
+$tokens = slimstat_tokenize($source, true);
+$writes = [];
+foreach ($tokens as $i => $token) {
+    if (!is_array($token) || T_STRING !== $token[0] || 'update_option' !== $token[1]) {
+        continue;
+    }
+    $open = slimstat_next_significant($tokens, $i);
+    $close = slimstat_token_paren_end($tokens, $open, count($tokens));
+    $args = slimstat_call_args($tokens, $open, $close);
+    if ('self::STATE' === trim(implode('', array_map('slimstat_token_text', $args[0])))) {
+        $writes[] = trim(implode('', array_map('slimstat_token_text', $args[2] ?? [])));
+    }
+}
+budget_check(count($writes) >= 3 && [] === array_diff($writes, ['true']), 'every Ecommerce state write autoloads the small state');
+budget_check(false !== strpos($source, "OptionClaim::compareAndSwap(self::STATE, \$raw, maybe_serialize(\$next), 'yes')"), 'concurrent Ecommerce state updates invalidate the autoload cache');
 $source = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/admin/config/index.php'));
 budget_check(false === strpos($source, "update_option('slimstat_permalink_structure_updated'"), 'settings no longer writes a per-request rewrite flag');
 budget_check(false !== strpos($source, "delete_option('rewrite_rules')"), 'tracking-method changes invalidate rewrite rules for the next init');
@@ -49,4 +63,6 @@ $invalidate_position = strpos($source, "delete_option('rewrite_rules')");
 budget_check(false !== $save_position && false !== $invalidate_position && $save_position < $invalidate_position, 'settings are persisted before rewrite rules are invalidated');
 $bootstrap = slimstat_blank_comments(file_get_contents(dirname(__DIR__) . '/wp-slimstat.php'));
 budget_check(false === strpos($bootstrap, 'Integration::ready()'), 'plugin entry point defers Ecommerce readiness to callbacks');
+budget_check(false !== strpos($bootstrap, "wp_doing_ajax() || !function_exists('wp_add_privacy_policy_content')"), 'tracking AJAX skips policy text and the Form Analytics setting lookup');
+budget_check(false === strpos($bootstrap, 'IPHashProvider::generateDailySalt('), 'only tracking that needs a hash may initialize or rotate the daily salt');
 exit($failures ? 1 : 0);
