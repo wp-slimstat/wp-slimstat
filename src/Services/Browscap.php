@@ -324,6 +324,14 @@ class Browscap
         return [0, __('The Browscap data file has been installed on your server.', 'wp-slimstat')];
     }
 
+    /**
+     * Cuts a user agent (or one of its override headers) to a safe length before any regex runs on it.
+     */
+    protected static function cap_user_agent($user_agent)
+    {
+        return substr((string) $user_agent, 0, \SlimStat\Utils\UADetector::MAX_USER_AGENT_LENGTH);
+    }
+
     protected static function _get_user_agent()
     {
         // CVE-2026-7634: sanitize at the source so a malicious UA cannot reach
@@ -333,16 +341,16 @@ class Browscap
         // and punctuation that sanitize_text_field preserves.
         $user_agent = empty($_SERVER['HTTP_USER_AGENT'])
             ? ''
-            : trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'])));
+            : self::cap_user_agent(trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT']))));
         $real_user_agent = '';
         if (!empty($_SERVER['HTTP_X_DEVICE_USER_AGENT'])) {
-            $real_user_agent = trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_DEVICE_USER_AGENT'])));
+            $real_user_agent = self::cap_user_agent(trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_DEVICE_USER_AGENT']))));
         } elseif (!empty($_SERVER['HTTP_X_ORIGINAL_USER_AGENT'])) {
-            $real_user_agent = trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_ORIGINAL_USER_AGENT'])));
+            $real_user_agent = self::cap_user_agent(trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_ORIGINAL_USER_AGENT']))));
         } elseif (!empty($_SERVER['HTTP_X_MOBILE_UA'])) {
-            $real_user_agent = trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_MOBILE_UA'])));
+            $real_user_agent = self::cap_user_agent(trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_MOBILE_UA']))));
         } elseif (!empty($_SERVER['HTTP_X_OPERAMINI_PHONE_UA'])) {
-            $real_user_agent = trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_OPERAMINI_PHONE_UA'])));
+            $real_user_agent = self::cap_user_agent(trim(sanitize_text_field(wp_unslash($_SERVER['HTTP_X_OPERAMINI_PHONE_UA']))));
         }
 
         if ('' !== $real_user_agent && '0' !== $real_user_agent && (strlen($real_user_agent) >= 5 || ('' === $user_agent || '0' === $user_agent))) {
