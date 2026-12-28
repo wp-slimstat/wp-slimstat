@@ -269,8 +269,8 @@ test.describe('AC-CNS-004: CookieYes (cookie-law-info) Accept/Reject Flows', () 
     await setSlimstatOption(page, 'gdpr_enabled', 'off');
     await setSlimstatOption(page, 'is_tracking', 'on');
     await setSlimstatOption(page, 'privacy_review_notice', 'no');
-    const [meta]: any = await db.execute("SELECT umeta_id, meta_value FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
-    await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+    const [meta]: any = await db.execute("SELECT umeta_id, meta_value FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1_privacy-review'");
+    await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1_privacy-review'");
     const [before]: any = await db.execute("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
     const notice = page.locator('[data-notice-key="privacy-review"]');
     try {
@@ -283,13 +283,13 @@ test.describe('AC-CNS-004: CookieYes (cookie-law-info) Accept/Reject Flows', () 
       await expect(notice).toHaveCount(0);
       const [after]: any = await db.execute("SELECT option_value FROM wp_options WHERE option_name='slimstat_options'");
       expect(after[0].option_value).toBe(before[0].option_value);
-      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
+      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1_privacy-review'");
       await setSlimstatOption(page, 'gdpr_enabled', 'on');
       await page.reload();
       await expect(notice).toHaveCount(0);
     } finally {
-      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1'");
-      if (meta.length) await db.execute("INSERT INTO wp_usermeta (umeta_id, user_id, meta_key, meta_value) VALUES (?, 1, 'slimstat_notice_dismissals_1', ?)", [meta[0].umeta_id, meta[0].meta_value]);
+      await db.execute("DELETE FROM wp_usermeta WHERE user_id=1 AND meta_key='slimstat_notice_dismissals_1_privacy-review'");
+      if (meta.length) await db.execute("INSERT INTO wp_usermeta (umeta_id, user_id, meta_key, meta_value) VALUES (?, 1, 'slimstat_notice_dismissals_1_privacy-review', ?)", [meta[0].umeta_id, meta[0].meta_value]);
     }
   });
 
