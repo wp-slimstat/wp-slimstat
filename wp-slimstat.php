@@ -1574,6 +1574,13 @@ class wp_slimstat
             $method = 'adblock_bypass';
         }
 
+        // Plain permalinks cannot route the bypass script or request URLs. Use the
+        // existing AJAX transport for this request, including consent, without
+        // changing the saved preference for when pretty permalinks are enabled.
+        if ('adblock_bypass' === $method && !get_option('permalink_structure')) {
+            $method = 'ajax';
+        }
+
         // Prepare URLs for all methods
         $rest_url          = rest_url('slimstat/v1/hit');
 		$rest_base_url     = rest_url();

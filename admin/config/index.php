@@ -252,11 +252,11 @@ $settings = [
             'tracking_request_method' => [
                 'title'         => __('Tracking request method', 'wp-slimstat'),
                 'type'          => 'select',
-                'description'   => __('How the browser sends tracking data. If the selected method fails, SlimStat tries the next one. Some ad blockers block REST API and Admin-AJAX requests; if visits go missing, try the ad-blocker bypass.', 'wp-slimstat'),
+                'description'   => __('How the browser sends tracking data. If the selected method fails, SlimStat tries the next one. Some ad blockers block REST API and Admin-AJAX requests; if visits go missing, try the ad-blocker bypass. The bypass requires pretty permalinks. With plain permalinks, SlimStat uses Admin-AJAX automatically and keeps your selected preference.', 'wp-slimstat'),
                 'select_values' => [
                     'rest'           => __('REST API: fast, falls back to Admin-AJAX if the request fails', 'wp-slimstat'),
                     'ajax'           => __('Admin-AJAX: compatible, but ad blockers may block it too (recommended)', 'wp-slimstat'),
-                    'adblock_bypass' => __('Ad-blocker bypass: most reliable, avoids ad blockers', 'wp-slimstat'),
+                    'adblock_bypass' => __('Ad-blocker bypass: avoids common blockers, requires pretty permalinks', 'wp-slimstat'),
                 ],
             ],
 

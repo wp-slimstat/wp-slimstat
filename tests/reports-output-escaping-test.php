@@ -170,6 +170,13 @@ if (!function_exists('is_rtl')) {
 }
 
 // Historical analytics names need not have a current WordPress account.
+if (!function_exists('get_users')) {
+    function get_users($args = [])
+    {
+        return [];
+    }
+}
+
 if (!function_exists('get_user_by')) {
     function get_user_by($field, $value)
     {

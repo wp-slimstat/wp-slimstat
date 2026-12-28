@@ -87,7 +87,7 @@ jobs:
         id: public-report
         if: always()
         run: |
-          python3 tests/public-artifacts.py test-results/forms-results.json tests/forms/public-results.json
+          python3 tests/public-artifacts.py tests/forms/test-results/forms-results.json tests/forms/public-results.json
           php tests/public-results-test.php tests/forms/public-results.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && steps.public-report.outcome == 'success'
