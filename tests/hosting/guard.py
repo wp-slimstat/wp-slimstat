@@ -96,7 +96,7 @@ def jetpack_lifecycle(arm, wp, site, directory, database, plugin, packages, veri
     wp('config', 'set', 'JETPACK_DEV_DEBUG', 'true', '--raw')
     wp('plugin', 'install', directory / 'jetpack.zip', '--activate')
     snapshot = run('docker', 'exec', container, 'mysqldump', '-uroot', '-p' + password,
-                   '--single-transaction', '--no-tablespaces', '--skip-comments', name)
+                   '--single-transaction', '--no-tablespaces', '--skip-comments', '--hex-blob', name)
     samples['jetpack_local'] = dict(genuine_connected=False, cases={})
     for mode in ('offline', 'disconnected', 'synthetic_registration'):
         # Restore both files and data: each upgrade must start from the actual old installation.
