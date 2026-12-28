@@ -288,7 +288,7 @@ if ($ci !== null) {
     $pw_config = $read('tests/e2e/playwright.config.ts');
 
     if ($pw_config !== null && strpos($pw_config, "'run-artifacts'") !== false
-        && strpos($ci_code, 'tests/e2e/run-artifacts') === false) {
+        && !preg_match('#^\s+tests/e2e/run-artifacts/\s*$#m', $ci_code)) { // the upload list's own line: the privacy check names the folder too
         $failures[] = 'playwright.config.ts writes the JSON and blob reports into '
             . 'tests/e2e/run-artifacts/, but .github/workflows/ci.yml never uploads that '
             . 'directory. The per-spec census exists on the runner and is discarded, leaving '
