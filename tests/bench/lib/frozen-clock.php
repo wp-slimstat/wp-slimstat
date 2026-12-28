@@ -1,5 +1,18 @@
 <?php
 /** Test-only wall-clock control. Product files and SQL predicates remain unchanged. */
+/** Permit subsecond ticks, but never a different report second. */
+function slimstat_bench_assert_capture_clock(?array $clock): void
+{
+    if (null === $clock) {
+        return;
+    }
+    $epoch = $clock['epoch'];
+    $wall = microtime(true);
+    if (time() !== $epoch || $wall < $epoch || $wall >= $epoch + 1) {
+        throw new RuntimeException('Capture wall clock crossed the requested second');
+    }
+}
+
 function slimstat_bench_frozen_clock(): ?array
 {
     $value = getenv('SLIMSTAT_FROZEN_TIME');
@@ -13,15 +26,25 @@ function slimstat_bench_frozen_clock(): ?array
     $library = getenv('LD_PRELOAD');
     if (!is_string($library) || !is_readable($library)
         || '1' !== getenv('FAKETIME_DONT_FAKE_MONOTONIC')
-        || time() !== $epoch || microtime(true) !== (float) $epoch) {
+        || time() !== $epoch || (int) microtime(true) !== $epoch) {
         throw new RuntimeException('PHP wall clock is not frozen at the requested epoch');
     }
+    $wall_start = microtime(true);
     $start = hrtime(true);
     usleep(100000);
     $elapsed = (hrtime(true) - $start) / 1000000;
-    if ($elapsed < 80 || time() !== $epoch || microtime(true) !== (float) $epoch) {
+    $wall_end = microtime(true);
+    if ($elapsed < 80 || $wall_end <= $wall_start || time() !== $epoch || (int) $wall_end !== $epoch) {
         throw new RuntimeException('Frozen wall clock / real monotonic clock control failed');
     }
+    // Check advancement before calling uniqid: a truly frozen gettimeofday spins inside it.
+    if (uniqid() === uniqid()) {
+        throw new RuntimeException('Frozen clock did not permit distinct native unique IDs');
+    }
+    slimstat_bench_assert_capture_clock(['epoch' => $epoch]);
+    register_shutdown_function(static function () use ($epoch): void {
+        slimstat_bench_assert_capture_clock(['epoch' => $epoch]);
+    });
     $connections = [];
     foreach ([$GLOBALS['wpdb'] ?? null, class_exists('wp_slimstat') ? wp_slimstat::$wpdb : null] as $db) {
         if (!is_object($db) || isset($connections[spl_object_id($db)])) {

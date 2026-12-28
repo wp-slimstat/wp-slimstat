@@ -14,7 +14,9 @@ import datetime, sys
 print(datetime.datetime.fromtimestamp(int(sys.argv[1]), datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'))
 PY
   ) || return 1
-  CLOCK_ENV=(-e "LD_PRELOAD=$library" -e "FAKETIME=$stamp" -e TZ=UTC
+  # Advance microseconds per wall-clock call so native uniqid() cannot spin forever.
+  # The PHP guard rejects crossing the pinned second; hrtime() remains real.
+  CLOCK_ENV=(-e "LD_PRELOAD=$library" -e "FAKETIME=@$stamp i0.000001" -e TZ=UTC
     -e FAKETIME_DONT_FAKE_MONOTONIC=1 -e NO_FAKE_STAT=1
     -e "SLIMSTAT_FROZEN_TIME=$SLIMSTAT_FROZEN_TIME")
 }

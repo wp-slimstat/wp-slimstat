@@ -401,6 +401,7 @@ if ($proportion < $floor) {
     exit(1);
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 file_put_contents($out_path, wp_json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 
 printf("wrote %s\n", $out_path);

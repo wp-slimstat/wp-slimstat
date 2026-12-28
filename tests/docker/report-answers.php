@@ -1832,6 +1832,7 @@ if ($hollow !== []) {
     exit(1);
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-ANSWERS " . json_encode($answers) . "\n";
 
 // ── the arm's capabilities, status and Pro provenance — a SEPARATE line ─────
@@ -1978,6 +1979,7 @@ foreach ($timed as $name => $fn) {
     ];
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-TIMING " . json_encode($timings) . "\n";
 
 // ── what each surface COST — a fourth line, and the only nondeterministic one ─
@@ -2025,4 +2027,5 @@ $slimstat_cost_line = [
     '_handles'       => $slimstat_caps['_handles'],
 ];
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-COST " . json_encode($slimstat_cost_line + $slimstat_cost) . "\n";
