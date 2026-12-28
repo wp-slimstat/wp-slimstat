@@ -18,7 +18,7 @@ class UADetector
     public static function get_browser($_user_agent = '')
     {
         // Oversized input can keep a PHP worker busy in the regex chain below.
-        $_user_agent = substr((string) $_user_agent, 0, self::MAX_USER_AGENT_LENGTH);
+        $_user_agent = (string) substr((string) $_user_agent, 0, self::MAX_USER_AGENT_LENGTH);
 
         $browser = ['browser' => 'Default Browser', 'browser_version' => '', 'browser_type' => 0, 'platform' => 'unknown', 'user_agent' => $_user_agent];
 

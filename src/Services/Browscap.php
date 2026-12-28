@@ -329,7 +329,7 @@ class Browscap
      */
     protected static function cap_user_agent($user_agent)
     {
-        return substr((string) $user_agent, 0, \SlimStat\Utils\UADetector::MAX_USER_AGENT_LENGTH);
+        return (string) substr((string) $user_agent, 0, \SlimStat\Utils\UADetector::MAX_USER_AGENT_LENGTH);
     }
 
     protected static function _get_user_agent()
