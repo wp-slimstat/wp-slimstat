@@ -1700,7 +1700,10 @@ class wp_slimstat_admin
         wp_enqueue_style('wp-slimstat-acquisition', plugins_url('/admin/assets/css/acquisition.css', __DIR__), ['wp-slimstat', 'wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
         // Country rows can sit on any report screen, like the dialogs above.
         wp_enqueue_style('wp-slimstat-country-cities', plugins_url('/admin/assets/css/country-cities.css', __DIR__), ['wp-slimstat-acquisition'], SLIMSTAT_ANALYTICS_VERSION);
-        if ('slimforms' === self::$current_screen) {
+        // Same per-screen layout lookup as needs_goals_funnels_assets(): only where the widget renders.
+        $layout_screen = 'index.php' === ($GLOBALS['pagenow'] ?? '') ? 'dashboard' : self::$current_screen;
+        $layout        = class_exists('wp_slimstat_reports', false) ? (array) (wp_slimstat_reports::$user_reports[$layout_screen] ?? []) : [];
+        if ('slimforms' === self::$current_screen || in_array('slim_forms_01', $layout, true)) {
             wp_enqueue_style('wp-slimstat-forms', plugins_url('/admin/assets/css/forms.css', __DIR__), ['wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
             wp_register_script('slimstat_chartjs', plugins_url('/admin/assets/js/chartjs/chart.min.js', __DIR__), [], '4.2.1', true);
             wp_enqueue_script('slimstat-forms-report', plugins_url('/admin/assets/js/forms.js', __DIR__), ['slimstat_chartjs'], SLIMSTAT_ANALYTICS_VERSION, true);
@@ -1738,9 +1741,7 @@ class wp_slimstat_admin
             VideoTutorials::enqueue_page();
         }
 
-        // Same per-screen layout lookup as needs_goals_funnels_assets(): only where the widget renders.
-        $ecommerce_screen = 'index.php' === ($GLOBALS['pagenow'] ?? '') ? 'dashboard' : self::$current_screen;
-        if ('slimview7' === self::$current_screen || (class_exists('wp_slimstat_reports', false) && in_array('slim_p10_01', (array) (wp_slimstat_reports::$user_reports[$ecommerce_screen] ?? []), true))) {
+        if ('slimview7' === self::$current_screen || in_array('slim_p10_01', $layout, true)) {
             wp_enqueue_style('wp-slimstat-ecommerce', plugins_url('/admin/assets/css/ecommerce.css', __DIR__), ['wp-slimstat-tokens'], SLIMSTAT_ANALYTICS_VERSION);
             wp_enqueue_script('slimstat_chartjs', plugins_url('/admin/assets/js/chartjs/chart.min.js', __DIR__), [], '4.2.1', true);
             wp_enqueue_script('slimstat-ecommerce', plugins_url('/admin/assets/js/ecommerce.js', __DIR__), ['slimstat_admin', 'slimstat_chartjs'], SLIMSTAT_ANALYTICS_VERSION, true);

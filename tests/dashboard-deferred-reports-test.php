@@ -103,5 +103,7 @@ foreach (['dashboard' => 'slimview1', 'slimview1' => 'slimview1', 'slimview2' =>
     }
     parse_str(parse_url(wp_slimstat_reports::fs_url(), PHP_URL_QUERY), $query);
     check($query === ['page' => $target], 'unfiltered link must use the same destination');
+    parse_str(parse_url(wp_slimstat_reports::fs_url('', 'slimforms'), PHP_URL_QUERY), $query);
+    check($query === ['page' => 'slimforms'], 'a report bound to one screen must link there from ' . $screen);
 }
 echo "Dashboard filter destinations, report screens and filter values passed.\n";

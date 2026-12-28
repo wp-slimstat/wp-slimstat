@@ -36,7 +36,7 @@ require_once __DIR__ . '/../src/Services/SettingsStatus.php';
 require_once __DIR__ . '/../src/Ecommerce/Report.php';
 require_once __DIR__ . '/../src/Ecommerce/Widgets.php';
 eval('namespace SlimStat\\Utils; class Consent { public static function hasConsentSource() { return false; } }');
-eval('namespace SlimStat\\Forms; class Store { public static function ready() { return false; } }');
+eval('namespace SlimStat\\Forms; class Store { public static function ready() { return false; } public static function stored() { return false; } }');
 class wp_slimstat {
     public static $wpdb;
     public static $settings = [];

@@ -8,7 +8,7 @@ rationale: Layout placeholders have report IDs but must not fetch report data or
 +++ b/admin/assets/js/admin.js
 @@ -503,7 +503,7 @@
          }, { rootMargin: '200px' }) : null;
-         jQuery("div[id^=slim_p]").each(function () {
+         jQuery(".postbox[id^=slim_]").each(function () {
              // Customize uses report IDs for layout placeholders, without a report body.
 -            if (!SlimStatReportBody(this.id).length) return;
 +            // mutation: load layout placeholders as reports

@@ -116,3 +116,39 @@ test('Single and batched form refresh return identical complete HTML', async ({ 
   expect(html.trim()).toMatch(/^<div class="ss-forms">[\s\S]*<\/div>$/);
   expect((await batch.json()).data.slim_forms_01).toBe(html);
 });
+
+test('The report works on another screen and its links open Form Analytics', async ({ page }) => {
+  // The report is pinned to its own screen, so another screen shows a copy.
+  const copyTo = async (target = '') => {
+    await page.goto('/wp-admin/admin.php?page=slimlayout');
+    const saved = page.waitForResponse(r => (r.request().postData() ?? '').includes('action=meta-box-order'));
+    await page.evaluate(id => {
+      const $ = (window as any).jQuery;
+      const home = $('#slimforms-sortables');
+      const report = home.find('#slim_forms_01').detach();
+      $('[id="slim_forms_01"]').remove();
+      home.append(report);
+      if (id) $('#' + id + '-sortables').append(report.clone());
+      // The Customizer's own save handler, as after a real drag.
+      home.sortable('option', 'stop').call(home[0]);
+    }, target);
+    expect((await saved).ok()).toBe(true);
+  };
+  try {
+    for (const [target, url] of [['slimview1', '/wp-admin/admin.php?page=slimview1'], ['dashboard', '/wp-admin/index.php']]) {
+      await copyTo(target);
+      await page.goto(url);
+      const report = page.locator('#slim_forms_01');
+      await report.scrollIntoViewIfNeeded(); // Dashboard widgets load when they come into view.
+      const link = report.locator('.ss-forms-table a').filter({ hasText: 'Ask about a project' });
+      await expect(link).toHaveAttribute('href', new RegExp('page=slimforms&fs%5Baddon_form%5D=equals(%20|\\+)cf7%3A' + fixture.form));
+      await expect(page.locator('#wp-slimstat-forms-css')).toBeAttached();
+      expect(await page.evaluate(() => !!(window as any).SlimStatFormsReport)).toBe(true);
+    }
+    await page.locator('#slim_forms_01 .ss-forms-table a').filter({ hasText: 'Ask about a project' }).click();
+    await expect(page.locator('[name="fs[addon_form]"]')).toHaveValue('equals cf7:' + fixture.form);
+    await expect(page.locator('.ss-forms-funnel')).toBeVisible();
+  } finally {
+    await copyTo();
+  }
+});

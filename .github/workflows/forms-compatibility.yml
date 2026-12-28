@@ -2,7 +2,7 @@ name: Form Analytics compatibility
 on:
   pull_request:
     branches: ["**"]
-    paths: ['src/Forms/**', 'src/Schema/Schema.php', 'src/Tracker/Ajax.php', 'wp-slimstat*.js', 'wp-slimstat.php', 'admin/view/forms.php', 'admin/view/partials/forms-*.php', 'admin/assets/css/forms.css', 'admin/assets/js/forms.js', 'admin/assets/js/admin.js', 'src/Reports/**', 'src/Shortcodes/Shortcode.php', 'admin/view/wp-slimstat-reports.php', 'tests/forms/**', 'tests/forms-*.php', 'tests/forms-capture.cjs', '.github/workflows/forms-compatibility.yml']
+    paths: ['src/Forms/**', 'src/Schema/Schema.php', 'src/Tracker/Ajax.php', 'wp-slimstat*.js', 'wp-slimstat.php', 'admin/index.php', 'admin/view/forms.php', 'admin/view/partials/forms-*.php', 'admin/assets/css/forms.css', 'admin/assets/js/forms.js', 'admin/assets/js/admin.js', 'src/Reports/**', 'src/Shortcodes/Shortcode.php', 'admin/view/wp-slimstat-reports.php', 'tests/forms/**', 'tests/forms-*.php', 'tests/forms-capture.cjs', '.github/workflows/forms-compatibility.yml']
   workflow_dispatch:
   schedule:
     - cron: '17 6 * * 1'

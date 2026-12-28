@@ -64,6 +64,29 @@ try {
   Integration::outcome('cf7',5,'submitted',\SlimStat\Tracker\Utils::getValueWithChecksum(9001,$domain));
  }
  forms_check(0===$wpdb->get_var("SELECT SUM(submitted) FROM $daily")*1,'Only a pageview signature may confirm an outcome');
+ $failPage=static function($sql) use ($stats) { return false!==strpos($sql,"FROM {$stats} WHERE id = 9001") ? 'SELECT id FROM slimstat_qa_missing_table' : $sql; };
+ $quiet=$wpdb->suppress_errors(true);
+ add_filter('query',$failPage);
+ try { Store::ingest(9001,$payload(15)); $lost=true; }
+ catch (RuntimeException $expected) { $lost=false; /* The tracker answers 0, so the browser keeps the batch. */ }
+ finally { remove_filter('query',$failPage); $wpdb->suppress_errors($quiet); }
+ forms_check(!$lost,'A failed page lookup is retried, not answered as a rejected batch');
+ forms_check(0===Store::ingest(9999,$payload(3)),'A page that is no longer stored stays a normal rejection');
+ // The browser's batch and the server's confirmation arrive together. A lock they can share deadlocks, and nothing retries a confirmation.
+ $other=new wpdb(DB_USER,DB_PASSWORD,DB_NAME,DB_HOST);
+ $other->query('SET SESSION innodb_lock_wait_timeout=1');$other->suppress_errors(true);
+ $second=null;
+ $race=static function($sql) use (&$race,&$second,$other,$sessions) {
+  if (false!==strpos($sql,"FROM {$sessions}") && false!==strpos($sql,'FOR UPDATE')) {
+   remove_filter('query',$race);
+   $other->get_var("SELECT flags FROM $sessions WHERE cohort=9001 LOCK IN SHARE MODE");
+   $second=$other->last_error;
+  }
+  return $sql;
+ };
+ add_filter('query',$race);
+ forms_check(1===Store::ingest(9001,$payload(7)),'A repeated batch is accepted while another request waits');
+ forms_check(false!==stripos((string)$second,'lock wait timeout'),'Two writers must never hold the same row together');
  $context=\SlimStat\Tracker\Utils::getValueWithChecksum(9001,\SlimStat\Tracker\Utils::DOMAIN_PAGEVIEW);
  Integration::outcome('cf7',5,'submitted',$context);
  Integration::outcome('cf7',5,'submitted',$context);
@@ -106,8 +129,11 @@ try {
  wp_slimstat::bump_data_version();
  $retained=Report::load();
  forms_check($retained['retention_limited'] && 1===(int)$retained['forms'][0]['submitted'],'Expired daily rows are excluded even before the purge runs');
+ $ready=get_option(Store::STATE);
+ update_option(Store::STATE,['error'=>true,'since'=>$ready['since']],false);
  Store::purge();
- forms_check(0===(int)$wpdb->get_var("SELECT COUNT(*) FROM $daily WHERE day<".Store::retentionStart()),'Bounded aggregate purge removes expired rows');
+ forms_check(0===(int)$wpdb->get_var("SELECT COUNT(*) FROM $daily WHERE day<".Store::retentionStart()),'Bounded aggregate purge removes expired rows, also after a failed setup');
+ update_option(Store::STATE,$ready,false);
  $failPurge=static function($sql) use ($daily) { return 0===strpos($sql,"DELETE FROM {$daily} WHERE day") ? 'DELETE FROM slimstat_qa_missing_table' : $sql; };
  $quiet=$wpdb->suppress_errors(true);
  add_filter('query',$failPurge);

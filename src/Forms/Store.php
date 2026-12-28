@@ -30,9 +30,9 @@ final class Store {
 		add_filter( 'wp_privacy_personal_data_erasers', array( self::class, 'erasers' ), 4 );
 	}
 
-	/** Use the same optional external analytics database as the tracker. */
+	/** The connection the tracker already opened: the site's own or an external analytics database. */
 	public static function db(): \wpdb {
-		return apply_filters( 'slimstat_custom_wpdb', $GLOBALS['wpdb'] );
+		return \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 	}
 
 	/** Stable per-site names on the configured analytics database. */
@@ -62,6 +62,11 @@ final class Store {
 		$state = get_option( self::STATE, array() );
 		return is_array( $state ) && self::VERSION === ( $state['version'] ?? 0 )
 			&& ( ! isset( $state['database'] ) || Acquisition::readinessKey() === $state['database'] );
+	}
+
+	/** Collected data outlives a failed setup: deleting, exporting and expiring it follow the table, not ready(). */
+	public static function stored( string $suffix = 'slim_form_sessions' ): bool {
+		return '' !== Schema::tableEngine( self::db(), self::table( $suffix ) );
 	}
 
 	/** Do not create tables on storefront, tracking, cron or background form requests. */
@@ -173,6 +178,9 @@ final class Store {
 		$now     = \wp_slimstat::now();
 		$channel = '1' === get_option( Acquisition::readinessKey(), '0' ) ? 'traffic_channel' : "'' AS traffic_channel";
 		$row     = $db->get_row( $db->prepare( "SELECT id, visit_id, dt, resource, referer, browser, browser_type, platform, country, content_type, {$channel} FROM {$table} WHERE id = %d", $id ), ARRAY_A );
+		if ( $db->last_error ) {
+			throw new \RuntimeException( 'Form Analytics page lookup failed.' );
+		}
 		if ( ! is_array( $row ) || (int) $row['dt'] < $now - max( 60, (int) ( \wp_slimstat::$settings['session_duration'] ?? 1800 ) ) || (int) $row['dt'] > $now
 			|| ! in_array( (int) $row['browser_type'], array( 0, 2 ), true ) ) {
 			return null;
@@ -274,7 +282,8 @@ final class Store {
 			throw new \RuntimeException( 'Form Analytics transaction unavailable.' );
 		}
 		try {
-			self::checked( $db->query( $db->prepare( "INSERT IGNORE INTO {$table} (cohort, form_id, form, stat_id, visit_id, dt, updated, day, device, channel, fields) VALUES (%d,CRC32(%s),%s,%d,%d,%d,%d,%d,%d,%s,'')", $cohort, $key, $key, $page['id'], $visit, $page['dt'], $now, $day, $device, $channel ) ) );
+			// Not INSERT IGNORE: it takes a shared lock on an existing row, so two requests for one form would deadlock below.
+			self::checked( $db->query( $db->prepare( "INSERT INTO {$table} (cohort, form_id, form, stat_id, visit_id, dt, updated, day, device, channel, fields) VALUES (%d,CRC32(%s),%s,%d,%d,%d,%d,%d,%d,%s,'') ON DUPLICATE KEY UPDATE updated = updated", $cohort, $key, $key, $page['id'], $visit, $page['dt'], $now, $day, $device, $channel ) ) );
 			// Two forms can share a number. Comparing the form too means such a row is refused, never mixed.
 			$old = $db->get_row( $db->prepare( "SELECT form, cohort, stat_id, day, device, channel, flags, started_at, submitted_at, duration, fields FROM {$table} WHERE cohort = %d AND form_id = CRC32(%s) AND form = %s FOR UPDATE", $cohort, $key, $key ), ARRAY_A );
 			if ( ! is_array( $old ) ) {
@@ -351,11 +360,8 @@ final class Store {
 
 	/** Aggregate retention follows SlimStat; state follows pageviews through its FK. */
 	public static function purge(): void {
-		if ( ! self::ready() ) {
-			return;
-		}
 		$days = (int) ( \wp_slimstat::$settings['auto_purge'] ?? 0 );
-		if ( $days < 1 ) {
+		if ( $days < 1 || ! self::stored( 'slim_form_daily' ) ) {
 			return;
 		}
 		$db      = Store::db();
@@ -375,7 +381,7 @@ final class Store {
 
 	/** Register export even after the builder is deactivated. */
 	public static function exporters( array $exporters ): array {
-		if ( self::ready() ) {
+		if ( self::stored() ) {
 			$exporters['slimstat-forms'] = array(
 				'exporter_friendly_name' => __( 'SlimStat Form Analytics', 'wp-slimstat' ),
 				'callback'               => array( self::class, 'export' ),
@@ -386,7 +392,7 @@ final class Store {
 
 	/** Register before the core eraser removes the pageview-to-person association. */
 	public static function erasers( array $erasers ): array {
-		if ( self::ready() ) {
+		if ( self::stored() ) {
 			return array(
 				'slimstat-forms' => array(
 					'eraser_friendly_name' => __( 'SlimStat Form Analytics', 'wp-slimstat' ),

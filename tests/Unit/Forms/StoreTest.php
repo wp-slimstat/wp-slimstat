@@ -12,7 +12,8 @@ class StoreTest extends WpSlimstatTestCase
 	protected function setUp(): void
 	{
 		parent::setUp();
-		// Neither case may reach the database: a mock without expectations fails on any call.
+		Functions\stubTranslationFunctions();
+		// A mock without expectations fails on any call, so a case that must not reach the database proves it.
 		$GLOBALS['wpdb']         = \Mockery::mock(\wpdb::class);
 		$GLOBALS['wpdb']->prefix = 'wp_';
 	}
@@ -20,7 +21,31 @@ class StoreTest extends WpSlimstatTestCase
 	protected function tearDown(): void
 	{
 		$GLOBALS['slimstat_test_options'] = [];
+		\wp_slimstat::$wpdb              = null;
 		parent::tearDown();
+	}
+
+	/** A second filter call could open another connection, outside the tracker's transaction. */
+	public function test_uses_the_connection_the_tracker_already_opened(): void
+	{
+		self::assertSame($GLOBALS['wpdb'], Store::db());
+		\wp_slimstat::$wpdb = \Mockery::mock(\wpdb::class);
+		self::assertSame(\wp_slimstat::$wpdb, Store::db());
+	}
+
+	/** A failed repair stops collection; what is already stored must stay exportable and erasable. */
+	public function test_privacy_tools_follow_the_stored_data_not_the_setup_state(): void
+	{
+		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['error' => true, 'since' => 1]];
+		$GLOBALS['wpdb']->shouldReceive('suppress_errors')->andReturn(false);
+		$GLOBALS['wpdb']->shouldReceive('esc_like')->andReturnArg(0);
+		$GLOBALS['wpdb']->shouldReceive('prepare')->andReturn('SHOW TABLE STATUS');
+		$GLOBALS['wpdb']->shouldReceive('get_row')->andReturn(['Engine' => 'InnoDB'], ['Engine' => 'InnoDB'], null);
+		self::assertFalse(Store::ready());
+		self::assertArrayHasKey('slimstat-forms', Store::exporters([]));
+		self::assertArrayHasKey('slimstat-forms', Store::erasers([]));
+		self::assertSame([], Store::exporters([]), 'no table, nothing to export');
+		self::assertSame([], Store::erasers([]), 'no table, nothing to erase');
 	}
 
 	/** A new table would point at the pageview table that the conversion is about to replace. */

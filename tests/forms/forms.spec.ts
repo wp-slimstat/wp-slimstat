@@ -71,6 +71,11 @@ test('Reports and setup fit mobile and RTL layouts with keyboard-accessible expl
   await page.setViewportSize({width:390,height:844});
   for(const query of ['&tab=setup','&form=cf7%3A'+fixture.form]){
     await page.goto('/wp-admin/admin.php?page=slimforms'+query);
+    if(query.includes('form=')){
+      // The report loads when it comes into view, with the form this link names.
+      await page.locator('#slim_forms_01').scrollIntoViewIfNeeded();
+      await expect(page.locator('.ss-forms-funnel')).toBeVisible();
+    }
     for(const direction of ['ltr','rtl']){
       await page.evaluate(dir=>{document.documentElement.dir=dir;},direction);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1)).toBe(true);

@@ -10,8 +10,10 @@ namespace SlimStat\Schema {
 }
 namespace SlimStat\Forms {
     class Store {
-        public static $ready = false;
-        public static function ready() { return self::$ready; }
+        public static $stored = false;
+        /** Never ready here: a failed form setup must not hide totals from a full deletion. */
+        public static function ready() { return false; }
+        public static function stored($suffix) { return 'slim_form_daily' === $suffix && self::$stored; }
     }
 }
 namespace {
@@ -47,7 +49,7 @@ namespace {
         check((wp_slimstat_admin::$message[1] === 'error') === $failed, 'failed delete/optimize never claims success');
         check(count($db->queries) === count($results), 'maintenance stops after first failure and accepts zero affected rows');
     }
-    \SlimStat\Forms\Store::$ready = true;
+    \SlimStat\Forms\Store::$stored = true;
     foreach ([[0, 0, 0, 0, 5], [0, 0, 0, 0, false]] as $results) {
         $GLOBALS['wpdb'] = wp_slimstat::$wpdb = $db = new MaintenanceDb();
         $db->results = $results;

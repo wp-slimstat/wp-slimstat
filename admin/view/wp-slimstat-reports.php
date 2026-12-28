@@ -3113,7 +3113,8 @@ class wp_slimstat_reports
         return '<h3>' . substr($title, 0, $cut) . '<span class="slimstat-nowrap">' . substr($title, $cut) . $tooltip . '</span></h3>';
     }
 
-    public static function fs_url($_filters_string = '')
+    /** Link that adds a filter to the current ones, on the current screen or on $_screen. */
+    public static function fs_url($_filters_string = '', $_screen = '')
     {
         // Allow only legitimate requests
         if (!is_admin()) {
@@ -3121,7 +3122,7 @@ class wp_slimstat_reports
         }
 
         // Dashboard widgets have no admin.php page; drill down in Real-time.
-        $screen = 'dashboard' === wp_slimstat_admin::$current_screen ? 'slimview1' : wp_slimstat_admin::$current_screen;
+        $screen = $_screen ?: ('dashboard' === wp_slimstat_admin::$current_screen ? 'slimview1' : wp_slimstat_admin::$current_screen);
         $request_uri = admin_url('admin.php') . '?page=' . $screen;
 
         // Avoid XSS attacks ( why would the owner try to hack into his/her own website though? )

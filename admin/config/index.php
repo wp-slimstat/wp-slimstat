@@ -857,7 +857,7 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
             case 'truncate-table':
                 $slimstat_deleted = true;
                 $slimstat_statements = ['DELETE te FROM %sslim_events te', 'OPTIMIZE TABLE %sslim_events', 'DELETE t1 FROM %sslim_stats t1', 'OPTIMIZE TABLE %sslim_stats'];
-                if (\SlimStat\Forms\Store::ready()) {
+                if (\SlimStat\Forms\Store::stored('slim_form_daily')) {
                     // Form activity goes with its pageview; the daily totals have no link to one.
                     $slimstat_statements[] = 'DELETE d FROM %sslim_form_daily d';
                 }

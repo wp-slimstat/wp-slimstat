@@ -678,7 +678,7 @@ jQuery(function () {
     //
 
     // Reload a report's data if it is (re)activated via the checkbox under Screen Options
-    jQuery("input.hide-postbox-tog[id^=slim_p]").on("click.postboxes", function () {
+    jQuery("input.hide-postbox-tog[id^=slim_]").on("click.postboxes", function () {
         if (jQuery(this).prop("checked") && jQuery("#" + jQuery(this).val()).length) {
             refresh = SlimStatAdmin.refresh_report(jQuery(this).val());
             refresh();
@@ -757,7 +757,7 @@ jQuery(function () {
             });
             loadReports();
         }, { rootMargin: '200px' }) : null;
-        jQuery("div[id^=slim_p]").each(function () {
+        jQuery(".postbox[id^=slim_]").each(function () {
             // Customize uses report IDs for layout placeholders, without a report body.
             if (!SlimStatReportBody(this.id).length) return;
             // Skip Charts

@@ -31,9 +31,9 @@ final class Report {
 		\wp_slimstat_admin::wp_slimstat_include_view();
 	}
 
-	/** Keep form links in the same date, filter, refresh and export context. */
+	/** Keep the date and filters of the current view, but open the one screen that applies a form. */
 	public static function url( string $form = '' ): string {
-		return \wp_slimstat_reports::fs_url( self::FORM_FILTER . ' equals ' . $form );
+		return \wp_slimstat_reports::fs_url( self::FORM_FILTER . ' equals ' . $form, 'slimforms' );
 	}
 
 	/** Validate a report selection before cache access or any analytics query. */
@@ -42,14 +42,16 @@ final class Report {
 		$range   = $filters['utime'];
 		$start   = (int) $range['start'];
 		$end     = (int) floor( (int) $range['end'] / DAY_IN_SECONDS ) * DAY_IN_SECONDS;
-		if ( $start % DAY_IN_SECONDS || $end < $start || $end - $start >= 366 * DAY_IN_SECONDS ) {
+		// The end is cut at the current time; the chosen length shows whether whole days were selected.
+		$length = (int) ( $range['range'] ?? (int) $range['end'] - $start ) + 1;
+		if ( $start % DAY_IN_SECONDS || $length % DAY_IN_SECONDS || $end < $start || $end - $start >= 366 * DAY_IN_SECONDS ) {
 			self::invalid( __( 'Choose a date range of up to 366 whole days for Form Analytics.', 'wp-slimstat' ) );
 		}
 		if ( \SlimStat\Utils\NetworkMerge::isMerging() ) {
 			self::invalid( __( 'Open an individual site dashboard to review its forms.', 'wp-slimstat' ) );
 		}
-		$form = $filters['columns'][ self::FORM_FILTER ][1] ?? '';
-		if ( '' !== $form && ( ! preg_match( '/\A[a-z][a-z0-9]{0,15}:[1-9][0-9]{0,18}\z/', $form ) || 'equals' !== $filters['columns'][ self::FORM_FILTER ][0] ) ) {
+		list( $operator, $form ) = $filters['columns'][ self::FORM_FILTER ] ?? array( 'equals', '' );
+		if ( 'equals' !== $operator || ( '' !== $form && ! preg_match( '/\A[a-z][a-z0-9]{0,15}:[1-9][0-9]{0,18}\z/', $form ) ) ) {
 			self::invalid( __( 'Select a form from the overview to load its report.', 'wp-slimstat' ) );
 		}
 		$where    = '';
@@ -239,6 +241,9 @@ final class Report {
 	public static function render(): void {
 		if ( ! self::canView() ) {
 			wp_die( esc_html__( 'Ask your site administrator for access to Form Analytics.', 'wp-slimstat' ), '', array( 'response' => 403 ) );
+		}
+		if ( 'on' === ( \wp_slimstat::$settings['async_load'] ?? '' ) && ! wp_doing_ajax() ) {
+			return; // admin.js requests the report once the page is open.
 		}
 		self::view( 'overview' );
 		if ( wp_doing_ajax() && ! \wp_slimstat_reports::is_batch_rendering() ) {

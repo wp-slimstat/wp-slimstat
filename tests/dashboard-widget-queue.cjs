@@ -9,7 +9,7 @@ assert(start >= 0 && end > start, 'real loader must be found');
 const loader = source.slice(start, end);
 
 function run(observerSupported, enabled = true, manuallyRefreshed = false) {
-    const widgets = Array.from({ length: 9 }, (_, i) => ({ id: 'slim_p1_' + i, chart: i === 8 }));
+    const widgets = Array.from({ length: 9 }, (_, i) => ({ id: i === 7 ? 'slim_forms_01' : 'slim_p1_' + i, chart: i === 8 }));
     widgets.push({ id: 'slim_p_layout', placeholder: true });
     const started = [], pending = [], observed = new Set();
     let visibility, maximum = 0, active = 0;
@@ -18,7 +18,10 @@ function run(observerSupported, enabled = true, manuallyRefreshed = false) {
         if (target === 'body') return { hasClass: name => name === 'index-php' };
         if (typeof target === 'string') {
             if (target.startsWith('#')) target = widgets.find(w => w.id === target.slice(1));
-            else return { each: fn => widgets.forEach(w => fn.call(w)) };
+            else {
+                const prefix = /\[id\^=(\w+)\]/.exec(target)[1];
+                return { each: fn => widgets.filter(w => w.id.startsWith(prefix)).forEach(w => fn.call(w)) };
+            }
         }
         return { attr: () => target.id, find: () => ({ length: target.chart ? 1 : 0 }), data: key => target[key] };
     }
@@ -70,6 +73,7 @@ function run(observerSupported, enabled = true, manuallyRefreshed = false) {
         assert(!started.includes(widgets[0].id), 'manual request before visibility must not restart');
         assert(!started.includes(widgets[4].id), 'manual request while queued must not restart');
     }
+    assert(started.includes('slim_forms_01'), 'every report family loads, not only slim_p');
     assert(!started.includes('slim_p_layout'), 'layout placeholders must not load reports');
     assert.equal(maximum, 3);
     assert.equal(active, 0);
