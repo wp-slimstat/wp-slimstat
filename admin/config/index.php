@@ -1221,7 +1221,7 @@ foreach ($settings as $a_tab_id => $a_tab_info) {
                                 <strong><?php esc_html_e('Connect one consent banner.', 'wp-slimstat'); ?></strong>
                                 <?php esc_html_e('Use the built-in SlimStat banner, or select WP Consent API with a banner that sends statistics decisions. WP Consent API alone does not display a banner. Save your changes, then test accepting, declining and withdrawing consent.', 'wp-slimstat'); ?>
                                 <a href="#slimstat-setting-consent_integration"><?php esc_html_e('Choose a consent source', 'wp-slimstat'); ?></a>
-                                <a href="https://github.com/wp-slimstat/wp-slimstat/blob/56235ef3432f213bb781cc25923528ef4046cc40/tests/compat/consent/README.md" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Check tested banners and required setup (opens in a new tab)', 'wp-slimstat'); ?></a>
+                                <a href="https://github.com/wp-slimstat/wp-slimstat/blob/cfd6d181ba96b004d81a9bcb51a36cf5450ae151/tests/compat/consent/README.md" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Check tested banners and required setup (opens in a new tab)', 'wp-slimstat'); ?></a>
                             </li>
                             <li>
                                 <strong><?php esc_html_e('Choose what to keep and explain it to visitors.', 'wp-slimstat'); ?></strong>
