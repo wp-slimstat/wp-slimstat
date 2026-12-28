@@ -1398,24 +1398,6 @@ class wp_slimstat_db
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
-    /**
-     * Normalize a group key for collation-safe fallback matching in the 2-step get_group_by()
-     * path (folds trailing spaces under PAD SPACE collations, case, and diacritics).
-     */
-    private static function normalize_group_key(string $key): string
-    {
-        $normalized = rtrim($key, ' ');
-        if (function_exists('remove_accents')) {
-            $normalized = remove_accents($normalized);
-        } elseif (class_exists(\Normalizer::class)) {
-            $decomposed = \Normalizer::normalize($normalized, \Normalizer::FORM_D);
-            if (is_string($decomposed)) {
-                $normalized = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
-            }
-        }
-        return function_exists('mb_strtolower') ? mb_strtolower($normalized, 'UTF-8') : strtolower($normalized);
-    }
-
     public static function get_group_by($_args = [])
     {
         if (empty($_args['column_group'])) {
@@ -1436,9 +1418,9 @@ class wp_slimstat_db
         // Bounded 2-step top-N fast path for sparse member columns (username):
         // Step 1 ranks the top N groups by COUNT(*) with no GROUP_CONCAT temp table;
         // Step 2 fetches GROUP_CONCAT(DISTINCT username ORDER BY username ASC) ONLY for those
-        // N keys via WHERE <group_col> IN (...). Eliminates MariaDB's Block Nested Loop join
-        // and 3 Aria disk temp tables over VARCHAR(2048) derived tables while preserving exact
-        // sorting and collation-safe key matching.
+        // N keys via WHERE <group_col> IN (...), and selects FIELD(<group_col>, ...) AS _p1_idx
+        // so the database's own collation maps each Step-2 group back to its exact Step-1 row
+        // (avoiding MariaDB's BNL 3-disk-temp-table LEFT JOIN and locale-dependent PHP folding).
         if (
             !$merging
             && 'username' === $member_col
@@ -1478,68 +1460,57 @@ class wp_slimstat_db
                     return [];
                 }
 
-                $keys = [];
-                foreach ($rows as $row) {
+                $keys            = [];
+                $key_row_indexes = [];
+                foreach ($rows as $row_idx => $row) {
                     if (isset($row[$group_col]) && is_scalar($row[$group_col])) {
-                        $keys[] = (string) $row[$group_col];
+                        $keys[]            = (string) $row[$group_col];
+                        $key_row_indexes[] = $row_idx;
                     }
                 }
 
-                $members_exact = [];
                 if ([] !== $keys) {
+                    $db           = wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+                    $is_int_group = isset(self::$all_columns_names[$group_col][1]) && 'int' === self::$all_columns_names[$group_col][1];
+                    $field_ph     = implode(', ', array_fill(0, count($keys), $is_int_group ? '%d' : '%s'));
+                    $field_vals   = $is_int_group ? array_map('intval', $keys) : $keys;
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Group column is allowlisted; placeholders match exact count($field_vals).
+                    $field_expr = $db->prepare(sprintf('FIELD(%s, %s) AS _p1_idx', $group_col, $field_ph), ...$field_vals);
+
                     $p2_where = $p1_where . " AND {$member_col} IS NOT NULL";
                     $p2_query = Query::select([
                         $group_col,
+                        $field_expr,
                         sprintf("GROUP_CONCAT( DISTINCT %s ORDER BY %s ASC SEPARATOR ';;;' ) AS column_group", $member_col, $member_col),
                     ])
                         ->from($table)
-                        ->where($group_col, 'IN', $keys)
+                        ->where($group_col, 'IN', $field_vals)
                         ->whereRaw($p2_where)
                         ->groupBy($group_col);
                     self::maybe_enable_query_cache($p2_query);
 
                     $member_rows = $p2_query->getAll();
                     if (!$p2_query->failed()) {
-                        $p1_key_set = [];
-                        foreach ($keys as $p1_k) {
-                            $p1_key_set[$p1_k] = true;
-                        }
-
-                        $members_folded = [];
+                        $members_by_idx = [];
+                        $members_exact  = [];
                         foreach ($member_rows as $m_row) {
-                            $k                 = isset($m_row[$group_col]) ? (string) $m_row[$group_col] : '';
-                            $v                 = $m_row['column_group'] ?? null;
-                            $members_exact[$k] = $v;
-
-                            // Only index Step-2 keys that did NOT exact-match a Step-1 key into the
-                            // collation-folding fallback so _bin/_cs collations never steal users
-                            // from a distinct exact-matched row.
-                            if (!isset($p1_key_set[$k]) && null !== $v && '' !== (string) $v) {
-                                $folded_k = self::normalize_group_key($k);
-                                if (!isset($members_folded[$folded_k])) {
-                                    $members_folded[$folded_k] = [];
+                            $v = $m_row['column_group'] ?? null;
+                            if (isset($m_row['_p1_idx']) && (int) $m_row['_p1_idx'] > 0) {
+                                $slot = (int) $m_row['_p1_idx'] - 1;
+                                if (isset($key_row_indexes[$slot])) {
+                                    $members_by_idx[$key_row_indexes[$slot]] = $v;
                                 }
-                                foreach (explode(';;;', (string) $v) as $tok) {
-                                    if ('' !== $tok) {
-                                        $members_folded[$folded_k][$tok] = true;
-                                    }
-                                }
+                            } elseif (isset($m_row[$group_col])) {
+                                $members_exact[(string) $m_row[$group_col]] = $v;
                             }
                         }
 
-                        foreach ($rows as &$row) {
-                            $k = isset($row[$group_col]) ? (string) $row[$group_col] : '';
-                            if (array_key_exists($k, $members_exact)) {
-                                $row['column_group'] = $members_exact[$k];
+                        foreach ($rows as $row_idx => &$row) {
+                            if (array_key_exists($row_idx, $members_by_idx)) {
+                                $row['column_group'] = $members_by_idx[$row_idx];
                             } else {
-                                $folded_k = self::normalize_group_key($k);
-                                if (isset($members_folded[$folded_k]) && [] !== $members_folded[$folded_k]) {
-                                    $merged = array_keys($members_folded[$folded_k]);
-                                    sort($merged, SORT_STRING);
-                                    $row['column_group'] = implode(';;;', $merged);
-                                } else {
-                                    $row['column_group'] = null;
-                                }
+                                $k                   = isset($row[$group_col]) ? (string) $row[$group_col] : '';
+                                $row['column_group'] = array_key_exists($k, $members_exact) ? $members_exact[$k] : null;
                             }
                         }
                         unset($row);

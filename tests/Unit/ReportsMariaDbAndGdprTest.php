@@ -513,10 +513,14 @@ class ReportsMariaDbAndGdprTest extends WpSlimstatTestCase
             return $strict ? (string) preg_replace('/[^a-zA-Z0-9 _.\-@]/', '', (string) $u) : (string) $u;
         });
 
-        $adminUser = (object) ['ID' => 1, 'user_login' => 'admin'];
-        $cyrUser   = (object) ['ID' => 2, 'user_login' => 'пользователь'];
+        $adminUser    = (object) ['ID' => 1, 'user_login' => 'admin'];
+        $cyrUser      = (object) ['ID' => 2, 'user_login' => 'пользователь'];
+        $capturedArgs = [];
 
-        Functions\when('get_users')->justReturn([$adminUser, $cyrUser]);
+        Functions\when('get_users')->alias(static function ($args) use (&$capturedArgs, $adminUser, $cyrUser) {
+            $capturedArgs[] = $args;
+            return [$adminUser, $cyrUser];
+        });
         Functions\when('get_user_by')->alias(static function ($field, $val) use ($adminUser, $cyrUser) {
             if ('login' === $field && 0 === strcasecmp((string) $val, 'admin')) {
                 return $adminUser;
@@ -529,6 +533,8 @@ class ReportsMariaDbAndGdprTest extends WpSlimstatTestCase
 
         \wp_slimstat_reports::prime_users_by_login(['ADMIN', 'пользователь']);
 
+        $this->assertNotEmpty($capturedArgs);
+        $this->assertSame(0, $capturedArgs[0]['blog_id'] ?? null, 'prime_users_by_login must pass blog_id=0 for network-wide multisite user lookup');
         $this->assertSame($adminUser, \wp_slimstat_reports::resolve_user_by_login('ADMIN'), 'Case-variant primed login must not be poisoned as missing');
         $this->assertSame($cyrUser, \wp_slimstat_reports::resolve_user_by_login('пользователь'), 'Non-ASCII WordPress login must not be stripped by strict sanitize_user');
         $this->assertNotContains(true, $strictFlags, 'User login priming/lookup must use non-strict sanitize_user($login, false)');
@@ -688,19 +694,18 @@ class ReportsMariaDbAndGdprTest extends WpSlimstatTestCase
         $this->assertTrue(end($metaEntries)['scattered'], 'Detected scattered table flag must be persisted back to external object cache');
     }
 
-    public function test_get_group_by_collation_safe_fallback_matches_accents_without_stealing_exact_keys(): void
+    public function test_get_group_by_uses_db_collation_field_index_for_locale_independent_stitching(): void
     {
-        Functions\when('remove_accents')->alias(static fn($s) => str_replace(['é', 'É'], ['e', 'E'], (string) $s));
-
-        // Case A: accent-insensitive collation where p1 picks '/cafe/' and p2 picks '/café/ '
+        // Case A: accent-insensitive collation under German locale where p1 picks '/uber/' and p2 picks '/über/'
+        // SQL FIELD(resource, '/uber/') returns _p1_idx = 1 using the DB's exact collation (not PHP remove_accents).
         $queries = [];
         $step    = 0;
         $this->makeDb($queries, [
             'get_results' => static function () use (&$step) {
                 $step++;
                 return 1 === $step
-                    ? [['resource' => '/cafe/', 'counthits' => '10']]
-                    : [['resource' => '/café/ ', 'column_group' => 'alice']];
+                    ? [['resource' => '/uber/', 'counthits' => '10']]
+                    : [['resource' => '/über/', '_p1_idx' => '1', 'column_group' => 'alice']];
             },
         ]);
         \wp_slimstat_db::$all_columns_names['resource'] = ['Page', 'varchar'];
@@ -710,9 +715,11 @@ class ReportsMariaDbAndGdprTest extends WpSlimstatTestCase
             'misc'    => ['limit_results' => 20],
         ];
         $rowsA = \wp_slimstat_db::get_group_by(['group_by' => 'resource', 'column_group' => 'username']);
-        $this->assertSame('alice', $rowsA[0]['column_group'], 'Accent/trailing-space equivalent Step-2 key must stitch to Step-1 row');
+        $this->assertStringContainsString("FIELD(resource, '/uber/') AS _p1_idx", $queries[1], 'Step 2 must use SQL FIELD() to resolve exact DB collation match');
+        $this->assertSame('alice', $rowsA[0]['column_group'], 'DB collation _p1_idx=1 must stitch /über/ onto /uber/ regardless of PHP locale');
+        $this->assertArrayNotHasKey('_p1_idx', $rowsA[0], 'Internal _p1_idx helper column must not leak into returned rows');
 
-        // Case B: binary collation where both '/cafe/' (guest only) and '/café/' (alice) exist in p1
+        // Case B: binary collation where both '/uber/' (guest only, idx=1) and '/über/' (alice, idx=2) exist in p1
         $queries = [];
         $step    = 0;
         $this->makeDb($queries, [
@@ -720,14 +727,14 @@ class ReportsMariaDbAndGdprTest extends WpSlimstatTestCase
                 $step++;
                 return 1 === $step
                     ? [
-                        ['resource' => '/cafe/', 'counthits' => '10'],
-                        ['resource' => '/café/', 'counthits' => '3'],
+                        ['resource' => '/uber/', 'counthits' => '10'],
+                        ['resource' => '/über/', 'counthits' => '3'],
                     ]
-                    : [['resource' => '/café/', 'column_group' => 'alice']];
+                    : [['resource' => '/über/', '_p1_idx' => '2', 'column_group' => 'alice']];
             },
         ]);
         $rowsB = \wp_slimstat_db::get_group_by(['group_by' => 'resource', 'column_group' => 'username']);
-        $this->assertNull($rowsB[0]['column_group'], 'Exact-matched /café/ must NOT leak its users onto guest-only /cafe/ under binary collations');
+        $this->assertNull($rowsB[0]['column_group'], 'Binary collation _p1_idx=2 must NOT leak onto guest-only /uber/');
         $this->assertSame('alice', $rowsB[1]['column_group']);
     }
 }

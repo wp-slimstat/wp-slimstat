@@ -3324,7 +3324,11 @@ class wp_slimstat_reports
         }
 
         // Batch-fetch missing users and their metadata in two IN(...) queries instead of 2*N.
+        // Pass blog_id = 0 so multisite lookups query wp_users network-wide (matching
+        // get_user_by('login', ...)) instead of excluding valid network users who are not
+        // members of the current subsite, and avoiding an unnecessary capabilities JOIN.
         $found = get_users([
+            'blog_id'     => 0,
             'login__in'   => array_values($missing),
             'fields'      => 'all_with_meta',
             'count_total' => false,
