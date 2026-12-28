@@ -208,7 +208,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
-* Unusually long browser headers no longer keep detection busy; the complete sanitized browser text is still stored.
+* Browser detection limits parsing work for oversized headers while retaining the existing 2,048-character storage limit.
 * Consent withdrawal removes the tracking cookie even when a banner reloads a cached page right away.
 * Charts keep every view across database time zone and daylight-saving changes, and hourly charts line up when a period starts or ends partway through an hour.
 * Background requests such as missing assets and Store API calls no longer count as Server-mode pageviews or appear in order journeys. ([#469](https://github.com/wp-slimstat/wp-slimstat/issues/469), [#470](https://github.com/wp-slimstat/wp-slimstat/issues/470))

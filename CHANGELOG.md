@@ -1,7 +1,7 @@
 = 6.1.6 - 2026-12-28 =
 
 **Fixed: correctness and compatibility**
-* Bound browser detection work for unusually long headers while preserving the complete sanitized browser text in storage.
+* Bound browser detection work for oversized headers while retaining the existing 2,048-character storage limit.
 * Isolate Store privacy requests by subject, including visits without an assigned visit number.
 * Correct strict-mode SQL, bound value ordering, category membership and concurrent maintenance leases.
 * Reuse consented cookieless visits within their session without reconnecting earlier anonymous identities.
