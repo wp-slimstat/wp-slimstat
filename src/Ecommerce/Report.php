@@ -372,7 +372,8 @@ final class Report
 			self::cacheIdentity([(int) $this->range['start'], (int) $this->range['end']], $this->now, $this->scope), $this->currency, $extra, $this->acquisition, get_current_blog_id(), Acquisition::readinessKey(), $details, 4, $this->statuses,
 		]));
 		$signature = [get_option('slimstat_ecommerce_generation', ''), $state, \wp_slimstat::$settings['auto_purge'] ?? 420];
-		$cached = get_transient($key);
+		$extCache = function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache() && function_exists('wp_cache_get') && function_exists('wp_cache_set');
+		$cached   = $extCache ? wp_cache_get($key, \SlimStat\Utils\Query::LIVE_CACHE_GROUP) : get_transient($key);
 		if (is_array($cached) && ($cached['signature'] ?? []) === $signature) {
 			$data = $cached['data'];
 		} else {
@@ -389,7 +390,11 @@ final class Report
 			foreach ($details ? array_merge(['channel', 'product', 'source'], $extra) : [] as $dimension) {
 				$data['groups'][$dimension] = $this->queryRows($dimension, 1000);
 			}
-			set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+			if ($extCache) {
+				wp_cache_set($key, ['signature' => $signature, 'data' => $data], \SlimStat\Utils\Query::LIVE_CACHE_GROUP, MINUTE_IN_SECONDS);
+			} else {
+				set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+			}
 		}
 		// Active WooPayments currencies can have no orders yet; historical order currencies remain available.
 		$currencies = array_column($data['currencies'], 'currency');
@@ -408,12 +413,16 @@ final class Report
 		$this->range['start'] = $data['range'][0]; $this->range['end'] = $data['range'][1];
 		$locale = is_locale_switched() ? get_locale() : determine_locale();
 		$seriesKey = $key . '_' . $interval . '_' . (int) get_option('start_of_week', 1) . '_' . $locale;
-		$cachedSeries = get_transient($seriesKey);
+		$cachedSeries = $extCache ? wp_cache_get($seriesKey, \SlimStat\Utils\Query::LIVE_CACHE_GROUP) : get_transient($seriesKey);
 		if (is_array($cachedSeries) && ($cachedSeries['signature'] ?? []) === $signature && ($cachedSeries['range'] ?? []) === $data['range']) {
 			$data['series'] = $cachedSeries['data'];
 		} else {
 			$data['series'] = $this->series($interval, $state, $data);
-			set_transient($seriesKey, ['signature' => $signature, 'range' => $data['range'], 'data' => $data['series']], MINUTE_IN_SECONDS);
+			if ($extCache) {
+				wp_cache_set($seriesKey, ['signature' => $signature, 'range' => $data['range'], 'data' => $data['series']], \SlimStat\Utils\Query::LIVE_CACHE_GROUP, MINUTE_IN_SECONDS);
+			} else {
+				set_transient($seriesKey, ['signature' => $signature, 'range' => $data['range'], 'data' => $data['series']], MINUTE_IN_SECONDS);
+			}
 		}
 		return $data;
 	}

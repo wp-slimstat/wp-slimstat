@@ -92,10 +92,10 @@ final class DashboardWidget {
 		if ( $stats['views'] > 0 ) {
 			$pages = Query::select( 'resource, MAX(content_id) AS content_id, COUNT(*) AS views' )
 				->from( $GLOBALS['wpdb']->prefix . 'slim_stats' )
-				->where( 'dt', '>=', $today )->where( 'dt', '<', $today + DAY_IN_SECONDS )
+				->where( 'dt', 'BETWEEN', [ $today, $today + DAY_IN_SECONDS - 1 ] )
 				->whereRaw( \wp_slimstat::report_scope()['where'] )
 				->whereRaw( "resource IS NOT NULL AND resource <> ''" )
-				->groupBy( 'resource' )->orderBy( 'views DESC, resource ASC' )->limit( 3 )->allowCaching( true, 60 )->getAll();
+				->groupBy( 'resource' )->orderBy( 'views DESC, resource ASC' )->limit( 3 )->allowCaching( false )->getAll();
 			if ( ! is_array( $pages ) || ! empty( \wp_slimstat::$wpdb->last_error ) ) {
 				throw new \RuntimeException( 'Pages unavailable.' );
 			}

@@ -401,9 +401,9 @@ final class Integration
 			// Successful WC actions can prove use of a prefetched document without tracker JS.
 			// Never recover an older speculative page past a newer ordinary navigation.
 			$row = $db->get_row($db->prepare(
-				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND BINARY resource = BINARY %s AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
+				"SELECT id, visit_id, dt, resource, notes, content_type, content_id, referer, browser, platform, country FROM {$table} WHERE visit_id = %d AND dt BETWEEN %d AND %d AND browser_type IN (0,2) AND (notes LIKE %s OR notes LIKE %s) AND notes LIKE %s AND resource = %s AND CAST(resource AS BINARY) = CAST(%s AS BINARY) AND (dt > %d OR (dt = %d AND id > %d)) ORDER BY dt DESC, id DESC LIMIT 1",
 				(int) $cookie, $now - max(1, (int) (\wp_slimstat::$settings['session_duration'] ?? 1800)), $now,
-				'%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
+				'%[ec:pending]%', '%[ec:eligible]%', '%[pre:yes]%', $resource, $resource, (int) ($row['dt'] ?? 0), (int) ($row['dt'] ?? 0), (int) ($row['id'] ?? 0)
 			), ARRAY_A);
 			$activate = null !== $row;
 		}
@@ -470,8 +470,8 @@ final class Integration
 				return;
 			}
 			$written = $db->query($db->prepare(
-				"INSERT INTO {$table} (order_id, item_id, stat_id) VALUES (%d, 0, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, VALUES(stat_id), stat_id)",
-				$order->get_id(), $entry
+				"INSERT INTO {$table} (order_id, item_id, stat_id) VALUES (%d, 0, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, %d, stat_id)",
+				$order->get_id(), $entry, $entry
 			));
 			if (false === $written) {
 				throw new \RuntimeException('Ecommerce association write failed.');

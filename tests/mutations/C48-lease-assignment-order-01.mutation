@@ -1,21 +1,20 @@
 target:    src/Schema/Meta.php
 gate:      php tests/lease-claim-shape-test.php
 kind:      restore-defect
-expect:    dt must be assigned BEFORE meta_value
-rationale: Reorders the ON DUPLICATE KEY UPDATE assignments. MySQL evaluates them left to right, each seeing the previous ones' effects — with meta_value assigned first, the dt assignment compares against the NEW holder and self-poisons: a steal writes the thief's name with the victim's expiry, splitting the row's two halves between two claimers. No unit test executes the SQL, so the order lives only in this gate.
+expect:    meta_value must be assigned BEFORE dt
+rationale: Reorders the ON DUPLICATE KEY UPDATE assignments so dt runs first. In left-to-right evaluation, updating dt to the future expiry first causes meta_value's dt < %d check to fail on an expired lease, wedging the row under the old holder with the new expiry. No unit test executes SQL, so the order lives in this gate.
 ---
 diff --git a/src/Schema/Meta.php b/src/Schema/Meta.php
-index 4fdc1fe7..7ae247b2 100644
 --- a/src/Schema/Meta.php
 +++ b/src/Schema/Meta.php
-@@ -100,8 +100,8 @@ final class Meta
+@@ -115,8 +115,8 @@ final class Meta
          $written = $db->query($db->prepare(
              "INSERT INTO {$prefix}slim_meta (meta_key, meta_value, dt) VALUES (%s, %s, %d)
               ON DUPLICATE KEY UPDATE
--                 dt         = IF(meta_value = VALUES(meta_value) OR dt < %d, VALUES(dt), dt),
--                 meta_value = IF(dt = VALUES(dt), VALUES(meta_value), meta_value)",
-+                 meta_value = IF(dt < %d OR meta_value = VALUES(meta_value), VALUES(meta_value), meta_value),
-+                 dt         = IF(meta_value = VALUES(meta_value), VALUES(dt), dt)",
+-                 meta_value = IF(meta_value = %s OR dt < %d, %s, meta_value),
+-                 dt         = IF(meta_value = %s OR dt < %d, %d, dt)",
++                 dt         = IF(meta_value = %s OR dt < %d, %d, dt),
++                 meta_value = IF(meta_value = %s OR dt < %d, %s, meta_value)",
              $key,
              $holder,
              $expiry,

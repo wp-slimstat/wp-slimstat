@@ -105,7 +105,7 @@ class VicqbFakeWpdb
                 // one cast is not enough, and a fake that maxes numerically here reports
                 // a pass for the defect PITFALLS 194 shipped.
                 $numeric = strpos($sql, 'CAST(option_value AS UNSIGNED)') !== false
-                    && strpos($sql, 'CAST(VALUES(option_value) AS UNSIGNED)') !== false;
+                    && preg_match('/GREATEST\s*\(\s*CAST\(option_value AS UNSIGNED\)\s*,\s*CAST\((?:VALUES\(option_value\)|\d+) AS UNSIGNED\)\s*\)/', $sql) === 1;
                 $this->counter = $numeric
                     ? max($this->counter, $new)
                     : (strcmp((string) $this->counter, (string) $new) >= 0 ? $this->counter : $new);
@@ -377,7 +377,7 @@ vicqb_assert(
 );
 vicqb_assert(
     'the upsert casts both sides of GREATEST',
-    strpos((string) $db->last_insert_sql, 'CAST(VALUES(option_value) AS UNSIGNED)') !== false,
+    preg_match('/GREATEST\s*\(\s*CAST\(option_value AS UNSIGNED\)\s*,\s*CAST\((?:VALUES\(option_value\)|\d+) AS UNSIGNED\)\s*\)/', (string) $db->last_insert_sql) === 1,
     'upsert: ' . trim(preg_replace('/\s+/', ' ', (string) $db->last_insert_sql))
 );
 

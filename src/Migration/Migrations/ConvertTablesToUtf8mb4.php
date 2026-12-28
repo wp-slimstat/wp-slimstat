@@ -295,9 +295,10 @@ class ConvertTablesToUtf8mb4 extends AbstractMigration
 
             // This optional, explicitly requested conversion permits a copy. The shared
             // helper bounds lock_wait_timeout and restores the connection after each table.
+            // ROW_FORMAT=DYNAMIC avoids InnoDB's 8,126-byte COMPACT row limit (ERROR 1118).
             $result = Schema::alterOnline(
                 $this->wpdb,
-                "ALTER TABLE `{$table}` CONVERT TO CHARACTER SET utf8mb4 COLLATE {$collation}",
+                "ALTER TABLE `{$table}` ROW_FORMAT=DYNAMIC, CONVERT TO CHARACTER SET utf8mb4 COLLATE {$collation}",
                 true
             );
 

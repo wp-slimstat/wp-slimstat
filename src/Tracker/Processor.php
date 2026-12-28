@@ -376,12 +376,11 @@ class Processor
             // a known commenter's username/email were never attached, silently, on every
             // one of their pageviews (F6/C44). DB_NAME still qualifies it, harmlessly,
             // since the local handle IS DB_NAME.
-            $spam_comment = Query::select('comment_author, comment_author_email, COUNT(*) as comment_count')
+            $spam_comment = Query::select('comment_author, comment_author_email')
                 ->local()
-                ->from(DB_NAME . '.' . $GLOBALS['wpdb']->comments)
+                ->from($GLOBALS['wpdb']->comments)
                 ->where('comment_author_IP', '=', $originalIpForGeo)
                 ->where('comment_approved', '=', 'spam')
-                ->groupBy('comment_author')
                 ->limit(1)
                 ->getRow();
 

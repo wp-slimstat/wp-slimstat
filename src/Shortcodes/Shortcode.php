@@ -180,11 +180,17 @@ final class Shortcode
                 return self::comment('pro' === $item['tier'] ? __('Update SlimStat Pro to use this shortcode.', 'wp-slimstat') : __('This report is unavailable. Activate WooCommerce and set up reporting for Ecommerce.', 'wp-slimstat'));
             }
             if ('live' === $atts['f']) {
-                $key = 'slimstat_shortcode_live_' . get_current_blog_id() . '_' . wp_slimstat::report_scope()['cache'];
-                $counts = get_transient($key);
+                $key      = 'slimstat_shortcode_live_' . get_current_blog_id() . '_' . wp_slimstat::report_scope()['cache'];
+                $extCache = function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache() && function_exists('wp_cache_get') && function_exists('wp_cache_set');
+                $counts   = $extCache ? wp_cache_get($key, \SlimStat\Utils\Query::LIVE_CACHE_GROUP) : get_transient($key);
                 if (false === $counts) {
                     $counts = (new LiveAnalyticsReport())->get_all_live_counts();
-                    set_transient($key, $counts, max(60 - (wp_slimstat::now() % 60), 1));
+                    $ttl    = max(60 - (wp_slimstat::now() % 60), 1);
+                    if ($extCache) {
+                        wp_cache_set($key, $counts, \SlimStat\Utils\Query::LIVE_CACHE_GROUP, $ttl);
+                    } else {
+                        set_transient($key, $counts, $ttl);
+                    }
                 }
                 return esc_html(number_format_i18n($counts[$w]));
             }

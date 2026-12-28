@@ -2633,6 +2633,17 @@ class wp_slimstat
             self::record_degradation('deactivation', $e);
         }
     }
+
+    /**
+     * Continue batched spam-row deletion scheduled by wp_slimstat_admin::remove_spam().
+     * Registered unconditionally so WP-Cron (where is_admin() is false) always executes it.
+     */
+    public static function continue_spam_cleanup($ip = '', $username = '')
+    {
+        include_once plugin_dir_path(__FILE__) . 'admin/index.php';
+
+        wp_slimstat_admin::continue_spam_cleanup($ip, $username);
+    }
     // end register_widget
 
     /**
@@ -2917,6 +2928,7 @@ if (function_exists('add_action')) {
 
     // Load textdomain at init (required by WordPress 6.7.0+)
     add_action('init', ['wp_slimstat', 'load_textdomain'], 1);
+    add_action('slimstat_continue_spam_cleanup', ['wp_slimstat', 'continue_spam_cleanup'], 10, 2);
 
     // Add the appropriate actions
     \SlimStat\Services\ProLicense::register();
@@ -2939,18 +2951,38 @@ function wp_slimstat_clear_cache_handler()
     }
 
     global $wpdb;
-    $transients = $wpdb->get_col(
-        $wpdb->prepare(
-            "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
-            $wpdb->esc_like('_transient_wp_slimstat_query_') . '%',
-            $wpdb->esc_like('_transient_timeout_wp_slimstat_query_') . '%'
-        )
-    );
-    $count = 0;
-    foreach ($transients as $transient) {
-        delete_option($transient);
-        $count++;
+    $prefixes = [
+        '_transient_wp_slimstat_query_',
+        '_transient_timeout_wp_slimstat_query_',
+        '_transient_slimstat_hm_pages_',
+        '_transient_timeout_slimstat_hm_pages_',
+        '_transient_slimstat_ec_',
+        '_transient_timeout_slimstat_ec_',
+        '_transient_slimstat_fopts_',
+        '_transient_timeout_slimstat_fopts_',
+    ];
+    $like_clauses = [];
+    $like_values  = [];
+    foreach ($prefixes as $prefix) {
+        $like_clauses[] = 'option_name LIKE %s ESCAPE 0x5c';
+        $like_values[]  = $wpdb->esc_like($prefix) . '%';
     }
+    $where_sql = implode(' OR ', $like_clauses);
+
+    // Batched DELETE avoids N+1 delete_option() loops and boundedly sweeps all plugin cache families.
+    $count = 0;
+    for ($pass = 0; $pass < 50; $pass++) {
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Clauses are fixed literal LIKE templates bound via prepare().
+        $deleted = $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE {$where_sql} LIMIT 1000", $like_values));
+        if (false === $deleted || $deleted <= 0) {
+            break;
+        }
+        $count += (int) $deleted;
+        if ((int) $deleted < 1000) {
+            break;
+        }
+    }
+    wp_slimstat::bump_data_version();
     /* translators: %d: number of cache items cleared. */
     wp_send_json_success(sprintf(__('SlimStat cache cleared (%d items)', 'wp-slimstat'), $count));
 }

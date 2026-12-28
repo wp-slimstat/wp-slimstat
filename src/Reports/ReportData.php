@@ -25,14 +25,24 @@ final class ReportData {
 		if ( ! empty( $args['raw'] ) && is_array( $args['raw'] ) && isset( $args['raw'][0] ) && method_exists( $args['raw'][0], 'get_combined_where' ) ) {
 			// Currently Online reports intentionally ignore the selected historical date range.
 			$use_date_filters = $args['use_date_filters'] ?? true;
+			$orig_where       = $args['where'] ?? '';
 			$args['where']    = call_user_func(
 				array( $args['raw'][0], 'get_combined_where' ),
-				$args['where'] ?? '',
+				$orig_where,
 				'',
 				$use_date_filters,
 				'',
 				$where_params
 			);
+			// Pass the raw fragment alongside the combined WHERE so builders that already
+			// add dt BETWEEN and active column filters (get_top, get_recent, get_top_aggr)
+			// do not emit duplicate date/filter predicates while custom readers keep full WHERE.
+			$call_args                     = $args;
+			$call_args['_where_combined']  = true;
+			$call_args['_raw_where']       = $orig_where;
+			$call_args['_raw_where_params'] = $where_params;
+			$rows                          = call_user_func( $args['raw'], $call_args );
+			return is_array( $rows ) ? $rows : array();
 		}
 		$rows = call_user_func( $args['raw'], $args );
 		return is_array( $rows ) ? $rows : array();

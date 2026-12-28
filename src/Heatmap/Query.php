@@ -184,12 +184,17 @@ final class Query
 	{
 		$key       = 'slimstat_hm_pages_' . md5((string) wp_json_encode([get_current_blog_id(), $start, $end, $device, \SlimStat\Utils\Query::cacheHash($GLOBALS['wpdb'], $scope), \wp_slimstat::report_scope()['cache']]));
 		$signature = [2, (string) get_option(Store::GENERATION, ''), \wp_slimstat::$settings['auto_purge'] ?? 0, Store::ready()];
-		$cached    = $refresh ? null : get_transient($key);
+		$extCache  = function_exists('wp_using_ext_object_cache') && wp_using_ext_object_cache() && function_exists('wp_cache_get') && function_exists('wp_cache_set');
+		$cached    = $refresh ? null : ($extCache ? wp_cache_get($key, \SlimStat\Utils\Query::LIVE_CACHE_GROUP) : get_transient($key));
 		if (is_array($cached) && ($cached['signature'] ?? null) === $signature && time() - (int) ($cached['data']['updated'] ?? 0) < MINUTE_IN_SECONDS) {
 			return $cached['data'];
 		}
 		$data = ['rows' => self::pages($start, $end, $device, $scope), 'updated' => time()];
-		set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+		if ($extCache) {
+			wp_cache_set($key, ['signature' => $signature, 'data' => $data], \SlimStat\Utils\Query::LIVE_CACHE_GROUP, MINUTE_IN_SECONDS);
+		} else {
+			set_transient($key, ['signature' => $signature, 'data' => $data], MINUTE_IN_SECONDS);
+		}
 		return $data;
 	}
 
@@ -238,20 +243,20 @@ final class Query
 		if ($ready) {
 			$table  = Store::table();
 			$code   = self::DEVICE_CODES[$device] ?? 0;
-			$on     = $code ? $db->prepare(' AND device = %d', $code) : '';
-			$on    .= ' AND ' . self::authorScope($table . '.id');
+			$on     = $code ? $db->prepare(' AND h.device = %d', $code) : '';
+			$on    .= ' AND ' . self::authorScope('h.id');
 			if ('1=1' !== $scope) {
-				$on .= " AND EXISTS (SELECT 1 FROM {$prefix}slim_stats t1 WHERE t1.id = {$table}.id AND ({$scope}))";
+				$on .= " AND EXISTS (SELECT 1 FROM {$prefix}slim_stats t1 WHERE t1.id = h.id AND ({$scope}))";
 			}
-			$clicks = self::rows($db->prepare("SELECT HEX(page) page, MIN(id) id, COUNT(*) clicks, SUM(device = 1) desktop, SUM(device = 2) tablet, SUM(device = 3) mobile,
-				SUM(flags & 2 > 0) dead, SUM(flags & 4 > 0) rage, MAX(dt) last
-				FROM {$table} WHERE kind = 0 AND dt BETWEEN %d AND %d{$on} GROUP BY page ORDER BY clicks DESC LIMIT " . self::MAX_PAGES, $start, $end));
+			$clicks = self::rows($db->prepare("SELECT HEX(h.page) page, MIN(h.id) id, COUNT(*) clicks, SUM(h.device = 1) desktop, SUM(h.device = 2) tablet, SUM(h.device = 3) mobile,
+				SUM(h.flags & 2 > 0) dead, SUM(h.flags & 4 > 0) rage, MAX(h.dt) last
+				FROM {$table} h WHERE h.kind = 0 AND h.dt BETWEEN %d AND %d{$on} GROUP BY h.page ORDER BY clicks DESC LIMIT " . self::MAX_PAGES, $start, $end));
 			// Only aggregate scroll for the bounded page list, not every URL ever captured.
 			$scrollPages = implode(',', array_map(static function ($hex): string {
 				return "UNHEX('" . preg_replace('/[^0-9A-F]/i', '', (string) $hex) . "')";
 			}, array_column($clicks, 'page')));
-			$scroll = $clicks ? self::rows($db->prepare("SELECT HEX(page) page, ROUND(100 * AVG(LEAST(y / dh, 1))) depth
-				FROM {$table} WHERE kind = 1 AND dh > 0 AND page IN ({$scrollPages}) AND dt BETWEEN %d AND %d{$on} GROUP BY page", $start, $end)) : [];
+			$scroll = $clicks ? self::rows($db->prepare("SELECT HEX(h.page) page, ROUND(100 * AVG(LEAST(h.y / h.dh, 1))) depth
+				FROM {$table} h WHERE h.kind = 1 AND h.dh > 0 AND h.page IN ({$scrollPages}) AND h.dt BETWEEN %d AND %d{$on} GROUP BY h.page", $start, $end)) : [];
 			// Rows carry the page hash only; one sample pageview per page names it, if its page
 			// still hashes there. A TRUNCATE or restore with foreign key checks off leaves rows
 			// whose ids come back on other pages.

@@ -136,7 +136,7 @@ final class Store
 					throw new \RuntimeException(sprintf('%s has malformed indexes.', $prefix . $suffix));
 				}
 				foreach ($indexes['missing'] as $name) {
-					if (false === $db->query(Schema::createIndexSql($suffix, $name, $prefix))) {
+					if (false === Schema::alterOnline($db, Schema::addIndexSql($suffix, $name, $prefix))) {
 						throw new \RuntimeException(sprintf('Could not add index %s: %s', $name, $db->last_error));
 					}
 				}

@@ -7,12 +7,11 @@ rationale: A refused split (HAVING, DISTINCT, AVG) runs one statement over a ran
 diff --git a/src/Utils/Query.php b/src/Utils/Query.php
 --- a/src/Utils/Query.php
 +++ b/src/Utils/Query.php
-@@ -1971,7 +1971,7 @@
+@@ -2710,6 +2710,6 @@
          }
  
          $this->lastQueryFailed = false;
 -        $useCache              = $this->allowCaching && !$splitRefused;
 +        $useCache              = $this->allowCaching;
-         $query                 = $this->buildQuery();
-         $query                 = $this->prepareQuery($query, $this->valuesToPrepare);
+         $query                 = $this->buildQuery(true);
          if ($useCache) {
