@@ -775,7 +775,7 @@ parameters:
 			path: src/Utils/UADetector.php
 
 		-
-			message: '#^Offset ''browser'' on array\{browser\: ''Default Browser'', browser_version\: '''', browser_type\: 0, platform\: ''unknown'', user_agent\: mixed\} in empty\(\) always exists and is not falsy\.$#'
+			message: '#^Offset ''browser'' on array\{browser\: ''Default Browser'', browser_version\: '''', browser_type\: 0, platform\: ''unknown'', user_agent\: string\} in empty\(\) always exists and is not falsy\.$#'
 			identifier: empty.offset
 			count: 1
 			path: src/Utils/UADetector.php

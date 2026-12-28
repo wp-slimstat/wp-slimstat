@@ -12,8 +12,14 @@ class UADetector
     /** Generic bot detection regex — shared with Browscap::apply_bot_safety_net(). */
 	public const BOT_GENERIC_REGEX = '#((?:^|\s)(?:go-http-client|python-requests|curl|wget|java|okhttp)(?:/|\s|$)|prefetch\s+proxy|\bgort\b|headlesschrome|phantomjs|chrome-lighthouse|robot|bot[\s\-_\/\)]|bot$|blog|checker|crawl|feed|fetcher|libwww|[^\.e]link\s?|parser|reader|spider|verif(?:ier|ication|y)|href|https?\://|.+(?:\@|\s?at\s?)[a-z0-9_\-]+(?:\.|\s?dot\s?)|www[0-9]?\.[a-z0-9_\-]+\..+|\/.+\.(s?html?|aspx?|php5?|cgi)|mediapartners|inspectiontool|googleother|googleagent|google-safety|duplexweb|google\sfavicon|yandex(?:direct|favicons)|anthropic-ai|cohere-ai|bingpreview|whatsapp\/|skypeuripreview)#i';
 
+    /** Longest user agent the detection regexes will run on. Real ones are well below this. */
+    public const MAX_USER_AGENT_LENGTH = 512;
+
     public static function get_browser($_user_agent = '')
     {
+        // Oversized input can keep a PHP worker busy in the regex chain below.
+        $_user_agent = (string) substr((string) $_user_agent, 0, self::MAX_USER_AGENT_LENGTH);
+
         $browser = ['browser' => 'Default Browser', 'browser_version' => '', 'browser_type' => 0, 'platform' => 'unknown', 'user_agent' => $_user_agent];
 
         if (empty($_user_agent) || strlen($_user_agent) <= 5) {
@@ -257,7 +263,7 @@ class UADetector
 
             $browser['browser_version'] = $match[2];
             $browser['browser_type']    = 1;
-        } elseif (preg_match('#^Mozilla/\d\.\d[^a-z0-9_\-]+(Yahoo[\-\!\s_]+[a-z]+)/?([0-9\.]+)?[^a-z0-9_\-]+.+yahoo.*\.com#i', $_user_agent, $match) > 0 || preg_match('#^((?:[a-z]|\%20)+)\/?([0-9\.]+).*[^a-z0-9]CFNetwork\/?([0-9\.]+)#', $_user_agent, $match) > 0 || preg_match('/^Mozilla\/\d\.\d\s\(compatible\;\s(HTTrack|ICS)(?:\s(\d\.[a-z0-9]+))?[^a-z0-9\s]/', $_user_agent, $match) > 0 || preg_match('#^Mozilla\/\d\.\d\s\(compatible;\s([a-z_ ]+)(?:[-/](\d+\.\d+))?;\s.?https://(?:www\.)?[a-z]+(?:[a-z\.]+)\.(?:[a-z]{2,4})/?[a-z/]*(?:\.s?html?|\.php|\.aspx?)?\)$#i', $_user_agent, $match) > 0 || preg_match('/([a-z\_\s\.]+)[\s\/\-_]?(v?[0-9\.]+)?.*(?:http\:\/\/|www\.)(\1)\.[a-z0-9_\-]+/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?[\s\(\+]*(?:http\:\/\/|www\.)[a-z0-9_\-]+\.[a-z0-9_\-\.]+\)?/i', $_user_agent, $match) > 0 || preg_match('/([a-z]+[a-z0-9]{2,})[\s\/\-]?([0-9\.]+)?[^a-z]+[^0-9]*http\:.*\/(\1)[^a-z]/i', $_user_agent, $match) > 0 || preg_match('/([a-z]+[a-z0-9]{2,})[\s\/\-]?([0-9\.]+)?.*[^a-z0-9](\1)@[a-z0-9\-_]{2,}\.[a-z0-9\-_]{2,}/i', $_user_agent, $match) > 0 || preg_match('#^Mozilla\/\d\.\d\s\(compatible;\s([a-z_ ]+)(?:[-/](\d+\.\d+))?;\s[^a-z0-9]?([a-z0-9\.]+@[a-z0-9]+\.[a-z]{2,4})\)$#i', $_user_agent, $match) > 0 || preg_match('/^([a-z]+)[\/\-\s_](v?[0-9\.]+)?.*[a-z0-9_\.]+(?:\@|\sat\s)[a-z0-9\-_]+(?:\.|\s?dot\s)[a-z]{2,4}[^a-z]/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?$/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?$/i', $_user_agent, $match) > 0 || preg_match('#(\spowermarks)\/([0-9\.]+)#i', $_user_agent, $match) > 0) {
+        } elseif (preg_match('#^Mozilla/\d\.\d[^a-z0-9_\-]+(Yahoo[\-\!\s_]+[a-z]+)/?([0-9\.]+)?[^a-z0-9_\-]+.+yahoo.*\.com#i', $_user_agent, $match) > 0 || preg_match('#^((?:[a-z]|\%20)+)\/?([0-9\.]+).*[^a-z0-9]CFNetwork\/?([0-9\.]+)#', $_user_agent, $match) > 0 || preg_match('/^Mozilla\/\d\.\d\s\(compatible\;\s(HTTrack|ICS)(?:\s(\d\.[a-z0-9]+))?[^a-z0-9\s]/', $_user_agent, $match) > 0 || preg_match('#^Mozilla\/\d\.\d\s\(compatible;\s([a-z_ ]+)(?:[-/](\d+\.\d+))?;\s.?https://(?:www\.)?[a-z]+(?:[a-z\.]+)\.(?:[a-z]{2,4})/?[a-z/]*(?:\.s?html?|\.php|\.aspx?)?\)$#i', $_user_agent, $match) > 0 || preg_match('/([a-z\_\s\.]{1,64})[\s\/\-_]?(v?[0-9\.]+)?.{0,256}(?:http\:\/\/|www\.)(\1)\.[a-z0-9_\-]+/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?[\s\(\+]*(?:http\:\/\/|www\.)[a-z0-9_\-]+\.[a-z0-9_\-\.]+\)?/i', $_user_agent, $match) > 0 || preg_match('/([a-z][a-z0-9]{2,})[\s\/\-]?([0-9\.]+)?[^a-z]{1,64}[^0-9]{0,128}http\:.{0,256}\/(\1)[^a-z]/i', $_user_agent, $match) > 0 || preg_match('/([a-z][a-z0-9]{2,})[\s\/\-]?([0-9\.]+)?.{0,256}[^a-z0-9](\1)@[a-z0-9\-_]{2,}\.[a-z0-9\-_]{2,}/i', $_user_agent, $match) > 0 || preg_match('#^Mozilla\/\d\.\d\s\(compatible;\s([a-z_ ]+)(?:[-/](\d+\.\d+))?;\s[^a-z0-9]?([a-z0-9\.]+@[a-z0-9]+\.[a-z]{2,4})\)$#i', $_user_agent, $match) > 0 || preg_match('/^([a-z]+)[\/\-\s_](v?[0-9\.]+)?.*[a-z0-9_\.]+(?:\@|\sat\s)[a-z0-9\-_]+(?:\.|\s?dot\s)[a-z]{2,4}[^a-z]/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?$/i', $_user_agent, $match) > 0 || preg_match('/^([a-z\_\.]+)[\s\/\-_]?(v?[0-9\.]+)?$/i', $_user_agent, $match) > 0 || preg_match('#(\spowermarks)\/([0-9\.]+)#i', $_user_agent, $match) > 0) {
             $browser['browser']      = $match[1];
             $browser['browser_type'] = 1;
             if (isset($match[2]) && ('' !== $match[2] && '0' !== $match[2])) {
@@ -266,7 +272,7 @@ class UADetector
         } elseif (preg_match('#WinHTTP#i', $_user_agent) > 0) {
             $browser['browser']      = 'WinHTTP';
             $browser['browser_type'] = 1;
-        } elseif (preg_match('/(?:http|www[a-z0-9]?)[^a-z].*[^a-z]([a-z0-9\-_]{4,}).*\.(?:com|net|org|biz|info|html?|aspx?|[a-z]{2})[^a-z0-9]+(\1[a-z_\-]+)[\/|\s|v]+([\d\.]+)/i', $_user_agent, $match) > 0) {
+        } elseif (preg_match('/(?:http|www[a-z0-9]?)[^a-z].{0,256}[^a-z]([a-z0-9\-_]{4,}).{0,256}\.(?:com|net|org|biz|info|html?|aspx?|[a-z]{2})[^a-z0-9]+(\1[a-z_\-]+)[\/|\s|v]+([\d\.]+)/i', $_user_agent, $match) > 0) {
             $browser['browser']         = $match[2];
             $browser['browser_version'] = $match[3];
             $browser['browser_type']    = 1;
