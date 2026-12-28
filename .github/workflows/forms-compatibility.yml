@@ -86,12 +86,12 @@ jobs:
       - name: Check the public report for private data
         id: public-report
         if: always()
-        run: php tests/public-results-test.php test-results tests/forms/test-results "$RUNNER_TEMP/forms-server.log"
+        run: |
+          python3 tests/public-artifacts.py test-results/forms-results.json tests/forms/public-results.json
+          php tests/public-results-test.php tests/forms/public-results.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always() && steps.public-report.outcome == 'success'
         with:
           name: forms-${{ matrix.release }}
-          path: |
-            test-results/
-            tests/forms/test-results/
-            ${{ runner.temp }}/forms-server.log
+          path: tests/forms/public-results.json
+          if-no-files-found: error

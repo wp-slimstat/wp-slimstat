@@ -64,8 +64,12 @@ jobs:
           coverage: none
       - name: Run hosting checks
         run: python3 tests/hosting/guard.py
-      - name: Upload hosting evidence
+      - name: Inspect hosting evidence
+        id: public-hosting
         if: always()
+        run: php tests/public-results-test.php tests/perf/results/hosting.json
+      - name: Upload hosting evidence
+        if: always() && steps.public-hosting.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: hosting-${{ github.sha }}-${{ github.run_attempt }}
@@ -584,6 +588,7 @@ jobs:
         run: |
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/query-topn-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/report-window-mysql.php
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/cookieless-session-mysql.php
 
       - name: Verify metadata-lock timeout and online migration safety
         run: npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/schema-online-mysql.php
@@ -745,6 +750,7 @@ jobs:
         run: |
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/data-version-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-full-refund-mysql.php
+          npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-privacy-identity-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-paid-statuses-mysql.php
           npx wp-env run tests-cli -- wp eval-file wp-content/plugins/wp-slimstat/tests/Integration/ecommerce-paid-statuses-mysql.php without-woocommerce --skip-plugins=woocommerce
 
@@ -919,7 +925,9 @@ jobs:
       - name: Check the public report for private data
         id: public-report
         if: always()
-        run: php tests/public-results-test.php tests/e2e/playwright-report tests/e2e/run-artifacts
+        run: |
+          python3 tests/public-artifacts.py tests/e2e/run-artifacts/results.json tests/e2e/public-results.json
+          php tests/public-results-test.php tests/e2e/public-results.json
 
       - name: Upload Playwright report
         if: always() && steps.public-report.outcome == 'success'
@@ -928,13 +936,9 @@ jobs:
           # upload-artifact@v4 requires a unique name per run — all 7 matrix lanes
           # sharing "playwright-report" caused HTTP 409 conflicts. Scope by lane.
           name: playwright-report-wp${{ matrix.wp }}-php${{ matrix.php }}
-          # run-artifacts/ holds the JSON and blob reporters' output. Only the HTML
-          # report was collected, so the per-spec census existed on the runner and
-          # was thrown away -- which is why one shared cause behind 38 failures was
-          # read, for months, as 38 unrelated ones.
-          path: |
-            tests/e2e/playwright-report/
-            tests/e2e/run-artifacts/
+          # Publish the census only; raw diagnostics can contain uninspected private data.
+          path: tests/e2e/public-results.json
+          if-no-files-found: error
           retention-days: 7
 
       - name: Stop wp-env

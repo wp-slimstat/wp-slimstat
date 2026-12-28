@@ -30,7 +30,7 @@ eval('class wp_slimstat_db {
 }');
 
 $fail = static function (string $why) { fwrite(STDERR, "FAIL: {$why}\nSQL: " . wp_slimstat_db::$sql . "\n"); exit(1); };
-$where = 'te.notes NOT LIKE "_ype:click%" AND (t1.browser = \'a\' OR t1.browser = \'b\') AND t1.dt BETWEEN 1 AND 2';
+$where = "te.notes NOT LIKE '_ype:click%' AND (t1.browser = 'a' OR t1.browser = 'b') AND t1.dt BETWEEN 1 AND 2";
 
 foreach (['id >= 10 AND id <= 20' => 'te.id >= 10 AND te.id <= 20', 'id >= 10' => 'te.id >= 10'] as $range => $bound) {
     wp_slimstat_db::$ids = $range;

@@ -6,7 +6,7 @@ Requires at least: 5.6
 Requires PHP: 7.4
 Recommended PHP extensions: fileinfo (required if the Browscap library is enabled)
 Tested up to: 7.2
-Stable tag: 6.1.5
+Stable tag: 6.1.6
 License: GPL-2.0+
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -101,11 +101,11 @@ Core analytics is stored in your WordPress database. FingerprintJS monitoring is
 Yes, if you care about ownership and timing. Core analytics is self-hosted, with no reporting delay, and you choose how long to keep it. You see visits the moment they happen, with the depth you'd expect from a hosted service.
 
 = Does SlimStat work with WooCommerce? =
-Yes. SlimStat 6 adds a WooCommerce revenue dashboard with net sales, orders, period comparisons, top products and where your buyers came from, all next to your traffic reports. Switch it on in the Ecommerce page; order sync runs in small background jobs and supports HPOS. WooCommerce 8.3 or newer is required.
+Yes. SlimStat 6 adds a WooCommerce revenue dashboard with net sales and where your buyers came from, all next to your traffic reports. Switch it on in the Ecommerce page; order sync runs in small background jobs and supports HPOS. WooCommerce 8.3 or newer is required.
 
 https://www.youtube.com/watch?v=cjEofK7uSW0
 
-SlimStat Pro adds campaigns, landing pages, devices, coupons, refunds and CSV export.
+SlimStat Pro adds order counts, average order value, purchase rate, period comparisons, top products, campaigns, landing pages, devices, coupons, refunds and CSV export.
 
 = Can I see where visitors click? =
 Yes. The Heatmaps page lists every page with clicks, pageviews, clicks per pageview and device split, and shows the five most clicked links and buttons on each page.
@@ -154,7 +154,7 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 
 == Screenshots ==
 1. **Overview** — Every visit, understood at a glance: pageviews, visitors, top content, sources and countries for any date range, inside your WordPress dashboard.
-2. **WooCommerce revenue** — Net sales, orders, average order value and purchase rate from WooCommerce, with the channels and products behind every order. Pro adds campaigns, coupons, refunds and devices.
+2. **WooCommerce revenue** — Net sales and revenue sources from WooCommerce. Pro adds order counts, average order value, purchase rate, comparisons and deeper breakdowns.
 3. **Heatmaps (Pro)** — Click, scroll, dead-click and rage-click maps on your live pages, with plain-language insights about what to fix. Free lists clicks per page.
 4. **Channels (Pro)** — Organic search, social, email, paid, referral, AI and more, grouped automatically with the sources behind each one. Free shows the top channels and campaigns.
 5. **AI traffic (Pro)** — Visits from ChatGPT, Perplexity, Gemini and Claude, plus GPTBot and ClaudeBot crawls, reported as their own channels.
@@ -165,6 +165,9 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 10. **Privacy settings** — GDPR mode with a consent banner or your consent plugin, IP anonymisation and hashing, Do Not Track, and every record stored in your own database.
 
 == Upgrade Notice ==
+
+= 6.1.6 =
+Older versions keep working, added columns stay, and it removes no rows. Fix privacy requests, consent withdrawal, cookieless visits and database compatibility. Add Form Analytics and Store reports. Back up before updating; storage conversion stays optional.
 
 = 6.1.5 =
 Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
@@ -184,7 +187,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 == Changelog ==
 
-= 6.1.6 - Unreleased =
+= 6.1.6 - 2026-12-28 =
 
 **New**
 

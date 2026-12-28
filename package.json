@@ -40,6 +40,6 @@
     }
   },
   "dependencies": {
-    "@fingerprintjs/fingerprintjs": "^4.6.2"
+    "@fingerprintjs/fingerprintjs": "3.4.2"
   }
 }

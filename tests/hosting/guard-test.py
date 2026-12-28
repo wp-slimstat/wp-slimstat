@@ -75,6 +75,22 @@ class HostingTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_page({}, dict(page, writes=1))
 
+    def test_local_jetpack_states_cannot_claim_a_connected_account(self):
+        for mode in ('offline', 'disconnected', 'synthetic_registration'):
+            state = dict(version=guard.JETPACK, offline=mode == 'offline',
+                         ready=mode == 'synthetic_registration',
+                         registered=mode == 'synthetic_registration',
+                         user_connected=False, external_http_blocked=True)
+            guard.check_jetpack_state(state, mode)
+            for key in ('offline', 'ready', 'registered', 'user_connected', 'external_http_blocked'):
+                with self.assertRaises(ValueError, msg=(mode, key)):
+                    guard.check_jetpack_state(dict(state, **{key: not state[key]}), mode)
+            for broken in ({}, dict(state, version='0.0')):
+                with self.assertRaises(ValueError):
+                    guard.check_jetpack_state(broken, mode)
+        with self.assertRaises(ValueError):
+            guard.check_jetpack_state(state, 'connected')
+
     def test_tracking(self):
         anonymous, hits = self.samples['tracking'], self.samples['consented']
         check_hits(anonymous, geoip=False)

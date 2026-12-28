@@ -8,7 +8,7 @@ use SlimStat\Schema\Schema;
 class wp_slimstat_admin
 {
     /** Reviewed release copy: update alongside the changelog before every release. */
-    public const RELEASE_NOTICE_VERSION = '6.1.5';
+    public const RELEASE_NOTICE_VERSION = '6.1.6';
 
     public const COMPACT_DASHBOARD_REPORTS = ['slim_p9_01', 'slim_p9_02', 'slim_p3_03', 'slim_p3_04'];
 
@@ -2902,50 +2902,38 @@ class wp_slimstat_admin
         $stamp = hash('sha256', SLIMSTAT_ANALYTICS_VERSION);
         $recovery = \SlimStat\Services\ProLicense::action();
         $activation = \SlimStat\Utils\ProLinks::activation();
-        $primary = [$is_pro ? __('Explore your Pro features', 'wp-slimstat') : __("Explore what's new", 'wp-slimstat'), \SlimStat\Utils\ProLinks::url($campaign, 'feature-discovery', true, 'ss-pro-new-insights')];
+        $primary = [__('Open Form Analytics', 'wp-slimstat'), add_query_arg(['utm_campaign' => $campaign, 'utm_content' => 'feature-discovery'], admin_url('admin.php?page=slimforms'))];
         $secondary = [__('Discover Pro', 'wp-slimstat'), \SlimStat\Utils\ProLinks::url($campaign, 'plans')];
         if ($is_pro) {
             $secondary = [__('Manage your Pro account', 'wp-slimstat'), \SlimStat\Utils\ProLinks::tag(\SlimStat\Services\ProLicense::ACCOUNT, $campaign, 'customer-account')];
         } elseif ($recovery || $activation) {
             $secondary = $recovery ?: [__('Activate Pro', 'wp-slimstat'), $activation];
         }
-        // Open usable placements directly; retain a feature guide when a panel is unavailable.
-        $destinations = [];
-        foreach (['post-editor', 'dashboard-home', 'order-journey'] as $placement_key) {
-            $destinations[$placement_key] = \SlimStat\Utils\ProLinks::url($campaign, $placement_key, true, 'ss-pro-' . $placement_key);
+        $destinations = [
+            'form-analytics' => admin_url('admin.php?page=slimforms'),
+            'store-overview' => \SlimStat\Utils\ProLinks::url($campaign, 'store-overview', true, 'ss-pro-converts'),
+            'privacy-controls' => current_user_can(wp_slimstat::$settings['capability_can_admin'] ?? 'manage_options')
+                ? admin_url('admin.php?page=slimconfig&tab=9') : admin_url('options-privacy.php?tab=policyguide'),
+        ];
+        if (false !== $commerce && \SlimStat\Ecommerce\Integration::available() && \SlimStat\Ecommerce\Report::canView()) {
+            $destinations['store-overview'] = admin_url('admin.php?page=slimview7');
         }
-        if (\SlimStat\Services\Admin\DashboardWidget::allowed()
-            && !in_array('slimstat_dashboard_insights', (array) get_user_option('metaboxhidden_dashboard'), true)) {
-            $destinations['dashboard-home'] = admin_url('index.php#slimstat_dashboard_insights');
-        }
-        if ('on' === (wp_slimstat::$settings['editor_insights'] ?? 'on')) {
-            if (current_user_can('edit_posts') && !\SlimStat\Tracker\Utils::isBlacklisted('post', wp_slimstat::$settings['ignore_content_types'] ?? '')) {
-                $destinations['post-editor'] = admin_url('edit.php');
-            } elseif (current_user_can('edit_pages') && !\SlimStat\Tracker\Utils::isBlacklisted('page', wp_slimstat::$settings['ignore_content_types'] ?? '')) {
-                $destinations['post-editor'] = admin_url('edit.php?post_type=page');
-            }
-        }
-        if (false !== $commerce && \SlimStat\Ecommerce\Integration::available() && \SlimStat\Ecommerce\Report::canView()
-            && current_user_can('edit_shop_orders') && 'on' === (wp_slimstat::$settings['order_insights'] ?? 'on')) {
-            $destinations['order-journey'] = admin_url(\Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled()
-                ? 'admin.php?page=wc-orders' : 'edit.php?post_type=shop_order');
-        }
-        // Lead with the features available in this edition; the overview explains both tiers.
+        // Privacy controls are included in both editions; only the additional reports carry a Pro badge.
         $features = $is_pro ? [
-            [__('Page trends', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('28 days of traffic', 'wp-slimstat'), 'chart-line', 'post-editor'],
-            [__('Live activity', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('Last 30 minutes', 'wp-slimstat'), 'chart-area', 'dashboard-home'],
-            [__('Time to order', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('WooCommerce', 'wp-slimstat'), 'clock', 'order-journey'],
+            [__('Form insights', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('Fields and journeys', 'wp-slimstat'), 'feedback', 'form-analytics'],
+            [__('Store comparisons', 'wp-slimstat'), __('Pro', 'wp-slimstat'), __('WooCommerce', 'wp-slimstat'), 'chart-area', 'store-overview'],
+            [__('Privacy controls', 'wp-slimstat'), '', __('Consent and retention', 'wp-slimstat'), 'privacy', 'privacy-controls'],
         ] : [
-            [__('Today’s traffic', 'wp-slimstat'), '', __('Dashboard', 'wp-slimstat'), 'chart-line', 'dashboard-home'],
-            [__('Page insights', 'wp-slimstat'), '', __('Post editor', 'wp-slimstat'), 'chart-area', 'post-editor'],
-            [__('Order insights', 'wp-slimstat'), '', __('WooCommerce', 'wp-slimstat'), 'clock', 'order-journey'],
+            [__('Form Analytics', 'wp-slimstat'), '', __('Confirmed submissions', 'wp-slimstat'), 'feedback', 'form-analytics'],
+            [__('Store overview', 'wp-slimstat'), '', __('WooCommerce', 'wp-slimstat'), 'chart-area', 'store-overview'],
+            [__('Privacy controls', 'wp-slimstat'), '', __('Consent and retention', 'wp-slimstat'), 'privacy', 'privacy-controls'],
         ];
         self::enqueue_promotions();
         $html = '<div id="slimstat-notice-latest-news" class="notice slimstat-release-notice" role="region" aria-labelledby="slimstat-release-title" data-promotion-campaign="' . esc_attr($campaign) . '" data-promotion-content="release-banner" data-notice-key="' . esc_attr($campaign) . '" data-notice-stamp="' . esc_attr($stamp) . '" data-notice-nonce="' . esc_attr(wp_create_nonce('slimstat_dismiss_notice|' . $campaign . '|' . $stamp . '|0')) . '" data-ajax-url="' . esc_url(admin_url('admin-ajax.php')) . '">';
         $html .= '<div class="slimstat-release-row"><div class="slimstat-release-heading"><span class="slimstat-release-mark" aria-hidden="true"><span class="dashicons dashicons-chart-line"></span></span><div>'
             /* translators: %s: the installed SlimStat version. */
             . '<p class="slimstat-release-kicker">' . esc_html(sprintf(__('New with SlimStat %s', 'wp-slimstat'), SLIMSTAT_ANALYTICS_VERSION)) . '</p>'
-            . '<h2 id="slimstat-release-title">' . esc_html($is_pro ? __('Deeper insights, right where you work.', 'wp-slimstat') : __('Your stats, right where you work.', 'wp-slimstat')) . '</h2></div></div>'
+            . '<h2 id="slimstat-release-title">' . esc_html($is_pro ? __('Explore forms and store performance.', 'wp-slimstat') : __('Understand forms, sales and consent.', 'wp-slimstat')) . '</h2></div></div>'
             . '<ul class="slimstat-release-features">';
         foreach ($features as [$title, $edition, $detail, $icon, $feature]) {
             $html .= '<li><a class="slimstat-release-feature-link" href="' . esc_url($destinations[$feature]) . '" data-promotion-campaign="' . esc_attr($campaign) . '" data-promotion-content="' . esc_attr($feature) . '"><span class="slimstat-release-icon dashicons dashicons-' . esc_attr($icon) . '" aria-hidden="true"></span>'

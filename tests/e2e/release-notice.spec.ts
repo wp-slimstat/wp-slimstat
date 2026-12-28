@@ -9,7 +9,7 @@ import { getProState, requireProBooted, setProLicense } from './helpers/pro-stat
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ANCHOR = 'slimstat_release_notice_since';
-const DISMISS = 'slimstat_notice_dismissals_1_release-6-1-5';
+const DISMISS = 'slimstat_notice_dismissals_1_release-6-1-6';
 const PROBE = '_transient_slimstat_migration_probe';
 const OPTIONS = [ANCHOR, PROBE, '_transient_timeout_slimstat_migration_probe', 'slimstat_migration_dismissed'];
 const PAGES = ['/wp-admin/index.php', '/wp-admin/plugins.php'];
@@ -65,18 +65,18 @@ test.describe('release announcement', () => {
     const state = JSON.parse(original);
     const pro = await getProState(page);
     const licensed = pro.pro_booted && pro.pro_license === 'valid';
-    expect(state.version).toBe('6.1.5');
+    expect(state.version).toBe('6.1.6');
     expect(Math.abs(state.since - Math.floor(Date.now()/1000))).toBeLessThan(30);
     for (const url of PAGES) {
       await page.goto(url);
       await expect(notice(page)).toHaveCount(1);
-      await expect(notice(page)).toContainText(licensed ? 'Deeper insights, right where you work.' : 'Your stats, right where you work.');
+      await expect(notice(page)).toContainText(licensed ? 'Explore forms and store performance.' : 'Understand forms, sales and consent.');
       await expect(notice(page).locator('.slimstat-release-features li')).toHaveCount(3);
       await expect(notice(page).locator('.slimstat-release-feature')).toHaveCount(0);
-      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(licensed ? 3 : 0);
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? '28 days of traffic' : 'Today’s traffic');
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Last 30 minutes' : 'Post editor');
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Time to order' : 'Order insights');
+      await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(licensed ? 2 : 0);
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Fields and journeys' : 'Confirmed submissions');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText(licensed ? 'Store comparisons' : 'Store overview');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText('Privacy controls');
       await expect(notice(page)).toContainText('WooCommerce');
       expect(runWordPressFixture(`<?php echo json_encode(get_option('${ANCHOR}'));`).trim()).toBe(original);
     }
@@ -133,88 +133,69 @@ test.describe('release announcement', () => {
   });
   test('feature highlights open the usable workflow and record their placement', async ({ page }) => {
     await simulateUpdate(page);
-    for (const setting of ['add_dashboard_widgets', 'dashboard_summary', 'editor_insights', 'order_insights']) await setSlimstatOption(page, setting, 'on');
-    const hidden = await meta(admin, 'metaboxhidden_dashboard');
-    try {
-      await meta(admin, 'metaboxhidden_dashboard', null);
+    await page.goto(PAGES[0]);
+    const links = notice(page).locator('.slimstat-release-feature-link');
+    await expect(links).toHaveCount(3);
+    const storeAvailable = runWordPressFixture(`<?php
+      wp_set_current_user(${admin});
+      echo \\SlimStat\\Ecommerce\\Integration::available() && \\SlimStat\\Ecommerce\\Report::canView() ? 'yes' : 'no';
+    `).trim() === 'yes';
+    const destinations = await links.evaluateAll(items => items.map(el => ({ href: (el as HTMLAnchorElement).href, feature: (el as HTMLElement).dataset.promotionContent })));
+    expect(destinations.find(x=>x.feature==='form-analytics')!.href).toMatch(/admin\.php\?page=slimforms$/);
+    expect(destinations.find(x=>x.feature==='store-overview')!.href).toContain(storeAvailable ? 'page=slimview7' : '#ss-pro-converts');
+    expect(destinations.find(x=>x.feature==='privacy-controls')!.href).toMatch(/admin\.php\?page=slimconfig&tab=9$/);
+    for (const { href, feature } of destinations) {
       await page.goto(PAGES[0]);
-      const links = notice(page).locator('.slimstat-release-feature-link');
-      await expect(links).toHaveCount(3);
-      const expectedOrder = runWordPressFixture(`<?php
-        wp_set_current_user(${admin});
-        echo \\SlimStat\\Ecommerce\\Integration::available()
-          ? (\\Automattic\\WooCommerce\\Utilities\\OrderUtil::custom_orders_table_usage_is_enabled() ? 'wc-orders' : 'shop_order') : 'guide';
-      `).trim();
-      const destinations = await links.evaluateAll(items => items.map(el => ({ href: (el as HTMLAnchorElement).href, feature: (el as HTMLElement).dataset.promotionContent })));
-      expect(destinations.find(x=>x.feature==='dashboard-home')!.href).toMatch(/index\.php#slimstat_dashboard_insights$/);
-      expect(destinations.find(x=>x.feature==='post-editor')!.href).toMatch(/\/edit\.php$/);
-      expect(destinations.find(x=>x.feature==='order-journey')!.href).toContain(expectedOrder === 'guide' ? '#ss-pro-order-journey' : expectedOrder);
-      if (expectedOrder !== 'guide') {
-        const original = runWordPressFixture(`<?php echo get_option('woocommerce_custom_orders_table_enabled', 'no');`).trim();
-        try {
-          for (const [mode, path] of [['yes', 'admin.php?page=wc-orders'], ['no', 'edit.php?post_type=shop_order']]) {
-            runWordPressFixture(`<?php update_option('woocommerce_custom_orders_table_enabled', '${mode}');`);
-            await page.goto(PAGES[0]);
-            await expect(notice(page).locator('a[data-promotion-content="order-journey"]')).toHaveAttribute('href', new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
-          }
-        } finally { runWordPressFixture(`<?php update_option('woocommerce_custom_orders_table_enabled', '${original}');`); }
-      }
-      for (const { href, feature } of destinations) {
-        await page.goto(PAGES[0]);
-        await page.evaluate(() => { (window as any).featureClicks=[]; document.addEventListener('slimstat:promotion', (event:any) => (window as any).featureClicks.push(event.detail)); document.querySelectorAll('.slimstat-release-feature-link').forEach(el=>el.addEventListener('click',event=>event.preventDefault())); });
-        await notice(page).locator(`a[data-promotion-content="${feature}"]`).click();
-        expect(await page.evaluate(feature => (window as any).featureClicks.some((event:any)=>event.event==='click' && event.content===feature && event.campaign==='release-6-1-5'), feature)).toBe(true);
-        await page.goto('about:blank');
-        const response = await page.goto(href);
-        expect(response?.status()).toBe(200);
-        if (feature === 'dashboard-home') await expect(page.locator('#slimstat_dashboard_insights')).toBeVisible();
-        if (feature === 'post-editor') await expect(page.locator('#posts-filter')).toBeVisible();
-        if (feature === 'order-journey' && expectedOrder === 'guide') await expect(page.locator('#ss-pro-order-journey')).toBeVisible();
-      }
-    } finally { await meta(admin, 'metaboxhidden_dashboard', hidden); }
+      await page.evaluate(() => { (window as any).featureClicks=[]; document.addEventListener('slimstat:promotion', (event:any) => (window as any).featureClicks.push(event.detail)); document.querySelectorAll('.slimstat-release-feature-link').forEach(el=>el.addEventListener('click',event=>event.preventDefault())); });
+      await notice(page).locator(`a[data-promotion-content="${feature}"]`).click();
+      expect(await page.evaluate(feature => (window as any).featureClicks.some((event:any)=>event.event==='click' && event.content===feature && event.campaign==='release-6-1-6'), feature)).toBe(true);
+      await page.goto('about:blank');
+      const response = await page.goto(href);
+      expect(response?.status()).toBe(200);
+      if (feature === 'form-analytics') await expect(page.locator('.ss-forms').first()).toBeVisible();
+      if (feature === 'privacy-controls') await expect(page.locator('#slimstat-options-9')).toBeVisible();
+      if (feature === 'store-overview') await expect(page.locator(storeAvailable ? '.slimstat-ecommerce-box' : '#ss-pro-converts')).toBeVisible();
+    }
   });
-  test('editor discovery respects tracked content types', async ({ page }) => {
+  test('privacy discovery leaves the saved consent choices unchanged', async ({ page }) => {
     await simulateUpdate(page);
-    await setSlimstatOption(page, 'editor_insights', 'on');
-    const original = JSON.parse(runWordPressFixture(`<?php echo json_encode(wp_slimstat::$settings['ignore_content_types'] ?? '');`).trim());
-    try {
-      for (const [excluded, destination] of [['post', /edit\.php\?post_type=page$/], ['page', /\/edit\.php$/], ['post, page', /#ss-pro-post-editor$/], ['p*', /#ss-pro-post-editor$/], ['', /\/edit\.php$/]] as const) {
-        await setSlimstatOption(page, 'ignore_content_types', excluded);
-        for (const at of PAGES) {
-          await page.goto(at);
-          await expect(notice(page).locator('a[data-promotion-content="post-editor"]')).toHaveAttribute('href', destination);
-        }
-      }
-    } finally { await setSlimstatOption(page, 'ignore_content_types', original); }
+    const snapshot = () => runWordPressFixture(`<?php echo json_encode(array_intersect_key(wp_slimstat::$settings, array_flip(['gdpr_enabled', 'consent_strict', 'set_tracker_cookie', 'auto_purge'])));`).trim();
+    const before = snapshot();
+    for (const at of PAGES) {
+      await page.goto(at);
+      await notice(page).locator('a[data-promotion-content="privacy-controls"]').click();
+      await expect(page.locator('#slimstat-options-9')).toBeVisible();
+      await expect(page.locator('#consent_strict')).toBeAttached();
+      expect(snapshot()).toBe(before);
+    }
   });
   test('purchase or customer actions match entitlement and use release attribution', async ({ page }) => {
     await simulateUpdate(page); const pro = await getProState(page); await page.goto(PAGES[0]);
     const primary = notice(page).locator('.slimstat-release-primary');
-    await expect(primary).toHaveText(pro.pro_booted && pro.pro_license === 'valid' ? /Explore your Pro features/ : /Explore what's new/);
-    await expect(primary).toHaveAttribute('href',/page=slimpro.*utm_campaign=release-6-1-5.*#ss-pro-new-insights/);
+    await expect(primary).toHaveText(/Open Form Analytics/);
+    await expect(primary).toHaveAttribute('href',/page=slimforms.*utm_campaign=release-6-1-6/);
     const secondary = notice(page).locator('.slimstat-release-secondary');
     if (pro.pro_booted && pro.pro_license === 'valid') {
       await expect(secondary).toHaveText('Manage your Pro account');
-      await expect(secondary).toHaveAttribute('href',/^https:\/\/my.wp-slimstat.com\/account\/.*utm_campaign=release-6-1-5/);
+      await expect(secondary).toHaveAttribute('href',/^https:\/\/my.wp-slimstat.com\/account\/.*utm_campaign=release-6-1-6/);
     } else {
       await expect(secondary).toHaveText('Discover Pro');
       const link = new URL((await secondary.getAttribute('href'))!);
       expect(link.origin+link.pathname).toBe('https://wp-slimstat.com/pricing/');
-      expect(link.searchParams.get('utm_campaign')).toBe('release-6-1-5');
+      expect(link.searchParams.get('utm_campaign')).toBe('release-6-1-6');
       expect(link.searchParams.get('utm_source')).toBe('wp-slimstat');
     }
     await primary.click();
-    await expect(page.locator('#ss-pro-new-insights')).toBeVisible();
-    await expect(page.locator('#ss-pro-new-insights')).toContainText('Start with useful stats in Free.');
+    await expect(page.locator('.ss-forms').first()).toBeVisible();
   });
   test('locked Pro recovers its license without a second purchase prompt', async ({ page }) => {
     await requireProBooted(page); await simulateUpdate(page);
     try {
       await setProLicense(page,'invalid'); await page.goto(PAGES[0]);
       await expect(notice(page).locator('.slimstat-release-secondary')).toHaveText(/Open License settings/);
-      await expect(notice(page).locator('.slimstat-release-features')).toContainText('Today’s traffic');
+      await expect(notice(page).locator('.slimstat-release-features')).toContainText('Confirmed submissions');
       await expect(notice(page).locator('.slimstat-release-badge')).toHaveCount(0);
-      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Explore what's new/);
+      await expect(notice(page).locator('.slimstat-release-primary')).toHaveText(/Open Form Analytics/);
       await expect(notice(page).getByRole('link',{name:'Discover Pro'})).toHaveCount(0);
     } finally { await setProLicense(page,'valid'); }
   });
@@ -231,7 +212,7 @@ test.describe('release announcement', () => {
     await notice(page).getByRole('button').click(); await expect(notice(page)).toHaveCount(0);
     const events = await page.evaluate(() => (window as any).releaseEvents);
     expect(events.filter((e: any)=>e.event==='click')).toHaveLength(2);
-    expect(events.some((e: any)=>e.event==='dismiss' && e.content==='release-banner' && e.release==='6.1.5')).toBe(true);
+    expect(events.some((e: any)=>e.event==='dismiss' && e.content==='release-banner' && e.release==='6.1.6')).toBe(true);
   });
   test('discovery feedback follows user interaction and respects reduced motion', async ({ page }) => {
     await simulateUpdate(page);

@@ -126,10 +126,23 @@ foreach ($samples as [$name, $text, $expected]) {
 $root  = dirname(__DIR__) . '/';
 $files = [];
 if (1 < $argc) {
-    // ponytail: the HTML, blob and trace archives beside results.json hold the same run data and are not unpacked.
-    foreach (array_filter(array_slice($argv, 1), 'file_exists') as $path) {
+    // Explicit paths are required publication inputs; unknown formats cannot pass a text scan.
+    foreach (array_slice($argv, 1) as $path) {
+        if (!file_exists($path) || is_link($path)) {
+            $failures[] = 'required input is missing or is a symbolic link';
+            continue;
+        }
+        $inPath = 0;
         foreach (is_file($path) ? [new SplFileInfo($path)] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($path, FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->isLink() || !preg_match($source, $file->getPathname())) {
+                $failures[] = 'publication input contains an uninspected format or symbolic link';
+                continue;
+            }
+            ++$inPath;
             $files[$file->getPathname()] = $file->getPathname();
+        }
+        if (0 === $inPath) {
+            $failures[] = 'required input contains no inspectable files';
         }
     }
 } else {
@@ -142,12 +155,16 @@ if (1 < $argc) {
 $count = 0;
 foreach ($files as $name => $path) {
     if (preg_match($source, $name) && is_file($path)) {
+        if (!is_readable($path)) {
+            $failures[] = 'required text input cannot be read';
+            continue;
+        }
         ++$count;
         $failures = array_merge($failures, $problems($name, (string) file_get_contents($path)));
     }
 }
-if (0 === $count && 1 === $argc) {
-    $failures[] = 'no tracked files found, so nothing was checked';
+if (0 === $count) {
+    $failures[] = 'no readable text files found, so nothing was checked';
 }
 
 if ($failures) {

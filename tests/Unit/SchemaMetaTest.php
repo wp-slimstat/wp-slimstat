@@ -122,7 +122,7 @@ class SchemaMetaTest extends WpSlimstatTestCase
         $this->assertTrue(Meta::put($this->db, 'wp_', 'owner_site_url', 'https://new.example'));
         $this->assertCount(1, $this->statements);
         $this->assertMatchesRegularExpression('/^\s*INSERT INTO wp_slim_meta/i', $this->statements[0]);
-        $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE meta_value = VALUES\(meta_value\)/i', $this->statements[0]);
+        $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE meta_value = %s/i', $this->statements[0]);
         // No IGNORE: overwriting is this method's whole reason to exist (SLIMSTAT_EXT_DB_ADOPT).
         $this->assertStringNotContainsStringIgnoringCase('IGNORE', $this->statements[0]);
     }
@@ -180,24 +180,15 @@ class SchemaMetaTest extends WpSlimstatTestCase
         $upsert = $this->statements[0];
         $this->assertMatchesRegularExpression('/INSERT INTO wp_slim_meta/i', $upsert);
         $this->assertMatchesRegularExpression('/ON DUPLICATE KEY UPDATE/i', $upsert);
-        // The steal condition's SHAPE is the contract, asserted literally: a lease is
-        // stolen when EXPIRED (dt < now — flip that and every live lease is stealable),
-        // and the assignments run dt FIRST (while meta_value still holds the OLD holder)
-        // then meta_value keyed off dt's outcome — MySQL evaluates them left to right,
-        // so reordering them silently changes who wins.
+        // Holder-first with the same predicate is safe for both assignment modes.
         $this->assertMatchesRegularExpression(
-            '/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*VALUES\(meta_value\)\s*OR\s*dt\s*<\s*%d\s*,\s*VALUES\(dt\)\s*,\s*dt\s*\)/i',
-            $upsert
+            '/meta_value\s*=\s*IF\s*\(meta_value = %s OR dt < %d, %s, meta_value\)/', $upsert
         );
         $this->assertMatchesRegularExpression(
-            '/meta_value\s*=\s*IF\s*\(\s*dt\s*=\s*VALUES\(dt\)\s*,\s*VALUES\(meta_value\)\s*,\s*meta_value\s*\)/i',
-            $upsert
+            '/dt\s*=\s*IF\s*\(meta_value = %s OR dt < %d, %d, dt\)/', $upsert
         );
-        $this->assertLessThan(
-            stripos($upsert, 'meta_value = IF'),
-            stripos($upsert, 'dt         = IF'),
-            'dt must be assigned BEFORE meta_value — the second assignment reads the first\'s outcome'
-        );
+        $this->assertLessThan(stripos($upsert, 'dt         = IF'), stripos($upsert, 'meta_value = IF'));
+        $this->assertStringContainsString('lease:schema|me|1700000300|me|1700000000|me|me|1700000000|1700000300', $upsert);
         // The read-back is a second statement; the verdict never comes from the upsert.
         $this->assertGreaterThanOrEqual(2, count($this->statements));
     }

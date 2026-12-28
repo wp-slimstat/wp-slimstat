@@ -16,6 +16,7 @@ class StoreTest extends WpSlimstatTestCase
 		// A mock without expectations fails on any call, so a case that must not reach the database proves it.
 		$GLOBALS['wpdb']         = \Mockery::mock(\wpdb::class);
 		$GLOBALS['wpdb']->prefix = 'wp_';
+		$GLOBALS['wpdb']->last_error = '';
 	}
 
 	protected function tearDown(): void

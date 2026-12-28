@@ -20,6 +20,7 @@ class EraserDb {
     public $last_error = '';
     public $failRead = false;
     public $rows = [];
+    public $tailQueries = [];
     public function esc_like($value) { return $value; }
     public function prepare($sql, ...$args) {
         if (isset($args[0]) && is_array($args[0])) { $args = $args[0]; }
@@ -38,7 +39,8 @@ class EraserDb {
         if ($this->failRead) { return null; }
         if (strpos($sql, 'SHOW TABLES') === 0) { return 'exists'; }
         preg_match('/FROM test_(\w+)/', $sql, $m);
-        return (string) count($this->rows[$m[1]]);
+        $this->tailQueries[] = $sql;
+        return $this->rows[$m[1]] ? '1' : null;
     }
     public function query($sql) {
         preg_match('/(?:DELETE FROM|UPDATE) test_(\w+)/', $sql, $m);
@@ -72,6 +74,12 @@ foreach (['live', 'archive', 'both'] as $location) {
                 $failures[] = "{$location} {$count} {$method}: erasure left rows or did not finish";
             }
         }
+    }
+}
+foreach ($db->tailQueries as $sql) {
+    if (strpos($sql, 'SELECT 1 ') !== 0 || !preg_match('/LIMIT 1$/', $sql)) {
+        $failures[] = 'Erasure tail must stop at the first remaining row';
+        break;
     }
 }
 $db->failRead = true;

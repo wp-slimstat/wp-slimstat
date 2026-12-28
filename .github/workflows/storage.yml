@@ -25,11 +25,20 @@ jobs:
           ENGINE: ${{ matrix.engine }}
           ROWS: ${{ inputs.rows }}
         run: python3 tests/perf/storage.py "$ENGINE" "$ROWS" | tee storage.jsonl
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
         if: always()
+        with:
+          php-version: '8.2'
+      - name: Inspect benchmark evidence
+        id: public-report
+        if: always()
+        run: php tests/public-results-test.php storage.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.public-report.outcome == 'success'
         with:
           name: storage-${{ strategy.job-index }}-${{ inputs.rows }}
           path: storage.jsonl
+          if-no-files-found: error
   compact:
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -40,8 +49,17 @@ jobs:
         env:
           ROWS: ${{ inputs.rows }}
         run: python3 tests/perf/storage.py mysql:8.0.46 "$ROWS" --compact | tee compact.jsonl
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
         if: always()
+        with:
+          php-version: '8.2'
+      - name: Inspect benchmark evidence
+        id: public-report
+        if: always()
+        run: php tests/public-results-test.php compact.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always() && steps.public-report.outcome == 'success'
         with:
           name: compact-mysql8-${{ inputs.rows }}
           path: compact.jsonl
+          if-no-files-found: error

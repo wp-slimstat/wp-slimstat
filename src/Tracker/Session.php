@@ -116,12 +116,19 @@ class Session
 		$use_server_identity = $forceAssign
 			&& 'on' !== (\wp_slimstat::$settings['javascript_mode'] ?? 'on')
 			&& !$isConsentUpgrade && !$hasCmpConsent;
-		if (!$hasTrackingCookie && ($use_server_identity || $use_pending_session)) {
+		$use_cookieless_identity = 'on' !== (\wp_slimstat::$settings['set_tracker_cookie'] ?? 'off')
+			&& 'on' === (\wp_slimstat::$settings['javascript_mode'] ?? 'on') && !$isConsentUpgrade;
+		if (!$hasTrackingCookie && ($use_server_identity || $use_pending_session || $use_cookieless_identity)) {
 			$stat = \wp_slimstat::get_stat();
 			// Server hits must keep the same IP/UA identity when JS later adds a fingerprint or sid.
-			$vid_hash = $use_server_identity
-				? self::generateAnonymousVidHash([])
-				: bin2hex(substr(hash_hmac('sha256', 'pending-session|' . $pending_session, self::getSecureKey(), true), 0, 16));
+			if ($use_cookieless_identity) {
+				// A grant must never resume the pre-consent anonymous visit.
+				$vid_hash = bin2hex(substr(hash_hmac('sha256', 'consented-session|' . self::generateAnonymousVidHash($stat), self::getSecureKey(), true), 0, 16));
+			} else {
+				$vid_hash = $use_server_identity
+					? self::generateAnonymousVidHash([])
+					: bin2hex(substr(hash_hmac('sha256', 'pending-session|' . $pending_session, self::getSecureKey(), true), 0, 16));
+			}
 			$stat['vid_hash'] = $vid_hash;
 			$current_timestamp = !empty($stat['dt']) ? intval($stat['dt']) : intval(\wp_slimstat::date_i18n('U'));
 			$remaining_duration = null;

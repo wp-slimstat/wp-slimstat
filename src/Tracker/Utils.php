@@ -426,13 +426,17 @@ class Utils
 		return false;
 	}
 
-	public static function isNewVisitor($fingerprint = '')
+	public static function isNewVisitor($fingerprint = '', string $storedFingerprint = '')
 	{
 		if ('on' == (\wp_slimstat::$settings['hash_ip'] ?? 'off')) {
 			return false;
 		}
 
 		if ('on' == \wp_slimstat::$settings['anonymize_ip']) {
+			return false;
+		}
+
+		if ('' !== $storedFingerprint && $storedFingerprint === $fingerprint) {
 			return false;
 		}
 

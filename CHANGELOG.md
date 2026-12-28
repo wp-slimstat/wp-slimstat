@@ -1,4 +1,10 @@
-= 6.1.6 - Unreleased =
+= 6.1.6 - 2026-12-28 =
+
+**Fixed: correctness and compatibility**
+* Isolate Store privacy requests by subject, including visits without an assigned visit number.
+* Correct strict-mode SQL, bound value ordering, category membership and concurrent maintenance leases.
+* Reuse consented cookieless visits within their session without reconnecting earlier anonymous identities.
+* Bundle the MIT-licensed fingerprint library and retain consent-gated local loading.
 
 **New: Form Analytics**
 * See which forms are seen, started and confirmed by their builder, with device and traffic-source comparisons, trends and careful suggestions. All form integrations are included in Free.

@@ -1524,6 +1524,16 @@ class wp_slimstat_reports
             if (!empty($_args['commerce_sales'])) { $results = \SlimStat\Ecommerce\SalesColumns::attach($results, [$_args['columns']], 'resource' === $_args['columns']); }
             $permalinks_enabled = get_option('permalink_structure');
 
+            if (in_array($_args['columns'], ['username', 'author'], true) && !\SlimStat\Reports\ReportPrivacy::enabled()) {
+                self::prime_users_by_login(array_column($results, $_args['columns']));
+            } elseif ('category' === $_args['columns']) {
+                $term_ids = array_values(array_unique(array_filter(array_map('intval', array_column($results, 'category')))));
+                if ([] !== $term_ids) {
+                    $taxonomy = !empty($_args['where']) && false !== strpos($_args['where'], 'tag') ? 'post_tag' : 'category';
+                    get_terms(['taxonomy' => $taxonomy, 'include' => $term_ids, 'hide_empty' => false]);
+                }
+            }
+
             for ($i = 0; $i < $count_page_results; $i++) {
                 $row_details       = '';
                 $percentage        = '';
@@ -1720,8 +1730,9 @@ class wp_slimstat_reports
                             $element_value = esc_html($results[$i]['username'] ?? '');
                             break;
                         }
+                        $element_custom_value = false;
                         if (isset($results[$i]['username']) && '' !== $results[$i]['username']) {
-                            $element_custom_value = get_user_by('login', $results[$i]['username']);
+                            $element_custom_value = self::resolve_user_by_login((string) $results[$i]['username']);
                             if ($element_custom_value) {
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($element_custom_value->ID)) . "' class=\"slimstat-author-link\" title='" . esc_attr($element_custom_value->user_login) . "'>";
                                 $element_value .= (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($element_custom_value->ID, 18) : '');
@@ -1739,17 +1750,14 @@ class wp_slimstat_reports
                             $element_value = "<a href=\"#\" class='slimstat-author-link'><img src='" . esc_url($image_url) . "' class=\"avatar avatar-16 photo\" alt=''>" . __('Guest', 'wp-slimstat') . '</a>';
                         }
 
-                        if ('on' == wp_slimstat::$settings['show_display_name']) {
-                            $element_custom_value = get_user_by('login', $results[$i]['username']);
-                            if (is_object($element_custom_value)) {
-                                $element_value = esc_html($element_custom_value->display_name);
-                            }
+                        if ('on' == wp_slimstat::$settings['show_display_name'] && is_object($element_custom_value)) {
+                            $element_value = esc_html($element_custom_value->display_name);
                         }
                         break;
                     case 'author': // Backward compatibility
                         $author_username = is_array($results[$i]) && isset($results[$i]['author']) ? $results[$i]['author'] : '';
                         if ('' !== $author_username) {
-                            $author = get_user_by('login', $author_username);
+                            $author = self::resolve_user_by_login((string) $author_username);
                             if ($author) {
                                 $author_id     = $author ? $author->ID : 0;
                                 $element_value = "<a href='" . esc_url(get_author_posts_url($author_id)) . "' class=\"slimstat-author-link\" title='" . esc_attr($author->user_login) . "'>";
@@ -2606,6 +2614,16 @@ class wp_slimstat_reports
 
         echo wp_kses_post(wp_slimstat_db::$debug_message);
 
+        if ('username' === ($_args['column_group'] ?? '') && !\SlimStat\Reports\ReportPrivacy::enabled()) {
+            $logins = [];
+            foreach ($results as $row) {
+                if (!empty($row['column_group'])) {
+                    $logins = array_merge($logins, explode(';;;', $row['column_group']));
+                }
+            }
+            self::prime_users_by_login($logins);
+        }
+
         foreach ($results as $a_result) {
             if (empty($a_result['counthits'])) {
                 $a_result['counthits'] = 0;
@@ -2631,7 +2649,7 @@ class wp_slimstat_reports
                 $exploded_group = explode(';;;', $a_result['column_group']);
                 $group_markup   = [];
                 foreach ($exploded_group as $a_item) {
-                    $user = get_user_by('login', $a_item);
+                    $user = self::resolve_user_by_login((string) $a_item);
                     if ($user) {
                         $group_markup[] = '<a class="slimstat-filter-link" title="' . esc_attr(__('Filter by element in a group', 'wp-slimstat')) . '" href="' . self::fs_url($_args['column_group'] . ' equals ' . $a_item) . '">' . (\SlimStat\Reports\ReportPrivacy::avatars() ? get_avatar($user->ID, 16) : '') . esc_html( $user->display_name ) . '</a>';
                     } else {
@@ -3192,6 +3210,36 @@ class wp_slimstat_reports
         $resource = preg_replace_callback('/[\x80-\xff]/', static function ($match) { return rawurlencode($match[0]); }, $resource ?? '');
         // KSES can mistake a colon inside a relative URL's query for its scheme.
         return WP_Http::make_absolute_url($resource, get_site_url($blog_id));
+    }
+
+    /** @var array<int,array<string,mixed>> Native user lookup results for this request. */
+    private static $user_login_results = [];
+
+    /** Prime existing accounts without narrowing network-wide user-login semantics. */
+    public static function prime_users_by_login(array $logins): void
+    {
+        $missing = [];
+        foreach ($logins as $login) {
+            if (!is_string($login) || '' === $login) { continue; }
+            $login = sanitize_user($login, false);
+            if ('' !== $login && false === wp_cache_get($login, 'userlogins')) {
+                $missing[$login] = $login;
+            }
+        }
+        if ([] !== $missing) {
+            get_users(['blog_id' => 0, 'login__in' => array_values($missing), 'fields' => 'all_with_meta', 'count_total' => false]);
+        }
+    }
+
+    /** Cache misses only after WordPress resolves them using the database's collation. */
+    public static function resolve_user_by_login(string $login)
+    {
+        if ('' === $login) { return false; }
+        $blog = get_current_blog_id();
+        if (!array_key_exists($login, self::$user_login_results[$blog] ?? [])) {
+            self::$user_login_results[$blog][$login] = get_user_by('login', $login);
+        }
+        return self::$user_login_results[$blog][$login];
     }
 
     /** Attempts to convert a permalink into a post title. */

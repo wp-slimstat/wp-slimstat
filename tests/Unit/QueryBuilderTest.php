@@ -363,6 +363,18 @@ class QueryBuilderTest extends WpSlimstatTestCase
     /**
      * @test
      */
+    public function test_category_equality_matches_a_whole_category_id(): void
+    {
+        self::assertSame("FIND_IN_SET( '5', category ) > 0", \wp_slimstat_db::get_single_where_clause('category', 'equals', '5'));
+        self::assertSame("FIND_IN_SET( '5', s.category ) = 0", \wp_slimstat_db::get_single_where_clause('category', 'is_not_equal_to', '5', 's'));
+    }
+
+    public function test_empty_regex_is_portable_and_does_not_broaden_positive_filters(): void
+    {
+        self::assertSame('1=0', \wp_slimstat_db::get_single_where_clause('resource', 'matches', ''));
+        self::assertSame('1=1', \wp_slimstat_db::get_single_where_clause('resource', 'does_not_match', ''));
+    }
+
     public function test_single_where_matches_uses_regexp(): void
     {
         $sql = \wp_slimstat_db::get_single_where_clause('user_agent', 'matches', '^Mozilla');

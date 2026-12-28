@@ -1005,7 +1005,14 @@ final class Integration
 			$orders = SplitUpgrade::isEarlier( $present ) ? 'e.kind = 0 AND ' : '';
 		}
 		$select      = 'e.order_id, e.`' . implode( '`, e.`', $columns ) . '`';
-		$rows        = self::privacyRows( $db->prepare( "SELECT DISTINCT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE {$orders}p.email = %s ORDER BY e.order_id LIMIT 100 OFFSET %d", $email, max( 0, (int) $page - 1 ) * 100 ) );
+		// Zero is an unassigned visit, never evidence that two pageviews belong to one person.
+		$rows        = self::privacyRows( $db->prepare(
+			"SELECT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id WHERE {$orders}s.email = %s
+			UNION
+			SELECT {$select} FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE {$orders}s.visit_id > 0 AND p.email = %s
+			ORDER BY order_id LIMIT 100 OFFSET %d",
+			$email, $email, max( 0, (int) $page - 1 ) * 100
+		) );
 		$linkedCount = count($rows);
 		$wcIds = self::privacyOrderIds((string) $email, (int) $page);
 		if ($wcIds) {
@@ -1052,7 +1059,13 @@ final class Integration
 		$db = self::db();
 		$table = self::table();
 		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
-		$ids = $db->get_col($db->prepare("SELECT DISTINCT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE p.{$column} = %s LIMIT 100", $email));
+		$ids = $db->get_col($db->prepare(
+			"SELECT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id WHERE s.{$column} = %s
+			UNION
+			SELECT e.order_id FROM {$table} e INNER JOIN {$stats} s ON s.id = e.stat_id INNER JOIN {$stats} p ON p.visit_id = s.visit_id WHERE s.visit_id > 0 AND p.{$column} = %s
+			LIMIT 100",
+			$email, $email
+		));
 		if ($db->last_error) { throw new \RuntimeException('Ecommerce privacy erasure failed.'); }
 		$linkedCount = count($ids);
 		$wcIds = 'email' === $column ? self::privacyOrderIds((string) $email, (int) $page) : [];
