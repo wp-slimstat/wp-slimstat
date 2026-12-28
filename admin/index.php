@@ -1600,6 +1600,10 @@ class wp_slimstat_admin
         wp_slimstat::$settings['version'] = SLIMSTAT_ANALYTICS_VERSION;
         wp_slimstat::update_option('slimstat_options', wp_slimstat::$settings);
 
+        if (class_exists(\SlimStat\Migration\MigrationService::class)) {
+            \SlimStat\Migration\MigrationService::forgetProbe();
+        }
+
         $stored_settings = is_network_admin() ? get_site_option('slimstat_options', []) : get_option('slimstat_options', []);
         if (($stored_settings['version'] ?? '') !== SLIMSTAT_ANALYTICS_VERSION) {
             throw new \RuntimeException('The database upgrade version could not be saved.');

@@ -29,14 +29,42 @@ class CreateHeatmapPageDtIndex extends AbstractIndexMigration
         return true;
     }
 
+    public function isOnlineSafe(): bool
+    {
+        return true;
+    }
+
+    public function getSummary(): string
+    {
+        return __('Upgrades the heatmap page index online so date-range lookups stay bounded inside the index.', 'wp-slimstat');
+    }
+
+    public function getDescription(): string
+    {
+        return sprintf(
+            /* translators: 1: new index name, 2: table name, 3: legacy index name */
+            __('Optional. Builds %1$s on %2$s online without pausing tracking, verifies it, and removes legacy %3$s so unfiltered Heatmap page views stay fast.', 'wp-slimstat'),
+            '<code>' . $this->getIndexName() . '</code>',
+            '<code>' . $this->getTableName() . '</code>',
+            '<code>idx_heatmap_page</code>'
+        );
+    }
+
     public function shouldRun(): bool
     {
-        if (!Store::ready() || !Schema::tableExists($this->wpdb, $this->getTableName())) {
+        if (!Store::ready()) {
+            return false;
+        }
+        $exists = Schema::tableExists($this->wpdb, $this->getTableName());
+        if ($this->probeFailed() || !$exists) {
             return false;
         }
 
         if (parent::shouldRun()) {
             return true;
+        }
+        if ($this->probeUnavailable()) {
+            return false;
         }
 
         $prefix   = $this->tablePrefix();
@@ -51,7 +79,15 @@ class CreateHeatmapPageDtIndex extends AbstractIndexMigration
 
     public function run(): bool
     {
-        if (!Store::ready() || !Schema::tableExists($this->wpdb, $this->getTableName())) {
+        if (!Store::ready()) {
+            return true;
+        }
+        $exists = Schema::tableExists($this->wpdb, $this->getTableName());
+        if ($this->probeFailed()) {
+            $this->lastOnlineError = (string) $this->wpdb->last_error;
+            return false;
+        }
+        if (!$exists) {
             return true;
         }
 

@@ -764,6 +764,39 @@ $settings = [
                 'type'        => 'toggle',
                 'description' => __('Enable this option to maintain the optional visitor fingerprint lookup index on the main SlimStat table. Keeping it on makes returning-visitor checks fast while adding a small amount of index storage.', 'wp-slimstat'),
             ],
+            'database_migrations' => [
+                'title'             => __('Database migrations & optimizations', 'wp-slimstat'),
+                'type'              => 'plain-text',
+                'after_input_field' => (static function () use ($current_tab): string {
+                    if (!current_user_can('manage_options')) {
+                        return '<span class="description">' . esc_html__('Only administrators with Manage Options permission can access database migrations.', 'wp-slimstat') . '</span>';
+                    }
+                    if (class_exists(\SlimStat\Migration\MigrationService::class) && \SlimStat\Migration\MigrationService::migrationsDisabled()) {
+                        return '<span class="description">' . esc_html__('Disabled by SLIMSTAT_DISABLE_MIGRATIONS in wp-config.php.', 'wp-slimstat') . '</span>';
+                    }
+                    $url   = esc_url(admin_url('admin.php?page=slimstat_migration'));
+                    $label = esc_html__('Open Migration Screen', 'wp-slimstat');
+                    $badge = '';
+                    $mgr   = (6 === (int) $current_tab && class_exists(\SlimStat\Migration\MigrationService::class)) ? \SlimStat\Migration\MigrationService::manager() : null;
+                    if ($mgr) {
+                        $onlineCount = 0;
+                        foreach ($mgr->getOfferedMigrations() as $migration) {
+                            if (method_exists($migration, 'isOnlineSafe') && $migration->isOnlineSafe()) {
+                                $onlineCount++;
+                            }
+                        }
+                        if ($onlineCount > 0) {
+                            $badge = ' <span class="description">(' . esc_html(sprintf(
+                                /* translators: %d: number of available online database optimizations */
+                                _n('%d online optimization available', '%d online optimizations available', $onlineCount, 'wp-slimstat'),
+                                $onlineCount
+                            )) . ')</span>';
+                        }
+                    }
+                    return '<a class="button button-secondary" href="' . $url . '">' . $label . '</a>' . $badge;
+                })(),
+                'description'       => __('Review database schema status, run zero-downtime online index optimizations, or manage optional table maintenance steps. Large sites can also run <code>wp slimstat migrate status</code> via WP-CLI.', 'wp-slimstat'),
+            ],
 
             // Maintenance - Danger Zone
             'maintenance_danger_zone_header' => [

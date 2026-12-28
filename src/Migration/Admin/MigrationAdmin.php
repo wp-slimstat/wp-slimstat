@@ -126,6 +126,7 @@ class MigrationAdmin
                 'desc'     => $migration->getDescription(),
                 'summary'  => method_exists($migration, 'getSummary') ? $migration->getSummary() : '',
                 'optional' => false,
+                'online'   => false,
             ];
         }
         foreach ($this->manager->getOfferedMigrations() as $migration) {
@@ -135,6 +136,7 @@ class MigrationAdmin
                 'desc'     => $migration->getDescription(),
                 'summary'  => method_exists($migration, 'getSummary') ? $migration->getSummary() : '',
                 'optional' => true,
+                'online'   => method_exists($migration, 'isOnlineSafe') && $migration->isOnlineSafe(),
             ];
         }
 
@@ -165,6 +167,10 @@ class MigrationAdmin
 				'runningShort' => __('Running', 'wp-slimstat'),
 				'failedHelp' => __('A step failed. Please check the logs and retry.', 'wp-slimstat'),
 				'repairHelp' => __('Review the recovery steps above.', 'wp-slimstat'),
+				'runOnlineOptimizations' => __('Run Online Optimizations', 'wp-slimstat'),
+				'runningOnlineOptimizations' => __('Running online optimizations…', 'wp-slimstat'),
+				'onlineOptimizationsDone' => __('All selected online optimizations are complete.', 'wp-slimstat'),
+				'onlineOptimizationsFailed' => __('An online optimization could not complete. Review the message below and retry when ready.', 'wp-slimstat'),
 			],
 		]);
 		wp_enqueue_script('slimstat-migration');
@@ -247,6 +253,15 @@ class MigrationAdmin
 		// request is free. Corrected rather than deleted, because a plausible-sounding reason is
 		// how a wrong one survives review.
 		$offered_migrations = $this->manager->getOfferedMigrations();
+		$online_migrations  = [];
+		$advanced_migrations = [];
+		foreach ($offered_migrations as $migration) {
+			if (method_exists($migration, 'isOnlineSafe') && $migration->isOnlineSafe()) {
+				$online_migrations[] = $migration;
+			} else {
+				$advanced_migrations[] = $migration;
+			}
+		}
 		$has_required_migrations = !empty($required_migrations);
         $column_drift = wp_slimstat_admin::observe_column_drift();
         $manual_column_repairs = [];
@@ -272,12 +287,12 @@ class MigrationAdmin
                 break;
             }
         }
-		// MyISAM has no online index build: each step locks the table for writes while it runs.
-		// Required steps write to both tables tracking writes to (idx_events_notes_dt is on slim_events).
-		$db = MigrationService::analyticsConnection();
-		$analytics_myisam = $has_required_migrations && (bool) array_filter(['slim_stats', 'slim_events'], static function (string $table) use ($db): bool {
-			return 0 === strcasecmp(Schema::tableEngine($db, $GLOBALS['wpdb']->prefix . $table), 'MyISAM');
-		});
+		// MyISAM has no online index build: each step locks the table for writes while it runs,
+		// and zero-downtime online optimizations (ALGORITHM=INPLACE, LOCK=NONE) are refused.
+		$analytics_myisam = ($has_required_migrations || !empty($online_migrations))
+			&& (bool) array_filter(['slim_stats', 'slim_events', 'slim_heatmap', 'slim_stats_archive', 'slim_events_archive'], static function (string $table): bool {
+				return 0 === strcasecmp(Schema::tableEngine(MigrationService::analyticsConnection(), $GLOBALS['wpdb']->prefix . $table), 'MyISAM');
+			});
 
 		include plugin_dir_path(__FILE__) . '/../../view/migration-page.php';
 	}
@@ -381,7 +396,7 @@ class MigrationAdmin
 							// question from "did this pass work". A long backfill answers true
 							// here for several passes while every one of them succeeded.
 							$remaining = $migration->shouldRun();
-							if ($migration instanceof RepairLegacyColumnWidths && '' !== $migration->getFailureMessage()) {
+							if (method_exists($migration, 'getFailureMessage') && '' !== $migration->getFailureMessage()) {
 								$message = $migration->getFailureMessage();
 							}
 							break;

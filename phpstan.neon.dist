@@ -28,4 +28,5 @@ parameters:
     scanFiles:
         - languages/index.php
         - tests/phpstan/woocommerce.php
+        - tests/phpstan/wp-cli.php
     treatPhpDocTypesAsCertain: false

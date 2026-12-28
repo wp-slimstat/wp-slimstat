@@ -27,10 +27,34 @@ class CreateCountryDtIndex extends AbstractIndexMigration
         return true;
     }
 
+    public function isOnlineSafe(): bool
+    {
+        return true;
+    }
+
+    public function getSummary(): string
+    {
+        return __('Upgrades the country index to a covering (dt, country) index online and removes the legacy copy for faster Country and World Map reports.', 'wp-slimstat');
+    }
+
+    public function getDescription(): string
+    {
+        return sprintf(
+            /* translators: 1: new index name, 2: table name, 3: legacy index name */
+            __('Optional. Builds covering index %1$s on %2$s online without pausing tracking, verifies it, and removes the superseded %3$s index. Speeds up Country and World Map reports while reducing index size.', 'wp-slimstat'),
+            '<code>' . $this->getIndexName() . '</code>',
+            '<code>' . $this->getTableName() . '</code>',
+            '<code>idx_country_dt</code>'
+        );
+    }
+
     public function shouldRun(): bool
     {
         if (parent::shouldRun()) {
             return true;
+        }
+        if ($this->probeUnavailable()) {
+            return false;
         }
 
         $prefix   = $this->tablePrefix();

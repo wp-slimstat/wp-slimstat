@@ -6,12 +6,12 @@ rationale: Required migrations must not silently fall back to a blocking copy.
 ---
 --- a/src/Migration/AbstractMigration.php
 +++ b/src/Migration/AbstractMigration.php
-@@ -308,7 +308,7 @@
- 	 */
- 	protected function alterOnline(string $sql)
+@@ -337,7 +337,7 @@
  	{
--		return \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, false);
-+		return \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, true);
- 	}
+ 		$this->lastFailureMessage = '';
+ 		$this->lastOnlineError    = '';
+-		$result                   = \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, false);
++		$result                   = \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, true);
  
- 	/** Add one manifest column online; record a refusal without a blocking fallback. */
+ 		if (false === $result) {
+ 			$this->lastOnlineError = (string) $this->wpdb->last_error;
