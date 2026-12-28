@@ -29,14 +29,42 @@ class CreateHeatmapListCoveringIndex extends AbstractIndexMigration
         return true;
     }
 
+    public function isOnlineSafe(): bool
+    {
+        return true;
+    }
+
+    public function getSummary(): string
+    {
+        return __('Upgrades the heatmap list index to a covering index online so page summaries skip extra table lookups.', 'wp-slimstat');
+    }
+
+    public function getDescription(): string
+    {
+        return sprintf(
+            /* translators: 1: new index name, 2: table name, 3: legacy index name */
+            __('Optional. Builds covering index %1$s on %2$s online without pausing tracking, verifies it, and removes legacy %3$s.', 'wp-slimstat'),
+            '<code>' . $this->getIndexName() . '</code>',
+            '<code>' . $this->getTableName() . '</code>',
+            '<code>idx_heatmap_list</code>'
+        );
+    }
+
     public function shouldRun(): bool
     {
-        if (!Store::ready() || !Schema::tableExists($this->wpdb, $this->getTableName())) {
+        if (!Store::ready()) {
+            return false;
+        }
+        $exists = Schema::tableExists($this->wpdb, $this->getTableName());
+        if ($this->probeFailed() || !$exists) {
             return false;
         }
 
         if (parent::shouldRun()) {
             return true;
+        }
+        if ($this->probeUnavailable()) {
+            return false;
         }
 
         $prefix   = $this->tablePrefix();
@@ -51,7 +79,15 @@ class CreateHeatmapListCoveringIndex extends AbstractIndexMigration
 
     public function run(): bool
     {
-        if (!Store::ready() || !Schema::tableExists($this->wpdb, $this->getTableName())) {
+        if (!Store::ready()) {
+            return true;
+        }
+        $exists = Schema::tableExists($this->wpdb, $this->getTableName());
+        if ($this->probeFailed()) {
+            $this->lastOnlineError = (string) $this->wpdb->last_error;
+            return false;
+        }
+        if (!$exists) {
             return true;
         }
 

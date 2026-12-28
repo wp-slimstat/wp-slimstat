@@ -22,6 +22,8 @@ if (!defined('ABSPATH')) {
 // alone leaves it `mixed`, which passes level 5 only because checkExplicitMixed is off.
 $has_required_migrations = isset($has_required_migrations) ? $has_required_migrations : false;
 $offered_migrations      = (isset($offered_migrations) && is_array($offered_migrations)) ? $offered_migrations : [];
+$online_migrations       = (isset($online_migrations) && is_array($online_migrations)) ? $online_migrations : [];
+$advanced_migrations     = (isset($advanced_migrations) && is_array($advanced_migrations)) ? $advanced_migrations : [];
 $analytics_myisam        = !empty($analytics_myisam);
 $column_drift = isset($column_drift) && is_array($column_drift) ? $column_drift : null;
 $manual_column_repairs = isset($manual_column_repairs) && is_array($manual_column_repairs) ? $manual_column_repairs : [];
@@ -94,6 +96,8 @@ $upgrade_pending = !empty($upgrade_pending);
                             <?php endif; ?>
                         <?php elseif (!$counter_initialized || $upgrade_pending): ?>
                             <?php echo esc_html__('Database upgrade is incomplete. Review the recovery guidance below.', 'wp-slimstat'); ?>
+                        <?php elseif (!empty($online_migrations)): ?>
+                            <?php echo esc_html__('✓ Database is up to date. Optional online performance optimizations are available below.', 'wp-slimstat'); ?>
                         <?php else: ?>
                             <?php echo esc_html__('✓ Database is up to date', 'wp-slimstat'); ?>
                         <?php endif; ?>
@@ -158,13 +162,37 @@ $upgrade_pending = !empty($upgrade_pending);
                             <p><?php esc_html_e('After your host completes the changes, reload this page. If Build the browser dimension is still offered under Advanced (optional), run it to finish. The warning clears when both columns and the browser backfill are verified.', 'wp-slimstat'); ?></p>
                         </details>
                     <?php endif; ?>
-                    <?php // Open when the steps inside it are the only way to act on this page. ?>
+                    <?php if ($has_required_migrations) : ?>
                     <details class="slimstat-details" style="margin:10px 0;">
                         <summary style="cursor:pointer;"><?php echo esc_html__('Technical details', 'wp-slimstat'); ?></summary>
                         <ul id="slimstat-migration-list"></ul>
                     </details>
+                    <?php endif; ?>
 
-                    <?php if ($offered_migrations) : ?><details class="slimstat-details"<?php if (!empty($column_drift)) { echo ' open'; } ?>><summary><?php esc_html_e('Advanced (optional)', 'wp-slimstat'); ?></summary><p><?php esc_html_e('These steps are optional and do not block the required update. Review each benefit and any tracking interruption before running it.', 'wp-slimstat'); ?></p><ul id="slimstat-optional-migration-list"></ul></details><?php endif; ?>
+                    <?php if ($online_migrations) : ?>
+                    <details class="slimstat-details slimstat-online-optimizations" open>
+                        <summary><?php esc_html_e('Recommended online optimizations (zero downtime)', 'wp-slimstat'); ?></summary>
+                        <p class="slimstat-online-intro"><?php
+                            echo sprintf(
+                                /* translators: %s: WP-CLI command */
+                                esc_html__('These optional index improvements run online without locking or pausing pageview tracking (InnoDB). You can run them all in recommended order below, run individual steps, or run them via WP-CLI (%s) on very large sites.', 'wp-slimstat'),
+                                '<code>wp slimstat migrate run --online</code>'
+                            );
+                        ?></p>
+                        <?php if ($analytics_myisam) : ?>
+                            <p class="slimstat-step-message"><?php esc_html_e('A SlimStat analytics table currently uses MyISAM, which does not support zero-downtime online index changes. Ask your host to convert SlimStat tables to InnoDB before running these optimizations.', 'wp-slimstat'); ?></p>
+                        <?php endif; ?>
+                        <div class="slimstat-online-actions">
+                            <button id="slimstat-run-online-optimizations" class="button button-secondary" type="button">
+                                <?php esc_html_e('Run Online Optimizations', 'wp-slimstat'); ?>
+                            </button>
+                            <span id="slimstat-online-status" class="slimstat-online-status" aria-live="polite"></span>
+                        </div>
+                        <ul id="slimstat-online-migration-list"></ul>
+                    </details>
+                    <?php endif; ?>
+
+                    <?php if ($advanced_migrations) : ?><details class="slimstat-details"<?php if (!empty($column_drift)) { echo ' open'; } ?>><summary><?php esc_html_e('Advanced maintenance (optional — may pause tracking)', 'wp-slimstat'); ?></summary><p><?php esc_html_e('These maintenance steps are optional and do not block the required update. Some may rebuild tables and pause tracking writes while running; back up your database and review each step first.', 'wp-slimstat'); ?></p><ul id="slimstat-optional-migration-list"></ul></details><?php endif; ?>
 
                     <div class="slimstat-actions" style="margin-top:12px;">
                         <?php if ($has_required_migrations): ?>

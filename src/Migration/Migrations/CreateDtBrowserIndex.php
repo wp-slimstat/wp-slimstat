@@ -28,10 +28,34 @@ class CreateDtBrowserIndex extends AbstractIndexMigration
         return true;
     }
 
+    public function isOnlineSafe(): bool
+    {
+        return true;
+    }
+
+    public function getSummary(): string
+    {
+        return __('Upgrades the browser index to include browser_type online and removes the legacy copy for faster Browser and Bot reports.', 'wp-slimstat');
+    }
+
+    public function getDescription(): string
+    {
+        return sprintf(
+            /* translators: 1: new index name, 2: table name, 3: legacy index name */
+            __('Optional. Builds covering index %1$s on %2$s online without pausing tracking, verifies it, and removes the superseded %3$s index. Speeds up Human Browser and Bot reports while reducing index size.', 'wp-slimstat'),
+            '<code>' . $this->getIndexName() . '</code>',
+            '<code>' . $this->getTableName() . '</code>',
+            '<code>idx_dt_browser_browser_version</code>'
+        );
+    }
+
     public function shouldRun(): bool
     {
         if (parent::shouldRun()) {
             return true;
+        }
+        if ($this->probeUnavailable()) {
+            return false;
         }
 
         $prefix   = $this->tablePrefix();

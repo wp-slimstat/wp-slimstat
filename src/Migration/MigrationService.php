@@ -117,6 +117,53 @@ class MigrationService
     }
 
     /**
+     * Build a MigrationManager populated with the canonical ordered migration set.
+     * Shared by both the wp-admin screen and the WP-CLI driver so registration order never drifts.
+     */
+    public static function createManager(): MigrationManager
+    {
+        $analytics = self::analyticsConnection();
+        $core      = self::coreConnection();
+
+        $manager = new MigrationManager();
+
+        // Register all migrations in dependency order (columns first, covering index swaps before cleanup).
+        $manager->register(new Migrations\AddAcquisitionColumns($analytics, $core));
+        $manager->register(new AddVisitIdentity($analytics, $core));
+        $manager->register(new AddUserAgentDimension($analytics, $core));
+        $manager->register(new CreateDtOutIndex($analytics, $core));
+        $manager->register(new CreateCountryDtIndex($analytics, $core));
+        $manager->register(new CreateDtScreenIndex($analytics, $core));
+        $manager->register(new CreateDtBrowserIndex($analytics, $core));
+        $manager->register(new CreateDtPlatformIndex($analytics, $core));
+        $manager->register(new CreateGoalQueriesIndex($analytics, $core));
+        $manager->register(new CreateFunnelQueriesIndex($analytics, $core));
+        $manager->register(new CreateEventsNotesDtIndex($analytics, $core));
+        $manager->register(new CreateEventsArchiveIdIndex($analytics, $core));
+        $manager->register(new CreateHeatmapPageDtIndex($analytics, $core));
+        $manager->register(new CreateHeatmapListCoveringIndex($analytics, $core));
+        $manager->register(new RecoverCorruptedHeatmapPositions($analytics, $core));
+        $manager->register(new ConvertTablesToUtf8mb4($analytics, $core));
+        $manager->register(new RepairLegacyColumnWidths($analytics, $core));
+        $manager->register(new OptimizeStatsIndexes($analytics, $core));
+
+        return $manager;
+    }
+
+    /**
+     * Register WP-CLI `wp slimstat migrate` commands when running under WP-CLI.
+     * Never loaded on HTTP requests (frontend, tracking, REST, or wp-admin).
+     */
+    public static function registerCli(): void
+    {
+        if (!defined('WP_CLI') || !WP_CLI || !class_exists('\WP_CLI')) {
+            return;
+        }
+
+        \WP_CLI::add_command('slimstat migrate', Cli\MigrateCommand::class);
+    }
+
+    /**
      * Initializes the migration system, registers migrations, and hooks into WordPress.
      */
     public static function init(): void
@@ -139,44 +186,8 @@ class MigrationService
                 return;
             }
 
-            // Named for what they are. The whole defect was that the handle called
-            // "$wpdb" was the wrong one.
-            $analytics = self::analyticsConnection();
-            $core      = self::coreConnection();
-
-            // MigrationManager declares no constructor — it works through the options
-            // and transients APIs, which are always core-side. Passing a handle here
-            // advertised a scoping it does not have.
-            $manager = new MigrationManager();
+            $manager       = self::createManager();
             self::$manager = $manager;
-
-            // Register all migrations
-            $manager->register(new Migrations\AddAcquisitionColumns($analytics, $core));
-            // D68/P2's REQUIRED column, ahead of everything. It is an in-place rebuild of
-            // two tables — cost and reasoning on AddVisitIdentity. Until it lands every anonymous pageview pays
-            // P1's failed-INSERT-probe-retry dance and loses its identity field. Also
-            // ahead of the index migrations on principle — a column its own index depends
-            // on should exist before anything might build that index.
-            $manager->register(new AddVisitIdentity($analytics, $core));
-            // ADR-9 Layer 1. Registered next because it is the only migration here that
-            // rebuilds the fact table — an admin watching the migration screen should see
-            // the expensive step start early, not have it appear after the eight index builds.
-            $manager->register(new AddUserAgentDimension($analytics, $core));
-            $manager->register(new CreateDtOutIndex($analytics, $core));
-            $manager->register(new CreateCountryDtIndex($analytics, $core));
-            $manager->register(new CreateDtScreenIndex($analytics, $core));
-            $manager->register(new CreateDtBrowserIndex($analytics, $core));
-            $manager->register(new CreateDtPlatformIndex($analytics, $core));
-            $manager->register(new CreateGoalQueriesIndex($analytics, $core));
-            $manager->register(new CreateFunnelQueriesIndex($analytics, $core));
-            $manager->register(new CreateEventsNotesDtIndex($analytics, $core));
-            $manager->register(new CreateEventsArchiveIdIndex($analytics, $core));
-            $manager->register(new CreateHeatmapPageDtIndex($analytics, $core));
-            $manager->register(new CreateHeatmapListCoveringIndex($analytics, $core));
-            $manager->register(new RecoverCorruptedHeatmapPositions($analytics, $core));
-            $manager->register(new ConvertTablesToUtf8mb4($analytics, $core));
-            $manager->register(new RepairLegacyColumnWidths($analytics, $core));
-            $manager->register(new OptimizeStatsIndexes($analytics, $core));
 
             $admin = new MigrationAdmin($manager);
             $admin->hooks();

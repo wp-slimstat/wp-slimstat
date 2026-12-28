@@ -42,6 +42,12 @@ abstract class AbstractMigration implements MigrationInterface
     /** @var bool Did a probe on this instance fail to reach the database? */
     private $probeUnavailable = false;
 
+    /** @var string Human-readable reason captured when the last migration attempt failed. */
+    protected $lastFailureMessage = '';
+
+    /** @var string Raw MySQL error captured when the last alterOnline() attempt failed. */
+    protected $lastOnlineError = '';
+
     public function __construct(wpdb $wpdb, ?wpdb $coreWpdb = null)
     {
         $this->wpdb     = $wpdb;
@@ -151,6 +157,27 @@ abstract class AbstractMigration implements MigrationInterface
 	public function isOptional(): bool
 	{
 		return false;
+	}
+
+	/**
+	 * True when an optional migration runs strictly online (ALGORITHM=INPLACE, LOCK=NONE)
+	 * without rebuilding tables or pausing tracking writes.
+	 */
+	public function isOnlineSafe(): bool
+	{
+		return false;
+	}
+
+	/**
+	 * Actionable, user-safe failure reason from the most recent failed run(), or ''.
+	 */
+	public function getFailureMessage(): string
+	{
+		if ('' !== $this->lastFailureMessage) {
+			return $this->lastFailureMessage;
+		}
+
+		return '' !== $this->lastOnlineError ? self::formatOnlineDdlFailure($this->lastOnlineError) : '';
 	}
 
 	/**
@@ -308,7 +335,39 @@ abstract class AbstractMigration implements MigrationInterface
 	 */
 	protected function alterOnline(string $sql)
 	{
-		return \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, false);
+		$this->lastFailureMessage = '';
+		$this->lastOnlineError    = '';
+		$result                   = \SlimStat\Schema\Schema::alterOnline($this->wpdb, $sql, false);
+
+		if (false === $result) {
+			$this->lastOnlineError = (string) $this->wpdb->last_error;
+		}
+
+		return $result;
+	}
+
+	/** Translate raw MySQL online-DDL errors into clear, actionable admin guidance. */
+	protected static function formatOnlineDdlFailure(string $error): string
+	{
+		$clean = trim(preg_replace('/\s+/', ' ', $error) ?: $error);
+		if ('' === $clean) {
+			return '';
+		}
+
+		if (preg_match('/lock\s+wait\s+timeout|deadlock|try\s+restarting\s+transaction/i', $clean)) {
+			return __('The database table was busy (lock timeout). Tracking was not interrupted — wait a moment and retry this step.', 'wp-slimstat');
+		}
+
+		if (preg_match('/algorithm=inplace|lock=none|myisam|not\s+supported\s+for\s+this\s+operation|cannot\s+be\s+done\s+inplace/i', $clean)) {
+			return __('This table does not support zero-downtime online index changes (for example, it uses MyISAM). Ask your host to convert SlimStat tables to InnoDB first.', 'wp-slimstat');
+		}
+
+		if (strlen($clean) > 240) {
+			$clean = substr($clean, 0, 237) . '...';
+		}
+
+		/* translators: %s: database error message from MySQL */
+		return sprintf(__('Database error while running this step: %s', 'wp-slimstat'), $clean);
 	}
 
 	/** Add one manifest column online; record a refusal without a blocking fallback. */

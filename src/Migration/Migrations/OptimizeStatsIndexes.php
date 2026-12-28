@@ -35,16 +35,54 @@ class OptimizeStatsIndexes extends AbstractMigration
         return true;
     }
 
+    public function isOnlineSafe(): bool
+    {
+        return true;
+    }
+
     public function getSummary(): string
     {
-        return __('Optional. Drops retired and unused secondary indexes online to free database space and speed up pageview writes.', 'wp-slimstat');
+        $items = $this->pending();
+        $count = count($items);
+        if ($count > 0) {
+            return sprintf(
+                /* translators: %d: number of redundant or unused indexes detected on this site */
+                _n(
+                    'Drops %d redundant or unused secondary index online to free database space and speed up pageview writes.',
+                    'Drops %d redundant or unused secondary indexes online to free database space and speed up pageview writes.',
+                    $count,
+                    'wp-slimstat'
+                ),
+                $count
+            );
+        }
+
+        return __('Drops retired and unused secondary indexes online to free database space and speed up pageview writes.', 'wp-slimstat');
     }
 
     public function getDescription(): string
     {
-        return __(
-            'Optional. Removes legacy search-term, browser, and resource prefix indexes that are redundant or slow down large-table queries, plus unused Goal or Funnel indexes when those features are not configured (and unused archive indexes). Runs only when you choose it here. Only online InnoDB index drops are attempted; the step stops without modifying data if the server requires blocking writes or a metadata lock times out. If you enable Goals, Funnels, or Heatmaps later, SlimStat restores the needed feature index automatically.',
+        $base = __(
+            'Optional. Removes legacy redundant indexes and unused Goal/Funnel or archive indexes online without blocking pageview writes. If you enable Goals, Funnels, or Heatmaps later, SlimStat restores any needed feature index automatically.',
             'wp-slimstat'
+        );
+
+        $items = $this->pending();
+        if ([] === $items) {
+            return $base;
+        }
+
+        $prefix = $this->tablePrefix();
+        $listed = [];
+        foreach (array_slice($items, 0, 10) as $item) {
+            $listed[] = '<code>' . htmlspecialchars($prefix . $item['suffix'] . '.' . $item['resolved'], ENT_QUOTES, 'UTF-8') . '</code>';
+        }
+        $extra = count($items) > 10 ? sprintf(' (+%d)', count($items) - 10) : '';
+
+        return $base . ' ' . sprintf(
+            /* translators: %s: comma-separated list of table.index names */
+            __('Detected on your database: %s.', 'wp-slimstat'),
+            implode(', ', $listed) . $extra
         );
     }
 
@@ -168,6 +206,9 @@ class OptimizeStatsIndexes extends AbstractMigration
 
     public function run(): bool
     {
+        // Re-probe live indexes in case an earlier migration in the same process
+        // (e.g. wp slimstat migrate run --online) already dropped a superseded index.
+        $this->pendingCache = null;
         $items = $this->pending();
         if ($this->probeUnavailable()) {
             return false;

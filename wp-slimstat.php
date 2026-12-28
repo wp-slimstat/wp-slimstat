@@ -575,6 +575,10 @@ class wp_slimstat
             // explicit click.
             \SlimStat\Migration\MigrationService::init();
         }
+
+        if (defined('WP_CLI') && WP_CLI) {
+            \SlimStat\Migration\MigrationService::registerCli();
+        }
     }
     // end init
 

@@ -1,6 +1,7 @@
 (function ($) {
     function renderList(steps) {
         var $ul = $("#slimstat-migration-list").empty();
+        var $online = $("#slimstat-online-migration-list").empty();
         var $optional = $("#slimstat-optional-migration-list").empty();
         // Render diagnostics first, then planned steps
         var diag = (SlimstatMigration && SlimstatMigration.diagnostics) || [];
@@ -45,7 +46,7 @@
             // version of this shipped: excluded from the run loop and given nothing to replace
             // it, so "optional" meant "visible and impossible".
             if (s.optional) {
-                $li.addClass("slimstat-step-optional");
+                $li.addClass(s.online ? "slimstat-step-optional slimstat-step-online" : "slimstat-step-optional");
                 $li.append(
                     $("<button/>", {
                         class: "button slimstat-run-step",
@@ -55,7 +56,7 @@
                     })
                 );
             }
-            (s.optional ? $optional : $ul).append($li);
+            (s.optional ? (s.online && $online.length ? $online : $optional) : $ul).append($li);
         });
     }
     function setProgress(done, total) {
@@ -164,6 +165,26 @@
             }));
         }
     }
+    function setActionButtonsBusy(busy) {
+        $("#slimstat-start-migration, #slimstat-run-online-optimizations, .slimstat-run-step").each(function () {
+            var $b = $(this);
+            if (busy) {
+                $b.prop("disabled", true);
+            } else if ("1" !== $b.attr("data-done")) {
+                $b.prop("disabled", false);
+            }
+        });
+    }
+
+    function syncOnlineAllButton() {
+        var remaining = $("#slimstat-online-migration-list .slimstat-run-step").filter(function () {
+            return "1" !== $(this).attr("data-done");
+        }).length;
+        if (0 === remaining && $("#slimstat-online-migration-list .slimstat-run-step").length > 0) {
+            $("#slimstat-run-online-optimizations").attr("data-done", "1").prop("disabled", true);
+        }
+    }
+
     function runAll() {
         // OWED ONLY. "Start Migration" applies what the site is owed; an offered step has its
         // own button. Filtering here rather than in the loop keeps `total` and the progress
@@ -175,6 +196,7 @@
             done = 0,
             total = steps.length;
         var startTs = Date.now();
+        setActionButtonsBusy(true);
         setProgress(0, total);
         updateMetrics(0, total, startTs);
         setStatusBadge("running");
@@ -198,7 +220,11 @@
             updateStatus(message);
             $("#slimstat-status-note").removeClass("notice-info notice-error notice-success").addClass("error" === state ? "notice-error" : "notice-success");
             $("#slimstat-back-dashboard").show();
-            $("#slimstat-start-migration").prop("disabled", false).toggle("error" === state);
+            if ("error" !== state) {
+                $("#slimstat-start-migration").attr("data-done", "1");
+            }
+            $("#slimstat-start-migration").toggle("error" === state);
+            setActionButtonsBusy(false);
             $(".spinner").removeClass("is-active");
             setStatusBadge(state);
             setStatusText("error" === state ? "failed" : "done");
@@ -259,13 +285,61 @@
         }
         next();
     }
+    function runOnlineOptimizations() {
+        var queue = ((SlimstatMigration && SlimstatMigration.steps) || []).filter(function (s) {
+            if (!s.optional || !s.online) {
+                return false;
+            }
+            var $btn = $("#slimstat-step-" + s.id + " .slimstat-run-step");
+            return "1" !== $btn.attr("data-done");
+        });
+        var $status = $("#slimstat-online-status");
+        if (!queue.length) {
+            syncOnlineAllButton();
+            $status.removeClass("is-error").addClass("is-done").text(SlimstatMigration.labels.onlineOptimizationsDone || "All selected online optimizations are complete.");
+            return;
+        }
+
+        setActionButtonsBusy(true);
+        $status.removeClass("is-error is-done").text(SlimstatMigration.labels.runningOnlineOptimizations || "Running online optimizations…");
+
+        var idx = 0;
+        function nextOnline() {
+            if (idx >= queue.length) {
+                syncOnlineAllButton();
+                setActionButtonsBusy(false);
+                $status.removeClass("is-error").addClass("is-done").text(SlimstatMigration.labels.onlineOptimizationsDone || "All selected online optimizations are complete.");
+                return;
+            }
+            var step = queue[idx];
+            var $stepBtn = $("#slimstat-step-" + step.id + " .slimstat-run-step");
+            setStepStatus(step.id, "inProgress");
+            runStep(step.id, function (ok, message) {
+                if (null === ok || !ok) {
+                    setStepStatus(step.id, "failed", message);
+                    setActionButtonsBusy(false);
+                    $status.removeClass("is-done").addClass("is-error").text(message || SlimstatMigration.labels.onlineOptimizationsFailed || "An online optimization could not complete.");
+                    return;
+                }
+                setStepStatus(step.id, "done");
+                $stepBtn.attr("data-done", "1").prop("disabled", true);
+                idx++;
+                nextOnline();
+            });
+        }
+        nextOnline();
+    }
+
     function updateStatus(text) {
         $("#slimstat-status-note").text(text);
     }
     $(function () {
-        renderList((SlimstatMigration && SlimstatMigration.steps) || []);
-        // initialize metrics from preset steps
-        var initialTotal = (SlimstatMigration && SlimstatMigration.steps && SlimstatMigration.steps.length) || 0;
+        var allSteps = (SlimstatMigration && SlimstatMigration.steps) || [];
+        renderList(allSteps);
+        // Initialize required-step metrics from required steps only (excluding optional rows).
+        var initialTotal = allSteps.filter(function (s) {
+            return !s.optional;
+        }).length;
         updateMetrics(0, initialTotal, null);
         setProgress(0, initialTotal);
         $("#slimstat-start-migration").on("click", function (e) {
@@ -275,14 +349,20 @@
             runAll();
         });
 
+        $("#slimstat-run-online-optimizations").on("click", function (e) {
+            e.preventDefault();
+            runOnlineOptimizations();
+        });
+
         // One OFFERED step, started deliberately by the admin. Posts the same endpoint with the
         // same nonce and the same 15-minute budget as a step inside the run loop — the work is
         // identical, only the decision to do it differs.
         $(document).on("click", ".slimstat-run-step", function (e) {
             e.preventDefault();
 
-            var $btn = $(this).prop("disabled", true);
+            var $btn = $(this);
             var id = $btn.data("migration");
+            setActionButtonsBusy(true);
             setStepStatus(id, "inProgress");
 
             // Same runner as a step inside the run loop. The offered steps are the two that
@@ -292,14 +372,16 @@
             runStep(id, function (ok, message) {
                 if (null === ok || !ok) {
                     setStepStatus(id, "failed", message);
-                    $btn.prop("disabled", false);
+                    setActionButtonsBusy(false);
                     return;
                 }
 
                 setStepStatus(id, "done");
                 // Re-enabled only on failure, so a completed step cannot be started twice by
                 // a second click while the page still shows it.
-                $btn.prop("disabled", true);
+                $btn.attr("data-done", "1").prop("disabled", true);
+                syncOnlineAllButton();
+                setActionButtonsBusy(false);
             });
         });
 
