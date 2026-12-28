@@ -98,4 +98,10 @@ RUN set -eux; \
       echo "all required extensions present\n";'; \
     python3 -c 'import sqlite3, hashlib, json, sys; print("python", sys.version.split()[0], "sqlite3", sqlite3.sqlite_version)'
 
+# Capture instrumentation only: opt-in LD_PRELOAD freezes report wall time while
+# FAKETIME_DONT_FAKE_MONOTONIC keeps hrtime() real. Separate layer reuses PHP builds.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libfaketime \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /var/www/html

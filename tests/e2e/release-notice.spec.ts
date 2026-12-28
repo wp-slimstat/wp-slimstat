@@ -137,6 +137,7 @@ test.describe('release announcement', () => {
     const links = notice(page).locator('.slimstat-release-feature-link');
     await expect(links).toHaveCount(3);
     const storeAvailable = runWordPressFixture(`<?php
+      require_once WP_PLUGIN_DIR . '/wp-slimstat/admin/index.php';
       wp_set_current_user(${admin});
       echo \\SlimStat\\Ecommerce\\Integration::available() && \\SlimStat\\Ecommerce\\Report::canView() ? 'yes' : 'no';
     `).trim() === 'yes';

@@ -253,3 +253,15 @@ for bad in [parts[:3], [parts[0]] * 4,
     raise AssertionError('Invalid cell merge accepted')
 assert '/tmp/slimstat-parity.json "$cell"' in (comparator.parents[2] / 'docker/compare-answers.sh').read_text()
 print('PASS: fresh-process capture merge preserves every value and refuses missing, duplicated or mismatched cells')
+
+clock = dict(epoch=500, library_sha256='same-library', sql_connections=[{'epoch':500}], monotonic_probe_ms=100)
+frozen_parts = [dict(part, capture_clock=dict(clock, monotonic_probe_ms=100+i)) for i, part in enumerate(parts)]
+merger['merge'](frozen_parts)
+for changed_clock in (None, dict(clock, epoch=501), dict(clock, library_sha256='different'),
+                      dict(clock, sql_connections=[{'epoch':501}])):
+    try:
+        merger['merge']([dict(frozen_parts[0], capture_clock=changed_clock), *frozen_parts[1:]])
+    except ValueError:
+        continue
+    raise AssertionError('Mismatched frozen capture clocks accepted')
+print('PASS: cell merge requires the same frozen PHP/SQL epoch and preload identity')

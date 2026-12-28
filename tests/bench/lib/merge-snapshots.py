@@ -13,6 +13,10 @@ def merge(snapshots):
     result = dict(first, cells={}, cell_contexts={}, capture_times={})
     coverage = dict.fromkeys(('total', 'errored', 'empty', 'render_only', 'value_compared'), 0)
     for snapshot in snapshots:
+        clock, first_clock = snapshot.get('capture_clock'), first.get('capture_clock')
+        if bool(clock) != bool(first_clock) or (clock and any(
+                clock.get(key) != first_clock.get(key) for key in ('epoch', 'library_sha256', 'sql_connections'))):
+            raise ValueError('Frozen capture clock differs')
         for field in ('fingerprint_hash', 'stats_rows', 'anchor_date', 'report_ids', 'requested_live_window_end'):
             if field not in snapshot or snapshot[field] != first[field]:
                 raise ValueError('Report capture context differs: ' + field)

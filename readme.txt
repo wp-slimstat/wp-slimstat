@@ -192,7 +192,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 **New**
 
 * **Form Analytics:** discover supported forms automatically and compare observed visits, starts, builder-confirmed completions, devices, sources and trends. Uses SlimStat privacy settings without collecting answers. Native dates, filters, saved segments and Copy AI Prompt work on the new report.
-* WooCommerce Analytics Store overview: four key metrics with a shared trend, revenue drivers, and sales linked to traffic sources, countries and entry pages. Countries, customer types and categories load when you open More reports. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds comparisons, currency conversion, saved views and customer cohorts.
+* WooCommerce Analytics Store overview brings sales trends and revenue drivers together. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds order counts, average order value, purchase rate, comparisons, deeper breakdowns, currency conversion, saved views and customer cohorts.
 * SlimStat → Storage Optimization moves a site with data to a layout that needs less database space (MySQL 8.0.13 or newer). You start it, tracking continues while it works, every row is compared before the switch, and you can pause or go back. Sites that skip it keep working as before.
 * Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
 
@@ -208,6 +208,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **Fixed**
 
+* Unusually long browser headers no longer keep detection busy; the complete sanitized browser text is still stored.
 * Consent withdrawal removes the tracking cookie even when a banner reloads a cached page right away.
 * Charts keep every view across database time zone and daylight-saving changes, and hourly charts line up when a period starts or ends partway through an hour.
 * Background requests such as missing assets and Store API calls no longer count as Server-mode pageviews or appear in order journeys. ([#469](https://github.com/wp-slimstat/wp-slimstat/issues/469), [#470](https://github.com/wp-slimstat/wp-slimstat/issues/470))

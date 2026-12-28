@@ -19,10 +19,9 @@
 //                          exercise Query::getAll()'s split-merge path
 //   straddling-filtered    same, plus a filter
 //
-// Absolute windows are used wherever possible so a snapshot does not depend on
-// when it was taken. The straddling cells cannot be made time-independent by
-// definition; the capture clock is recorded and parity-compare refuses to
-// compare snapshots taken on different local days.
+// Absolute windows are used wherever possible. Artifact comparisons also preload
+// a fixed wall clock and pin the SQL session clock; standalone captures retain
+// their recorded real clock. Elapsed-time measurements use real monotonic time.
 //
 // No declare(strict_types=1): `wp eval-file` (WP-CLI 2.12) eval()s this file.
 
@@ -30,6 +29,9 @@ if (!defined('ABSPATH')) {
     fwrite(STDERR, "must run inside WordPress (wp eval-file)\n");
     exit(2);
 }
+
+require_once __DIR__ . '/frozen-clock.php';
+$capture_clock = slimstat_bench_frozen_clock();
 
 $out_path = (string) ($args[0] ?? '');
 if ($out_path === '') {
@@ -236,6 +238,7 @@ $reports = slimstat_bench_bootstrap_reports();
 $cell_contexts = [];
 
 $snapshot = [
+    'capture_clock'    => $capture_clock,
     'captured_at'      => time(),
     'captured_day'     => wp_date('Y-m-d'),
     'timezone'         => wp_timezone_string(),

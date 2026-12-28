@@ -113,7 +113,7 @@ class Browscap
             return $browser;
         }
 
-        if (preg_match(UADetector::BOT_GENERIC_REGEX, $browser['user_agent']) > 0) {
+        if (preg_match(UADetector::BOT_GENERIC_REGEX, substr((string) $browser['user_agent'], 0, UADetector::MAX_USER_AGENT_LENGTH)) > 0) {
             $browser['browser_type'] = 1;
         }
 
@@ -151,7 +151,8 @@ class Browscap
             );
             $logger        = new NullLogger();
             $browscap      = new \SlimStat\Dependencies\BrowscapPHP\Browscap($cache, $logger);
-            $search_object = $browscap->getBrowser();
+            // An omitted argument makes the library re-read the unbounded raw headers.
+            $search_object = $browscap->getBrowser(substr((string) ($_browser['user_agent'] ?? ''), 0, UADetector::MAX_USER_AGENT_LENGTH));
         } catch (\Throwable $exception) {
             \wp_slimstat::log('Browscap path failed: ' . $exception->getMessage(), 'error');
             $search_object = '';

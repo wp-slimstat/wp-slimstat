@@ -42,6 +42,12 @@ if (!defined('WP_CLI') || !WP_CLI) {
     exit(1);
 }
 
+require_once __DIR__ . '/../bench/lib/frozen-clock.php';
+$capture_clock = slimstat_bench_frozen_clock();
+if (null !== $capture_clock) {
+    echo 'SLIMSTAT-CLOCK ' . json_encode($capture_clock) . "\n";
+}
+
 // Match the web request's own-host exclusion in legacy referrer reports.
 if (empty($_SERVER['SERVER_NAME'])) {
     $_SERVER['SERVER_NAME'] = (string) wp_parse_url(home_url(), PHP_URL_HOST);
@@ -537,10 +543,10 @@ $slimstat_meter = static function ($id, callable $fn, array $flags = []) use (&$
         // catalogue that produced `mem_delta_bytes: 0` for 40 of 44 surfaces — a field that
         // cannot move is not a measurement, it is decoration that looks like one.
         $m0 = memory_get_usage();
-        $t0 = microtime(true);
+        $t0 = hrtime(true);
 
         $value = $fn();
-        $elapsed_ms = (microtime(true) - $t0) * 1000;
+        $elapsed_ms = (hrtime(true) - $t0) / 1000000;
 
         $q1 = slimstat_query_counts();
         $priced = [
@@ -1954,9 +1960,9 @@ foreach ($timed as $name => $fn) {
         // forced both statements rather than just the flush (0.22-0.38 ms GROUP BYs).
         slimstat_purge_report_cache();
 
-        $t0 = microtime(true);
+        $t0 = hrtime(true);
         $fn();
-        $samples[] = (microtime(true) - $t0) * 1000;
+        $samples[] = (hrtime(true) - $t0) / 1000000;
     }
 
     // RAW samples kept, not just min/median/max. A blind adjudicator noted that discarding

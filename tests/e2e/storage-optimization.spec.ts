@@ -29,7 +29,7 @@ async function one(sql: string, args: any[] = []): Promise<any> {
   return rows[0] ? Object.values(rows[0])[0] : null;
 }
 
-async function journal(): Promise<{ phase: string; checkpoint?: any }> {
+async function journal(): Promise<{ phase: string; checkpoint?: any; last_error?: string | null }> {
   const found = await one("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'wp_slim_storage_journal'");
   if (!Number(found)) return { phase: '' };
   const state = await one('SELECT state FROM wp_slim_storage_journal WHERE id = 1');
@@ -72,13 +72,35 @@ async function restoreStandard(page: Page): Promise<void> {
   const end = Date.now() + 240_000;
   while (Date.now() < end) {
     await page.goto(PAGE, { waitUntil: 'load' });
-    const { phase } = await journal();
+    const state = await journal();
+    const { phase } = state;
     const left = await leftovers();
+    if (phase === 'cleaning' && state.last_error) throw new Error('Storage fixture cleanup stopped: ' + state.last_error);
     if (IDLE.includes(phase) && !left.copies && !left.compact) return;
+    // Finish our return to standard instead of cancelling or rolling it back.
+    const returning = state.checkpoint?.standard === true && !IDLE.includes(phase);
+    if (returning && phase === 'active' && !left.compact) {
+      // Fixture setup only: expire its retained backup so cleanup need not wait a day.
+      // This restores the fixture; it does not test elapsed-time retention.
+      await getPool().query("UPDATE wp_slim_storage_journal SET state = JSON_SET(state, '$.rollback_until', 1) WHERE id = 1 AND JSON_UNQUOTE(JSON_EXTRACT(state, '$.phase')) = 'active' AND JSON_EXTRACT(state, '$.checkpoint.standard') = true");
+      await page.reload({ waitUntil: 'load' });
+    }
     const can = await offered(page);
-    // A new site starts with the smaller layout, so there the way back is a conversion of its own.
-    const next = ['cancel', 'rollback', 'cleanup', ...(left.compact ? ['check', 'start'] : [])].find(a => can.includes(a) && !(a === 'check' && can.includes('start')));
-    if (next) await act(page, next);
+    // A fresh compact site needs a complete conversion before these lifecycle tests.
+    const actions = returning
+      ? ['resume', 'continue', 'retry', 'cleanup']
+      : ['cancel', 'rollback', 'cleanup', ...(left.compact ? ['check', 'start'] : [])];
+    const next = actions.find(a => can.includes(a) && !(a === 'check' && can.includes('start')));
+    if (next) {
+      await act(page, next);
+      if (next === 'check') {
+        // Preflight belongs to this response; reloading discards its Start form.
+        if (!(await offered(page)).includes('start')) {
+          throw new Error('Storage preflight refused during fixture restore: ' + await page.locator('.wrap > .notice.inline').innerText());
+        }
+        await act(page, 'start');
+      }
+    }
     else await page.waitForTimeout(3000); // A step is running: the open page drives it.
   }
   throw new Error('the site did not return to the standard layout');
