@@ -513,7 +513,28 @@ class wp_slimstat_db
 
             case 'includes_in_set':
             case 'included_in_set':
-                $where[0] = sprintf('FIND_IN_SET( %s, %%s ) > 0', $column_with_alias);
+                $tokens = array_values(array_filter(array_map('trim', explode(',', (string) $where[1])), static function ($token) {
+                    return '' !== $token;
+                }));
+                if (isset(self::$all_columns_names[$_dimension][1]) && 'int' === self::$all_columns_names[$_dimension][1]) {
+                    $int_tokens = [];
+                    foreach ($tokens as $token) {
+                        if (preg_match('/\A-?\d+\z/', $token)) {
+                            $int_tokens[] = (int) $token;
+                        }
+                    }
+                    if ([] === $int_tokens) {
+                        return '1 = 0';
+                    }
+                    $placeholders = implode(', ', array_fill(0, count($int_tokens), '%d'));
+                    $where        = [sprintf('%s IN (%s)', $column_with_alias, $placeholders), $int_tokens];
+                    break;
+                }
+                if ([] === $tokens) {
+                    return '1 = 0';
+                }
+                $placeholders = implode(', ', array_fill(0, count($tokens), '%s'));
+                $where        = [sprintf('%s IN (%s)', $column_with_alias, $placeholders), $tokens];
                 break;
 
             case 'does_not_contain':
@@ -1277,6 +1298,12 @@ class wp_slimstat_db
                 if (!empty($spec[2])) {
                     $where = $GLOBALS['wpdb']->prepare($where, $spec[2]);
                 }
+                if ('__exists' === $column) {
+                    $select[] = '' === $where
+                        ? 'MAX(1) AS ' . $name
+                        : "MAX(CASE WHEN ({$where}) THEN 1 ELSE 0 END) AS {$name}";
+                    continue;
+                }
                 $value = '' === $where ? $column : "CASE WHEN ({$where}) THEN {$column} END";
                 $select[] = 'COUNT(' . ('id' === $column ? '' : 'DISTINCT ') . $value . ') AS ' . $name;
             }
@@ -1295,7 +1322,11 @@ class wp_slimstat_db
         }
         $results = [];
         foreach ($counts as $name => $spec) {
-            $results[$name] = self::count_records($spec[0], $spec[1] ?? '', true, $spec[2] ?? []);
+            if ('__exists' === $spec[0]) {
+                $results[$name] = self::count_records('id', $spec[1] ?? '', true, $spec[2] ?? []) > 0 ? 1 : 0;
+            } else {
+                $results[$name] = self::count_records($spec[0], $spec[1] ?? '', true, $spec[2] ?? []);
+            }
         }
         return $results;
     }
@@ -1367,6 +1398,24 @@ class wp_slimstat_db
     }
     // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
+    /**
+     * Normalize a group key for collation-safe fallback matching in the 2-step get_group_by()
+     * path (folds trailing spaces under PAD SPACE collations, case, and diacritics).
+     */
+    private static function normalize_group_key(string $key): string
+    {
+        $normalized = rtrim($key, ' ');
+        if (function_exists('remove_accents')) {
+            $normalized = remove_accents($normalized);
+        } elseif (class_exists(\Normalizer::class)) {
+            $decomposed = \Normalizer::normalize($normalized, \Normalizer::FORM_D);
+            if (is_string($decomposed)) {
+                $normalized = (string) preg_replace('/\p{Mn}+/u', '', $decomposed);
+            }
+        }
+        return function_exists('mb_strtolower') ? mb_strtolower($normalized, 'UTF-8') : strtolower($normalized);
+    }
+
     public static function get_group_by($_args = [])
     {
         if (empty($_args['column_group'])) {
@@ -1384,12 +1433,12 @@ class wp_slimstat_db
         $group_col  = (string) $_args['group_by'];
         $member_col = (string) $_args['column_group'];
 
-        // Single-query top-N LEFT JOIN fast path for sparse member columns (username):
-        // rank the top N groups by COUNT(*) in derived table `p1`, then LEFT JOIN `p2`
-        // (which only aggregates rows where username IS NOT NULL, ~3% of traffic) ON
-        // `p2.<col> = p1.<col>`. Joining in SQL preserves the column's exact database
-        // collation (e.g. accent/case equivalence `/café/` == `/cafe/`) while avoiding a
-        // full-table GROUP_CONCAT temp table across thousands of tail groups.
+        // Bounded 2-step top-N fast path for sparse member columns (username):
+        // Step 1 ranks the top N groups by COUNT(*) with no GROUP_CONCAT temp table;
+        // Step 2 fetches GROUP_CONCAT(DISTINCT username ORDER BY username ASC) ONLY for those
+        // N keys via WHERE <group_col> IN (...). Eliminates MariaDB's Block Nested Loop join
+        // and 3 Aria disk temp tables over VARCHAR(2048) derived tables while preserving exact
+        // sorting and collation-safe key matching.
         if (
             !$merging
             && 'username' === $member_col
@@ -1413,45 +1462,104 @@ class wp_slimstat_db
                 }
             }
             $where_parts[] = "{$group_col} IS NOT NULL";
+            $p1_where      = implode(' AND ', $where_parts);
 
-            $p1_where = implode(' AND ', $where_parts);
-            $p2_where = $p1_where . " AND {$member_col} IS NOT NULL";
+            $p1_query = Query::select([$group_col, 'COUNT(*) AS counthits'])
+                ->from($table)
+                ->whereRaw($p1_where)
+                ->groupBy($group_col)
+                ->orderBy("counthits DESC, {$group_col} ASC")
+                ->limit($limit);
+            self::maybe_enable_query_cache($p1_query);
 
-            $p1_sql = sprintf(
-                'SELECT %1$s, COUNT(*) AS counthits FROM %2$s WHERE %3$s GROUP BY %1$s ORDER BY counthits DESC, %1$s ASC LIMIT %4$d',
-                $group_col,
-                $table,
-                $p1_where,
-                $limit
-            );
-            $p2_sql = sprintf(
-                "SELECT %1\$s, GROUP_CONCAT( DISTINCT %2\$s SEPARATOR ';;;' ) AS column_group FROM %3\$s WHERE %4\$s GROUP BY %1\$s",
-                $group_col,
-                $member_col,
-                $table,
-                $p2_where
-            );
+            $rows = $p1_query->getAll();
+            if (!$p1_query->failed()) {
+                if ([] === $rows) {
+                    return [];
+                }
 
-            $joined = Query::select([
-                "p1.{$group_col} AS {$group_col}",
-                'p1.counthits AS counthits',
-                'p2.column_group AS column_group',
-            ])
-                ->from("({$p1_sql}) AS p1")
-                ->join("({$p2_sql}) AS p2", "p2.{$group_col}", "p1.{$group_col}", 'LEFT')
-                ->orderBy("p1.counthits DESC, p1.{$group_col} ASC");
-            self::maybe_enable_query_cache($joined);
+                $keys = [];
+                foreach ($rows as $row) {
+                    if (isset($row[$group_col]) && is_scalar($row[$group_col])) {
+                        $keys[] = (string) $row[$group_col];
+                    }
+                }
 
-            $rows = $joined->getAll();
-            if (!$joined->failed()) {
-                return $rows;
+                $members_exact = [];
+                if ([] !== $keys) {
+                    $p2_where = $p1_where . " AND {$member_col} IS NOT NULL";
+                    $p2_query = Query::select([
+                        $group_col,
+                        sprintf("GROUP_CONCAT( DISTINCT %s ORDER BY %s ASC SEPARATOR ';;;' ) AS column_group", $member_col, $member_col),
+                    ])
+                        ->from($table)
+                        ->where($group_col, 'IN', $keys)
+                        ->whereRaw($p2_where)
+                        ->groupBy($group_col);
+                    self::maybe_enable_query_cache($p2_query);
+
+                    $member_rows = $p2_query->getAll();
+                    if (!$p2_query->failed()) {
+                        $p1_key_set = [];
+                        foreach ($keys as $p1_k) {
+                            $p1_key_set[$p1_k] = true;
+                        }
+
+                        $members_folded = [];
+                        foreach ($member_rows as $m_row) {
+                            $k                 = isset($m_row[$group_col]) ? (string) $m_row[$group_col] : '';
+                            $v                 = $m_row['column_group'] ?? null;
+                            $members_exact[$k] = $v;
+
+                            // Only index Step-2 keys that did NOT exact-match a Step-1 key into the
+                            // collation-folding fallback so _bin/_cs collations never steal users
+                            // from a distinct exact-matched row.
+                            if (!isset($p1_key_set[$k]) && null !== $v && '' !== (string) $v) {
+                                $folded_k = self::normalize_group_key($k);
+                                if (!isset($members_folded[$folded_k])) {
+                                    $members_folded[$folded_k] = [];
+                                }
+                                foreach (explode(';;;', (string) $v) as $tok) {
+                                    if ('' !== $tok) {
+                                        $members_folded[$folded_k][$tok] = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        foreach ($rows as &$row) {
+                            $k = isset($row[$group_col]) ? (string) $row[$group_col] : '';
+                            if (array_key_exists($k, $members_exact)) {
+                                $row['column_group'] = $members_exact[$k];
+                            } else {
+                                $folded_k = self::normalize_group_key($k);
+                                if (isset($members_folded[$folded_k]) && [] !== $members_folded[$folded_k]) {
+                                    $merged = array_keys($members_folded[$folded_k]);
+                                    sort($merged, SORT_STRING);
+                                    $row['column_group'] = implode(';;;', $merged);
+                                } else {
+                                    $row['column_group'] = null;
+                                }
+                            }
+                        }
+                        unset($row);
+
+                        return $rows;
+                    }
+                } else {
+                    foreach ($rows as &$row) {
+                        $row['column_group'] = null;
+                    }
+                    unset($row);
+                    return $rows;
+                }
             }
         }
 
         $query = Query::select([
             $_args['group_by'],
             'COUNT(*) AS counthits',
-            sprintf("GROUP_CONCAT( DISTINCT %s SEPARATOR ';;;' ) as column_group", $_args['column_group'])
+            sprintf("GROUP_CONCAT( DISTINCT %s ORDER BY %s ASC SEPARATOR ';;;' ) as column_group", $_args['column_group'], $_args['column_group'])
         ])->from($table);
 
         // Add date filters if needed
@@ -1738,6 +1846,8 @@ class wp_slimstat_db
 
     public static function get_recent($_column = 'id', $_where = '', $_having = '', $_use_date_filters = true, $_as_column = '', $_more_columns = '', $_order_by = 'dt DESC')
     {
+        $_limit = null;
+
         if (is_array($_column)) {
             $where_params = !empty($_column['_where_combined'])
                 ? (!empty($_column['_raw_where_params']) ? $_column['_raw_where_params'] : [])
@@ -1759,6 +1869,9 @@ class wp_slimstat_db
             $_as_column        = empty($_column['as_column']) ? '' : $_column['as_column'];
             $_more_columns     = empty($_column['more_columns']) ? '' : $_column['more_columns'];
             $_order_by         = empty($_column['order_by']) ? 'dt DESC' : $_column['order_by'];
+            if (isset($_column['limit']) && intval($_column['limit']) > 0) {
+                $_limit = intval($_column['limit']);
+            }
             $_column           = $_column['columns'];
         }
 
@@ -1815,7 +1928,7 @@ class wp_slimstat_db
 
         // LIMIT
         $start = max(0, intval(self::$filters_normalized['misc']['start_from']));
-        $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
+        $limit = max(1, null !== $_limit ? $_limit : intval(self::$filters_normalized['misc']['limit_results']));
         $query->limit($limit, $start);
 
         $query->allowCaching(false);
@@ -2144,6 +2257,7 @@ class wp_slimstat_db
     {
         $table_events = $GLOBALS['wpdb']->prefix . 'slim_events';
         $table_stats  = $GLOBALS['wpdb']->prefix . 'slim_stats';
+        $merging      = NetworkMerge::isMerging();
 
         if (empty(self::$filters_normalized['columns'])) {
             $query = Query::select('te.notes, COUNT(*) as counthits')
@@ -2156,13 +2270,26 @@ class wp_slimstat_db
                 ->whereRaw(wp_slimstat_db::get_combined_where("te.notes NOT LIKE '_ype:click%'", 'te.notes', true, 't1'));
         }
 
-        $query->groupBy('te.notes')->orderBy('counthits DESC');
+        $group_key = $merging ? NetworkMerge::groupKeyFor('notes') : 'te.notes';
+        $order     = $merging ? 'counthits DESC, ' . $group_key . ' ASC' : 'counthits DESC, te.notes ASC';
+        $query->groupBy('te.notes')->orderBy('counthits DESC, te.notes ASC');
 
         $limit = max(1, intval(self::$filters_normalized['misc']['limit_results']));
-        $query->limit($limit);
+        if (!$merging) {
+            $query->limit($limit);
+        }
 
         self::maybe_enable_query_cache($query);
-        return $query->getAll();
+        $rows = $query->getAll(
+            NetworkMerge::SUM,
+            'notes',
+            $group_key,
+            $order,
+            '',
+            $limit
+        );
+
+        return $merging ? array_slice($rows, 0, $limit) : $rows;
     }
 
     public static function get_top_outbound($_args = [])
@@ -2172,28 +2299,51 @@ class wp_slimstat_db
             $sort_by = $_args['sort_outbound'];
         }
 
-        // Zero out start_from before fetching raw data — get_recent_outbound()
-        // calls get_recent() which applies SQL OFFSET. We need the full
-        // (un-offset) result set for correct aggregation; PHP-side pagination
-        // in the rendering callback handles page slicing.
-        $saved_start = self::$filters_normalized['misc']['start_from'];
-        self::$filters_normalized['misc']['start_from'] = 0;
-        try {
-            $raw_outbound = self::get_recent_outbound();
-        } finally {
-            self::$filters_normalized['misc']['start_from'] = $saved_start;
-        }
+        // Per-request memo shared between Top Outbound Links (slim_p4_21) and
+        // Recent Outbound Links (slim_p4_01) so Site Analysis scans outbound rows once.
+        static $outbound_memo = [];
+        $db       = wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
+        $memo_key = md5(implode('|', [
+            (string) ($GLOBALS['wpdb']->prefix ?? ''),
+            is_object($db) ? (string) ($db->dbhost ?? '') : '',
+            is_object($db) ? (string) ($db->dbname ?? '') : '',
+            (string) (self::$filters_normalized['utime']['start'] ?? 0),
+            (string) (self::$filters_normalized['utime']['end'] ?? 0),
+            (string) (self::$filters_normalized['misc']['limit_results'] ?? 0),
+            self::filters_signature(),
+            (string) get_option('slimstat_data_ver', '0'),
+        ]));
 
-        // Aggregate: count hits and track max dt per unique URL
-        $aggregated = [];
-        foreach ($raw_outbound as $item) {
-            $url = $item['url'];
-            if (!isset($aggregated[$url])) {
-                $aggregated[$url] = ['counthits' => 0, 'dt' => 0];
+        if (isset($outbound_memo[$memo_key])) {
+            $aggregated = $outbound_memo[$memo_key];
+        } else {
+            // Zero out start_from before fetching raw data — get_recent_outbound()
+            // calls get_recent() which applies SQL OFFSET. We need the full
+            // (un-offset) result set for correct aggregation; PHP-side pagination
+            // in the rendering callback handles page slicing.
+            $saved_start = self::$filters_normalized['misc']['start_from'];
+            self::$filters_normalized['misc']['start_from'] = 0;
+            try {
+                $raw_outbound = self::get_recent_outbound();
+            } finally {
+                self::$filters_normalized['misc']['start_from'] = $saved_start;
             }
-            $aggregated[$url]['counthits']++;
-            if ($item['dt'] > $aggregated[$url]['dt']) {
-                $aggregated[$url]['dt'] = $item['dt'];
+
+            // Aggregate: count hits and track max dt per unique URL
+            $aggregated = [];
+            foreach ($raw_outbound as $item) {
+                $url = $item['url'];
+                if (!isset($aggregated[$url])) {
+                    $aggregated[$url] = ['counthits' => 0, 'dt' => 0];
+                }
+                $aggregated[$url]['counthits']++;
+                if ($item['dt'] > $aggregated[$url]['dt']) {
+                    $aggregated[$url]['dt'] = $item['dt'];
+                }
+            }
+
+            if ('' === (string) ($db->last_error ?? '')) {
+                $outbound_memo[$memo_key] = $aggregated;
             }
         }
 
@@ -2432,15 +2582,27 @@ class wp_slimstat_db
 
     public static function get_visitors_summary()
     {
-        $results            = [];
-        $counts = self::summary_counts([
-            'total' => ['visit_id', 'browser_type <> 1'],
+        $results = [];
+        $merging = class_exists(\SlimStat\Utils\NetworkMerge::class) && \SlimStat\Utils\NetworkMerge::isMerging();
+        $spec    = [
             'visits' => ['visit_id', 'visit_id > 0 AND browser_type <> 1'],
-            'ips' => ['ip', 'visit_id > 0 AND browser_type <> 1'],
-            'known' => ['username'],
-            'bots' => ['id', 'browser_type = 1'],
-        ]);
-        $total_visits      = $counts['total'];
+            'ips'    => ['ip', 'visit_id > 0 AND browser_type <> 1'],
+            'known'  => ['username'],
+            'bots'   => ['id', 'browser_type = 1'],
+        ];
+        if ($merging) {
+            // NetworkMerge counts (blog_id, visit_id) per subsite, so keep distinct total there.
+            $spec = ['total' => ['visit_id', 'browser_type <> 1']] + $spec;
+        } else {
+            // Single-site: COUNT(DISTINCT visit_id WHERE browser_type <> 1) equals
+            // COUNT(DISTINCT visit_id WHERE visit_id > 0 AND browser_type <> 1) + (1 if any visit_id = 0 exists).
+            // Eliminates a full duplicate COUNT(DISTINCT visit_id) hash/sort tree.
+            $spec['has_zero_visit'] = ['__exists', 'visit_id = 0 AND browser_type <> 1'];
+        }
+        $counts       = self::summary_counts($spec);
+        $total_visits = $merging
+            ? $counts['total']
+            : ($counts['visits'] + ($counts['has_zero_visit'] > 0 ? 1 : 0));
         $metrics_per_visit = wp_slimstat_db::get_max_and_average_pages_per_visit();
         // No matching visits means an unavailable average, distinct from a measured zero.
         if (empty($metrics_per_visit[0])) {
@@ -2532,8 +2694,9 @@ class wp_slimstat_db
             $results[6]['metric'] = __('Avg Comments per Post', 'wp-slimstat');
             $results[6]['value']  = 0 === $posts_total ? 0 : number_format_i18n($comments_total / $posts_total);
 
+            $latency_cutoff = wp_slimstat::now() - (30 * DAY_IN_SECONDS);
             $results[7]['metric']  = __('Avg Server Latency', 'wp-slimstat');
-            $results[7]['value']   = number_format_i18n((float) Query::select('AVG(server_latency)')->from($slim_stats_table)->whereRaw('server_latency > 0')->getVar());
+            $results[7]['value']   = number_format_i18n((float) Query::select('AVG(server_latency)')->from($slim_stats_table)->where('dt', '>=', $latency_cutoff)->whereRaw('server_latency > 0')->getVar());
             $results[7]['tooltip'] = __('Latency is the amount of time it takes for the host server to receive and process a request for a page object. The amount of latency depends largely on how far away the user is from the server.', 'wp-slimstat');
 
             // Store values as transients for 30 minutes
@@ -2726,11 +2889,27 @@ class wp_slimstat_db
      * @param string $from_clause  SQL FROM + JOIN.
      * @param string $where_clause SQL WHERE conditions (already prepared).
      * @param string $alias        Table alias the visitor columns live on.
-     * @return int
+     * @param bool   $with_total   When true, return both total hits and distinct visitors in one pass.
+     * @return int|array{total:int,uniques:int}
      */
     // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Query builder owns validated table/alias/filter SQL; parent goal/funnel reports own result caching.
-    private static function count_unique_visitors($from_clause, $where_clause, $alias = 't1')
+    private static function count_unique_visitors($from_clause, $where_clause, $alias = 't1', bool $with_total = false)
     {
+        if ($with_total) {
+            // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Shared query layer: validated aliases/temporary identifiers and SQL compiled by the filter/query builders; values are prepared upstream.
+            $row = wp_slimstat::$wpdb->get_row(sprintf(
+                'SELECT COUNT(*) AS uniques, COALESCE(SUM(cnt), 0) AS total FROM (SELECT %s AS vid, COUNT(*) AS cnt FROM %s WHERE %s GROUP BY vid) AS uv',
+                self::visitor_id_expr($alias),
+                $from_clause,
+                $where_clause
+            ), ARRAY_A);
+            // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
+            return [
+                'total'   => intval($row['total'] ?? 0),
+                'uniques' => intval($row['uniques'] ?? 0),
+            ];
+        }
+
         // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Shared query layer: validated aliases/temporary identifiers and SQL compiled by the filter/query builders; values are prepared upstream.
         return intval(wp_slimstat::$wpdb->get_var(sprintf(
             "SELECT COUNT(*) FROM (SELECT DISTINCT %s AS vid FROM %s WHERE %s) AS uv",
@@ -2807,11 +2986,11 @@ class wp_slimstat_db
                 $from = sprintf('%s t1', $table_stats);
             }
 
-            $total   = intval(wp_slimstat::$wpdb->get_var("SELECT COUNT(*) FROM $from WHERE $where_combined"));
-            // NULL-safe distinct-visitor count (COALESCE id) so segments full of
-            // NULL-fingerprint rows aren't reported as 0 uniques, and goal uniques
-            // match funnel step-1 counts for the same rule. (#3)
-            $uniques = self::count_unique_visitors($from, $where_combined);
+            // Single-pass grouped count computes both total hits and NULL-safe distinct
+            // visitors in one scan (COALESCE id), matching funnel step-1 identity. (#3)
+            $goal_counts = self::count_unique_visitors($from, $where_combined, 't1', true);
+            $total       = is_array($goal_counts) ? (int) $goal_counts['total'] : 0;
+            $uniques     = is_array($goal_counts) ? (int) $goal_counts['uniques'] : (int) $goal_counts;
 
             // The SAME scope as the numerator: a per-author conversion rate over the
             // whole site's visitors would be a ratio of two different populations.

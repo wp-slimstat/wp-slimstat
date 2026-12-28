@@ -27,6 +27,8 @@ final class Store
 	public const PURGE_HOOK = 'slimstat_heatmap_purge_continue';
 	public const PURGE_CLAIM = 'slimstat_heatmap_purge_claim';
 	public const PURGE_PENDING = 'slimstat_heatmap_purge_pending';
+	/** Bounded delete chunk per cron tick to keep InnoDB row locks and undo logs small. */
+	public const PURGE_BATCH = 5000;
 	public const LEVELS = ['off', 'main', 'full'];
 
 	/** Row flags, as the tracker sends them. */
@@ -344,9 +346,9 @@ final class Store
 		try {
 			$db = Query::db();
 			$table = self::table();
-			// One statement per job; replay and an expired lease cannot delete recent data.
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Table name from the manifest; cutoff is prepared.
-			$deleted = $db->query($db->prepare("DELETE FROM {$table} WHERE kind IN (0, 1) AND dt < %d LIMIT 50000", \wp_slimstat::now() - $days * DAY_IN_SECONDS));
+			// One bounded statement per job; replay and an expired lease cannot delete recent data.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Table name from the manifest; cutoff and batch limit are fixed/prepared.
+			$deleted = $db->query($db->prepare("DELETE FROM {$table} WHERE kind IN (0, 1) AND dt < %d LIMIT " . self::PURGE_BATCH, \wp_slimstat::now() - $days * DAY_IN_SECONDS));
 			if (false === $deleted) {
 				\wp_slimstat::record_degradation('purge (heatmap rows)', $db->last_error, \wp_slimstat::DEGRADATION_OPERATIONAL);
 				return;
@@ -354,8 +356,8 @@ final class Store
 			if ($deleted) {
 				self::invalidate();
 			}
-			update_option(self::PURGE_PENDING, 50000 === $deleted, false);
-			if (50000 === $deleted && !wp_next_scheduled(self::PURGE_HOOK)) {
+			update_option(self::PURGE_PENDING, self::PURGE_BATCH === $deleted, false);
+			if (self::PURGE_BATCH === $deleted && !wp_next_scheduled(self::PURGE_HOOK)) {
 				$scheduled = wp_schedule_single_event(time() + 60, self::PURGE_HOOK, [], true);
 				if (is_wp_error($scheduled)) {
 					\wp_slimstat::record_degradation('purge (heatmap scheduling)', $scheduled->get_error_message(), \wp_slimstat::DEGRADATION_OPERATIONAL);
@@ -383,15 +385,27 @@ final class Store
 		$db    = Query::db();
 		$table = self::table();
 		$stats = self::table('slim_stats');
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Table names from the prefix; the email is prepared.
-		$deleted = $db->query($db->prepare("DELETE h FROM {$table} h INNER JOIN {$stats} s ON s.id = h.id WHERE s.email = %s", $email));
-		if (false === $deleted) {
+		// Erase in bounded 500-pageview batches so heavy-user GDPR deletion never locks slim_heatmap.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery -- Table names from the prefix; email is prepared.
+		$ids = $db->get_col($db->prepare("SELECT DISTINCT h.id FROM {$table} h INNER JOIN {$stats} s ON s.id = h.id WHERE s.email = %s ORDER BY h.id LIMIT 500", $email));
+		if ('' !== (string) $db->last_error) {
 			throw new \RuntimeException('Heatmap privacy erasure failed.');
 		}
-		if ($deleted) {
-			self::invalidate();
+		$cleanIds = array_values(array_unique(array_filter(array_map('intval', (array) $ids), static fn($id) => $id > 0)));
+		$deleted  = 0;
+		if ([] !== $cleanIds) {
+			$placeholders = implode(', ', array_fill(0, count($cleanIds), '%d'));
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare,WordPress.DB.DirectDatabaseQuery -- Validated integer pageview IDs.
+			$res = $db->query($db->prepare("DELETE FROM {$table} WHERE id IN ({$placeholders})", $cleanIds));
+			if (false === $res) {
+				throw new \RuntimeException('Heatmap privacy erasure failed.');
+			}
+			$deleted = (int) $res;
+			if ($deleted > 0) {
+				self::invalidate();
+			}
 		}
-		return ['items_removed' => $deleted > 0, 'items_retained' => false, 'messages' => [], 'done' => true];
+		return ['items_removed' => $deleted > 0, 'items_retained' => false, 'messages' => [], 'done' => count($ids) < 500];
 	}
 
 	public static function exporters(array $exporters): array

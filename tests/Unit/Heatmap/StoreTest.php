@@ -19,11 +19,15 @@ class StoreTest extends WpSlimstatTestCase
 	/** @var array|null The pageview row ingest looks up. */
 	private $view = ['resource' => '/about?ref=nav', 'dt' => 1700000000];
 
+	/** @var array<int,mixed> Column results returned by get_col(). */
+	private array $col = [];
+
 	protected function setUp(): void
 	{
 		parent::setUp();
 		$this->queries  = [];
 		$this->result   = 1;
+		$this->col      = [];
 		$this->settings = \wp_slimstat::$settings;
 		\wp_slimstat::$degradations = [];
 		Functions\stubTranslationFunctions();
@@ -41,6 +45,10 @@ class StoreTest extends WpSlimstatTestCase
 		$db->shouldReceive('suppress_errors')->andReturn(false);
 		$db->shouldReceive('get_var')->andReturn('utf8mb4_unicode_ci');
 		$db->shouldReceive('get_row')->andReturnUsing(fn() => $this->view);
+		$db->shouldReceive('get_col')->andReturnUsing(function ($sql) {
+			$this->queries[] = (string) $sql;
+			return $this->col;
+		});
 		$db->shouldReceive('prepare')->andReturnUsing(static fn($sql, ...$args) => vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $sql), is_array($args[0] ?? null) ? $args[0] : $args));
 		$db->shouldReceive('query')->andReturnUsing(function ($sql) {
 			$this->queries[] = $sql;
@@ -126,7 +134,7 @@ class StoreTest extends WpSlimstatTestCase
 
 		Store::purge();
 		self::assertCount(1, $this->heatmapQueries());
-		self::assertMatchesRegularExpression('/^DELETE FROM wp_slim_heatmap WHERE kind IN \(0, 1\) AND dt < \d+ LIMIT 50000$/', $this->heatmapQueries()[0]);
+		self::assertMatchesRegularExpression('/^DELETE FROM wp_slim_heatmap WHERE kind IN \(0, 1\) AND dt < \d+ LIMIT 5000$/', $this->heatmapQueries()[0]);
 
 		$this->result = false;
 		Store::purge();
@@ -143,7 +151,7 @@ class StoreTest extends WpSlimstatTestCase
 		\wp_slimstat::$settings['auto_purge'] = 30;
 		\wp_slimstat::$settings['heatmap_capture'] = 'off';
 		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['schema' => Store::SCHEMA]];
-		$this->result = 50000;
+		$this->result = Store::PURGE_BATCH;
 		Functions\expect('wp_next_scheduled')->once()->with(Store::PURGE_HOOK)->andReturn(false);
 		Functions\expect('wp_schedule_single_event')->once()->with(\Mockery::type('int'), Store::PURGE_HOOK, [], true)->andReturn(true);
 		Functions\when('is_wp_error')->justReturn(false);
@@ -173,7 +181,7 @@ class StoreTest extends WpSlimstatTestCase
 	{
 		\wp_slimstat::$settings['auto_purge'] = 30;
 		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['schema' => Store::SCHEMA]];
-		$this->result = 50000;
+		$this->result = Store::PURGE_BATCH;
 		Functions\expect('wp_next_scheduled')->once()->with(Store::PURGE_HOOK)->andReturn(time() + 60);
 		Functions\expect('wp_schedule_single_event')->never();
 		Store::purge();
@@ -190,8 +198,10 @@ class StoreTest extends WpSlimstatTestCase
 		$GLOBALS['slimstat_test_options'] = [Store::STATE => ['schema' => Store::SCHEMA]];
 		self::assertSame(['slimstat-heatmap', 'slimstat-events', 'slimstat-pageviews'], array_keys(Store::erasers($existing)));
 
+		$this->col = ['12', '19'];
 		$result = Store::erase("o'neil@example.com");
-		self::assertSame("DELETE h FROM wp_slim_heatmap h INNER JOIN wp_slim_stats s ON s.id = h.id WHERE s.email = 'o'neil@example.com'", $this->heatmapQueries()[0]);
+		self::assertSame("SELECT DISTINCT h.id FROM wp_slim_heatmap h INNER JOIN wp_slim_stats s ON s.id = h.id WHERE s.email = 'o'neil@example.com' ORDER BY h.id LIMIT 500", $this->heatmapQueries()[0]);
+		self::assertSame('DELETE FROM wp_slim_heatmap WHERE id IN (12, 19)', $this->heatmapQueries()[1]);
 		self::assertTrue($result['items_removed']);
 		self::assertTrue($result['done']);
 	}

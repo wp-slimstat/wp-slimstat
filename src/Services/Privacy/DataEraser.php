@@ -56,9 +56,12 @@ class DataEraser
 					$deleted
 				);
 			}
-			$remaining = Query::select('COUNT(*)')->from($table)->where('email', '=', $email_address)->getVar();
-			$failed = $failed || '' !== (string) $db->last_error;
-			$done = $done && 0 === (int) $remaining;
+			// Only probe for remaining rows when a full 500-row batch was deleted (using O(1) LIMIT 1).
+			if (!$failed && (int) $deleted >= 500) {
+				$has_more = Query::select('1')->from($table)->where('email', '=', $email_address)->limit(1)->getVar();
+				$failed   = '' !== (string) $db->last_error;
+				$done     = $done && empty($has_more);
+			}
 		}
 
 		if ($failed) {
@@ -119,12 +122,14 @@ class DataEraser
 					);
 				}
 			}
-			$remaining = $db->get_var($db->prepare(
-				"SELECT COUNT(*) FROM {$events_table} e INNER JOIN {$stats_table} s ON e.id = s.id WHERE s.email = %s",
-				$email_address
-			));
-			$failed = $failed || '' !== (string) $db->last_error;
-			$done = $done && 0 === (int) $remaining;
+			if (!$failed && count($ids) >= 500) {
+				$has_more = $db->get_var($db->prepare(
+					"SELECT 1 FROM {$events_table} e INNER JOIN {$stats_table} s ON e.id = s.id WHERE s.email = %s LIMIT 1",
+					$email_address
+				));
+				$failed = '' !== (string) $db->last_error;
+				$done   = $done && empty($has_more);
+			}
 		}
 		if ($failed) {
 			return new \WP_Error('slimstat_erasure_failed', __('SlimStat could not finish erasing the data. Please try again.', 'wp-slimstat'));
@@ -208,10 +213,12 @@ class DataEraser
                     $updated, $ip_address
                 );
             }
-            $remaining = $db->get_var($db->prepare("SELECT COUNT(*) FROM {$table} WHERE {$where}", $params));
-            $query_error = (string) $db->last_error;
-            $failed = $failed || '' !== $query_error;
-            $done = $done && 0 === (int) $remaining;
+            if (!$failed && (int) $updated >= 500) {
+                $has_more    = $db->get_var($db->prepare("SELECT 1 FROM {$table} WHERE {$where} LIMIT 1", $params));
+                $query_error = (string) $db->last_error;
+                $failed      = '' !== $query_error;
+                $done        = $done && empty($has_more);
+            }
         }
         if ($failed) {
             return new \WP_Error('slimstat_erasure_failed', __('SlimStat could not finish erasing the data. Please try again.', 'wp-slimstat'));

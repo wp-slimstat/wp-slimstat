@@ -1201,7 +1201,22 @@ class Query
             return null;
         }
 
-        $tableKey = (string) ($db->dbhost ?? '') . '|' . (string) ($db->dbname ?? '') . '|' . $table . ('id' === $idColumn ? '' : '|' . $idColumn);
+        $extCache = function_exists('wp_using_ext_object_cache')
+            && wp_using_ext_object_cache()
+            && function_exists('wp_cache_get')
+            && function_exists('wp_cache_set');
+
+        $dataVer  = function_exists('get_option') ? (string) get_option('slimstat_data_ver', '0') : '0';
+        $tableKey = (string) ($db->dbhost ?? '') . '|' . (string) ($db->dbname ?? '') . '|' . $table . ('id' === $idColumn ? '' : '|' . $idColumn) . '|v' . $dataVer;
+        $extMetaKey = $extCache ? 'idmeta_' . substr(md5($tableKey), 0, 16) : '';
+        if (!array_key_exists($tableKey, self::$statsTableMetaCache)) {
+            if ('' !== $extMetaKey) {
+                $cachedMeta = wp_cache_get($extMetaKey, self::LIVE_CACHE_GROUP);
+                if (is_array($cachedMeta) && isset($cachedMeta['min_id'], $cachedMeta['max_id'], $cachedMeta['min_dt'], $cachedMeta['max_dt'])) {
+                    self::$statsTableMetaCache[$tableKey] = $cachedMeta;
+                }
+            }
+        }
         if (!array_key_exists($tableKey, self::$statsTableMetaCache)) {
             $idRow = $db->get_row(sprintf('SELECT MIN(%1$s) AS min_id, MAX(%1$s) AS max_id FROM `%2$s`', $idColumn, $table));
             if (self::dbHasError($db) || !is_object($idRow) || null === ($idRow->min_id ?? null) || null === ($idRow->max_id ?? null)) {
@@ -1235,6 +1250,9 @@ class Query
                 'max_dt'    => $maxDt,
                 'scattered' => false,
             ];
+            if ($extCache) {
+                wp_cache_set($extMetaKey, self::$statsTableMetaCache[$tableKey], self::LIVE_CACHE_GROUP, 60);
+            }
         }
 
         $meta = self::$statsTableMetaCache[$tableKey];
@@ -1256,6 +1274,13 @@ class Query
 
         $isLive   = ($end >= $todayStart);
         $rangeKey = $tableKey . '|' . $start . '|' . ($isLive ? 'live' : (string) $end);
+
+        if (!array_key_exists($rangeKey, self::$statsIdRangeCache) && $extCache) {
+            $cachedRange = wp_cache_get('idrng_' . substr(md5($rangeKey), 0, 16), self::LIVE_CACHE_GROUP);
+            if (is_array($cachedRange) && array_key_exists('min_id', $cachedRange) && array_key_exists('max_id', $cachedRange)) {
+                self::$statsIdRangeCache[$rangeKey] = $cachedRange;
+            }
+        }
 
         if (!array_key_exists($rangeKey, self::$statsIdRangeCache)) {
             $probeSql = $isLive
@@ -1282,6 +1307,9 @@ class Query
             if ($idFraction > self::ID_PRUNE_MAX_FRACTION) {
                 if ($timeFraction <= 0.25 && $idFraction >= 0.80) {
                     self::$statsTableMetaCache[$tableKey]['scattered'] = true;
+                    if ($extCache) {
+                        wp_cache_set($extMetaKey, self::$statsTableMetaCache[$tableKey], self::LIVE_CACHE_GROUP, 60);
+                    }
                 }
                 self::$statsIdRangeCache[$rangeKey] = false;
                 return null;
@@ -1291,6 +1319,9 @@ class Query
                 'min_id' => $rangeMin,
                 'max_id' => $rangeMax,
             ];
+            if ($extCache) {
+                wp_cache_set('idrng_' . substr(md5($rangeKey), 0, 16), self::$statsIdRangeCache[$rangeKey], self::LIVE_CACHE_GROUP, $isLive ? 60 : 300);
+            }
         }
 
         $resolved = self::$statsIdRangeCache[$rangeKey];
@@ -1506,38 +1537,82 @@ class Query
             }
         }
 
-        // Locate an unaliased `FROM slim_stats WHERE ` scope so `id` is unambiguous and
-        // `SELECT ... CASE WHEN dt BETWEEN ...` expressions are never touched.
+        // Locate `FROM slim_stats [AS alias] WHERE ` scope so `id` (or `alias.id`) is unambiguous
+        // and `SELECT ... CASE WHEN dt BETWEEN ...` expressions are never touched.
         $quoted = preg_quote($statsTable, '/');
-        if (!preg_match('/\bFROM\s+`?' . $quoted . '`?\s+WHERE\s+/i', $maskedSql, $fromWhere, PREG_OFFSET_CAPTURE)) {
+        if (!preg_match('/\bFROM\s+`?' . $quoted . '`?(?:\s+(?:AS\s+)?(?!(?:WHERE|GROUP|ORDER|HAVING|LIMIT|UNION|INNER|LEFT|RIGHT|CROSS|JOIN)\b)([a-zA-Z_][a-zA-Z0-9_]*))?\s+WHERE\s+/i', $maskedSql, $fromWhere, PREG_OFFSET_CAPTURE)) {
             return $sql;
         }
+
+        $tableAlias = isset($fromWhere[1][0]) && '' !== $fromWhere[1][0] ? (string) $fromWhere[1][0] : '';
+        $colPrefix  = '' !== $tableAlias ? $tableAlias . '.' : '';
+        $dtLeadRe   = '' !== $tableAlias
+            ? '(?:(?:' . preg_quote($tableAlias, '/') . '\.)|(?<!\.))\b'
+            : '(?<!\.)\b';
+        $idLeadRe   = '' !== $tableAlias
+            ? '(?:(?:' . preg_quote($tableAlias, '/') . '\.)|(?<!\.))\b'
+            : '\b';
 
         $whereStart = (int) $fromWhere[0][1] + strlen($fromWhere[0][0]);
         $maskedTail = substr($maskedSql, $whereStart);
         $segmentLen = strlen($maskedTail);
-        if (preg_match('/\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|CROSS\s+JOIN|JOIN)\b/i', $maskedTail, $endMatch, PREG_OFFSET_CAPTURE)) {
+        // Stop at the first unbalanced closing paren (end of an enclosing derived subquery)
+        // so balanced parens inside WHERE — e.g. WHERE (a = 1) AND (dt BETWEEN ...) — stay intact.
+        $pDepth = 0;
+        for ($p = 0; $p < $segmentLen; $p++) {
+            if ('(' === $maskedTail[$p]) {
+                $pDepth++;
+            } elseif (')' === $maskedTail[$p]) {
+                if (0 === $pDepth) {
+                    $segmentLen = $p;
+                    break;
+                }
+                $pDepth--;
+            }
+        }
+        $maskedTailScope = substr($maskedTail, 0, $segmentLen);
+        if (preg_match('/\b(?:GROUP\s+BY|ORDER\s+BY|HAVING|LIMIT|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|CROSS\s+JOIN|JOIN)\b/i', $maskedTailScope, $endMatch, PREG_OFFSET_CAPTURE)) {
             $segmentLen = (int) $endMatch[0][1];
         }
         $maskedWhereSegment = substr($maskedTail, 0, $segmentLen);
 
+        // Mask nested parenthesized subqueries `(SELECT ...)` inside the WHERE segment with
+        // spaces of equal length (preserving byte offsets) so outer table aliases are never
+        // injected into inner subqueries while parenthesized boolean groups `(dt BETWEEN ...)`
+        // remain visible.
+        $parenStack = [];
+        $segBytes   = strlen($maskedWhereSegment);
+        for ($i = 0; $i < $segBytes; $i++) {
+            if ('(' === $maskedWhereSegment[$i]) {
+                $parenStack[] = $i;
+            } elseif (')' === $maskedWhereSegment[$i] && [] !== $parenStack) {
+                $openIdx = array_pop($parenStack);
+                $inner   = substr($maskedWhereSegment, $openIdx, $i - $openIdx + 1);
+                if (preg_match('/\bSELECT\b/i', $inner)) {
+                    $maskedWhereSegment = substr($maskedWhereSegment, 0, $openIdx)
+                        . str_repeat(' ', $i - $openIdx + 1)
+                        . substr($maskedWhereSegment, $i + 1);
+                }
+            }
+        }
+
         // Skip if an explicit id predicate is already present in this WHERE clause.
-        if (preg_match('/\bid\s*(?:BETWEEN|>=|<=|>|<|=|IN\b)/i', $maskedWhereSegment)) {
+        if (preg_match('/' . $idLeadRe . 'id\s*(?:BETWEEN|>=|<=|>|<|=|IN\b)/i', $maskedWhereSegment)) {
             return $sql;
         }
 
-        // Match `dt BETWEEN` against the literal-masked WHERE clause BEFORE checking
-        // secondary indexes so hot-path tracking queries without `dt BETWEEN` (such as
-        // Session::findExistingAnonymousVisitId) incur zero metadata probes.
+        // Match `dt BETWEEN A AND B` OR `dt >= A AND dt <=|< B` against the literal-masked
+        // WHERE clause BEFORE checking secondary indexes so hot-path tracking queries incur
+        // zero metadata probes.
         $matchedPredicate = null;
         $matchOffset      = 0;
         $start            = 0;
         $end              = 0;
-        if (preg_match_all('/(?<!\.)\bdt\s+BETWEEN\s+(?:\'\s+\'|"\s+"|\d+)\s+AND\s+(?:\'\s+\'|"\s+"|\d+)/i', $maskedWhereSegment, $dtMatches, PREG_OFFSET_CAPTURE)) {
+        if (preg_match_all('/' . $dtLeadRe . 'dt\s+BETWEEN\s+(?:\'\s+\'|"\s+"|\d+)\s+AND\s+(?:\'\s+\'|"\s+"|\d+)/i', $maskedWhereSegment, $dtMatches, PREG_OFFSET_CAPTURE)) {
             foreach ($dtMatches[0] as $candidate) {
                 $candidateOffset = $whereStart + (int) $candidate[1];
                 $candidateSql    = substr($sql, $candidateOffset, strlen($candidate[0]));
-                if (preg_match('/\Adt\s+BETWEEN\s+([\'"]?)(\d+)\1\s+AND\s+([\'"]?)(\d+)\3\z/i', $candidateSql, $parsed)) {
+                if (preg_match('/\A(?:' . preg_quote($colPrefix, '/') . ')?dt\s+BETWEEN\s+([\'"]?)(\d+)\1\s+AND\s+([\'"]?)(\d+)\3\z/i', $candidateSql, $parsed)) {
                     $matchedPredicate = $candidateSql;
                     $matchOffset      = $candidateOffset;
                     $start            = (int) $parsed[2];
@@ -1546,10 +1621,62 @@ class Query
                 }
             }
         }
-        if (
-            null === $matchedPredicate
-            || $this->isCoveredByStatsSecondaryIndex($maskedSql, $tableMatches[1], $prefix)
-        ) {
+        if (null === $matchedPredicate && preg_match_all('/' . $dtLeadRe . 'dt\s*>=\s*(?:\'\s+\'|"\s+"|\d+)\s+AND\s+' . $dtLeadRe . 'dt\s*<=?\s*(?:\'\s+\'|"\s+"|\d+)/i', $maskedWhereSegment, $gteMatches, PREG_OFFSET_CAPTURE)) {
+            foreach ($gteMatches[0] as $candidate) {
+                $candidateOffset = $whereStart + (int) $candidate[1];
+                $candidateSql    = substr($sql, $candidateOffset, strlen($candidate[0]));
+                if (preg_match('/\A(?:' . preg_quote($colPrefix, '/') . ')?dt\s*>=\s*([\'"]?)(\d+)\1\s+AND\s+(?:' . preg_quote($colPrefix, '/') . ')?dt\s*(<=?)\s*([\'"]?)(\d+)\4\z/i', $candidateSql, $parsed)) {
+                    $matchedPredicate = $candidateSql;
+                    $matchOffset      = $candidateOffset;
+                    $start            = (int) $parsed[2];
+                    $end              = '<' === $parsed[3] ? max(0, (int) $parsed[5] - 1) : (int) $parsed[5];
+                    break;
+                }
+            }
+        }
+        if (null === $matchedPredicate) {
+            return $sql;
+        }
+
+        // Evaluate covering secondary index against the enclosing SELECT ... FROM slim_stats
+        // derived subquery (if any) so subqueries like get_top_aggr/count_records_having stay
+        // covered by wp_stats_dt_visit_idx, while ignoring balanced scalar subqueries in SELECT.
+        $scopeSql    = $maskedSql;
+        $scopeTables = $tableMatches[1];
+        $fromPos     = (int) $fromWhere[0][1];
+        $enclosingOpen = null;
+        $backDepth     = 0;
+        for ($p = $fromPos - 1; $p >= 0; $p--) {
+            if (')' === $maskedSql[$p]) {
+                $backDepth++;
+            } elseif ('(' === $maskedSql[$p]) {
+                if (0 === $backDepth) {
+                    $enclosingOpen = $p;
+                    break;
+                }
+                $backDepth--;
+            }
+        }
+        if (null !== $enclosingOpen && preg_match('/\A\s*SELECT\b/i', substr($maskedSql, $enclosingOpen + 1, $fromPos - $enclosingOpen - 1))) {
+            $depth  = 0;
+            $endPos = strlen($maskedSql);
+            for ($p = $enclosingOpen; $p < $endPos; $p++) {
+                if ('(' === $maskedSql[$p]) {
+                    $depth++;
+                } elseif (')' === $maskedSql[$p]) {
+                    $depth--;
+                    if (0 === $depth) {
+                        if ($p > $fromPos) {
+                            $scopeSql    = substr($maskedSql, $enclosingOpen + 1, $p - $enclosingOpen - 1);
+                            $scopeTables = [$statsTable];
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        if ($this->isCoveredByStatsSecondaryIndex($scopeSql, $scopeTables, $prefix)) {
             return $sql;
         }
 
@@ -1559,8 +1686,8 @@ class Query
         }
 
         $idBound     = null === $range['max_id']
-            ? sprintf('id >= %d', $range['min_id'])
-            : sprintf('id BETWEEN %d AND %d', $range['min_id'], $range['max_id']);
+            ? sprintf('%sid >= %d', $colPrefix, $range['min_id'])
+            : sprintf('%sid BETWEEN %d AND %d', $colPrefix, $range['min_id'], $range['max_id']);
         $replacement = sprintf('(%s AND %s)', $matchedPredicate, $idBound);
 
         return substr($sql, 0, $matchOffset) . $replacement . substr($sql, $matchOffset + strlen($matchedPredicate));

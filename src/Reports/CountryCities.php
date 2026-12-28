@@ -117,7 +117,9 @@ class CountryCities
         }
 
         // A list shorter than the limit is complete, so its sum is the known total.
-        $known = $capped ? (int) \wp_slimstat_db::count_records('id', $hasCity) : (int) array_sum(array_column($rows, 'counthits'));
+        $known = [] === $rows
+            ? 0
+            : ($capped ? (int) \wp_slimstat_db::count_records('id', $hasCity) : (int) array_sum(array_column($rows, 'counthits')));
         $data  = self::shape($rows, $total, $known, $pro, $start, $perPage);
 
         if (0 === $total) {

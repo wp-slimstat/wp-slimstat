@@ -254,6 +254,9 @@ final class Shortcode
         }
         $results = wp_slimstat_db::$function($query);
         if (!$results) { return ''; }
+        if (in_array('display_name', $columns, true) && class_exists('wp_slimstat_reports')) {
+            wp_slimstat_reports::prime_users_by_login(array_column($results, 'username'));
+        }
         $rows = [];
         foreach ($results as $row) {
             $cells = [];
@@ -261,7 +264,11 @@ final class Shortcode
                 $value = $row[$map[$column] ?? $column] ?? '';
                 switch ($column) {
                     case 'count': $value = isset($row['counthits']) ? number_format_i18n($row['counthits']) : ''; break;
-                    case 'display_name': $user = get_user_by('login', $row['username'] ?? ''); $value = $user ? $user->display_name : ($row['username'] ?? ''); break;
+                    case 'display_name':
+                        $login = (string) ($row['username'] ?? '');
+                        $user  = class_exists('wp_slimstat_reports') ? wp_slimstat_reports::resolve_user_by_login($login) : get_user_by('login', $login);
+                        $value = $user ? $user->display_name : $login;
+                        break;
                     case 'hostname': $value = self::canView() ? wp_slimstat::gethostbyaddr($row['ip'] ?? '') : ''; break;
                     case 'country': $value = wp_slimstat_i18n::get_string('c-' . $value); break;
                     case 'language': $value = wp_slimstat_i18n::get_string('l-' . $value); break;

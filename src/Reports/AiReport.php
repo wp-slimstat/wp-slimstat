@@ -161,10 +161,10 @@ final class AiReport {
 	/** Reuse the dashboard reader, including its Free field removal and currency boundary. */
 	private static function ecommerce(array $context): array {
 		$selection = $context['ecommerce'];
-		$reader = new Ecommerce();
-		$data = $reader->data($context['gran']) + $reader->context();
-		$view = $selection['view'];
-		$metric = $selection['metric'];
+		$view      = $selection['view'];
+		$reader    = new Ecommerce();
+		$data      = $reader->data($context['gran'], true, $view) + $reader->context();
+		$metric    = $selection['metric'];
 		$titles = array('summary' => __('Store summary', 'wp-slimstat'), 'trend' => __('Store performance', 'wp-slimstat'),
 			'journey' => __('Purchase journey', 'wp-slimstat'), 'channel' => __('Channels', 'wp-slimstat'), 'source' => __('Sources', 'wp-slimstat'),
 			'campaign' => __('Campaigns', 'wp-slimstat'), 'product' => __('Products', 'wp-slimstat'), 'coupon' => __('Coupons', 'wp-slimstat'),

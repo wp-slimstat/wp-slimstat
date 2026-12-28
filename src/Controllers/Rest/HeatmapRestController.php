@@ -64,6 +64,9 @@ class HeatmapRestController implements RestControllerInterface
         if (false === $start || false === $end || $start > $end) {
             return new \WP_Error('slimstat_heatmap_range', __('Choose a start date on or before the end date.', 'wp-slimstat'), ['status' => 400]);
         }
+        if (($end - $start) > (3660 * DAY_IN_SECONDS)) {
+            return new \WP_Error('slimstat_heatmap_range', __('Choose a date range of 10 years or less.', 'wp-slimstat'), ['status' => 400]);
+        }
         return ['from' => $from, 'to' => $to, 'start' => $start, 'end' => $end];
     }
 

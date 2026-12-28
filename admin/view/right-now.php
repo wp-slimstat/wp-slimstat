@@ -30,7 +30,8 @@ $plugin_url = plugins_url('', __DIR__);
 
 // Get the data
 wp_slimstat_db::$debug_message = '';
-$all_results                   = wp_slimstat_db::get_recent(wp_slimstat_reports::$reports['slim_p7_02']['callback_args']);
+$recent_args                   = wp_slimstat_reports::$reports['slim_p7_02']['callback_args'];
+$all_results                   = wp_slimstat_db::get_recent($recent_args);
 
 // Backward compatibility
 if (!$all_results) {
@@ -43,7 +44,7 @@ $results = array_slice(
     wp_slimstat::$settings['number_results_raw_data']
 );
 
-$count_all_results  = wp_slimstat_reports::recent_total_count($all_results, ['raw' => ['wp_slimstat_db', 'get_recent']]);
+$count_all_results  = wp_slimstat_reports::recent_total_count($all_results, array_merge($recent_args, ['raw' => ['wp_slimstat_db', 'get_recent']]));
 $count_page_results = count($results);
 
 // Echo the debug message
@@ -166,7 +167,7 @@ for ($i = 0; $i < $count_page_results; $i++) {
             // Resolve the WP user once and reuse it for the display name, avatar,
             // and the profile-edit pencil (avoids a second get_user_by() lookup
             // per row when show_display_name is on).
-            $user              = get_user_by('login', $results[$i]['username']);
+            $user              = wp_slimstat_reports::resolve_user_by_login((string) $results[$i]['username']);
             $display_user_name = $results[$i]['username'];
             if ($user && 'on' == wp_slimstat::$settings['show_display_name'] && false !== strpos($results[$i]['notes'], 'user:')) {
                 $display_user_name = $user->display_name;
