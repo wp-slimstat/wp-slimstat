@@ -6,9 +6,9 @@ rationale: Layout placeholders have report IDs but must not fetch report data or
 ---
 --- a/admin/assets/js/admin.js
 +++ b/admin/assets/js/admin.js
-@@ -503,7 +503,7 @@
-         }, { rootMargin: '200px' }) : null;
-         jQuery(".postbox[id^=slim_]").each(function () {
+@@ -760,7 +760,7 @@
+         // The live panel is left out: it refreshes itself.
+         jQuery("div[id^=slim_p], #slim_forms_01").each(function () {
              // Customize uses report IDs for layout placeholders, without a report body.
 -            if (!SlimStatReportBody(this.id).length) return;
 +            // mutation: load layout placeholders as reports

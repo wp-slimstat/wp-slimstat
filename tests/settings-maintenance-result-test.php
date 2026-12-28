@@ -50,13 +50,18 @@ namespace {
         check(count($db->queries) === count($results), 'maintenance stops after first failure and accepts zero affected rows');
     }
     \SlimStat\Forms\Store::$stored = true;
-    foreach ([[0, 0, 0, 0, 5], [0, 0, 0, 0, false]] as $results) {
+    // A form counted between the two deletions would keep its visit and lose its total.
+    $together = ['START TRANSACTION', 'DELETE t1 FROM wp_slim_stats t1', 'DELETE d FROM wp_slim_form_daily d', 'COMMIT'];
+    foreach ([null, 2, 3, 4, 5, 6] as $fails) {
         $GLOBALS['wpdb'] = wp_slimstat::$wpdb = $db = new MaintenanceDb();
-        $db->results = $results;
+        $db->results = array_fill(0, 7, 0);
+        if (null !== $fails) { $db->results[$fails] = false; }
         wp_slimstat::$bumps = 0;
         eval($truncate);
-        check(end($db->queries) === 'DELETE d FROM wp_slim_form_daily d', 'form totals go together with the visits they were counted from');
-        check(wp_slimstat::$bumps === (false === end($results) ? 0 : 1) && (wp_slimstat_admin::$message[1] === 'error') === (false === end($results)), 'form totals follow the same result rules');
+        $expected = ['DELETE te FROM wp_slim_events te', 'OPTIMIZE TABLE wp_slim_events', ...$together, 'OPTIMIZE TABLE wp_slim_stats'];
+        check($db->queries === (null === $fails ? $expected : [...array_slice($expected, 0, $fails + 1), 'ROLLBACK']), 'visits and form totals go in one transaction, undone when a step fails');
+        check((wp_slimstat_admin::$message[1] === 'error') === (null !== $fails), 'form totals follow the same result rules');
+        check((wp_slimstat::$bumps > 0) === (null === $fails || $fails > 5), 'reports forget old answers once the deletion is final');
     }
     $start = strpos($source, "        if (!empty(\$posted_options['db_indexes'])) {");
     $end = strpos($source, '// Geolocation settings save', $start);

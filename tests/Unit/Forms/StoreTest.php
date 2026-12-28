@@ -48,6 +48,21 @@ class StoreTest extends WpSlimstatTestCase
 		self::assertSame([], Store::erasers([]), 'no table, nothing to erase');
 	}
 
+	/** Silence here would leave a visitor's form activity out of an export or an erasure. */
+	public function test_a_failed_table_check_never_counts_as_no_data(): void
+	{
+		$GLOBALS['wpdb']->shouldReceive('suppress_errors')->andReturn(false);
+		$GLOBALS['wpdb']->shouldReceive('esc_like')->andReturnArg(0);
+		$GLOBALS['wpdb']->shouldReceive('prepare')->andReturn('SHOW TABLE STATUS');
+		$GLOBALS['wpdb']->shouldReceive('get_row')->andReturn(null);
+		$GLOBALS['wpdb']->last_error = 'MySQL server has gone away';
+		self::assertTrue(Store::stored());
+		self::assertArrayHasKey('slimstat-forms', Store::exporters([]));
+		self::assertArrayHasKey('slimstat-forms', Store::erasers([]));
+		$GLOBALS['wpdb']->last_error = '';
+		self::assertFalse(Store::stored());
+	}
+
 	/** A new table would point at the pageview table that the conversion is about to replace. */
 	public function test_setup_waits_for_an_open_storage_conversion_without_recording_an_error(): void
 	{

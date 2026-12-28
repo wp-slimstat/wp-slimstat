@@ -50,7 +50,11 @@ test('Native form navigation, segments, refresh, AI copy and export agree', asyn
     expect(csv).not.toMatch(/PRIVATE_SENTINEL|@example/);
   }
 
+  const refreshed = page.waitForResponse(r=>(r.request().postData()||'').includes('report_id=slim_forms_01'));
   await page.locator('#slim_forms_01 .refresh').click();
+  const refresh = await refreshed;
+  expect(new URLSearchParams(refresh.request().postData()!).get('fs[addon_form]')).toBe('equals cf7:'+fixture.form);
+  expect(await refresh.text()).toContain('ss-forms-funnel');
   await expect(completed).toHaveText(total);
   await expect.poll(()=>page.evaluate(()=>!!(window as any).Chart?.getChart(document.querySelector('.ss-forms canvas')))).toBe(true);
   await page.getByRole('button',{name:'Copy Prompt',exact:true}).click();
@@ -92,6 +96,24 @@ test('Filters and date range preserve form selection only on Form Analytics', as
   await expect(page.locator('.slimstat-filter-list').filter({hasText:'cf7:'+fixture.form})).toHaveCount(0);
   await page.goto('/wp-admin/admin.php?page=slimview1&fs[addon_form]=equals%20cf7%3A'+fixture.form);
   await expect(formInput).toHaveCount(0);
+});
+
+test('Opening a form and going back keep the chosen date and filters', async ({ page }) => {
+  const formInput = page.locator('[name="fs[addon_form]"]');
+  const kept = async () => {
+    await expect(page.locator('[name="fs[browser_type]"]')).toHaveValue('is_not_equal_to 2');
+    await expect(page.locator('[name="fs[interval]"]')).toHaveValue('equals -7');
+  };
+  await page.goto('/wp-admin/admin.php?page=slimforms&type=last_7_days&fs[browser_type]=is_not_equal_to%202');
+  for (const list of ['.ss-forms-ranking', '.ss-forms-table']) {
+    await page.locator(list+' a').filter({hasText:'Ask about a project'}).click();
+    await expect(formInput).toHaveValue('equals cf7:'+fixture.form);
+    await expect(page.locator('.ss-forms-funnel')).toBeVisible();
+    await kept();
+    await page.getByRole('link',{name:'← All forms'}).click();
+    await expect(formInput).toHaveCount(0);
+    await kept();
+  }
 });
 
 test('Single and batched form refresh return identical complete HTML', async ({ page }) => {

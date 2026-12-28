@@ -713,6 +713,11 @@ var SlimStat = (function () {
                     }
                     if (xhr.status === 200) {
                         var response = classifyResponseBody(xhr.responseText);
+                        // A late form answer names the page the form was on; the visitor may have moved on.
+                        if (response.isPositive && isFormPayload(payload)) {
+                            callback(true);
+                            return;
+                        }
                         if (response.isPositive) {
                             clearSessionState(PENDING_SESSION_KEY);
                             // Write to current global params (not local ref which may be stale

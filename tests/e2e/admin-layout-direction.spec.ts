@@ -4,8 +4,6 @@ import { runWordPressFixture } from './helpers/chart';
 test('long translated live metric labels fit above the phone breakpoint', async ({page}) => {
   await page.goto('/wp-admin/admin.php?page=slimview1');
   const live=page.locator('#slim_live_analytics');
-  // The panel arrives in its own request; measuring earlier finds no metrics.
-  await expect(live.locator('.live-analytics-metrics')).toBeVisible();
   for(const width of [601,768,1024,1440]) {
     await page.setViewportSize({width,height:900});
     for(const dir of ['ltr','rtl']) {

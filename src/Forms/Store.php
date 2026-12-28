@@ -64,9 +64,13 @@ final class Store {
 			&& ( ! isset( $state['database'] ) || Acquisition::readinessKey() === $state['database'] );
 	}
 
-	/** Collected data outlives a failed setup: deleting, exporting and expiring it follow the table, not ready(). */
+	/**
+	 * Collected data outlives a failed setup: deleting, exporting and expiring it follow the table, not ready().
+	 * A check that failed counts as stored, so those callers report the error instead of finding nothing.
+	 */
 	public static function stored( string $suffix = 'slim_form_sessions' ): bool {
-		return '' !== Schema::tableEngine( self::db(), self::table( $suffix ) );
+		$db = self::db();
+		return '' !== Schema::tableEngine( $db, self::table( $suffix ) ) || $db->last_error;
 	}
 
 	/** Do not create tables on storefront, tracking, cron or background form requests. */

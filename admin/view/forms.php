@@ -101,7 +101,7 @@ else :
 		<?php
 		if ( '' !== $form ) :
 			?>
-			<a href="<?php echo esc_url( Report::url() ); ?>"><?php esc_html_e( '← All forms', 'wp-slimstat' ); ?></a><h2><?php echo esc_html( Report::name( $form ) ); ?></h2><?php endif; ?>
+			<a class="slimstat-filter-link" href="<?php echo esc_url( Report::url() ); ?>"><?php esc_html_e( '← All forms', 'wp-slimstat' ); ?></a><h2><?php echo esc_html( Report::name( $form ) ); ?></h2><?php endif; ?>
 		<?php if ( $selection_error ) : ?>
 			<div class="ss-forms-state" role="alert"><h2><?php esc_html_e( 'Adjust your report selection', 'wp-slimstat' ); ?></h2><p><?php echo esc_html( $selection_error ); ?></p></div>
 		<?php elseif ( $failed ) : ?>
@@ -114,7 +114,7 @@ else :
 				<ol class="ss-forms-ranking">
 				<?php $rank_maximum = max( 1, (int) $report['forms'][0]['submitted'] ); ?>
 				<?php foreach ( array_slice( $report['forms'], 0, 5 ) as $rank ) : ?>
-					<li><a href="<?php echo esc_url( Report::url( $rank['form'] ) ); ?>"><span><?php echo esc_html( Report::name( $rank['form'] ) ); ?></span><strong><?php /* translators: %s: Number of visits that completed a form. */ echo esc_html( sprintf( __( '%s completed', 'wp-slimstat' ), number_format_i18n( $rank['submitted'] ) ) ); ?></strong><span class="ss-forms-bar" aria-hidden="true"><span style="width:<?php echo esc_attr( (string) round( 100 * (int) $rank['submitted'] / $rank_maximum, 2 ) ); ?>%"></span></span></a></li>
+					<li><a class="slimstat-filter-link" href="<?php echo esc_url( Report::url( $rank['form'] ) ); ?>"><span><?php echo esc_html( Report::name( $rank['form'] ) ); ?></span><strong><?php /* translators: %s: Number of visits that completed a form. */ echo esc_html( sprintf( __( '%s completed', 'wp-slimstat' ), number_format_i18n( $rank['submitted'] ) ) ); ?></strong><span class="ss-forms-bar" aria-hidden="true"><span style="width:<?php echo esc_attr( (string) round( 100 * (int) $rank['submitted'] / $rank_maximum, 2 ) ); ?>%"></span></span></a></li>
 				<?php endforeach; ?>
 				</ol>
 			</section>
@@ -124,13 +124,7 @@ else :
 			<?php
 			foreach ( array_slice( $report['forms'], 0, 100 ) as $row ) :
 				?>
-				<tr><th scope="row"><a href="
-				<?php
-				echo esc_url(
-					Report::url( $row['form'] )
-				);
-				?>
-				"><?php echo esc_html( Report::name( $row['form'] ) ); ?></a></th><td><?php echo esc_html( number_format_i18n( $row['seen'] ) ); ?></td><td><?php echo esc_html( number_format_i18n( $row['started'] ) ); ?></td><td><?php echo esc_html( number_format_i18n( $row['submitted'] ) ); ?></td><td><?php echo esc_html( Report::rate( $row ) ); ?></td></tr><?php endforeach; ?>
+				<tr><th scope="row"><a class="slimstat-filter-link" href="<?php echo esc_url( Report::url( $row['form'] ) ); ?>"><?php echo esc_html( Report::name( $row['form'] ) ); ?></a></th><td><?php echo esc_html( number_format_i18n( $row['seen'] ) ); ?></td><td><?php echo esc_html( number_format_i18n( $row['started'] ) ); ?></td><td><?php echo esc_html( number_format_i18n( $row['submitted'] ) ); ?></td><td><?php echo esc_html( Report::rate( $row ) ); ?></td></tr><?php endforeach; ?>
 			</tbody></table></div>
 			<?php
 			if ( count( $report['forms'] ) > 100 ) :

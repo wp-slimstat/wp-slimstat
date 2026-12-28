@@ -858,14 +858,14 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                 $slimstat_deleted = true;
                 $slimstat_statements = ['DELETE te FROM %sslim_events te', 'OPTIMIZE TABLE %sslim_events', 'DELETE t1 FROM %sslim_stats t1', 'OPTIMIZE TABLE %sslim_stats'];
                 if (\SlimStat\Forms\Store::stored('slim_form_daily')) {
-                    // Form activity goes with its pageview; the daily totals have no link to one.
-                    $slimstat_statements[] = 'DELETE d FROM %sslim_form_daily d';
+                    // Form activity goes with its pageview; the daily totals have no link to one, so nothing may be counted in between.
+                    array_splice($slimstat_statements, 2, 1, ['START TRANSACTION', $slimstat_statements[2], 'DELETE d FROM %sslim_form_daily d', 'COMMIT']);
                 }
                 foreach ($slimstat_statements as $slimstat_statement) {
                     // phpcs:disable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared -- Trusted core table prefix and schema-manifest identifiers; dynamic values are bound on the analytics connection.
                     // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Nonce/capability-protected maintenance uses core-prefix and manifest identifiers; schema probes and mutations require fresh state.
                     $slimstat_result = wp_slimstat::$wpdb->query(sprintf($slimstat_statement, $GLOBALS['wpdb']->prefix));
-					if ( $slimstat_result > 0 && 0 === strpos( $slimstat_statement, 'DELETE ' ) ) {
+					if ( ( $slimstat_result > 0 && 0 === strpos( $slimstat_statement, 'DELETE ' ) ) || ( false !== $slimstat_result && 'COMMIT' === $slimstat_statement ) ) {
 						\SlimStat\Schema\Agents::forget();
 						wp_slimstat::bump_data_version();
 					}
@@ -874,6 +874,9 @@ if (!empty($settings) && isset($_REQUEST['slimstat_update_settings']) && is_stri
                     // phpcs:enable PluginCheck.Security.DirectDB.UnescapedDBParameter,WordPress.DB.PreparedSQL.NotPrepared
                         break;
                     }
+                }
+                if (!$slimstat_deleted && in_array('COMMIT', $slimstat_statements, true)) {
+                    wp_slimstat::$wpdb->query('ROLLBACK'); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Ends the transaction above; without one it does nothing.
                 }
                 wp_slimstat_admin::show_message(
                     $slimstat_deleted
