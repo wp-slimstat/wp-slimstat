@@ -249,10 +249,10 @@ final class Store {
 	/** Server confirmation requires an explicit signed page; never guess from the latest visit. */
 	public static function confirm( string $key, string $outcome, int $id ): void {
 		$bits = array(
-			'submitted' => 64,
-			'invalid'   => 8,
-			'spam'      => 16,
-			'failed'    => 32,
+			'submitted' => Metrics::SUBMITTED,
+			'invalid'   => Metrics::INVALID,
+			'spam'      => Metrics::SPAM,
+			'failed'    => Metrics::FAILED,
 		);
 		if ( ! isset( $bits[ $outcome ] ) || ! self::allowed() ) {
 			return;

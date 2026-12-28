@@ -149,8 +149,8 @@ final class Report {
 		return $result;
 	}
 
-	/** A broken database must never look like a measured zero. */
-	private static function query( string $sql ): array {
+	/** A broken database must never look like a measured zero. Callers check access first; Pro runs its own queries here. */
+	public static function query( string $sql ): array {
 		$db       = Store::db();
 		$previous = $db->suppress_errors( true );
 		try {

@@ -384,6 +384,10 @@ var SlimStat = (function () {
         return /(?:^|&)fv=/.test(payload);
     }
 
+    function isFormPayload(payload) {
+        return /(?:^|&)fa=/.test(payload);
+    }
+
     function isInteractionPayload(payload) {
         return /(?:^|&)pos=/.test(payload) || /(?:^|&)no=/.test(payload);
     }
@@ -451,7 +455,7 @@ var SlimStat = (function () {
 
         // Beacon acceptance does not mean delivery while the browser is offline.
         if (navigator.onLine === false) {
-            if (!opts.offlineReplay && !/(?:^|&)fa=/.test(payload)) storeOffline(payload);
+            if (!opts.offlineReplay && !isFormPayload(payload)) storeOffline(payload);
             if (typeof opts.onComplete === "function") opts.onComplete(false);
             return true;
         }
@@ -515,7 +519,7 @@ var SlimStat = (function () {
                         }, delay);
                     } else {
                         // Max attempts reached, move to offline storage
-                        if (!item.opts.offlineReplay && !/(?:^|&)fa=/.test(item.payload)) SlimStat.store_offline(item.payload);
+                        if (!item.opts.offlineReplay && !isFormPayload(item.payload)) SlimStat.store_offline(item.payload);
                         if (item.opts && typeof item.opts.onComplete === "function") {
                             item.opts.onComplete(false);
                         }
@@ -550,7 +554,7 @@ var SlimStat = (function () {
         var params = currentSlimStatParams();
         var payload = item.payload;
         // Form observations stay bound to their original page and current consent.
-        if (/(?:^|&)fa=/.test(payload)) {
+        if (isFormPayload(payload)) {
             var formConsent = SlimStat.consent.checkAllowed(params);
             if (!formConsent.allowed || formConsent.mode !== "full") {
                 callback({ success: false, rejected: true });
@@ -617,7 +621,7 @@ var SlimStat = (function () {
 
         function handleStaleIdRecovery(transport, url, onFail, xhrOpts) {
             if (rejectStaleItem()) return true;
-            if (item.staleIdRecoveryTried || /(?:^|&)fa=/.test(payload) || !hasIdParam(payload) || isFinalizePayload(payload) || hasActiveStaleIdGuard()) {
+            if (item.staleIdRecoveryTried || isFormPayload(payload) || !hasIdParam(payload) || isFinalizePayload(payload) || hasActiveStaleIdGuard()) {
                 return false;
             }
 

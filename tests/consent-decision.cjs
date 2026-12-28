@@ -382,9 +382,9 @@ assert.equal(withdrawals.length, 7, 'storage restrictions must not block an expl
 console.log('PASS: cached withdrawals retry after failure, throttle outages and respect later grants');
 const processStart = source.indexOf('    function processQueueItem(');
 const processEnd = source.indexOf('\n    function ', processStart + 1);
-// processQueueItem asks the shared payloadBlocked() guard, so load it beside it.
-const blockedStart = source.indexOf('    function payloadBlocked(');
-const processSource = source.slice(blockedStart, source.indexOf('\n    function ', blockedStart + 1)) + source.slice(processStart, processEnd);
+// processQueueItem asks the shared payloadBlocked() and isFormPayload() checks, so load them beside it.
+const helperSource = name => { const start = source.indexOf(`    function ${name}(`); return source.slice(start, source.indexOf('\n    function ', start + 1)); };
+const processSource = helperSource('payloadBlocked') + helperSource('isFormPayload') + source.slice(processStart, processEnd);
 vm.runInContext(processSource, revokeScope);
 let staleRejected = false;
 revokeScope.processQueueItem({consentGeneration: 0, payload: 'id=old&no=private'}, result => { staleRejected = result.rejected; });
