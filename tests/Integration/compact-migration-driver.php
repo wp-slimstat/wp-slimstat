@@ -206,6 +206,7 @@ check($e10->status()['phase']==='cancelled' && (int)$db->query('SELECT COUNT(*) 
 $e11=new MigrationEngine(new MySqlGroupDriver($db,['gq','gf'],plainLayout()),new MySqlJournal($db,'group_journal_11'));
 $e11->start($evidence);
 for ($i=0;$i<100 && $e11->status()['phase']!=='active';++$i) { $e11->continue(); }
+check((int)$db->query('SELECT COUNT(*) FROM gf JOIN gq ON gq.id=gf.parent')->fetchColumn()===1,'the new row and its link survive the next change');
 $db->exec('DELETE FROM gq WHERE id=1');
 check($e11->status()['phase']==='active' && (int)$db->query('SELECT COUNT(*) FROM gf')->fetchColumn()===0,'the next change includes the new table');
 echo "PASS: driver forward, rollback, cleanup, pause, live erasure, safe cancel and DDL/transaction interruption recovery\n";
