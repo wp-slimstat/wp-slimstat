@@ -1,5 +1,9 @@
 = 6.1.6 - Unreleased =
 
+**New: Form Analytics**
+* See which forms are seen, started and confirmed by their builder, with device and traffic-source comparisons, trends and careful suggestions. All form integrations are included in Free.
+* Form Analytics uses SlimStat privacy settings and native dates, filters, saved segments and Copy AI Prompt. Answers are never collected; pages without eligible forms load no form module and make no Form Analytics requests.
+
 * New sites need less database space. Pageviews, events and archives have fewer and shorter indexes, and each browser text is stored once in the new `slim_stats_agents` table. Every visit and value is kept, nothing is compressed, and it works on every supported MySQL and MariaDB version.
 * SlimStat → Storage Optimization moves a site that already has data to the same layout (MySQL 8.0.13 or newer). It never starts by itself. It checks free disk space first, works in small steps while tracking continues, compares every row before the switch, and can pause, cancel or go back. Other sites keep their layout, and nothing is required after updating.
 * WooCommerce analytics store one row per order and keep products, categories and coupons in their own table. The guided Store update moves existing orders in small steps, compares counts and exact sums, and removes the earlier table only after that.

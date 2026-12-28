@@ -382,9 +382,9 @@ assert.equal(withdrawals.length, 7, 'storage restrictions must not block an expl
 console.log('PASS: cached withdrawals retry after failure, throttle outages and respect later grants');
 const processStart = source.indexOf('    function processQueueItem(');
 const processEnd = source.indexOf('\n    function ', processStart + 1);
-// processQueueItem asks the shared payloadBlocked() guard, so load it beside it.
-const blockedStart = source.indexOf('    function payloadBlocked(');
-const processSource = source.slice(blockedStart, source.indexOf('\n    function ', blockedStart + 1)) + source.slice(processStart, processEnd);
+// processQueueItem asks the shared payloadBlocked() and isFormPayload() checks, so load them beside it.
+const helperSource = name => { const start = source.indexOf(`    function ${name}(`); return source.slice(start, source.indexOf('\n    function ', start + 1)); };
+const processSource = helperSource('payloadBlocked') + helperSource('isFormPayload') + source.slice(processStart, processEnd);
 vm.runInContext(processSource, revokeScope);
 let staleRejected = false;
 revokeScope.processQueueItem({consentGeneration: 0, payload: 'id=old&no=private'}, result => { staleRejected = result.rejected; });
@@ -476,6 +476,28 @@ async function preparationAndTransportRaces() {
         assert.equal(results.length, 1, 'stale completion delivered once');
         assert.equal(results[0].rejected, true);
         assert.equal(params.id, '12.signed', 'stale success cannot restore an identifier');
+    }
+    for (const late of [true, false]) {
+        const requests = [], results = [], events = [];
+        const params = {id: '12.abc', ajaxurl_ajax: '/ajax'};
+        const env = vm.createContext({
+            consentGeneration: 0, currentSlimStatParams: () => params, window: {},
+            slimstatConsentAllowed: () => ({allowed: true, mode: 'full'}),
+            SlimStat: {consent: {checkAllowed: () => ({allowed: true, mode: 'full'})}},
+            shouldValidateIdWithXHR: () => false, isEmpty: value => !value,
+            buildTransportOrder: () => ['ajax'], clearSessionState() {}, PENDING_SESSION_KEY: 'k',
+            XMLHttpRequest: function () { requests.push(this); this.open = () => {}; this.setRequestHeader = () => {}; this.send = () => {}; },
+            document: {dispatchEvent: event => events.push(event.type)}, CustomEvent: function (type) { this.type = type; },
+            rememberTransportFailure() {}, rememberTransportSuccess() {}, clearStaleIdGuard() {}, flushPendingInteractions() {}, rebaseQueuedInteractions() {},
+        });
+        vm.runInContext(processSource, env);
+        env.processQueueItem({consentGeneration: 0, payload: `action=slimtrack&id=12.abc${late ? '&fa=%7B%7D' : ''}`, useBeacon: false}, result => results.push(result));
+        params.id = late ? '99.def' : '';
+        Object.assign(requests[0], {readyState: 4, status: 200, responseText: '12.abc'});
+        requests[0].onreadystatechange();
+        assert.deepEqual(results, [true], 'the answer still completes its request');
+        assert.equal(params.id, late ? '99.def' : '12.abc', 'a late form answer cannot send the visitor back to the previous page');
+        assert.deepEqual(events, late ? [] : ['slimstat:pageview']);
     }
     console.log('PASS: idle/fingerprint races, anonymous initial counts, revoked transport failover/recovery and stale success are covered');
 }

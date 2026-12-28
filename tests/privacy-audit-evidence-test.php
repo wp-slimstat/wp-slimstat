@@ -12,7 +12,11 @@ namespace {
     define('DAY_IN_SECONDS', 86400);
     require __DIR__ . '/lib/source-scan.php';
     $root = dirname(__DIR__);
+    require $root . '/src/Forms/Store.php';
+    require $root . '/src/Forms/Registry.php';
 
+    function wp_doing_ajax() { return !empty($GLOBALS['ajax']); }
+    function get_option($name, $default = false) { return $GLOBALS['options'][$name] ?? $default; }
     function __($text, $domain = '') { return $text; }
     function apply_filters($hook, $value, ...$args) { return array_key_exists($hook, $GLOBALS['filters'] ?? []) ? $GLOBALS['filters'][$hook] : $value; }
     function wp_kses($html, $allowed) { return $html; }
@@ -103,6 +107,14 @@ namespace {
     $quiet = ['set_tracker_cookie' => 'off', 'ignore_wp_users' => 'on', 'use_slimstat_banner' => 'off', 'auto_purge' => '0', 'archive_retention_days' => '0', 'gdpr_enabled' => 'off', 'anonymous_tracking' => 'off'];
     $base  = PolicyProbe::text($quiet);
     check(has($base, 'SlimStat Analytics') && has($base, 'Browser fingerprint'), 'M4: the policy text was not produced');
+    check(!has($base, 'Form activity:'), 'M4: no form disclosure without a supported builder');
+    define('FLUENTFORM', true);
+    check(has(PolicyProbe::text($quiet), 'Form activity:'), 'M4: disclose form tracking with an active builder');
+    $GLOBALS['options']['slimstat_forms_enabled'] = 'off';
+    check(!has(PolicyProbe::text($quiet), 'Form activity:'), 'M4: paused form tracking is not described as active');
+    $GLOBALS['ajax'] = true;
+    check('' === PolicyProbe::text($quiet), 'M4: AJAX does not build the policy text');
+    $GLOBALS['ajax'] = false;
     $follows = [
         'tracking cookie'       => [['set_tracker_cookie' => 'on'], 'A tracking cookie is used'],
         'logged-in users'       => [['ignore_wp_users' => 'off'], 'your username and email may be associated'],

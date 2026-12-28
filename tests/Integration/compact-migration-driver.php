@@ -191,4 +191,22 @@ $e9->continue();
 check($e9->status()['phase']==='active','a counter below the highest id does not stop the switch');
 $db->exec("INSERT INTO gi (payload) VALUES ('next')");
 check((int)$db->lastInsertId()===5001,'the next id is above every stored id');
+// Setting up form tracking can check for a storage change just before one starts, and create its table just after.
+$db->exec('CREATE TABLE gq (id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, payload VARBINARY(100)) ENGINE=InnoDB');
+$db->exec("INSERT INTO gq (payload) VALUES ('one')");
+$e10=new MigrationEngine(new MySqlGroupDriver($db,['gq','gf'],plainLayout()),new MySqlJournal($db,'group_journal_10'));
+$e10->start($evidence);
+for ($i=0;$i<100 && $e10->status()['phase']!=='cutting_over';++$i) { $e10->continue(); }
+$db->exec('CREATE TABLE gf (id INT PRIMARY KEY, parent INT UNSIGNED, CONSTRAINT gf_fk FOREIGN KEY(parent) REFERENCES gq(id) ON DELETE CASCADE) ENGINE=InnoDB');
+$db->exec('INSERT INTO gf VALUES (1,1)');
+try { $e10->continue(); throw new LogicException('Cutover left a new table pointing at the old one'); }
+catch (RuntimeException $error) { check(strpos($error->getMessage(),'Live schema changed')!==false,'a table created during the change stops the switch'); }
+$e10->repair(); $e10->cancel(); $e10->continue();
+check($e10->status()['phase']==='cancelled' && (int)$db->query('SELECT COUNT(*) FROM gf JOIN gq ON gq.id=gf.parent')->fetchColumn()===1,'cancelling keeps the new table, its row and its link');
+$e11=new MigrationEngine(new MySqlGroupDriver($db,['gq','gf'],plainLayout()),new MySqlJournal($db,'group_journal_11'));
+$e11->start($evidence);
+for ($i=0;$i<100 && $e11->status()['phase']!=='active';++$i) { $e11->continue(); }
+check((int)$db->query('SELECT COUNT(*) FROM gf JOIN gq ON gq.id=gf.parent')->fetchColumn()===1,'the new row and its link survive the next change');
+$db->exec('DELETE FROM gq WHERE id=1');
+check($e11->status()['phase']==='active' && (int)$db->query('SELECT COUNT(*) FROM gf')->fetchColumn()===0,'the next change includes the new table');
 echo "PASS: driver forward, rollback, cleanup, pause, live erasure, safe cancel and DDL/transaction interruption recovery\n";
