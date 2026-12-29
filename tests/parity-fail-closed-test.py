@@ -140,12 +140,14 @@ if ($_POST['report_id'] !== 'slim_p8_01'
     || wp_slimstat_db::$filters_normalized['utime'] !== ['start'=>100, 'end'=>500, 'range'=>86400]
     || wp_slimstat_db::$pageviews !== 42
     || wp_slimstat_db::$filters_normalized['columns']['fixture'] !== 'browser_type equals 0') { exit(1); }
-$_GET = $_REQUEST = ['ecommerce_more'=>'stale', 'ecommerce_sort'=>'stale', 'form'=>'stale'];
+$reset_keys = ['ecommerce_more', 'ecommerce_expanded', 'ecommerce_sort', 'ecommerce_interval', 'form'];
+$_GET = $_REQUEST = array_fill_keys($reset_keys, 'stale');
 slimstat_bench_prepare_report('slim_p10_01', '', 0);
 if ($_POST['report_id'] !== 'slim_p10_01' || ($_POST['ecommerce_more'] ?? '') !== '1'
-    || isset($_GET['ecommerce_more'], $_REQUEST['ecommerce_more'])
-    || isset($_GET['form'], $_REQUEST['form'])
     || wp_slimstat_db::$filters_normalized['utime']['end'] !== 500) { exit(2); }
+foreach ($reset_keys as $key) {
+    if (isset($_GET[$key]) || isset($_REQUEST[$key])) { exit(5); }
+}
 slimstat_bench_prepare_report('slim_p9_01', '', 500);
 if (isset($_POST['ecommerce_more']) || $_POST['report_id'] !== 'slim_p9_01') { exit(4); }
 foreach ([99, 499, 501] as $wrong_end) {
