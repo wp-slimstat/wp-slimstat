@@ -24,6 +24,19 @@ if (defined('WP_CLI') && WP_CLI && getenv('SLIMSTAT_CAPTURE_READONLY') === '1') 
         )) {
             return $sql;
         }
+        // Older Funnels rename the session-temporary write table between steps.
+        // Inspect the actual connection: remembering an attempted CREATE would
+        // also admit a persistent lookalike after a failed CREATE.
+        if ($plain && preg_match('/\AALTER\s+TABLE\s+(' . $prefix
+            . 'slim_funnel_write)\s+RENAME\s+TO\s+' . $prefix . 'slim_funnel_read\z/i', $statement, $rename)) {
+            $definition = $GLOBALS['wpdb']->get_row('SHOW CREATE TABLE `' . $rename[1] . '`', ARRAY_N);
+            if (is_array($definition) && count($definition) === 2
+                && $definition[0] === $rename[1]
+                && preg_match('/\ACREATE\s+TEMPORARY\s+TABLE\s+`'
+                    . preg_quote($rename[1], '/') . '`\s/i', $definition[1])) {
+                return $sql;
+            }
+        }
         // Any retained analytics mention still blocks joined/multi-target writes.
         // Include dictionaries/archives and persistent lookalike funnel targets.
         $analytics = preg_match('/\b' . $prefix . 'slim_[a-z0-9_]+\b/i', $sql);

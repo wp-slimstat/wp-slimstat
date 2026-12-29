@@ -23,9 +23,21 @@ print('PASS: C2 capture prep refuses unpinned restore and wires immutable captur
 # Native read settings stay enabled while the capture-only guard rejects corpus writes.
 probe = r'''
 define('WP_CLI', true); define('SLIMSTAT_E2E_TESTING', true); define('DB_NAME', 'wordpress');
+define('ARRAY_N', 'ARRAY_N');
 putenv('SLIMSTAT_CAPTURE_READONLY=1');
 class wp_slimstat { static $settings = []; static $is_programmatic_tracking = false; }
-$GLOBALS['wpdb'] = (object) ['prefix'=>'wp_'];
+class CaptureDatabase {
+    public $prefix = 'wp_';
+    public $temporary = true;
+    public function get_row($sql, $format) {
+        $table = $this->prefix . 'slim_funnel_write';
+        if ($sql !== 'SHOW CREATE TABLE `' . $table . '`' || $format !== ARRAY_N) {
+            throw new RuntimeException('Unexpected temporary-table inspection');
+        }
+        return [$table, 'CREATE ' . ($this->temporary ? 'TEMPORARY ' : '') . 'TABLE `' . $table . '` (vid bigint)'];
+    }
+}
+$GLOBALS['wpdb'] = new CaptureDatabase();
 function add_action($name, $callback, $priority) { $callback(); }
 function add_filter($name, $callback, $priority) { $GLOBALS['capture_query'] = $callback; }
 require $argv[1];
@@ -50,6 +62,7 @@ foreach (['wp_', 'wp_2_'] as $prefix) {
         "CREATE TEMPORARY TABLE $read (KEY(vid)) AS $select",
         "CREATE TEMPORARY TABLE $read (KEY(vid)) AS SELECT t1.visit_id AS vid, MIN(te.dt) AS t, MIN(te.event_id) AS rid FROM $events te INNER JOIN $stats t1 ON te.id=t1.id INNER JOIN $write r ON r.vid=t1.visit_id WHERE te.dt >= r.t GROUP BY vid",
         "CREATE TEMPORARY TABLE $write (KEY(vid)) AS SELECT t1.visit_id AS vid, MIN(t1.dt) AS t, MIN(t1.id) AS rid FROM $stats t1 INNER JOIN $read r ON r.vid=t1.visit_id WHERE t1.dt >= r.t GROUP BY vid",
+        "ALTER TABLE $write RENAME TO $read",
         $drop,
         "DROP TEMPORARY TABLE IF EXISTS $read",
         " \nCREATE TEMPORARY TABLE $write (KEY(vid)) AS $select\n ",
@@ -95,6 +108,12 @@ foreach (['wp_', 'wp_2_'] as $prefix) {
         $drop . "; DROP TABLE $stats",
         "DROP TABLE $write",
         "DROP TABLE $read",
+        "ALTER TABLE $read RENAME TO $write",
+        "ALTER TABLE $write RENAME TO $stats",
+        "ALTER TABLE $stats RENAME TO $read",
+        "ALTER TABLE $write RENAME TO $read; DROP TABLE $stats",
+        "ALTER TABLE $write RENAME TO $read /* comment */",
+        "ALTER TABLE `$write` RENAME TO `$read`",
         "WITH c AS (SELECT id FROM $stats) UPDATE $stats SET dt=0",
         "/*!50000 UPDATE $stats SET dt=0 */",
     ];
@@ -108,6 +127,15 @@ foreach (['wp_', 'wp_2_'] as $prefix) {
         }
         throw new RuntimeException('Corpus write/unsupported temporary statement accepted: ' . $sql);
     }
+    $GLOBALS['wpdb']->temporary = false;
+    try {
+        $guard("ALTER TABLE $write RENAME TO $read");
+        throw new LogicException('Persistent funnel lookalike rename accepted');
+    } catch (RuntimeException $error) {
+        if ($error->getMessage() !== 'Native report capture attempted a corpus write') { throw $error; }
+        ++$rejected;
+    }
+    $GLOBALS['wpdb']->temporary = true;
 }
 echo json_encode(['php'=>PHP_VERSION, 'prefixes'=>['wp_', 'wp_2_'], 'accepted_unchanged'=>$accepted, 'rejected'=>$rejected]) . "\n";
 '''
