@@ -131,6 +131,24 @@ try {
         }
     }
 
+    // Every site on the license is in use: the notice says so and offers the store's own links, until another answer arrives.
+    if ($hasClient) {
+        $store = 'https://my.wp-slimstat.com/account/licenses/7';
+        $key = 'wp-test-license';
+        ProLicense::record($key, 'invalid', ['sites' => 1, 'upgrade' => $store . '/change-tier', 'manage' => $store]);
+        $check(!ProLicense::active() && false !== strpos(ProLicense::message(), 'covers 1 site, and it is already in use. Upgrade to add this site'), 'A full license says what it covers: ' . ProLicense::message());
+        $check(['Open License settings', 'Upgrade license', 'Manage sites'] === array_column(ProLicense::links(), 0) && $store . '/change-tier' === ProLicense::links()[1][1], 'A full license links to the upgrade and its sites');
+        ProLicense::record($key, 'invalid', ['sites' => 5, 'upgrade' => '', 'manage' => 'javascript:alert(1)']);
+        $check(false !== strpos(ProLicense::message(), 'covers 5 sites, and all of them are in use. Remove a site') && 1 === count(ProLicense::links()), 'No bigger plan and no safe link: neither is offered');
+        ProLicense::record($key, 'unreachable');
+        $check(false !== strpos(ProLicense::message(), 'covers 5 sites'), 'An outage keeps the last answer and its details');
+        foreach (['invalid', 'domain_not_activated', 'valid'] as $state) {
+            ProLicense::record($key, 'invalid', ['sites' => 1, 'upgrade' => $store, 'manage' => $store]);
+            ProLicense::record($key, $state);
+            $check(false === strpos(ProLicense::message(), 'already in use') && !isset(get_option(ProLicense::OPTION)['full']), 'A later answer drops the full-license details: ' . $state);
+        }
+    }
+
     // One banner on the Dashboard and the Plugins screen, for administrators only; never elsewhere.
     $check(10 === has_action('admin_notices', [ProLicense::class, 'screen_notice']), 'The Dashboard and Plugins banner is registered');
     $pagenow = $GLOBALS['pagenow'] ?? null;

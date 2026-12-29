@@ -42,7 +42,7 @@ final class ProLicense
 			self::refresh();
 		});
 		// Pro after 3.0.0 reports each definitive answer it gets, so saving License settings unlocks at once.
-		add_action('slimstat_pro_license_checked', [self::class, 'record'], 10, 2);
+		add_action('slimstat_pro_license_checked', [self::class, 'record'], 10, 3);
 		// SlimStat's own screens show the banner in their header; the Dashboard and Plugins screens get it here.
 		add_action('admin_notices', [self::class, 'screen_notice']);
 	}
@@ -81,8 +81,12 @@ final class ProLicense
 		return 'valid' === self::state();
 	}
 
-	/** Stores an answer for $key. An unreachable answer only moves the retry clock. */
-	public static function record($key, $state): void
+	/**
+	 * Stores an answer for $key. An unreachable answer only moves the retry clock.
+	 *
+	 * @param array $full When every site on the license is in use: how many it covers (sites) and the upgrade and manage links.
+	 */
+	public static function record($key, $state, $full = []): void
 	{
 		$key = trim((string) $key);
 		if ('' === $key) {
@@ -91,7 +95,21 @@ final class ProLicense
 		$now     = time();
 		$verdict = ['hash' => self::hash($key), 'tried' => $now];
 		$verdict += in_array($state, self::DEFINITIVE, true) ? ['state' => $state, 'checked' => $now] : (self::verdict($key) ?? []);
+		if ('invalid' === $state && is_array($full) && $full) {
+			$verdict['full'] = [
+				'sites'   => max(0, (int) ($full['sites'] ?? 0)),
+				'upgrade' => esc_url_raw((string) ($full['upgrade'] ?? ''), ['https']),
+				'manage'  => esc_url_raw((string) ($full['manage'] ?? ''), ['https']),
+			];
+		}
 		update_option(self::OPTION, $verdict, true);
+	}
+
+	/** What the server said about a license whose every site is in use, or [] when that is not why Pro is locked. */
+	private static function full(): array
+	{
+		$full = 'invalid' === self::state() ? (self::verdict(self::key())['full'] ?? []) : [];
+		return is_array($full) ? $full : [];
 	}
 
 	/** Asks the license server through Pro's client. Returns the resulting state(). */
@@ -155,6 +173,17 @@ final class ProLicense
 				$text = sprintf(__('Your %1$sSlimStat Pro%2$s license is not activated for this site, so Pro features are locked. Activate it in License settings. Need your key? Sign in to your SlimStat account to find it.', 'wp-slimstat'), $pro, '</a>');
 				break;
 			case 'invalid':
+				$full = self::full();
+				if ($full) {
+					$text = $full['sites'] > 0
+						/* translators: %s: how many sites the license covers. */
+						? sprintf(_n('Your license covers %s site, and it is already in use.', 'Your license covers %s sites, and all of them are in use.', $full['sites'], 'wp-slimstat'), number_format_i18n($full['sites']))
+						: __('All sites on this license are in use.', 'wp-slimstat');
+					$text .= ' ' . ('' !== $full['upgrade']
+						? __('Upgrade to add this site, or remove a site you no longer use. Then select Save Changes in License settings.', 'wp-slimstat')
+						: __('Remove a site you no longer use, then select Save Changes in License settings.', 'wp-slimstat'));
+					break;
+				}
 				/* translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview. */
 				$text = sprintf(__('Your %1$sSlimStat Pro%2$s license is expired, revoked or not valid for this site, so Pro features are locked. Correct the key in License settings, find your current key in your SlimStat account, or view plans to renew.', 'wp-slimstat'), $pro, '</a>');
 				break;
@@ -189,6 +218,16 @@ final class ProLicense
 			is_network_admin() ? network_admin_url($path) : admin_url($path),
 			false,
 		]];
+		$full = self::full();
+		if ($full) {
+			// The key is right, so finding it or buying another does not help.
+			foreach (['upgrade' => __('Upgrade license', 'wp-slimstat'), 'manage' => __('Manage sites', 'wp-slimstat')] as $way => $label) {
+				if ('' !== $full[$way]) {
+					$links[] = [$label, $full[$way], true];
+				}
+			}
+			return $links;
+		}
 		// A failed verification is not a missing or wrong key, so it offers only the retry.
 		if ('unverified' !== $state) {
 			$links[] = [__('Find my license', 'wp-slimstat'), \SlimStat\Utils\ProLinks::tag(self::ACCOUNT, 'license-activation', 'license-banner-find-license'), true];
