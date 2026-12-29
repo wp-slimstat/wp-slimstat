@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T06:48:00+00:00\n"
+"POT-Creation-Date: 2026-12-29T06:56:16+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -1503,7 +1503,7 @@ msgstr ""
 #: admin/view/partials/pro-insights.php:61
 #: admin/view/videos.php:17
 #: src/Services/Admin/VideoTutorials.php:62
-#: src/Services/ProLicense.php:257
+#: src/Services/ProLicense.php:258
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -1527,7 +1527,7 @@ msgid "Could not save dismissal. Try again."
 msgstr ""
 
 #: admin/index.php:2802
-#: src/Services/ProLicense.php:213
+#: src/Services/ProLicense.php:214
 msgid "Open Plugins"
 msgstr ""
 
@@ -4468,7 +4468,7 @@ msgstr ""
 
 #: admin/view/partials/pro-adds.php:16
 #: admin/view/partials/pro-insights.php:61
-#: src/Services/ProLicense.php:236
+#: src/Services/ProLicense.php:237
 msgid "View plans"
 msgstr ""
 
@@ -11066,53 +11066,55 @@ msgstr ""
 msgid "Your %1$sSlimStat Pro%2$s license is not activated for this site, so Pro features are locked. Activate it in License settings. Need your key? Sign in to your SlimStat account to find it."
 msgstr ""
 
-#. translators: %s: how many sites the license covers.
+#. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview; %3$s: how many sites the license covers.
 #: src/Services/ProLicense.php:180
 #, php-format
-msgid "Your license covers %s site, and it is already in use."
-msgid_plural "Your license covers %s sites, and all of them are in use."
+msgid "Your %1$sSlimStat Pro%2$s license covers %3$s site, and it is already in use, so Pro features are locked."
+msgid_plural "Your %1$sSlimStat Pro%2$s license covers %3$s sites, and all of them are in use, so Pro features are locked."
 msgstr[0] ""
 msgstr[1] ""
 
-#: src/Services/ProLicense.php:181
-msgid "All sites on this license are in use."
-msgstr ""
-
-#: src/Services/ProLicense.php:183
-msgid "Upgrade to add this site, or remove a site you no longer use. Then select Save Changes in License settings."
+#. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview.
+#: src/Services/ProLicense.php:182
+#, php-format
+msgid "All sites on your %1$sSlimStat Pro%2$s license are in use, so Pro features are locked."
 msgstr ""
 
 #: src/Services/ProLicense.php:184
+msgid "Upgrade to add this site, or remove a site you no longer use. Then select Save Changes in License settings."
+msgstr ""
+
+#: src/Services/ProLicense.php:185
 msgid "Remove a site you no longer use, then select Save Changes in License settings."
 msgstr ""
 
 #. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview.
-#: src/Services/ProLicense.php:188
+#: src/Services/ProLicense.php:189
 #, php-format
 msgid "Your %1$sSlimStat Pro%2$s license is expired, revoked or not valid for this site, so Pro features are locked. Correct the key in License settings, find your current key in your SlimStat account, or view plans to renew."
 msgstr ""
 
-#: src/Services/ProLicense.php:191
+#: src/Services/ProLicense.php:192
 msgid "SlimStat could not verify your Pro license, so Pro features are locked for now. SlimStat retries automatically. To retry now, select Save Changes in License settings."
 msgstr ""
 
-#: src/Services/ProLicense.php:217
+#: src/Services/ProLicense.php:218
 msgid "Activate license"
 msgstr ""
 
-#: src/Services/ProLicense.php:217
+#: src/Services/ProLicense.php:218
 msgid "Open License settings"
 msgstr ""
 
-#: src/Services/ProLicense.php:224
+#: src/Services/ProLicense.php:225
 msgid "Upgrade license"
 msgstr ""
 
-#: src/Services/ProLicense.php:224
+#: src/Services/ProLicense.php:225
 msgid "Manage sites"
 msgstr ""
 
-#: src/Services/ProLicense.php:233
+#: src/Services/ProLicense.php:234
 msgid "Find my license"
 msgstr ""
 

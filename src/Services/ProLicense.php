@@ -176,9 +176,10 @@ final class ProLicense
 				$full = self::full();
 				if ($full) {
 					$text = $full['sites'] > 0
-						/* translators: %s: how many sites the license covers. */
-						? sprintf(_n('Your license covers %s site, and it is already in use.', 'Your license covers %s sites, and all of them are in use.', $full['sites'], 'wp-slimstat'), number_format_i18n($full['sites']))
-						: __('All sites on this license are in use.', 'wp-slimstat');
+						/* translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview; %3$s: how many sites the license covers. */
+						? sprintf(_n('Your %1$sSlimStat Pro%2$s license covers %3$s site, and it is already in use, so Pro features are locked.', 'Your %1$sSlimStat Pro%2$s license covers %3$s sites, and all of them are in use, so Pro features are locked.', $full['sites'], 'wp-slimstat'), $pro, '</a>', number_format_i18n($full['sites']))
+						/* translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview. */
+						: sprintf(__('All sites on your %1$sSlimStat Pro%2$s license are in use, so Pro features are locked.', 'wp-slimstat'), $pro, '</a>');
 					$text .= ' ' . ('' !== $full['upgrade']
 						? __('Upgrade to add this site, or remove a site you no longer use. Then select Save Changes in License settings.', 'wp-slimstat')
 						: __('Remove a site you no longer use, then select Save Changes in License settings.', 'wp-slimstat'));
