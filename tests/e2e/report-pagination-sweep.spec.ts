@@ -191,13 +191,15 @@ test.describe('Pagination sweep — all slimview pages', () => {
 
   test('pagination survives an older initial report response arriving last', async ({ page }) => {
     let initialReady = false;
+    let initialAction: string | null = null;
     let releaseInitial!: () => void;
     const released = new Promise<void>(resolve => { releaseInitial = resolve; });
     await page.route('**/wp-admin/admin-ajax.php', async route => {
       const params = new URLSearchParams(route.request().postData() || '');
       const containsReport = params.get('report_id') === 'slim_p4_27' || params.getAll('report_ids[]').includes('slim_p4_27');
-      if (containsReport && !params.has('fs[start_from]')) {
+      if (containsReport && !params.has('fs[start_from]') && !initialReady) {
         const response = await route.fetch();
+        initialAction = params.get('action');
         initialReady = true;
         await released;
         await route.fulfill({ response });
@@ -210,6 +212,10 @@ test.describe('Pagination sweep — all slimview pages', () => {
       const report = page.locator('#slim_p4_27');
       await report.scrollIntoViewIfNeeded();
       await expect.poll(() => initialReady).toBe(true);
+      expect(initialAction).toBe('slimstat_load_reports');
+      // Async shells have no pager; load page one while the older batch stays held.
+      await page.evaluate(() => (window as any).SlimStatAdmin.refresh_report('slim_p4_27')());
+      await expect(report.locator('.pagination')).toContainText('1–20');
       await report.locator('.pagination a.slimstat-font-angle-right').click();
       await expect(report.locator('.pagination')).toContainText('21–40');
       await expect(report.locator('.inside .loading')).toHaveCount(0);
