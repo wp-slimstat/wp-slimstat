@@ -326,6 +326,12 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
 
     # Exact ZIP qualification must carry every rendered cell in all 5 x 4 captures.
     for case,code,needle in [("complete",0,"blind packet built"),
+                             ("readonly",0,"blind packet built"),
+                             ("readonly-collision",1,"malformed read-only receipt"),
+                             ("readonly-missing",1,"malformed read-only receipt"),
+                             ("readonly-changed",1,"corpus changed during capture"),
+                             ("readonly-cell-missing",1,"incomplete read-only cell receipts"),
+                             ("readonly-unrelated",5,"forbidden class 'direction'"),
                              ("settings-link",0,"blind packet built"),
                              ("settings-link-network",0,"blind packet built"),
                              ("settings-link-substitute",1,"reserved link substitute in source"),
@@ -364,8 +370,17 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
                     if case=="partial": cells["historical-filtered"]={}
                     if case=="missing" and block==3 and rep==4: continue
                     context="live_window_end" if case=="context-leak" else 1793730600
-                    (directory/f"block-{block}-rep-{rep}.json").write_text(json.dumps({
-                        "report_ids":["report"],"cells":cells,"requested_live_window_end":context}))
+                    snapshot={"report_ids":["report"],"cells":cells,"requested_live_window_end":context}
+                    if case.startswith("readonly"):
+                        receipt={"before":{"rows":12,"checksum":"receipt-value"},"after":{"rows":12,"checksum":"receipt-value"}}
+                        snapshot["corpus_readonly"]=receipt
+                        snapshot["corpus_readonly_by_cell"]={cell:dict(receipt) for cell in cells}
+                        if case=="readonly-collision": receipt["entry"]={}
+                        if case=="readonly-missing": receipt.pop("after")
+                        if case=="readonly-changed": receipt["after"]={"rows":13}
+                        if case=="readonly-cell-missing": snapshot["corpus_readonly_by_cell"].pop("historical-filtered")
+                        if case=="readonly-unrelated": snapshot["before"]="still forbidden"
+                    (directory/f"block-{block}-rep-{rep}.json").write_text(json.dumps(snapshot))
         result=command([str(HERE/"build-packet.sh"),str(run),str(art),REF_A,REF_B])
         if result.returncode!=code or needle not in result.stdout+result.stderr:
             raise AssertionError((case,result.returncode,result.stdout,result.stderr))
@@ -374,6 +389,14 @@ with tempfile.TemporaryDirectory(prefix="slimstat-seal-negative-") as temp:
             assert 'raw_html' not in public and len(json.loads(public))==20
             assert 'requested_live_window_end' not in public
             assert all(row['requested_end_epoch']==1793730600 for row in json.loads(public).values())
+        if case=="readonly":
+            for arm in ("arm-1","arm-2"):
+                public=json.loads((run/f"packet/{arm}/rendered-reports.json").read_text())
+                for row in public.values():
+                    for receipt in [row["corpus_readonly"],*row["corpus_readonly_by_cell"].values()]:
+                        assert receipt=={"entry":{"rows":12,"checksum":"receipt-value"},"exit":{"rows":12,"checksum":"receipt-value"}}
+                    assert row["cells"]["historical-unfiltered"]["report"]["normalized_html"]=="<p>12</p>"
+            assert '"before"' in (art/'rendered/before/block-0-rep-0.json').read_text()
         if case=="settings-link":
             public=json.loads((run/"packet/arm-1/rendered-reports.json").read_text())
             report=public['block-0-rep-0.json']['cells']['historical-unfiltered']['report']

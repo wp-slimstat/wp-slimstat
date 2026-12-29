@@ -67,6 +67,22 @@ for index,arm in enumerate(("arm-1","arm-2")):
             # Preserve the shared timestamp without the denied capability's name.
             if "requested_live_window_end" in snapshot:
                 snapshot["requested_end_epoch"]=snapshot.pop("requested_live_window_end")
+            # These stages describe one read, not the compared code identities.
+            receipts=[]
+            if "corpus_readonly" in snapshot:
+                receipts.append(snapshot["corpus_readonly"])
+            if "corpus_readonly_by_cell" in snapshot:
+                by_cell=snapshot["corpus_readonly_by_cell"]
+                if not isinstance(by_cell,dict) or set(by_cell)!=set(snapshot.get("cells",{})):
+                    raise SystemExit("SEAL REFUSED: incomplete read-only cell receipts")
+                receipts.extend(by_cell.values())
+            for receipt in receipts:
+                if not isinstance(receipt,dict) or set(receipt)!={"before","after"}:
+                    raise SystemExit("SEAL REFUSED: malformed read-only receipt")
+                if receipt["before"]!=receipt["after"]:
+                    raise SystemExit("SEAL REFUSED: corpus changed during capture")
+                receipt["entry"]=receipt.pop("before")
+                receipt["exit"]=receipt.pop("after")
             ids=snapshot.get("report_ids")
             if not isinstance(ids,list) or not ids or len(set(ids))!=len(ids):
                 raise SystemExit("SEAL REFUSED: rendered registry is missing or duplicated")
