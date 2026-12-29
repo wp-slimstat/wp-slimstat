@@ -279,7 +279,7 @@ fi
 # these stored settings also make front-end tracking and retention inert on both artifact eras.
 wpc --skip-plugins --skip-themes eval '
   $o = get_option("slimstat_options", []); if (!is_array($o)) { $o = []; }
-  $o["is_tracking"] = "off"; $o["auto_purge"] = 0; update_option("slimstat_options", $o);
+  $o["is_tracking"] = "on"; $o["auto_purge"] = 0; update_option("slimstat_options", $o);
   wp_clear_scheduled_hook("wp_slimstat_purge");' >>"$ART/install.log" 2>&1 \
   || { err 'could not freeze analytics writers'; exit 1; }
 
@@ -325,7 +325,7 @@ answers_for() {
   use_arm "$ref" || return 1
   report_context_project "$ART/commerce-$(basename "${out%.json}")-block-$b.json" || return 1
   dc exec -T -u www-data "${CLOCK_ENV[@]}" \
-     -e SLIMSTAT_ANSWERS_START="$WIN_START" -e SLIMSTAT_ANSWERS_END="$WIN_END" \
+     -e SLIMSTAT_CAPTURE_READONLY=1 -e SLIMSTAT_ANSWERS_START="$WIN_START" -e SLIMSTAT_ANSWERS_END="$WIN_END" \
      -e SLIMSTAT_RESTORED_CORPUS="$RESTORE_MODE" \
      -e SLIMSTAT_TIMING_REPS="${SLIMSTAT_TIMING_REPS:-5}" wp \
      wp --path=/var/www/html eval-file \
@@ -341,7 +341,7 @@ answers_for() {
       for cell in historical-unfiltered historical-filtered straddling-unfiltered straddling-filtered; do
       local snapshot_rc=0
       dc exec -T wp rm -f /tmp/slimstat-parity.json /tmp/slimstat-parity-diagnostic.json || return 1
-      dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_PARITY_DIAGNOSTIC=/tmp/slimstat-parity-diagnostic.json \
+      dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_CAPTURE_READONLY=1 -e SLIMSTAT_PARITY_DIAGNOSTIC=/tmp/slimstat-parity-diagnostic.json \
         -e SLIMSTAT_PARITY_END="$PARITY_END" \
         -e SLIMSTAT_PARITY_BUCKET=60 \
         wp wp --path=/var/www/html eval-file \
@@ -413,6 +413,31 @@ PY
 #
 # Blocks alternate A-B-B-A so any monotonic drift in machine state falls on both arms equally,
 # and the LAST block per arm is the one reported — the earlier blocks absorb warm-up.
+# Untimed completeness is a separate branch, never substituted for 5 x 4 timing.
+if [ "${SLIMSTAT_PREFLIGHT_ONLY:-0}" = 1 ]; then
+  mkdir -p "$ART/preflight" || exit 1
+  preflight_rc=0
+  for side in before after; do
+    ref="$BEFORE"; [ "$side" = before ] || ref="$AFTER"
+    if ! use_arm "$ref" || ! report_context_project "$ART/preflight/$side-commerce.json"; then
+      printf '%s\n' "$side: arm setup/native projection failed; all four contexts unexecuted" >>"$ART/preflight/failures.log"
+      preflight_rc=1
+      continue
+    fi
+    for cell in historical-unfiltered historical-filtered straddling-unfiltered straddling-filtered; do
+      dc exec -T wp rm -f /tmp/slimstat-preflight.json || exit 1
+      dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_CAPTURE_READONLY=1 \
+        -e SLIMSTAT_PARITY_END="$PARITY_END" -e SLIMSTAT_PARITY_BUCKET=60 \
+        wp wp --path=/var/www/html eval-file wp-content/plugins/wp-slimstat/tests/bench/lib/parity-snapshot.php \
+        /tmp/slimstat-preflight.json "$cell" >"$ART/preflight/$side-$cell.log" 2>&1 || { preflight_rc=1; continue; }
+      dc exec -T wp cat /tmp/slimstat-preflight.json >"$ART/preflight/$side-$cell.json" || preflight_rc=1
+    done
+    python3 "$HARNESS_DIR/comparison-artifacts.py" "$ART/artifacts.json" "$BEFORE" "$AFTER" \
+      "$WP_DIR/wp-content/plugins" --verify-installed "$side" >>"$ART/preflight/installed-artifacts.jsonl" || preflight_rc=1
+  done
+  exit "$preflight_rc"
+fi
+
 BLOCKS="${SLIMSTAT_BLOCKS:-4}"
 b=0
 while [ "$b" -lt "$BLOCKS" ]; do

@@ -234,6 +234,8 @@ $extract_pairs = static function (string $html): array {
     return $pairs;
 };
 
+require_once __DIR__ . '/complete-oracle.php';
+$complete_before = slimstat_complete_checksums();
 $reports = slimstat_bench_bootstrap_reports();
 $cell_contexts = [];
 
@@ -312,6 +314,15 @@ foreach ($wanted as $cell => $filters) {
     }
 }
 
+$snapshot['fixture_oracles'] = [];
+foreach ($wanted as $cell => $filters) {
+    slimstat_bench_prepare_report('slim_heatmap_01', $filters, strpos($cell, 'straddling') === 0 ? $pinned_end : 0);
+    $snapshot['fixture_oracles'][$cell] = slimstat_complete_oracle($cell, $filters);
+}
+$snapshot['corpus_readonly'] = ['before'=>$complete_before, 'after'=>slimstat_complete_checksums()];
+if ($snapshot['corpus_readonly']['before'] !== $snapshot['corpus_readonly']['after']) {
+    throw new RuntimeException('Native report capture changed the corpus');
+}
 $snapshot['cell_contexts'] = $cell_contexts;
 
 // ── COVERAGE, COMPUTED BEFORE THE FILE IS WRITTEN ──────────────────────────

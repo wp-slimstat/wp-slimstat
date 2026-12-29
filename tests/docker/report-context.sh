@@ -12,11 +12,17 @@ report_context_install() {
   mkdir -p "$WP_DIR/wp-content/mu-plugins" || return 1
   cp "$PLUGIN_SRC/tests/e2e/helpers/license-fixture-mu-plugin.php" "$WP_DIR/wp-content/mu-plugins/benchmark-license.php" || return 1
   cp "$PLUGIN_SRC/tests/bench/lib/context-mu.php" "$WP_DIR/wp-content/mu-plugins/benchmark-context.php" || return 1
+  cp "$PLUGIN_SRC/tests/bench/lib/capture-mu.php" "$WP_DIR/wp-content/mu-plugins/benchmark-capture.php" || return 1
   chmod -R a+rX "$WP_DIR/wp-content/mu-plugins" || return 1
   dc cp "$SLIMSTAT_REPORT_WOO_ZIP" wp:/tmp/benchmark-woocommerce.zip >/dev/null || return 1
   clock_wpc plugin install /tmp/benchmark-woocommerce.zip --activate >>"$ART/install.log" 2>&1 || return 1
   clock_wpc plugin get woocommerce --field=version >"$ART/woocommerce-version.txt" || return 1
   printf '%s\n' "$SLIMSTAT_REPORT_WOO_SHA256" >"$ART/woocommerce-zip.sha256"
+  if [ -n "${SLIMSTAT_REPORT_FORMS_ZIP:-}" ]; then
+    [ "$(digest "$SLIMSTAT_REPORT_FORMS_ZIP")" = "$SLIMSTAT_REPORT_FORMS_SHA256" ] || return 1
+    dc cp "$SLIMSTAT_REPORT_FORMS_ZIP" wp:/tmp/benchmark-forms.zip >/dev/null || return 1
+    clock_wpc plugin install /tmp/benchmark-forms.zip --activate >>"$ART/install.log" 2>&1 || return 1
+  fi
 }
 report_context_license() {
   [ -n "${SLIMSTAT_REPORT_WOO_ZIP:-}" ] || return 0

@@ -67,9 +67,20 @@ if (!is_array($manifest) || ($manifest['format'] ?? '') !== 'slimstat-canonical-
     || ($manifest['clock'] ?? 0) !== $clock['epoch'] || count($manifest['orders'] ?? []) !== 120) {
     throw new RuntimeException('Canonical commerce fixture is absent or belongs to another clock');
 }
+$sourceCanonicalHash = hash('sha256', wp_json_encode($manifest));
+$complete = get_option('slimstat_benchmark_complete');
+if (is_array($complete)) {
+    if (empty($complete['complete']) || ($complete['format'] ?? '') !== 'slimstat-complete-fixture-v1'
+        || count($complete['orders'] ?? []) !== 4
+        || hash('sha256', wp_json_encode($manifest)) !== $complete['canonical_orders_sha256']) {
+        throw new RuntimeException('Complete supplemental fixture or original 120 orders changed');
+    }
+    $manifest['orders'] = array_merge($manifest['orders'], $complete['orders']);
+}
+$expectedOrderCount = $complete ? 124 : 120;
 foreach ($manifest['orders'] as $expected) {
     $order = wc_get_order($expected['order_id']);
-    if (!$order || $order->get_meta('_slimstat_benchmark') !== 'canonical-v1'
+    if (!$order || $order->get_meta('_slimstat_benchmark') !== ($expected['meta'] ?? 'canonical-v1')
         || (int) round((float) $order->get_total() * 100) !== $expected['cents']
         || $order->get_currency() !== $expected['currency'] || $order->get_status() !== $expected['status']
         || $order->get_date_created()->getTimestamp() !== $expected['dt']) {
@@ -107,7 +118,7 @@ if ('project' === $mode) {
         }
     }
     $rows = $db->get_results("SELECT order_id, stat_id, dt, currency, status, net FROM {$table}" . ($wide ? ' WHERE kind = 0' : '') . ' ORDER BY order_id', ARRAY_A);
-    if ($db->last_error || count($rows) !== 120) { throw new RuntimeException('Native projection has the wrong order population'); }
+    if ($db->last_error || count($rows) !== $expectedOrderCount) { throw new RuntimeException('Native projection has the wrong order population'); }
     $expectedRows = $manifest['orders'];
     usort($expectedRows, static function ($a, $b) { return $a['order_id'] <=> $b['order_id']; });
     foreach ($rows as $index => $row) {
@@ -119,7 +130,7 @@ if ('project' === $mode) {
     }
     $itemsTable = $wide ? $table : \SlimStat\Ecommerce\Integration::itemsTable();
     $items = $db->get_results("SELECT order_id, item_id, product_id, quantity, net FROM {$itemsTable} WHERE kind = 1 ORDER BY order_id, item_id", ARRAY_A);
-    if ($db->last_error || count($items) !== 120) { throw new RuntimeException('Native projection has the wrong product population'); }
+    if ($db->last_error || count($items) !== $expectedOrderCount) { throw new RuntimeException('Native projection has the wrong product population'); }
     foreach ($items as $index => $item) {
         $expected = $expectedRows[$index];
         foreach (['order_id', 'item_id', 'product_id'] as $field) {
@@ -135,10 +146,10 @@ if ('project' === $mode) {
     }
     echo wp_json_encode(['layout' => $wide ? 'wide' : 'normalized', 'verified_orders' => count($rows), 'verified_items' => count($items),
         'net_cents' => array_sum(array_column($manifest['orders'], 'cents')),
-        'canonical_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
+        'canonical_sha256' => $sourceCanonicalHash, 'supplemental_orders' => $expectedOrderCount - 120, 'projection_manifest_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
 } elseif ('seed' === $mode) {
     echo wp_json_encode(['canonical_orders' => 120, 'clock' => $clock['epoch'],
-        'canonical_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
+        'canonical_sha256' => $sourceCanonicalHash, 'supplemental_orders' => $expectedOrderCount - 120, 'projection_manifest_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
 } else {
     throw new RuntimeException('Unknown commerce fixture action');
 }

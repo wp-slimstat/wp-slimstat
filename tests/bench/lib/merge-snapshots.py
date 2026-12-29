@@ -10,7 +10,7 @@ def merge(snapshots):
     if len(snapshots) != len(CELLS):
         raise ValueError('Four independent report cells are required')
     first = snapshots[0]
-    result = dict(first, cells={}, cell_contexts={}, capture_times={})
+    result = dict(first, cells={}, cell_contexts={}, capture_times={}, fixture_oracles={}, corpus_readonly_by_cell={})
     coverage = dict.fromkeys(('total', 'errored', 'empty', 'render_only', 'value_compared'), 0)
     for snapshot in snapshots:
         clock, first_clock = snapshot.get('capture_clock'), first.get('capture_clock')
@@ -28,6 +28,14 @@ def merge(snapshots):
             raise ValueError('Missing, duplicate or unexpected report population')
         if cell.startswith('straddling') and snapshot['live_window_end'] != first['requested_live_window_end']:
             raise ValueError('Pinned report end differs')
+        if snapshot.get('fixture_oracles'):
+            if set(snapshot['fixture_oracles']) != {cell}:
+                raise ValueError('Missing complete fixture oracle')
+            readonly = snapshot.get('corpus_readonly', {})
+            if readonly.get('before') != readonly.get('after'):
+                raise ValueError('Report capture changed its corpus')
+            result['fixture_oracles'].update(snapshot['fixture_oracles'])
+            result['corpus_readonly_by_cell'][cell] = readonly
         result['cells'].update(cells)
         result['cell_contexts'][cell] = snapshot['cell_contexts'][cell]
         result['capture_times'][cell] = {key: snapshot[key] for key in ('captured_at', 'captured_day')}

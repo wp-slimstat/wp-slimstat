@@ -128,26 +128,34 @@ function wp_create_nonce($action) { if ($action !== 'meta-box-order') { throw ne
 class wp_slimstat_db {
     static $filters_normalized = [];
     static $pageviews = 999;
-    static function count_records() { return self::$filters_normalized['utime']['end']; }
     static function init($filters) {
-        self::$filters_normalized = ['utime'=>['start'=>100, 'end'=>999, 'range'=>899], 'columns'=>['fixture'=>$filters]];
+        self::$filters_normalized = ['utime'=>['start'=>100, 'end'=>500, 'range'=>86400], 'columns'=>['fixture'=>$filters]];
+        self::$pageviews = 42;
     }
 }
 require $argv[1];
 slimstat_bench_prepare_report('slim_p8_01', 'browser_type equals 0', 500);
 if ($_POST['report_id'] !== 'slim_p8_01'
     || ($_REQUEST['security'] ?? '') !== 'authorized-fixture' || ($_POST['security'] ?? '') !== 'authorized-fixture'
-    || wp_slimstat_db::$filters_normalized['utime'] !== ['start'=>100, 'end'=>500, 'range'=>400]
-    || wp_slimstat_db::$pageviews !== 500
+    || wp_slimstat_db::$filters_normalized['utime'] !== ['start'=>100, 'end'=>500, 'range'=>86400]
+    || wp_slimstat_db::$pageviews !== 42
     || wp_slimstat_db::$filters_normalized['columns']['fixture'] !== 'browser_type equals 0') { exit(1); }
-slimstat_bench_prepare_report('slim_p9_01', '', 0);
-if ($_POST['report_id'] !== 'slim_p9_01' || wp_slimstat_db::$filters_normalized['utime']['end'] !== 999) { exit(2); }
-try { slimstat_bench_prepare_report('slim_p8_01', '', 99); }
-catch (RuntimeException $e) { exit(0); }
-exit(3);
+$_GET = $_REQUEST = ['ecommerce_more'=>'stale', 'ecommerce_sort'=>'stale', 'form'=>'stale'];
+slimstat_bench_prepare_report('slim_p10_01', '', 0);
+if ($_POST['report_id'] !== 'slim_p10_01' || ($_POST['ecommerce_more'] ?? '') !== '1'
+    || isset($_GET['ecommerce_more'], $_REQUEST['ecommerce_more'])
+    || isset($_GET['form'], $_REQUEST['form'])
+    || wp_slimstat_db::$filters_normalized['utime']['end'] !== 500) { exit(2); }
+slimstat_bench_prepare_report('slim_p9_01', '', 500);
+if (isset($_POST['ecommerce_more']) || $_POST['report_id'] !== 'slim_p9_01') { exit(4); }
+foreach ([99, 499, 501] as $wrong_end) {
+    try { slimstat_bench_prepare_report('slim_p8_01', '', $wrong_end); }
+    catch (RuntimeException $e) { continue; }
+    exit(3);
+}
 '''
 subprocess.run(['php', '-r', context_probe, str(comparator.with_name('reports-bootstrap.php'))], check=True)
-print('PASS: report capture supplies AJAX identity and pins a valid shared window without changing filters')
+print('PASS: report capture preserves native whole-day ranges, checks the clock and resets widget-specific inputs')
 assert 'slimstat_bench_prepare_report($report_id, $filters,' in comparator.with_name('parity-snapshot.php').read_text()
 assert '-e SLIMSTAT_PARITY_END="$PARITY_END"' in (comparator.parents[2] / 'docker/compare-answers.sh').read_text()
 
