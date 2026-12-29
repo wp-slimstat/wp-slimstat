@@ -85,6 +85,35 @@ ob_start(); wp_slimstat_reports::callback_wrapper([]); $html = ob_get_clean();
 check($html === 'private forms', 'authorized owner must retain form widget access');
 echo "Dashboard deferral, saved settings, AJAX dispatch and authorization passed.\n";
 
+eval('namespace SlimStat\\Modules; class Chart { public static function enqueueAssets($args = []) { $GLOBALS["chart_assets"] = true; } public function showChart($args) { throw new \\LogicException("chart reader reached"); } }');
+define('ABSPATH', __DIR__ . '/');
+require __DIR__ . '/../src/Reports/ReportPrivacy.php';
+// Async report HTML must not execute chart or grouped-resource readers before AJAX.
+foreach (['show_chart' => [], 'show_group_by' => ['raw' => function () { throw new RuntimeException('group reader ran before AJAX'); }]] as $callback => $args) {
+    wp_slimstat::$settings['async_load'] = 'on';
+    $GLOBALS['ajax'] = false;
+    ob_start();
+    wp_slimstat_reports::$callback($args);
+    check(ob_get_clean() === '', $callback . ' must defer its HTML report body');
+}
+check(!empty($GLOBALS['chart_assets']), 'deferred charts must enqueue their browser assets');
+// Synchronous reports and explicit widgets must still reach the original reader.
+foreach ([['no', []], ['on', ['is_widget' => true]]] as [$mode, $args]) {
+    wp_slimstat::$settings['async_load'] = $mode;
+    try { wp_slimstat_reports::show_chart($args); throw new RuntimeException('chart reader was suppressed'); }
+    catch (LogicException $error) { check($error->getMessage() === 'chart reader reached', 'wrong chart failure'); }
+    $args['raw'] = function () { throw new LogicException('reader reached'); };
+    try { wp_slimstat_reports::show_group_by($args); throw new RuntimeException('reader was suppressed'); }
+    catch (LogicException $error) { check($error->getMessage() === 'reader reached', 'wrong reader failure'); }
+}
+wp_slimstat::$settings['async_load'] = 'on';
+$GLOBALS['ajax'] = true;
+try { wp_slimstat_reports::show_chart([]); throw new RuntimeException('AJAX chart reader was suppressed'); }
+catch (LogicException $error) { check($error->getMessage() === 'chart reader reached', 'wrong AJAX chart failure'); }
+try { wp_slimstat_reports::show_group_by(['raw' => function () { throw new LogicException('AJAX reader reached'); }]); throw new RuntimeException('AJAX reader was suppressed'); }
+catch (LogicException $error) { check($error->getMessage() === 'AJAX reader reached', 'wrong AJAX failure'); }
+echo "Async chart and grouped report deferral passed.\n";
+
 // #418: Dashboard is a widget context, not a registered admin.php page.
 function is_admin() { return true; }
 function admin_url($path) { return 'https://example.org/wp-admin/' . $path; }

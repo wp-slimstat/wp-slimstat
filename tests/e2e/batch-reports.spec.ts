@@ -67,6 +67,42 @@ for (const pro of [true, false]) for (const failBatch of [false, true]) {
   });
 }
 
+test('async charts and Users by Page load the same populated answers as synchronous reports', async ({ page }) => {
+  const url = `/wp-admin/admin.php?page=slimview4&type=custom&from=${range.from}&to=${range.to}`;
+  await setSlimstatOptions({ async_load: 'no' });
+  await page.goto(url);
+  const grouped = page.locator('#slim_p4_27');
+  const expected = await grouped.locator('.inside').innerText();
+  expect(expected).toContain('/batch-page-');
+  const overview = `/wp-admin/admin.php?page=slimview2&type=custom&from=${range.from}&to=${range.to}`;
+  const chartData = () => page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#slim_p1_01 canvas');
+    const chart = canvas && (window as any).Chart?.getChart(canvas);
+    return chart ? chart.data.datasets.map((dataset: any) => dataset.data) : null;
+  });
+  await page.goto(overview);
+  await expect.poll(chartData).not.toBeNull();
+  const expectedChart = await chartData();
+  expect(expectedChart.flat().some((value: number) => value > 0)).toBe(true);
+  await setSlimstatOptions({ async_load: 'on' });
+  const html = await page.request.get(url);
+  expect(await html.text()).not.toContain('id="slimstat_chart_data_');
+  await page.goto(url);
+  await grouped.scrollIntoViewIfNeeded();
+  await expect(grouped.locator('.loading')).toHaveCount(0);
+  await expect(grouped.locator('.inside')).toHaveText(expected);
+  await page.goto(overview);
+  const chart = page.locator('#slim_p1_01');
+  await chart.scrollIntoViewIfNeeded();
+  await expect.poll(() => chart.locator('.loading').count()).toBe(0);
+  await expect.poll(() => page.evaluate(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('#slim_p1_01 canvas');
+    const Chart = (window as any).Chart;
+    return !!(canvas && Chart && Chart.getChart(canvas));
+  })).toBe(true);
+  await expect.poll(chartData).toEqual(expectedChart);
+});
+
 test('a canceled batch does not start individual fallback requests, and a later refresh still works', async ({ page }) => {
   await page.goto(`/wp-admin/admin.php?page=slimview2&type=custom&from=${range.from}&to=${range.to}`);
   await page.waitForLoadState('networkidle');

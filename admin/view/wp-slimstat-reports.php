@@ -1904,6 +1904,12 @@ class wp_slimstat_reports
 
     public static function show_chart($args)
     {
+        // The async report queue runs this reader after the page is available.
+        if ('on' === (wp_slimstat::$settings['async_load'] ?? 'no') && !wp_doing_ajax() && empty($args['is_widget'])) {
+            \SlimStat\Modules\Chart::enqueueAssets($args);
+            return;
+        }
+
         $chart = new \SlimStat\Modules\Chart();
         $chart->showChart($args);
         if (defined('DOING_AJAX') && DOING_AJAX) {
@@ -2584,6 +2590,11 @@ class wp_slimstat_reports
 
     public static function show_group_by($_args = [])
     {
+        // The async report queue runs this reader after the page is available.
+        if ('on' === (wp_slimstat::$settings['async_load'] ?? 'no') && !wp_doing_ajax() && empty($_args['is_widget'])) {
+            return;
+        }
+
         $all_results = \SlimStat\Reports\ReportPrivacy::rows(call_user_func($_args['raw'], $_args) ?: [], $_args['column_group'] ?? null);
 
         $results = [];
