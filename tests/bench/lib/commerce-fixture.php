@@ -144,9 +144,63 @@ if ('project' === $mode) {
     if ((int) apply_filters('slimstat_max_funnels', 0) < 1 || !get_option('slimstat_funnels')) {
         throw new RuntimeException('Licensed funnel context is not answering');
     }
+    $heatmapPreparation = ['status' => 'NOT_CONFIGURED'];
+    if ($complete) {
+        // Restored fixtures keep their original rows. Let each installed arm verify
+        // its own Heatmap schema marker before report reads, outside all timing.
+        $heatmapDb = \SlimStat\Heatmap\Query::db();
+        $inspectHeatmap = static function () use ($heatmapDb): array {
+            $snapshot = [];
+            foreach (['slim_heatmap_elements', 'slim_heatmap'] as $suffix) {
+                $name = \SlimStat\Heatmap\Store::table($suffix);
+                if (!preg_match('/\A[a-zA-Z0-9_]+\z/', $name)) {
+                    throw new RuntimeException('Unexpected Heatmap fixture table');
+                }
+                $create = $heatmapDb->get_row("SHOW CREATE TABLE `{$name}`", ARRAY_A);
+                if ($heatmapDb->last_error || empty($create['Create Table'])) {
+                    throw new RuntimeException('Heatmap fixture schema cannot be inspected');
+                }
+                $count = $heatmapDb->get_var("SELECT COUNT(*) FROM `{$name}`");
+                if ($heatmapDb->last_error || !is_numeric($count) || (int) $count < 1) {
+                    throw new RuntimeException('Heatmap fixture population is absent');
+                }
+                $checksum = $heatmapDb->get_row("CHECKSUM TABLE `{$name}`", ARRAY_A);
+                if ($heatmapDb->last_error || !isset($checksum['Checksum'])) {
+                    throw new RuntimeException('Heatmap fixture checksum is unavailable');
+                }
+                $snapshot[$name] = ['create_sql' => $create['Create Table'],
+                    'schema_sha256' => hash('sha256', $create['Create Table']),
+                    'rows' => (int) $count, 'checksum' => (string) $checksum['Checksum']];
+            }
+            return $snapshot;
+        };
+        $heatmapBefore = $inspectHeatmap();
+        $stateBefore = get_option(\SlimStat\Heatmap\Store::STATE, []);
+        if (!isset($stateBefore['since']) || !is_int($stateBefore['since']) || $stateBefore['since'] <= 0) {
+            throw new RuntimeException('Heatmap fixture has no native since timestamp');
+        }
+        $readyBefore = \SlimStat\Heatmap\Store::ready();
+        $setupCalled = !$readyBefore || (int) ($stateBefore['schema'] ?? 0) !== \SlimStat\Heatmap\Store::SCHEMA;
+        if ($setupCalled) { \SlimStat\Heatmap\Store::setup(); }
+        $stateAfter = get_option(\SlimStat\Heatmap\Store::STATE, []);
+        $readyAfter = \SlimStat\Heatmap\Store::ready();
+        $heatmapAfter = $inspectHeatmap();
+        if (!$readyAfter || (int) ($stateAfter['schema'] ?? 0) !== \SlimStat\Heatmap\Store::SCHEMA
+            || ($stateAfter['since'] ?? null) !== $stateBefore['since']
+            || ($stateAfter['error'] ?? null) !== '' || $heatmapBefore !== $heatmapAfter) {
+            throw new RuntimeException('Native Heatmap setup changed the fixture or did not finish');
+        }
+        $heatmapPreparation = ['format' => 'slimstat-native-heatmap-preparation-v1', 'status' => 'PASS',
+            'state_option' => \SlimStat\Heatmap\Store::STATE, 'native_schema' => \SlimStat\Heatmap\Store::SCHEMA,
+            'store_source_sha256' => hash_file('sha256', SLIMSTAT_ANALYTICS_DIR . 'src/Heatmap/Store.php'),
+            'ready_before' => $readyBefore, 'setup_called' => $setupCalled, 'ready_after' => $readyAfter,
+            'state_before' => $stateBefore, 'state_after' => $stateAfter,
+            'tables_before' => $heatmapBefore, 'tables_after' => $heatmapAfter];
+    }
     echo wp_json_encode(['layout' => $wide ? 'wide' : 'normalized', 'verified_orders' => count($rows), 'verified_items' => count($items),
         'net_cents' => array_sum(array_column($manifest['orders'], 'cents')),
-        'canonical_sha256' => $sourceCanonicalHash, 'supplemental_orders' => $expectedOrderCount - 120, 'projection_manifest_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
+        'canonical_sha256' => $sourceCanonicalHash, 'supplemental_orders' => $expectedOrderCount - 120, 'projection_manifest_sha256' => hash('sha256', wp_json_encode($manifest)),
+        'extraheatmap_preparation' => $heatmapPreparation]) . "\n";
 } elseif ('seed' === $mode) {
     echo wp_json_encode(['canonical_orders' => 120, 'clock' => $clock['epoch'],
         'canonical_sha256' => $sourceCanonicalHash, 'supplemental_orders' => $expectedOrderCount - 120, 'projection_manifest_sha256' => hash('sha256', wp_json_encode($manifest))]) . "\n";
