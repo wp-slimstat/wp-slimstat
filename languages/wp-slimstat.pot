@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-28T17:17:54+00:00\n"
+"POT-Creation-Date: 2026-12-29T11:19:12+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -2079,7 +2079,7 @@ msgstr ""
 #: admin/view/partials/pro-insights.php:61
 #: admin/view/videos.php:17
 #: src/Services/Admin/VideoTutorials.php:62
-#: src/Services/ProLicense.php:243
+#: src/Services/ProLicense.php:283
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -2103,7 +2103,7 @@ msgid "Could not save dismissal. Try again."
 msgstr ""
 
 #: admin/index.php:2825
-#: src/Services/ProLicense.php:184
+#: src/Services/ProLicense.php:214
 msgid "Open Plugins"
 msgstr ""
 
@@ -5439,7 +5439,7 @@ msgstr ""
 
 #: admin/view/partials/pro-adds.php:17
 #: admin/view/partials/pro-insights.php:61
-#: src/Services/ProLicense.php:197
+#: src/Services/ProLicense.php:237
 msgid "View plans"
 msgstr ""
 
@@ -12483,73 +12483,73 @@ msgstr ""
 msgid "The Browscap Cache folder could not be opened on your filesystem. Please check your server permissions and try again."
 msgstr ""
 
-#: src/Services/Browscap.php:188
+#: src/Services/Browscap.php:189
 msgid "No updates are performed during AJAX requests."
 msgstr ""
 
-#: src/Services/Browscap.php:192
+#: src/Services/Browscap.php:193
 msgid "Please set your <code>FS_METHOD</code> variable to \"direct\" in your wp-config.php file, or contact our support to obtain a copy of our Browscap Library."
 msgstr ""
 
-#: src/Services/Browscap.php:196
+#: src/Services/Browscap.php:197
 msgid "The Browscap Library is disabled."
 msgstr ""
 
-#: src/Services/Browscap.php:200
-#: src/Services/Browscap.php:231
+#: src/Services/Browscap.php:201
+#: src/Services/Browscap.php:232
 msgid "Your version of the library does not need to be updated."
 msgstr ""
 
-#: src/Services/Browscap.php:210
+#: src/Services/Browscap.php:211
 msgid "The Browscap update could not lock its data folder. Please check your server permissions."
 msgstr ""
 
-#: src/Services/Browscap.php:215
+#: src/Services/Browscap.php:216
 msgid "A Browscap update is already running. Please try again later."
 msgstr ""
 
-#: src/Services/Browscap.php:251
+#: src/Services/Browscap.php:252
 msgid "Could not initialize the WordPress filesystem. Please check your server permissions or set <code>FS_METHOD</code> to \"direct\" in wp-config.php."
 msgstr ""
 
-#: src/Services/Browscap.php:256
+#: src/Services/Browscap.php:257
 msgid "The previous Browscap data could not be restored. Please check your server permissions."
 msgstr ""
 
-#: src/Services/Browscap.php:263
+#: src/Services/Browscap.php:264
 msgid "There was an error checking the remote library version. Please try again later."
 msgstr ""
 
-#: src/Services/Browscap.php:275
+#: src/Services/Browscap.php:276
 msgid "There was an error saving the Browscap data file on your server. Please check your folder permissions."
 msgstr ""
 
 #. translators: %s: HTTP status code or download error message.
-#: src/Services/Browscap.php:282
+#: src/Services/Browscap.php:283
 #, php-format
 msgid "There was an error downloading the Browscap data file (%s). Please try again later."
 msgstr ""
 
-#: src/Services/Browscap.php:289
+#: src/Services/Browscap.php:290
 msgid "The downloaded Browscap file is not a valid ZIP archive. Your host may be blocking the download."
 msgstr ""
 
 #. translators: %s: archive extraction error message.
-#: src/Services/Browscap.php:302
+#: src/Services/Browscap.php:303
 #, php-format
 msgid "There was an error uncompressing the Browscap data file: %s"
 msgstr ""
 
-#: src/Services/Browscap.php:304
+#: src/Services/Browscap.php:305
 msgid "The Browscap data could not be extracted and verified. Your existing data has been preserved."
 msgstr ""
 
-#: src/Services/Browscap.php:309
-#: src/Services/Browscap.php:316
+#: src/Services/Browscap.php:310
+#: src/Services/Browscap.php:317
 msgid "The Browscap data folder could not be replaced. Your existing data has been preserved."
 msgstr ""
 
-#: src/Services/Browscap.php:324
+#: src/Services/Browscap.php:325
 msgid "The Browscap data file has been installed on your server."
 msgstr ""
 
@@ -12878,66 +12878,96 @@ msgstr ""
 msgid "The stored-data scan could not finish this batch. No visitor data was changed. Try again."
 msgstr ""
 
-#: src/Services/ProLicense.php:140
-#: src/Services/ProLicense.php:215
+#: src/Services/ProLicense.php:158
+#: src/Services/ProLicense.php:255
 msgid "Your Pro settings and data are kept."
 msgstr ""
 
-#: src/Services/ProLicense.php:142
+#: src/Services/ProLicense.php:160
 msgid "SlimStat Pro features are locked until a site administrator activates the license."
 msgstr ""
 
-#: src/Services/ProLicense.php:145
+#: src/Services/ProLicense.php:163
 msgid "Update SlimStat Pro to the latest version so SlimStat can verify your license. Pro features stay locked until then."
 msgstr ""
 
 #. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview; %3$s and %4$s make "find your license key" bold.
-#: src/Services/ProLicense.php:151
+#: src/Services/ProLicense.php:169
 #, php-format
 msgid "%1$sSlimStat Pro%2$s is active, but its features stay locked until you activate a license for this site. Already purchased? Sign in to your SlimStat account to %3$sfind your license key%4$s. Haven't purchased yet? View plans and pricing."
 msgstr ""
 
 #. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview.
-#: src/Services/ProLicense.php:155
+#: src/Services/ProLicense.php:173
 #, php-format
 msgid "Your %1$sSlimStat Pro%2$s license is not activated for this site, so Pro features are locked. Activate it in License settings. Need your key? Sign in to your SlimStat account to find it."
 msgstr ""
 
+#. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview; %3$s: how many sites the license covers.
+#: src/Services/ProLicense.php:180
+#, php-format
+msgid "Your %1$sSlimStat Pro%2$s license covers %3$s site, and it is already in use, so Pro features are locked."
+msgid_plural "Your %1$sSlimStat Pro%2$s license covers %3$s sites, and all of them are in use, so Pro features are locked."
+msgstr[0] ""
+msgstr[1] ""
+
 #. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview.
-#: src/Services/ProLicense.php:159
+#: src/Services/ProLicense.php:182
+#, php-format
+msgid "All sites on your %1$sSlimStat Pro%2$s license are in use, so Pro features are locked."
+msgstr ""
+
+#: src/Services/ProLicense.php:184
+msgid "Upgrade to add this site, or remove a site you no longer use. Then select Save Changes in License settings."
+msgstr ""
+
+#: src/Services/ProLicense.php:185
+msgid "Remove a site you no longer use, then select Save Changes in License settings."
+msgstr ""
+
+#. translators: %1$s and %2$s wrap "SlimStat Pro" in a link to the Pro overview.
+#: src/Services/ProLicense.php:189
 #, php-format
 msgid "Your %1$sSlimStat Pro%2$s license is expired, revoked or not valid for this site, so Pro features are locked. Correct the key in License settings, find your current key in your SlimStat account, or view plans to renew."
 msgstr ""
 
-#: src/Services/ProLicense.php:162
+#: src/Services/ProLicense.php:192
 msgid "SlimStat could not verify your Pro license, so Pro features are locked for now. SlimStat retries automatically. To retry now, select Save Changes in License settings."
 msgstr ""
 
-#: src/Services/ProLicense.php:188
+#: src/Services/ProLicense.php:218
 msgid "Activate license"
 msgstr ""
 
-#: src/Services/ProLicense.php:188
+#: src/Services/ProLicense.php:218
 msgid "Open License settings"
 msgstr ""
 
-#: src/Services/ProLicense.php:194
+#: src/Services/ProLicense.php:225
+msgid "Upgrade license"
+msgstr ""
+
+#: src/Services/ProLicense.php:225
+msgid "Manage sites"
+msgstr ""
+
+#: src/Services/ProLicense.php:234
 msgid "Find my license"
 msgstr ""
 
-#: src/Services/ProLicense.php:210
+#: src/Services/ProLicense.php:250
 msgid "SlimStat Pro features are locked: no license is activated for this site."
 msgstr ""
 
-#: src/Services/ProLicense.php:211
+#: src/Services/ProLicense.php:251
 msgid "SlimStat Pro features are locked: the license is not activated for this site."
 msgstr ""
 
-#: src/Services/ProLicense.php:212
+#: src/Services/ProLicense.php:252
 msgid "SlimStat Pro features are locked: the license is expired or not valid for this site."
 msgstr ""
 
-#: src/Services/ProLicense.php:214
+#: src/Services/ProLicense.php:254
 msgid "SlimStat Pro features are locked: the license could not be verified. SlimStat retries automatically."
 msgstr ""
 
