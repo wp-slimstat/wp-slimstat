@@ -10,8 +10,26 @@ if (defined('WP_CLI') && WP_CLI && getenv('SLIMSTAT_CAPTURE_READONLY') === '1') 
     }, -10000);
     // Transient/cache writes remain native; writes to any retained analytics/projection row fail.
     add_filter('query', static function ($sql) {
-        if (preg_match('/^\s*(?:\/\*.*?\*\/\s*)*(?:INSERT|UPDATE|REPLACE|DELETE|TRUNCATE|ALTER|DROP|CREATE)\b/is', $sql)
-            && preg_match('/\b' . preg_quote($GLOBALS['wpdb']->prefix, '/') . 'slim_(?:stats|events|heatmap|form|ecommerce)[a-z_]*\b/i', $sql)) {
+        $prefix = preg_quote($GLOBALS['wpdb']->prefix, '/');
+        $temporary = $prefix . 'slim_funnel_(?:read|write)';
+        $statement = trim($sql);
+        // Permit only the native session-temporary funnel statements, unchanged.
+        // Refuse delimiters/comments in this exception instead of parsing SQL.
+        $plain = !preg_match('/[;#]|\/\*|--/', $statement);
+        if ($plain && (
+            preg_match('/\ACREATE\s+TEMPORARY\s+TABLE\s+' . $temporary
+                . '\s+\(KEY\(vid\)\)\s+AS\s+SELECT\s.+\z/is', $statement)
+            || preg_match('/\ADROP\s+TEMPORARY\s+TABLE\s+IF\s+EXISTS\s+'
+                . $temporary . '\z/i', $statement)
+        )) {
+            return $sql;
+        }
+        // Any retained analytics mention still blocks joined/multi-target writes.
+        // Include dictionaries/archives and persistent lookalike funnel targets.
+        $analytics = preg_match('/\b' . $prefix . 'slim_[a-z0-9_]+\b/i', $sql);
+        $mutation = preg_match('/^\s*(?:\/\*.*?\*\/\s*)*'
+            . '(?:INSERT|UPDATE|REPLACE|DELETE|TRUNCATE|ALTER|DROP|CREATE|RENAME|LOAD|WITH)\b/is', $sql);
+        if ($analytics && ($mutation || strpos($sql, '/*!') !== false)) {
             throw new RuntimeException('Native report capture attempted a corpus write');
         }
         return $sql;
