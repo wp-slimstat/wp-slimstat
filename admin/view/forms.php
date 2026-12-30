@@ -1,5 +1,5 @@
 <?php
-/** Form Analytics: automatic setup and an evidence-first report. @license GPL-2.0-or-later */
+/** Form Analytics: one setting and an evidence-first report. @license GPL-2.0-or-later */
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Prepared local variables in Report::view().
 use SlimStat\Forms\Report;
 use SlimStat\Forms\Registry;
@@ -50,7 +50,9 @@ else :
 	<?php if ( ! empty( $report['retained_only'] ) ) : ?>
 		<p class="description"><?php esc_html_e( 'This segment uses retained form visits. Privacy erasures and retention limits can make it smaller than the unfiltered daily totals.', 'wp-slimstat' ); ?></p>
 	<?php endif; ?>
-	<?php if ( ! $enabled || ! $tracking ) : ?>
+	<?php if ( ! $enabled && ! $ready ) : ?>
+		<div class="ss-forms-state" role="status"><strong><?php esc_html_e( 'Form tracking is off', 'wp-slimstat' ); ?></strong><p><?php esc_html_e( 'SlimStat collects no form activity until you turn it on. Your forms work as before.', 'wp-slimstat' ); ?> <a href="<?php echo esc_url( add_query_arg( 'tab', 'setup', $base ) ); ?>"><?php esc_html_e( 'Review tracking settings', 'wp-slimstat' ); ?></a></p></div>
+	<?php elseif ( ! $enabled || ! $tracking ) : ?>
 		<div class="ss-forms-state" role="status"><strong><?php esc_html_e( 'New form activity is paused', 'wp-slimstat' ); ?></strong><p><?php esc_html_e( 'Your saved reports are still available. Resume tracking when you are ready to collect new activity.', 'wp-slimstat' ); ?> <a href="<?php echo esc_url( $tracking ? add_query_arg( 'tab', 'setup', $base ) : admin_url( 'admin.php?page=slimconfig' ) ); ?>"><?php esc_html_e( 'Review tracking settings', 'wp-slimstat' ); ?></a></p></div>
 	<?php elseif ( $missing_source ) : ?>
 		<div class="ss-forms-state" role="status">

@@ -34,6 +34,17 @@ class StoreTest extends WpSlimstatTestCase
 		self::assertSame(\wp_slimstat::$wpdb, Store::db());
 	}
 
+	/** An update never starts new collection: only a saved choice turns form tracking on. */
+	public function test_form_tracking_is_off_until_it_is_turned_on(): void
+	{
+		$GLOBALS['slimstat_test_options'] = [];
+		self::assertFalse(Store::enabled(), 'an updated site without a choice');
+		$GLOBALS['slimstat_test_options'] = ['slimstat_forms_enabled' => 'on'];
+		self::assertTrue(Store::enabled());
+		$GLOBALS['slimstat_test_options'] = ['slimstat_forms_enabled' => 'off'];
+		self::assertFalse(Store::enabled());
+	}
+
 	/** A failed repair stops collection; what is already stored must stay exportable and erasable. */
 	public function test_privacy_tools_follow_the_stored_data_not_the_setup_state(): void
 	{

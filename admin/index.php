@@ -853,6 +853,8 @@ class wp_slimstat_admin
         // Store the new-install defaults while the database still shows a new site.
         if (false === get_option('slimstat_options') && \SlimStat\Migration\MissingSettingsRecovery::isFresh($my_wpdb, $GLOBALS['wpdb']->prefix)) {
             if (add_option('slimstat_options', wp_slimstat::get_fresh_defaults())) {
+                // Form tracking is part of a new install; an updated site keeps it off until someone turns it on.
+                add_option('slimstat_forms_enabled', 'on', '', false);
                 \SlimStat\Services\GeoService::scheduleDatabaseUpdate();
                 // WP_Widget lazily creates its option on first registration, even on public pages.
                 (new slimstat_widget())->get_settings();

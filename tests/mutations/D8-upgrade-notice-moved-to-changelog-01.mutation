@@ -30,7 +30,7 @@ rationale: Moves the current Upgrade Notice entry under == Changelog == with a d
 +== Changelog ==
 +
  = 6.1.6 =
- Older versions keep working, added columns stay, and it removes no rows. Fix privacy requests, consent withdrawal, cookieless visits and database compatibility. Add Form Analytics and Store reports. Back up before updating; storage conversion stays optional.
+ Older versions keep working, added columns stay, and it removes no rows. New visits no longer store guest commenter names, emails or sensitive URL parameters; history is unchanged. Adds Store reports and Form Analytics (off until you turn it on). Back up first; storage conversion is optional.
 -
 -= 6.1.5 =
 -Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.

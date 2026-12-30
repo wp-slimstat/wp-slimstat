@@ -33,7 +33,7 @@ namespace {
     }
     function apply_filters($hook, $value) { return $value; }
     function get_option($name) { return $GLOBALS['options'][$name] ?? false; }
-    function add_option($name, $value) { $GLOBALS['added'][$name] = $value; return true; }
+    function add_option($name, $value, ...$rest) { $GLOBALS['added'][$name] = $value; return true; }
     function update_option(...$args) { return true; }
     function flush_rewrite_rules() {}
 
@@ -64,6 +64,9 @@ namespace {
         $seeded = isset($GLOBALS['added']['slimstat_options']);
         if ($seeded !== $expectSeed) {
             throw new \RuntimeException("$name: new-install defaults " . ($seeded ? 'stored' : 'not stored'));
+        }
+        if (($GLOBALS['added']['slimstat_forms_enabled'] ?? null) !== ($expectSeed ? 'on' : null)) {
+            throw new \RuntimeException("$name: form tracking starts on a new site only");
         }
         if ($GLOBALS['widget_initialized'] !== $expectSeed) {
             throw new \RuntimeException("$name: initialize the widget option on fresh activation only");

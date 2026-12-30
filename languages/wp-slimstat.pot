@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-29T11:19:12+00:00\n"
+"POT-Creation-Date: 2026-12-30T21:50:18+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: wp-slimstat\n"
@@ -491,7 +491,7 @@ msgid "Geolocation precision"
 msgstr ""
 
 #: admin/config/index.php:325
-#: admin/index.php:3062
+#: admin/index.php:3064
 #: src/Services/Privacy/DataExporter.php:166
 msgid "Country"
 msgstr ""
@@ -1096,7 +1096,7 @@ msgstr ""
 #: admin/index.php:724
 #: admin/index.php:769
 #: admin/index.php:794
-#: admin/index.php:5143
+#: admin/index.php:5145
 #: src/Services/Privacy/StoredDataScan.php:33
 msgid "Insufficient permissions."
 msgstr ""
@@ -1837,8 +1837,8 @@ msgid "Define the conversions that matter, then string them into funnels to see 
 msgstr ""
 
 #: admin/index.php:174
-#: admin/index.php:4869
-#: admin/index.php:4897
+#: admin/index.php:4871
+#: admin/index.php:4899
 #: admin/view/wp-slimstat-reports.php:964
 #: src/Shortcodes/Shortcode.php:78
 #: admin/assets/js/ecommerce.js:208
@@ -1850,7 +1850,7 @@ msgid "Sales, orders and the traffic that drove them."
 msgstr ""
 
 #: admin/index.php:183
-#: admin/index.php:2927
+#: admin/index.php:2929
 #: admin/view/forms.php:21
 #: src/Forms/Store.php:484
 msgid "Form Analytics"
@@ -1862,9 +1862,9 @@ msgid "See where visitors stop and help more of them complete your forms."
 msgstr ""
 
 #: admin/index.php:192
-#: admin/index.php:2456
-#: admin/index.php:4877
-#: admin/index.php:4896
+#: admin/index.php:2458
+#: admin/index.php:4879
+#: admin/index.php:4898
 #: admin/view/heatmaps.php:62
 #: admin/view/heatmaps.php:132
 #: admin/view/heatmaps.php:216
@@ -1890,7 +1890,7 @@ msgid "Email Report"
 msgstr ""
 
 #: admin/index.php:216
-#: admin/index.php:4885
+#: admin/index.php:4887
 msgid "Shortcodes"
 msgstr ""
 
@@ -1904,7 +1904,7 @@ msgid "Videos"
 msgstr ""
 
 #: admin/index.php:247
-#: admin/index.php:4907
+#: admin/index.php:4909
 #: admin/view/partials/header.php:92
 #: admin/view/partials/pro-adds.php:19
 #: admin/view/upgrade-pro.php:88
@@ -1932,9 +1932,9 @@ msgid "Tutorial"
 msgstr ""
 
 #: admin/index.php:672
-#: admin/index.php:2344
-#: admin/index.php:2923
-#: admin/index.php:2924
+#: admin/index.php:2346
+#: admin/index.php:2925
+#: admin/index.php:2926
 #: admin/view/partials/ecommerce.php:119
 #: admin/view/partials/header.php:81
 #: admin/view/partials/pro-insights.php:47
@@ -1954,126 +1954,126 @@ msgstr ""
 msgid "Settings could not be saved."
 msgstr ""
 
-#: admin/index.php:2082
-#: admin/index.php:2099
+#: admin/index.php:2084
+#: admin/index.php:2101
 msgid "SlimStat"
 msgstr ""
 
 #. translators: %s: formatted count for the previous day.
-#: admin/index.php:2246
-#: admin/index.php:2352
-#: admin/index.php:2372
+#: admin/index.php:2248
+#: admin/index.php:2354
+#: admin/index.php:2374
 #, php-format
 msgid "%s yesterday"
 msgstr ""
 
-#: admin/index.php:2247
-#: admin/index.php:2323
+#: admin/index.php:2249
+#: admin/index.php:2325
 #: views/reports/live-analytics.php:72
 msgid "Visitors online"
 msgstr ""
 
-#: admin/index.php:2248
-#: admin/index.php:2324
+#: admin/index.php:2250
+#: admin/index.php:2326
 #: src/Shortcodes/Shortcode.php:81
 msgid "Count"
 msgstr ""
 
-#: admin/index.php:2249
-#: admin/index.php:2310
-#: admin/index.php:2400
+#: admin/index.php:2251
+#: admin/index.php:2312
+#: admin/index.php:2402
 #: src/Modules/Chart.php:178
 msgid "Now"
 msgstr ""
 
-#: admin/index.php:2250
-#: admin/index.php:2311
-#: admin/index.php:2400
+#: admin/index.php:2252
+#: admin/index.php:2313
+#: admin/index.php:2402
 msgid "min ago"
 msgstr ""
 
 #. translators: %s: formatted online visitor count inside its updating HTML span.
-#: admin/index.php:2338
+#: admin/index.php:2340
 #, php-format
 msgid "Online: %s"
 msgstr ""
 
-#: admin/index.php:2340
-#: admin/index.php:2359
+#: admin/index.php:2342
+#: admin/index.php:2361
 #: admin/view/partials/header.php:114
 msgid "Visitors online (last 30 min)"
 msgstr ""
 
-#: admin/index.php:2364
+#: admin/index.php:2366
 msgid "Realtime"
 msgstr ""
 
-#: admin/index.php:2368
+#: admin/index.php:2370
 msgid "Sessions Today"
 msgstr ""
 
-#: admin/index.php:2376
+#: admin/index.php:2378
 msgid "Views Today"
 msgstr ""
 
-#: admin/index.php:2381
+#: admin/index.php:2383
 msgid "Referrals Today"
 msgstr ""
 
-#: admin/index.php:2414
+#: admin/index.php:2416
 msgid "Pro traffic chart preview"
 msgstr ""
 
-#: admin/index.php:2416
+#: admin/index.php:2418
 msgid "See traffic as it happens"
 msgstr ""
 
-#: admin/index.php:2418
+#: admin/index.php:2420
 msgid "See Pro plans"
 msgstr ""
 
-#: admin/index.php:2433
+#: admin/index.php:2435
 #: src/Services/Admin/DashboardWidget.php:137
 msgid "Open Overview"
 msgstr ""
 
-#: admin/index.php:2454
+#: admin/index.php:2456
 msgid "Heatmap"
 msgstr ""
 
-#: admin/index.php:2456
+#: admin/index.php:2458
 #: admin/view/heatmaps.php:117
 msgid "Page heatmap"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2619
+#: admin/index.php:2621
 #, php-format
 msgid "Pageviews in the last %s days"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2619
+#: admin/index.php:2621
 msgid "Views"
 msgstr ""
 
 #. translators: %s: number of days in the reporting interval.
-#: admin/index.php:2622
+#: admin/index.php:2624
 #, php-format
 msgid "Unique IPs in the last %s days"
 msgstr ""
 
-#: admin/index.php:2656
+#: admin/index.php:2658
 msgid "Check heatmap availability for this page. Recorded activity is required."
 msgstr ""
 
-#: admin/index.php:2656
+#: admin/index.php:2658
 #: admin/assets/js/heatmaps.js:116
 #: admin/assets/js/heatmaps.js:119
 msgid "View heatmap"
 msgstr ""
 
-#: admin/index.php:2715
+#: admin/index.php:2717
 #: admin/view/ai-analysis.php:75
 #: admin/view/partials/pro-insights.php:60
 #: admin/view/partials/pro-insights.php:61
@@ -2083,151 +2083,151 @@ msgstr ""
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: admin/index.php:2727
-#: admin/index.php:4686
-#: admin/index.php:4734
+#: admin/index.php:2729
+#: admin/index.php:4688
+#: admin/index.php:4736
 #: src/Migration/Admin/MigrationAdmin.php:322
 #: src/Migration/Admin/MigrationAdmin.php:463
 #: wp-slimstat.php:3013
 msgid "Permission denied"
 msgstr ""
 
-#: admin/index.php:2736
+#: admin/index.php:2738
 msgid "Invalid notice."
 msgstr ""
 
-#: admin/index.php:2752
-#: admin/index.php:2862
+#: admin/index.php:2754
+#: admin/index.php:2864
 #: src/Services/Admin/InsightPanel.php:51
 msgid "Could not save dismissal. Try again."
 msgstr ""
 
-#: admin/index.php:2825
+#: admin/index.php:2827
 #: src/Services/ProLicense.php:214
 msgid "Open Plugins"
 msgstr ""
 
-#: admin/index.php:2829
+#: admin/index.php:2831
 msgid "Analytics database changed."
 msgstr ""
 
-#: admin/index.php:2830
+#: admin/index.php:2832
 msgid "New visits are now saved to your WordPress database. Older visits remain in your external database. Reactivate the Custom DB addon or activate SlimStat Pro to reconnect. No data is moved or merged."
 msgstr ""
 
-#: admin/index.php:2838
+#: admin/index.php:2840
 msgid "Custom Database is now part of SlimStat Pro."
 msgstr ""
 
-#: admin/index.php:2839
+#: admin/index.php:2841
 msgid "Your external database is provided by the retired \"SlimStat Analytics - Custom DB\" addon, which no longer receives updates or fixes. SlimStat 6 moved Custom Database into SlimStat Pro. Activate Pro to verify the connection and take over the same database automatically. Your data stays where it is; there is nothing to copy or set up."
 msgstr ""
 
-#: admin/index.php:2841
+#: admin/index.php:2843
 msgid "Activate SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:2841
+#: admin/index.php:2843
 #: admin/view/heatmaps.php:231
 msgid "Get SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:2843
+#: admin/index.php:2845
 msgid "The \"SlimStat Analytics - Custom DB\" addon is active but uses your WordPress database, so it does nothing. You can deactivate it. Your data stays where it is."
 msgstr ""
 
-#: admin/index.php:2905
+#: admin/index.php:2907
 msgid "Open Form Analytics"
 msgstr ""
 
-#: admin/index.php:2906
+#: admin/index.php:2908
 msgid "Discover Pro"
 msgstr ""
 
-#: admin/index.php:2908
+#: admin/index.php:2910
 msgid "Manage your Pro account"
 msgstr ""
 
-#: admin/index.php:2910
+#: admin/index.php:2912
 #: admin/view/partials/pro-insights.php:63
 #: admin/view/upgrade-pro.php:86
 #: src/Services/Admin/InsightPanel.php:32
 msgid "Activate Pro"
 msgstr ""
 
-#: admin/index.php:2923
+#: admin/index.php:2925
 msgid "Form insights"
 msgstr ""
 
-#: admin/index.php:2923
+#: admin/index.php:2925
 msgid "Fields and journeys"
 msgstr ""
 
-#: admin/index.php:2924
+#: admin/index.php:2926
 msgid "Store comparisons"
 msgstr ""
 
-#: admin/index.php:2924
-#: admin/index.php:2928
+#: admin/index.php:2926
+#: admin/index.php:2930
 #: src/Services/Admin/VideoTutorials.php:82
 msgid "WooCommerce"
 msgstr ""
 
-#: admin/index.php:2925
-#: admin/index.php:2929
+#: admin/index.php:2927
+#: admin/index.php:2931
 msgid "Privacy controls"
 msgstr ""
 
-#: admin/index.php:2925
-#: admin/index.php:2929
+#: admin/index.php:2927
+#: admin/index.php:2931
 msgid "Consent and retention"
 msgstr ""
 
-#: admin/index.php:2927
+#: admin/index.php:2929
 msgid "Confirmed submissions"
 msgstr ""
 
-#: admin/index.php:2928
+#: admin/index.php:2930
 msgid "Store overview"
 msgstr ""
 
 #. translators: %s: the installed SlimStat version.
-#: admin/index.php:2935
+#: admin/index.php:2937
 #, php-format
 msgid "New with SlimStat %s"
 msgstr ""
 
-#: admin/index.php:2936
+#: admin/index.php:2938
 msgid "Explore forms and store performance."
 msgstr ""
 
-#: admin/index.php:2936
+#: admin/index.php:2938
 msgid "Understand forms, sales and consent."
 msgstr ""
 
-#: admin/index.php:2946
+#: admin/index.php:2948
 msgid "Dismiss this SlimStat release announcement"
 msgstr ""
 
-#: admin/index.php:2972
+#: admin/index.php:2974
 #: src/Services/Admin/InsightPanel.php:49
 msgid "Explore Pro"
 msgstr ""
 
-#: admin/index.php:3058
+#: admin/index.php:3060
 msgid "Page URL"
 msgstr ""
 
-#: admin/index.php:3059
+#: admin/index.php:3061
 #: admin/view/right-now.php:330
 msgid "Content Type"
 msgstr ""
 
-#: admin/index.php:3060
+#: admin/index.php:3062
 msgid "Content ID"
 msgstr ""
 
-#: admin/index.php:3061
+#: admin/index.php:3063
 #: admin/view/right-now.php:290
 #: admin/view/wp-slimstat-db.php:70
 #: admin/view/wp-slimstat-reports.php:79
@@ -2238,257 +2238,257 @@ msgstr ""
 msgid "Search Terms"
 msgstr ""
 
-#: admin/index.php:3063
+#: admin/index.php:3065
 #: admin/view/wp-slimstat-db.php:67
 #: src/Services/Privacy/DataExporter.php:144
 msgid "Browser"
 msgstr ""
 
-#: admin/index.php:3064
+#: admin/index.php:3066
 #: admin/view/wp-slimstat-db.php:72
 #: src/Services/Privacy/DataExporter.php:151
 msgid "Operating System"
 msgstr ""
 
-#: admin/index.php:3065
+#: admin/index.php:3067
 #: admin/view/wp-slimstat-db.php:74
 msgid "Referer"
 msgstr ""
 
-#: admin/index.php:3066
+#: admin/index.php:3068
 #: src/Services/Privacy/DataExporter.php:107
 msgid "Username"
 msgstr ""
 
-#: admin/index.php:3067
+#: admin/index.php:3069
 msgid "Event"
 msgstr ""
 
-#: admin/index.php:3191
-#: admin/index.php:3267
-#: admin/index.php:3297
-#: admin/index.php:3376
-#: admin/index.php:3477
-#: admin/index.php:3847
+#: admin/index.php:3193
+#: admin/index.php:3269
+#: admin/index.php:3299
+#: admin/index.php:3378
+#: admin/index.php:3479
+#: admin/index.php:3849
 #: src/Modules/Chart.php:75
 #: src/Reports/Types/Analytics/LiveAnalyticsReport.php:645
 msgid "Insufficient permissions"
 msgstr ""
 
-#: admin/index.php:3196
+#: admin/index.php:3198
 msgid "Invalid goal definition"
 msgstr ""
 
-#: admin/index.php:3225
+#: admin/index.php:3227
 msgid "Too many goals stored. Delete unused goals before adding more."
 msgstr ""
 
 #. translators: %d is the max goal count for the tier
-#: admin/index.php:3244
+#: admin/index.php:3246
 #, php-format
 msgid "Goal limit reached (%d). Upgrade to Pro for more goals."
 msgstr ""
 
-#: admin/index.php:3272
+#: admin/index.php:3274
 msgid "Invalid goal id"
 msgstr ""
 
-#: admin/index.php:3281
+#: admin/index.php:3283
 msgid "Goal not found"
 msgstr ""
 
-#: admin/index.php:3302
+#: admin/index.php:3304
 msgid "Funnels require SlimStat Pro"
 msgstr ""
 
-#: admin/index.php:3308
+#: admin/index.php:3310
 msgid "Funnels require 2-5 steps"
 msgstr ""
 
-#: admin/index.php:3315
+#: admin/index.php:3317
 msgid "Invalid step definition"
 msgstr ""
 
-#: admin/index.php:3332
+#: admin/index.php:3334
 msgid "Funnel name is required"
 msgstr ""
 
 #. translators: %d: maximum number of funnels allowed.
-#: admin/index.php:3354
+#: admin/index.php:3356
 #, php-format
 msgid "Funnel limit reached (%d)."
 msgstr ""
 
-#: admin/index.php:3381
+#: admin/index.php:3383
 msgid "Invalid funnel id"
 msgstr ""
 
-#: admin/index.php:3390
-#: admin/index.php:3423
+#: admin/index.php:3392
+#: admin/index.php:3425
 msgid "Funnel not found"
 msgstr ""
 
-#: admin/index.php:3482
+#: admin/index.php:3484
 msgid "Step is missing required fields"
 msgstr ""
 
-#: admin/index.php:3680
+#: admin/index.php:3682
 msgid "Invalid saved filter data."
 msgstr ""
 
-#: admin/index.php:3689
-#: admin/index.php:3693
-#: admin/index.php:3727
-#: admin/index.php:3760
+#: admin/index.php:3691
+#: admin/index.php:3695
+#: admin/index.php:3729
+#: admin/index.php:3762
 msgid "Invalid filter data."
 msgstr ""
 
-#: admin/index.php:3711
+#: admin/index.php:3713
 msgid "Already saved"
 msgstr ""
 
-#: admin/index.php:3719
+#: admin/index.php:3721
 msgid "Saved"
 msgstr ""
 
-#: admin/index.php:3756
+#: admin/index.php:3758
 msgid "Delete this filter"
 msgstr ""
 
-#: admin/index.php:4693
-#: admin/index.php:4741
+#: admin/index.php:4695
+#: admin/index.php:4743
 #: src/Services/GeoService.php:107
 #: src/Services/GeoService.php:134
 msgid "Geolocation is disabled."
 msgstr ""
 
-#: admin/index.php:4698
+#: admin/index.php:4700
 msgid "Cloudflare geolocation does not require a database."
 msgstr ""
 
-#: admin/index.php:4709
+#: admin/index.php:4711
 #: src/Services/GeoService.php:116
 msgid "Geolocation database updated."
 msgstr ""
 
-#: admin/index.php:4712
+#: admin/index.php:4714
 #: src/Services/GeoService.php:116
 msgid "The geolocation database could not be updated."
 msgstr ""
 
-#: admin/index.php:4714
+#: admin/index.php:4716
 msgid "Please check your MaxMind license key and try again."
 msgstr ""
 
 #. translators: %s: geolocation database error details.
-#: admin/index.php:4719
+#: admin/index.php:4721
 #, php-format
 msgid "Details: %s"
 msgstr ""
 
-#: admin/index.php:4725
+#: admin/index.php:4727
 msgid "An unexpected error occurred while updating the geolocation database."
 msgstr ""
 
-#: admin/index.php:4745
+#: admin/index.php:4747
 msgid "Cloudflare geolocation is active. No database to check."
 msgstr ""
 
-#: admin/index.php:4750
+#: admin/index.php:4752
 msgid "The geolocation database is ready."
 msgstr ""
 
-#: admin/index.php:4750
+#: admin/index.php:4752
 msgid "The geolocation database was not found."
 msgstr ""
 
-#: admin/index.php:4755
+#: admin/index.php:4757
 msgid "An unexpected error occurred while checking the geolocation database."
 msgstr ""
 
-#: admin/index.php:4790
+#: admin/index.php:4792
 msgid "Key terms"
 msgstr ""
 
-#: admin/index.php:4791
+#: admin/index.php:4793
 msgid "Pageview"
 msgstr ""
 
-#: admin/index.php:4791
+#: admin/index.php:4793
 msgid "One page opened by a visitor. SlimStat counts one each time its tracker runs on a page."
 msgstr ""
 
-#: admin/index.php:4792
+#: admin/index.php:4794
 msgid "Visit"
 msgstr ""
 
-#: admin/index.php:4792
+#: admin/index.php:4794
 msgid "The pageviews of one visitor in one sitting. A visit ends after 30 minutes without activity; change this in Settings › Tracker › Visit duration."
 msgstr ""
 
-#: admin/index.php:4793
+#: admin/index.php:4795
 msgid "Human visit"
 msgstr ""
 
-#: admin/index.php:4793
+#: admin/index.php:4795
 msgid "A visit from a person using a browser. Bots are left out."
 msgstr ""
 
-#: admin/index.php:4794
+#: admin/index.php:4796
 msgid "Bot"
 msgstr ""
 
-#: admin/index.php:4794
+#: admin/index.php:4796
 msgid "A program that opens pages on its own, such as a search engine or AI crawler."
 msgstr ""
 
-#: admin/index.php:4795
+#: admin/index.php:4797
 msgid "Known visitor"
 msgstr ""
 
-#: admin/index.php:4795
+#: admin/index.php:4797
 msgid "A visitor SlimStat can name: someone logged in, or someone who left a comment. Names and emails are stored only when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4796
+#: admin/index.php:4798
 msgid "Unique IP"
 msgstr ""
 
-#: admin/index.php:4796
+#: admin/index.php:4798
 msgid "How many different internet addresses visited. People in one office or on one mobile network can share an address, so treat it as an estimate."
 msgstr ""
 
-#: admin/index.php:4797
+#: admin/index.php:4799
 #: admin/view/right-now.php:221
 #: admin/view/wp-slimstat-db.php:100
 msgid "Originating IP"
 msgstr ""
 
-#: admin/index.php:4797
+#: admin/index.php:4799
 msgid "The visitor's own address when they reach you through a proxy. Usually empty."
 msgstr ""
 
-#: admin/index.php:4798
+#: admin/index.php:4800
 #: admin/view/partials/forms-detail.php:66
 #: admin/view/wp-slimstat-db.php:75
 #: src/Reports/AcquisitionReport.php:25
 msgid "Channel"
 msgstr ""
 
-#: admin/index.php:4798
+#: admin/index.php:4800
 msgid "The kind of source that sent a visit, such as Organic Search, Paid Social, Email or Referral."
 msgstr ""
 
-#: admin/index.php:4799
+#: admin/index.php:4801
 #: src/Tracker/Acquisition.php:83
 msgid "Direct / unknown"
 msgstr ""
 
-#: admin/index.php:4799
+#: admin/index.php:4801
 msgid "Visits that arrived without a source, such as typed addresses and bookmarks. Some email apps and chat links land here too."
 msgstr ""
 
-#: admin/index.php:4800
+#: admin/index.php:4802
 #: src/Reports/AcquisitionReport.php:114
 #: src/Reports/AcquisitionReport.php:116
 #: src/Reports/AcquisitionReport.php:307
@@ -2498,779 +2498,779 @@ msgstr ""
 msgid "Unassigned"
 msgstr ""
 
-#: admin/index.php:4800
+#: admin/index.php:4802
 msgid "Pageviews recorded before channel reports were set up, or a link that was missing a campaign tag."
 msgstr ""
 
-#: admin/index.php:4801
+#: admin/index.php:4803
 msgid "Search terms"
 msgstr ""
 
-#: admin/index.php:4801
+#: admin/index.php:4803
 msgid "The words a visitor searched for, when the search engine shares them. Google usually does not."
 msgstr ""
 
-#: admin/index.php:4802
+#: admin/index.php:4804
 msgid "SERP"
 msgstr ""
 
-#: admin/index.php:4802
+#: admin/index.php:4804
 msgid "Short for search engine results page: the list of results a search engine shows."
 msgstr ""
 
-#: admin/index.php:4803
+#: admin/index.php:4805
 msgid "User agent"
 msgstr ""
 
-#: admin/index.php:4803
+#: admin/index.php:4805
 msgid "The text a browser or bot sends to describe itself. SlimStat reads the browser, operating system and device from it."
 msgstr ""
 
-#: admin/index.php:4804
+#: admin/index.php:4806
 msgid "Outbound link"
 msgstr ""
 
-#: admin/index.php:4804
+#: admin/index.php:4806
 msgid "A link on your site that leads to another website."
 msgstr ""
 
-#: admin/index.php:4807
+#: admin/index.php:4809
 msgid "Filters"
 msgstr ""
 
-#: admin/index.php:4807
+#: admin/index.php:4809
 msgid "Filters narrow every report on the page. Pick a filter, a condition such as \"equals\" or \"contains\", and a value."
 msgstr ""
 
-#: admin/index.php:4808
+#: admin/index.php:4810
 msgid "The browser, e.g. Chrome or Safari."
 msgstr ""
 
-#: admin/index.php:4809
+#: admin/index.php:4811
 msgid "Two lowercase letters, e.g. us or de."
 msgstr ""
 
-#: admin/index.php:4810
+#: admin/index.php:4812
 msgid "The visitor's internet address. Your privacy settings may shorten it or replace it with a code."
 msgstr ""
 
-#: admin/index.php:4811
+#: admin/index.php:4813
 msgid "The words a visitor searched for, when the search engine shares them."
 msgstr ""
 
-#: admin/index.php:4812
+#: admin/index.php:4814
 msgid "The browser's language, e.g. en-us or de-de."
 msgstr ""
 
-#: admin/index.php:4813
+#: admin/index.php:4815
 msgid "e.g. win10, macosx, ios or android."
 msgstr ""
 
-#: admin/index.php:4814
+#: admin/index.php:4816
 msgid "The address of a page on your site, e.g. /about/."
 msgstr ""
 
-#: admin/index.php:4815
+#: admin/index.php:4817
 msgid "The full address of the page that sent the visitor."
 msgstr ""
 
-#: admin/index.php:4816
+#: admin/index.php:4818
 msgid "e.g. Organic Search or Email. Start typing and pick one from the list."
 msgstr ""
 
-#: admin/index.php:4817
+#: admin/index.php:4819
 msgid "The site or tag that sent the visit, e.g. google or newsletter."
 msgstr ""
 
-#: admin/index.php:4818
+#: admin/index.php:4820
 msgid "The campaign name in a tagged link, e.g. autumn."
 msgstr ""
 
-#: admin/index.php:4819
+#: admin/index.php:4821
 msgid "Who sent the tagged link, e.g. newsletter."
 msgstr ""
 
-#: admin/index.php:4820
+#: admin/index.php:4822
 msgid "The kind of tagged link, e.g. email or cpc."
 msgstr ""
 
-#: admin/index.php:4821
+#: admin/index.php:4823
 msgid "Which link or ad was clicked, when you tag them apart."
 msgstr ""
 
-#: admin/index.php:4822
+#: admin/index.php:4824
 msgid "The paid search keyword in a tagged link."
 msgstr ""
 
-#: admin/index.php:4823
+#: admin/index.php:4825
 msgid "The campaign ID in a tagged link."
 msgstr ""
 
-#: admin/index.php:4824
+#: admin/index.php:4826
 msgid "The name of a logged-in visitor or commenter, when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4825
+#: admin/index.php:4827
 msgid "The email of a logged-in visitor or commenter, when your privacy settings allow it."
 msgstr ""
 
-#: admin/index.php:4826
+#: admin/index.php:4828
 msgid "The address of a link to another website that the visitor clicked."
 msgstr ""
 
-#: admin/index.php:4827
+#: admin/index.php:4829
 msgid "The visitor's time zone, in minutes from UTC."
 msgstr ""
 
-#: admin/index.php:4828
+#: admin/index.php:4830
 msgid "A code made from browser details that helps tell visitors apart."
 msgstr ""
 
-#: admin/index.php:4829
+#: admin/index.php:4831
 msgid "How long the page took to load, in milliseconds."
 msgstr ""
 
-#: admin/index.php:4832
+#: admin/index.php:4834
 msgid "Advanced filters"
 msgstr ""
 
-#: admin/index.php:4833
+#: admin/index.php:4835
 msgid "e.g. 128."
 msgstr ""
 
-#: admin/index.php:4834
+#: admin/index.php:4836
 msgid "0 for a regular browser, 1 for a bot, 2 for mobile, 3 for a feed reader."
 msgstr ""
 
-#: admin/index.php:4835
+#: admin/index.php:4837
 msgid "The full text a browser or bot sends about itself."
 msgstr ""
 
-#: admin/index.php:4836
+#: admin/index.php:4838
 msgid "Listed only when Settings › Tracker › Geolocation precision is set to City."
 msgstr ""
 
-#: admin/index.php:4837
+#: admin/index.php:4839
 msgid "Latitude and longitude. Listed only when geolocation precision is set to City."
 msgstr ""
 
-#: admin/index.php:4838
+#: admin/index.php:4840
 msgid "Tags SlimStat adds to a pageview, e.g. user:5 for the logged-in user with ID 5. \"Equals\" matches part of the text here."
 msgstr ""
 
-#: admin/index.php:4839
+#: admin/index.php:4841
 msgid "How long your server took to respond, in milliseconds."
 msgstr ""
 
-#: admin/index.php:4840
+#: admin/index.php:4842
 msgid "The username of the post's author."
 msgstr ""
 
-#: admin/index.php:4841
+#: admin/index.php:4843
 msgid "The ID of a category, tag or other term on the post."
 msgstr ""
 
-#: admin/index.php:4842
+#: admin/index.php:4844
 msgid "The visitor's own address behind a proxy, when there is one."
 msgstr ""
 
-#: admin/index.php:4843
+#: admin/index.php:4845
 msgid "The kind of page, e.g. post, page, category, search, home or 404. Custom post types start with cpt:, e.g. cpt:product."
 msgstr ""
 
-#: admin/index.php:4844
+#: admin/index.php:4846
 msgid "The ID of the post or page."
 msgstr ""
 
-#: admin/index.php:4845
-#: admin/index.php:4846
+#: admin/index.php:4847
+#: admin/index.php:4848
 msgid "In pixels."
 msgstr ""
 
-#: admin/index.php:4847
+#: admin/index.php:4849
 msgid "The browser window size in pixels, e.g. 1920x1080."
 msgstr ""
 
-#: admin/index.php:4848
+#: admin/index.php:4850
 msgid "The visit a pageview belongs to. For people only, use \"Visit ID is greater than 0\" with \"Browser Type is not equal to 1\"."
 msgstr ""
 
-#: admin/index.php:4849
+#: admin/index.php:4851
 msgid "To filter by date, use the date picker at the top of the page."
 msgstr ""
 
-#: admin/index.php:4851
-#: admin/index.php:5012
+#: admin/index.php:4853
+#: admin/index.php:5014
 msgid "Build campaign link"
 msgstr ""
 
-#: admin/index.php:4852
-#: admin/index.php:4898
+#: admin/index.php:4854
+#: admin/index.php:4900
 msgid "Channels and UTM"
 msgstr ""
 
-#: admin/index.php:4853
+#: admin/index.php:4855
 msgid "Channels group visits by where they came from: search, social, email, other websites, AI assistants and more. When a link carries campaign tags, the tags decide the channel."
 msgstr ""
 
 #. translators: %s: an example link ending with campaign tags.
-#: admin/index.php:4855
+#: admin/index.php:4857
 #, php-format
 msgid "To see a campaign, add tags to the links you share, e.g. %s. Tag links that bring people to your site, not links between your own pages."
 msgstr ""
 
 #. translators: %s: a "Build campaign link" link to the Traffic Sources screen.
-#: admin/index.php:4857
+#: admin/index.php:4859
 #, php-format
 msgid "To make a tagged link, use %s on Traffic Sources."
 msgstr ""
 
-#: admin/index.php:4858
+#: admin/index.php:4860
 msgid "Free shows the top two channels and campaigns in each report. Pro shows more, up to the SQL limit in Settings."
 msgstr ""
 
-#: admin/index.php:4859
+#: admin/index.php:4861
 msgid "Guide: track campaigns with UTM tags"
 msgstr ""
 
-#: admin/index.php:4862
-#: admin/index.php:4895
+#: admin/index.php:4864
+#: admin/index.php:4897
 #: src/Services/Admin/VideoTutorials.php:84
 msgid "Goals and funnels"
 msgstr ""
 
-#: admin/index.php:4863
+#: admin/index.php:4865
 msgid "A goal counts the visits that did something you care about, such as opening your pricing page or finishing checkout. New goals include your past visits, so results show right away."
 msgstr ""
 
-#: admin/index.php:4864
+#: admin/index.php:4866
 msgid "A funnel is 2 to 5 steps in order. It shows how many visitors reach each step and where they leave."
 msgstr ""
 
-#: admin/index.php:4865
+#: admin/index.php:4867
 msgid "Free includes 1 goal. Pro includes 5 goals and 3 funnels."
 msgstr ""
 
-#: admin/index.php:4866
+#: admin/index.php:4868
 msgid "Guide: goals and funnels"
 msgstr ""
 
-#: admin/index.php:4870
+#: admin/index.php:4872
 msgid "Connects WooCommerce orders to your traffic: sales, orders, top products, and the channels and sites that brought buyers."
 msgstr ""
 
-#: admin/index.php:4871
+#: admin/index.php:4873
 msgid "Needs WooCommerce 8.3 or later on 64-bit PHP. Setup imports past orders in the background, and your orders are not changed."
 msgstr ""
 
-#: admin/index.php:4872
+#: admin/index.php:4874
 msgid "An order shows its source only when SlimStat tracked that visit, so consent choices and exclusions can leave some orders without one."
 msgstr ""
 
-#: admin/index.php:4873
+#: admin/index.php:4875
 msgid "Free includes Net sales and two channel, source and product rows. Pro adds Orders, Average order value, Purchase rate, full rankings, campaign and landing-page revenue, coupons, refunds, CSV export and scheduled email reports."
 msgstr ""
 
-#: admin/index.php:4874
+#: admin/index.php:4876
 msgid "Guide: WooCommerce analytics"
 msgstr ""
 
-#: admin/index.php:4878
+#: admin/index.php:4880
 msgid "Free previews two pages and their most-clicked links and buttons, from the clicks SlimStat already records. Pro unlocks the remaining pages and device insights."
 msgstr ""
 
-#: admin/index.php:4879
+#: admin/index.php:4881
 msgid "Use Search pages to find a page by its path, for example /pricing."
 msgstr ""
 
-#: admin/index.php:4880
+#: admin/index.php:4882
 msgid "On your site, the Heatmap button in the admin bar opens the heatmap for the page you are viewing."
 msgstr ""
 
-#: admin/index.php:4881
+#: admin/index.php:4883
 msgid "Pro shows the page itself with the clicks on top, on phone, tablet and desktop. It adds scroll depth, dead clicks (clicks that do nothing), rage clicks (fast repeated clicks), filters by goal or campaign, export to CSV and a Heatmap insights email."
 msgstr ""
 
-#: admin/index.php:4882
+#: admin/index.php:4884
 msgid "Guide: heatmaps"
 msgstr ""
 
-#: admin/index.php:4886
+#: admin/index.php:4888
 msgid "Shortcodes show SlimStat numbers and reports on any page or post, such as a visitor counter."
 msgstr ""
 
-#: admin/index.php:4887
+#: admin/index.php:4889
 msgid "Open SlimStat › Shortcodes, pick a report, check the preview and copy the shortcode. Paste it into a Shortcode block."
 msgstr ""
 
-#: admin/index.php:4888
+#: admin/index.php:4890
 msgid "Some reports show only to people who can view analytics. The preview tells you when."
 msgstr ""
 
-#: admin/index.php:4889
+#: admin/index.php:4891
 msgid "Pro adds Funnels, Heatmap insights, User Overview and Pages by User."
 msgstr ""
 
-#: admin/index.php:4890
+#: admin/index.php:4892
 msgid "Guide: Shortcode Playground"
 msgstr ""
 
-#: admin/index.php:4894
+#: admin/index.php:4896
 msgid "Pro features"
 msgstr ""
 
-#: admin/index.php:4894
+#: admin/index.php:4896
 msgid "Your Pro plan includes:"
 msgstr ""
 
-#: admin/index.php:4894
+#: admin/index.php:4896
 msgid "SlimStat Pro adds:"
 msgstr ""
 
-#: admin/index.php:4895
+#: admin/index.php:4897
 #: admin/view/upgrade-pro.php:40
 msgid "5 goals and 3 funnels"
 msgstr ""
 
-#: admin/index.php:4896
+#: admin/index.php:4898
 #: admin/view/upgrade-pro.php:41
 msgid "See click and scroll maps for each page on mobile, tablet, and desktop. Find dead clicks and rage clicks, and view campaign visitors separately."
 msgstr ""
 
-#: admin/index.php:4897
+#: admin/index.php:4899
 #: admin/view/upgrade-pro.php:38
 msgid "Compare campaign and landing-page net sales, then explore devices, guest orders, coupons and refunds."
 msgstr ""
 
-#: admin/index.php:4898
+#: admin/index.php:4900
 #: admin/view/upgrade-pro.php:42
 msgid "Every group, up to your SQL limit"
 msgstr ""
 
-#: admin/index.php:4899
+#: admin/index.php:4901
 #: admin/view/upgrade-pro.php:55
 msgid "Real-Time Report"
 msgstr ""
 
-#: admin/index.php:4899
+#: admin/index.php:4901
 #: admin/view/upgrade-pro.php:55
 msgid "Follow visits as they happen, without reloading the page."
 msgstr ""
 
-#: admin/index.php:4900
+#: admin/index.php:4902
 #: admin/view/upgrade-pro.php:56
 msgid "Admin Bar Widget"
 msgstr ""
 
-#: admin/index.php:4900
+#: admin/index.php:4902
 #: admin/view/upgrade-pro.php:56
 msgid "Check today's visitors and pageviews from any screen."
 msgstr ""
 
-#: admin/index.php:4901
+#: admin/index.php:4903
 #: admin/view/upgrade-pro.php:59
 #: src/Shortcodes/Shortcode.php:84
 msgid "User Overview"
 msgstr ""
 
-#: admin/index.php:4901
+#: admin/index.php:4903
 #: admin/view/upgrade-pro.php:59
 msgid "See what each registered user viewed, and when."
 msgstr ""
 
-#: admin/index.php:4902
+#: admin/index.php:4904
 #: admin/view/upgrade-pro.php:61
 msgid "Advanced Whois"
 msgstr ""
 
-#: admin/index.php:4902
+#: admin/index.php:4904
 #: admin/view/upgrade-pro.php:61
 msgid "Look up a visitor's location and network details."
 msgstr ""
 
-#: admin/index.php:4903
+#: admin/index.php:4905
 #: admin/view/upgrade-pro.php:64
 msgid "Email Reports"
 msgstr ""
 
-#: admin/index.php:4903
+#: admin/index.php:4905
 #: admin/view/upgrade-pro.php:64
 msgid "Send the reports you choose to your team on a schedule."
 msgstr ""
 
-#: admin/index.php:4904
+#: admin/index.php:4906
 #: admin/view/upgrade-pro.php:65
 msgid "Data Export"
 msgstr ""
 
-#: admin/index.php:4904
+#: admin/index.php:4906
 #: admin/view/upgrade-pro.php:65
 msgid "Download reports with your dates and filters."
 msgstr ""
 
-#: admin/index.php:4905
+#: admin/index.php:4907
 #: admin/view/upgrade-pro.php:66
 msgid "Custom Database"
 msgstr ""
 
-#: admin/index.php:4905
+#: admin/index.php:4907
 #: admin/view/upgrade-pro.php:66
 msgid "Store your analytics in a separate database."
 msgstr ""
 
-#: admin/index.php:4906
+#: admin/index.php:4908
 #: admin/view/upgrade-pro.php:67
 msgid "Network Analytics"
 msgstr ""
 
-#: admin/index.php:4906
+#: admin/index.php:4908
 #: admin/view/upgrade-pro.php:67
 msgid "Read every site in a multisite network together."
 msgstr ""
 
-#: admin/index.php:4907
+#: admin/index.php:4909
 msgid "See all Pro features"
 msgstr ""
 
-#: admin/index.php:4914
+#: admin/index.php:4916
 msgid "More help"
 msgstr ""
 
-#: admin/index.php:4915
+#: admin/index.php:4917
 msgid "Documentation"
 msgstr ""
 
-#: admin/index.php:4916
+#: admin/index.php:4918
 msgid "Upgrading to SlimStat 6"
 msgstr ""
 
-#: admin/index.php:4917
+#: admin/index.php:4919
 msgid "Not recording visits?"
 msgstr ""
 
-#: admin/index.php:4918
+#: admin/index.php:4920
 msgid "Contact support"
 msgstr ""
 
-#: admin/index.php:4990
+#: admin/index.php:4992
 msgid "Export to CSV with Pro"
 msgstr ""
 
-#: admin/index.php:4991
+#: admin/index.php:4993
 msgid "Export (Pro)"
 msgstr ""
 
-#: admin/index.php:5040
+#: admin/index.php:5042
 msgid "A goal is one question you ask of your traffic."
 msgstr ""
 
-#: admin/index.php:5043
+#: admin/index.php:5045
 msgid "String 2 to 5 steps into a journey. A funnel shows the conversion rate and exact drop-off at each stage."
 msgstr ""
 
-#: admin/index.php:5153
+#: admin/index.php:5155
 msgid "Migrations are disabled by SLIMSTAT_DISABLE_MIGRATIONS in wp-config.php."
 msgstr ""
 
-#: admin/index.php:5163
+#: admin/index.php:5165
 msgid "Index already exists."
 msgstr ""
 
-#: admin/index.php:5174
+#: admin/index.php:5176
 msgid "Index added successfully."
 msgstr ""
 
-#: admin/index.php:5176
+#: admin/index.php:5178
 msgid "Unable to add index."
 msgstr ""
 
-#: admin/index.php:5213
+#: admin/index.php:5215
 msgid "Browser detection library"
 msgstr ""
 
-#: admin/index.php:5214
+#: admin/index.php:5216
 msgid "Upload directory setup"
 msgstr ""
 
-#: admin/index.php:5215
+#: admin/index.php:5217
 msgid "Daily IP-hash salt (privacy)"
 msgstr ""
 
-#: admin/index.php:5216
+#: admin/index.php:5218
 msgid "Ad-blocker bypass tracking"
 msgstr ""
 
-#: admin/index.php:5217
+#: admin/index.php:5219
 msgid "REST API tracking endpoints"
 msgstr ""
 
-#: admin/index.php:5218
+#: admin/index.php:5220
 msgid "Consent AJAX handlers"
 msgstr ""
 
-#: admin/index.php:5219
+#: admin/index.php:5221
 msgid "GDPR consent banner setup"
 msgstr ""
 
-#: admin/index.php:5220
+#: admin/index.php:5222
 msgid "GDPR consent banner assets"
 msgstr ""
 
-#: admin/index.php:5221
+#: admin/index.php:5223
 msgid "GDPR consent banner display"
 msgstr ""
 
-#: admin/index.php:5222
+#: admin/index.php:5224
 msgid "REST tracking controller"
 msgstr ""
 
-#: admin/index.php:5223
+#: admin/index.php:5225
 msgid "REST route registration"
 msgstr ""
 
-#: admin/index.php:5224
+#: admin/index.php:5226
 msgid "Consent banner status check"
 msgstr ""
 
-#: admin/index.php:5225
+#: admin/index.php:5227
 msgid "Plugin activation"
 msgstr ""
 
-#: admin/index.php:5226
+#: admin/index.php:5228
 msgid "Plugin deactivation"
 msgstr ""
 
-#: admin/index.php:5227
+#: admin/index.php:5229
 msgid "Setting up sites on this network"
 msgstr ""
 
-#: admin/index.php:5231
+#: admin/index.php:5233
 msgid "Database columns differ from this version"
 msgstr ""
 
-#: admin/index.php:5232
+#: admin/index.php:5234
 msgid "Visit counter initialization"
 msgstr ""
 
-#: admin/index.php:5233
+#: admin/index.php:5235
 msgid "Analytics database connection"
 msgstr ""
 
-#: admin/index.php:5234
+#: admin/index.php:5236
 msgid "Database schema upgrade"
 msgstr ""
 
-#: admin/index.php:5235
+#: admin/index.php:5237
 msgid "Database repair during tracking"
 msgstr ""
 
-#: admin/index.php:5236
+#: admin/index.php:5238
 msgid "Notes format migration"
 msgstr ""
 
-#: admin/index.php:5237
+#: admin/index.php:5239
 msgid "Analytics settings recovery"
 msgstr ""
 
-#: admin/index.php:5238
+#: admin/index.php:5240
 msgid "Character-set conversion"
 msgstr ""
 
-#: admin/index.php:5239
+#: admin/index.php:5241
 msgid "Database unreachable during migration"
 msgstr ""
 
-#: admin/index.php:5240
+#: admin/index.php:5242
 msgid "Migration: visit identity column"
 msgstr ""
 
-#: admin/index.php:5241
+#: admin/index.php:5243
 msgid "Migration: legacy column widths"
 msgstr ""
 
-#: admin/index.php:5242
+#: admin/index.php:5244
 msgid "Migration: browser dimension column"
 msgstr ""
 
-#: admin/index.php:5243
+#: admin/index.php:5245
 msgid "Event could not be recorded"
 msgstr ""
 
-#: admin/index.php:5244
+#: admin/index.php:5246
 msgid "Cookieless visit grouping"
 msgstr ""
 
-#: admin/index.php:5245
+#: admin/index.php:5247
 msgid "Retention: database lock limits"
 msgstr ""
 
-#: admin/index.php:5246
+#: admin/index.php:5248
 msgid "Retention: verified archive and deletion"
 msgstr ""
 
-#: admin/index.php:5247
+#: admin/index.php:5249
 msgid "Retention: deleting expired archives"
 msgstr ""
 
-#: admin/index.php:5248
+#: admin/index.php:5250
 msgid "Retention: deleting unused heatmap labels"
 msgstr ""
 
-#: admin/index.php:5249
+#: admin/index.php:5251
 msgid "Retention: deleting heatmap clicks"
 msgstr ""
 
-#: admin/index.php:5250
+#: admin/index.php:5252
 msgid "Retention: deleting form totals"
 msgstr ""
 
-#: admin/index.php:5251
+#: admin/index.php:5253
 msgid "Form Analytics integration setup"
 msgstr ""
 
-#: admin/index.php:5252
+#: admin/index.php:5254
 msgid "Form Analytics integration callback"
 msgstr ""
 
-#: admin/index.php:5253
+#: admin/index.php:5255
 msgid "Tracking: saving form activity"
 msgstr ""
 
-#: admin/index.php:5254
+#: admin/index.php:5256
 msgid "Tracking: saving heatmap clicks"
 msgstr ""
 
-#: admin/index.php:5255
+#: admin/index.php:5257
 msgid "Heatmaps: deleting heatmap data"
 msgstr ""
 
-#: admin/index.php:5256
+#: admin/index.php:5258
 msgid "Retention: checking expired data"
 msgstr ""
 
-#: admin/index.php:5257
+#: admin/index.php:5259
 msgid "Heatmaps: scheduling retention cleanup"
 msgstr ""
 
-#: admin/index.php:5258
+#: admin/index.php:5260
 msgid "Retention: checking completion"
 msgstr ""
 
-#: admin/index.php:5259
+#: admin/index.php:5261
 msgid "Retention: archive table columns"
 msgstr ""
 
-#: admin/index.php:5263
+#: admin/index.php:5265
 msgid "Retention has not completed recently"
 msgstr ""
 
-#: admin/index.php:5307
+#: admin/index.php:5309
 msgid "New visits are not being recorded."
 msgstr ""
 
-#: admin/index.php:5308
+#: admin/index.php:5310
 msgid "SlimStat could not initialize tracking on your analytics database. Check the database connection and SlimStat > Migration. This notice returns after 24 hours if the problem remains."
 msgstr ""
 
-#: admin/index.php:5322
+#: admin/index.php:5324
 msgid "SlimStat Analytics is running with reduced functionality."
 msgstr ""
 
-#: admin/index.php:5323
+#: admin/index.php:5325
 msgid "These features failed to load and were disabled so the rest of your site keeps working. This usually means an interrupted update or a stale server cache. Reinstalling the plugin and flushing your PHP opcache normally clears it."
 msgstr ""
 
-#: admin/index.php:5331
+#: admin/index.php:5333
 msgid "SlimStat reported a problem while running."
 msgstr ""
 
-#: admin/index.php:5332
+#: admin/index.php:5334
 msgid "Tracking and reports kept working. These are maintenance tasks that did not complete, so some data may be missing or a column may be absent. Reinstalling the plugin does not clear these; check SlimStat > Migration and Settings > Maintenance."
 msgstr ""
 
-#: admin/index.php:5368
+#: admin/index.php:5370
 msgid "Currently Online Reports"
 msgstr ""
 
-#: admin/index.php:5369
+#: admin/index.php:5371
 msgid "Index on <code>dt_out</code>"
 msgstr ""
 
-#: admin/index.php:5373
+#: admin/index.php:5375
 msgid "World Map & Country Reports"
 msgstr ""
 
-#: admin/index.php:5374
+#: admin/index.php:5376
 msgid "Index on <code>country</code> and <code>dt</code>"
 msgstr ""
 
-#: admin/index.php:5378
+#: admin/index.php:5380
 msgid "Screen Resolution Reports"
 msgstr ""
 
-#: admin/index.php:5379
+#: admin/index.php:5381
 msgid "Index on <code>dt</code>, <code>screen_width</code>, <code>screen_height</code>"
 msgstr ""
 
-#: admin/index.php:5383
+#: admin/index.php:5385
 msgid "Browser Reports"
 msgstr ""
 
-#: admin/index.php:5384
+#: admin/index.php:5386
 msgid "Index on <code>dt</code>, <code>browser</code>, <code>browser_version</code>"
 msgstr ""
 
-#: admin/index.php:5388
+#: admin/index.php:5390
 msgid "Platform Reports"
 msgstr ""
 
-#: admin/index.php:5389
+#: admin/index.php:5391
 msgid "Index on <code>dt</code>, <code>platform</code>"
 msgstr ""
 
-#: admin/index.php:5393
+#: admin/index.php:5395
 msgid "Visitor Counter Performance"
 msgstr ""
 
-#: admin/index.php:5394
+#: admin/index.php:5396
 msgid "Index on <code>dt</code>, <code>visit_id</code>"
 msgstr ""
 
-#: admin/index.php:5414
+#: admin/index.php:5416
 #: admin/view/partials/report-filters.php:33
 #: src/Components/DateRangeHelper.php:228
 msgid "Apply"
 msgstr ""
 
-#: admin/index.php:5430
+#: admin/index.php:5432
 msgid "Improve SlimStat Report Performance"
 msgstr ""
 
-#: admin/index.php:5431
+#: admin/index.php:5433
 msgid "To speed up SlimStat reports, please apply the following database optimizations. These changes are safe and will not affect your data."
 msgstr ""
 
-#: admin/index.php:5449
+#: admin/index.php:5451
 msgid "Apply All"
 msgstr ""
 
-#: admin/index.php:5450
+#: admin/index.php:5452
 msgid "Do not close this tab until all optimizations are complete."
 msgstr ""
 
-#: admin/index.php:5477
+#: admin/index.php:5479
 msgid "Please wait for SlimStat optimizations to finish."
 msgstr ""
 
-#: admin/index.php:5485
+#: admin/index.php:5487
 msgid "In progress..."
 msgstr ""
 
-#: admin/index.php:5493
+#: admin/index.php:5495
 msgid "Done!"
 msgstr ""
 
-#: admin/index.php:5497
+#: admin/index.php:5499
 msgid "Error: "
 msgstr ""
 
@@ -3467,198 +3467,207 @@ msgid "This segment uses retained form visits. Privacy erasures and retention li
 msgstr ""
 
 #: admin/view/forms.php:54
-msgid "New form activity is paused"
+msgid "Form tracking is off"
 msgstr ""
 
 #: admin/view/forms.php:54
-msgid "Your saved reports are still available. Resume tracking when you are ready to collect new activity."
+msgid "SlimStat collects no form activity until you turn it on. Your forms work as before."
 msgstr ""
 
 #: admin/view/forms.php:54
+#: admin/view/forms.php:56
 #: admin/view/partials/ecommerce.php:211
 msgid "Review tracking settings"
 msgstr ""
 
-#: admin/view/forms.php:57
-msgid "Form Analytics needs a consent source"
+#: admin/view/forms.php:56
+msgid "New form activity is paused"
 msgstr ""
 
-#: admin/view/forms.php:58
-msgid "Your forms still work. To record form activity, connect a consent banner and test it as a visitor."
+#: admin/view/forms.php:56
+msgid "Your saved reports are still available. Resume tracking when you are ready to collect new activity."
 msgstr ""
 
 #: admin/view/forms.php:59
+msgid "Form Analytics needs a consent source"
+msgstr ""
+
+#: admin/view/forms.php:60
+msgid "Your forms still work. To record form activity, connect a consent banner and test it as a visitor."
+msgstr ""
+
+#: admin/view/forms.php:61
 #: wp-slimstat.php:615
 #: wp-slimstat.php:636
 msgid "Review privacy settings"
 msgstr ""
 
-#: admin/view/forms.php:65
+#: admin/view/forms.php:67
 msgid "Ready to collect form activity"
 msgstr ""
 
-#: admin/view/forms.php:65
+#: admin/view/forms.php:67
 msgid "Set up form tracking"
 msgstr ""
 
-#: admin/view/forms.php:66
+#: admin/view/forms.php:68
 msgid "Supported forms connect automatically. You do not need API keys, tracking code, or field mapping."
 msgstr ""
 
-#: admin/view/forms.php:69
+#: admin/view/forms.php:71
 msgid "Collect form activity"
 msgstr ""
 
-#: admin/view/forms.php:70
+#: admin/view/forms.php:72
 msgid "Turning this off pauses new activity. It does not delete saved reports or change how your forms work."
 msgstr ""
 
-#: admin/view/forms.php:71
+#: admin/view/forms.php:73
 msgid "Save setting"
 msgstr ""
 
-#: admin/view/forms.php:74
+#: admin/view/forms.php:76
 msgid "Available integrations"
 msgstr ""
 
-#: admin/view/forms.php:75
+#: admin/view/forms.php:77
 msgid "All supported integrations are included in Free. A form appears in Reports after SlimStat records its first tracked visit."
 msgstr ""
 
-#: admin/view/forms.php:83
+#: admin/view/forms.php:85
 msgid "Plugin detected"
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:89
 msgid "No supported form plugin is active. Activate a supported form plugin, publish a form, then return here."
 msgstr ""
 
-#: admin/view/forms.php:87
+#: admin/view/forms.php:89
 msgid "Manage form plugins"
 msgstr ""
 
-#: admin/view/forms.php:88
+#: admin/view/forms.php:90
 msgid "Which plugins can connect?"
 msgstr ""
 
-#: admin/view/forms.php:88
+#: admin/view/forms.php:90
 msgid "An available integration is not proof of a successful submission. SlimStat records completion only when the form plugin confirms it."
 msgstr ""
 
-#: admin/view/forms.php:90
+#: admin/view/forms.php:92
 msgid "Your existing privacy settings apply"
 msgstr ""
 
-#: admin/view/forms.php:91
+#: admin/view/forms.php:93
 msgid "SlimStat records form activity, never the answers people enter. It follows your consent requirements, tracking exclusions, and data retention settings. Activity without the required consent is not included."
 msgstr ""
 
-#: admin/view/forms.php:92
+#: admin/view/forms.php:94
 msgid "Review SlimStat privacy and retention settings"
 msgstr ""
 
-#: admin/view/forms.php:94
+#: admin/view/forms.php:96
 msgid "Why is my form missing?"
 msgstr ""
 
-#: admin/view/forms.php:94
+#: admin/view/forms.php:96
 msgid "Confirm that your form plugin is listed above and the form is published."
 msgstr ""
 
-#: admin/view/forms.php:94
+#: admin/view/forms.php:96
 msgid "Open the form page in a private browser window. Give analytics consent if your site asks for it."
 msgstr ""
 
-#: admin/view/forms.php:94
+#: admin/view/forms.php:96
 msgid "Bring the form into view, then refresh this report after about 30 seconds. Visits excluded by your SlimStat settings will not appear."
 msgstr ""
 
-#: admin/view/forms.php:94
+#: admin/view/forms.php:96
 msgid "If you recently enabled tracking, clear your page cache so visitors receive the updated form."
 msgstr ""
 
-#: admin/view/forms.php:97
+#: admin/view/forms.php:99
 msgid "Form tracking starts after Storage Optimization"
 msgstr ""
 
-#: admin/view/forms.php:97
+#: admin/view/forms.php:99
 msgid "SlimStat is changing how its data is stored. Your forms still work. Form tracking sets itself up on your next visit here after you finish or cancel that change."
 msgstr ""
 
-#: admin/view/forms.php:99
+#: admin/view/forms.php:101
 msgid "Form tracking is not ready yet"
 msgstr ""
 
-#: admin/view/forms.php:99
+#: admin/view/forms.php:101
 msgid "SlimStat could not prepare storage for form activity. Your forms still work. Retry setup; if this continues, ask your host to check database permissions and SlimStat migration settings."
 msgstr ""
 
-#: admin/view/forms.php:99
+#: admin/view/forms.php:101
 msgid "Retry form tracking setup"
 msgstr ""
 
-#: admin/view/forms.php:104
+#: admin/view/forms.php:106
 msgid "← All forms"
 msgstr ""
 
-#: admin/view/forms.php:106
+#: admin/view/forms.php:108
 msgid "Adjust your report selection"
 msgstr ""
 
-#: admin/view/forms.php:108
+#: admin/view/forms.php:110
 msgid "This report could not load"
 msgstr ""
 
-#: admin/view/forms.php:108
+#: admin/view/forms.php:110
 msgid "The database did not return form activity. Refresh this page. If the problem continues, ask your host to check the analytics database connection."
 msgstr ""
 
-#: admin/view/forms.php:110
+#: admin/view/forms.php:112
 msgid "Your next form visit starts the story"
 msgstr ""
 
-#: admin/view/forms.php:110
+#: admin/view/forms.php:112
 msgid "No form activity is available for this period. Once visitors see a supported form, you can follow their progress here."
 msgstr ""
 
-#: admin/view/forms.php:110
+#: admin/view/forms.php:112
 msgid "Check setup and privacy"
 msgstr ""
 
-#: admin/view/forms.php:113
+#: admin/view/forms.php:115
 msgid "Which forms get completed?"
 msgstr ""
 
-#: admin/view/forms.php:113
+#: admin/view/forms.php:115
 msgid "Choose a form to see where visitors stop and what to check next."
 msgstr ""
 
-#: admin/view/forms.php:113
+#: admin/view/forms.php:115
 msgid "Confirmed by your form plugins"
 msgstr ""
 
 #. translators: %s: Number of visits that completed a form.
-#: admin/view/forms.php:117
+#: admin/view/forms.php:119
 #, php-format
 msgid "%s completed"
 msgstr ""
 
-#: admin/view/forms.php:121
+#: admin/view/forms.php:123
 msgid "All recorded forms"
 msgstr ""
 
-#: admin/view/forms.php:122
+#: admin/view/forms.php:124
 msgid "Each form is counted once per tracked visit. Completed means the form plugin confirmed success; it does not mean a qualified lead or a sale."
 msgstr ""
 
-#: admin/view/forms.php:123
+#: admin/view/forms.php:125
 #: src/Forms/Integration.php:15
 #: src/Forms/Store.php:429
 msgid "Form"
 msgstr ""
 
-#: admin/view/forms.php:123
-#: admin/view/forms.php:138
+#: admin/view/forms.php:125
+#: admin/view/forms.php:140
 #: admin/view/partials/forms-detail.php:23
 #: admin/view/partials/forms-detail.php:61
 #: admin/view/partials/forms-detail.php:66
@@ -3669,16 +3678,16 @@ msgstr ""
 msgid "Seen"
 msgstr ""
 
-#: admin/view/forms.php:123
-#: admin/view/forms.php:138
+#: admin/view/forms.php:125
+#: admin/view/forms.php:140
 #: admin/view/partials/forms-detail.php:24
 #: admin/view/partials/forms-trend.php:36
 #: src/Forms/Store.php:456
 msgid "Started"
 msgstr ""
 
-#: admin/view/forms.php:123
-#: admin/view/forms.php:138
+#: admin/view/forms.php:125
+#: admin/view/forms.php:140
 #: admin/view/partials/forms-detail.php:25
 #: admin/view/partials/forms-trend.php:15
 #: admin/view/partials/forms-trend.php:31
@@ -3688,8 +3697,8 @@ msgstr ""
 msgid "Completed"
 msgstr ""
 
-#: admin/view/forms.php:123
-#: admin/view/forms.php:138
+#: admin/view/forms.php:125
+#: admin/view/forms.php:140
 #: admin/view/partials/forms-detail.php:29
 #: admin/view/partials/forms-detail.php:61
 #: admin/view/partials/forms-detail.php:66
@@ -3697,36 +3706,36 @@ msgstr ""
 msgid "Completion rate"
 msgstr ""
 
-#: admin/view/forms.php:132
+#: admin/view/forms.php:134
 msgid "Showing the 100 most active forms in this period."
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "How to read these numbers"
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "Tracked visits in which the form came into view. Loading the page alone does not count."
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "Tracked visits in which someone focused or changed a form field. Password and payment fields are excluded."
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "Tracked visits with a successful submission confirmed by the form plugin. Repeated submissions during the same visit count once."
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "Of the visits that saw the form, the percentage that also completed it. Confirmations with no observed view are excluded from this percentage."
 msgstr ""
 
-#: admin/view/forms.php:138
+#: admin/view/forms.php:140
 msgid "Consent choices, blockers, missing visit context, and unsupported submission paths can reduce coverage. Counts can differ from entries saved by your form plugin. Recent activity can take about 30 seconds to appear."
 msgstr ""
 
 #: admin/view/heatmaps.php:33
-#: admin/view/wp-slimstat-reports.php:1972
+#: admin/view/wp-slimstat-reports.php:1978
 #: src/Heatmap/Store.php:483
 msgid "Page"
 msgstr ""
@@ -3870,7 +3879,7 @@ msgstr ""
 
 #: admin/view/heatmaps.php:134
 #: admin/view/partials/forms-detail.php:61
-#: src/Ecommerce/Integration.php:1034
+#: src/Ecommerce/Integration.php:1039
 #: src/Forms/Store.php:441
 msgid "Device"
 msgstr ""
@@ -3993,7 +4002,7 @@ msgstr ""
 #. translators: %s: URL of the geolocation settings section.
 #: admin/view/index.php:35
 #: admin/view/index.php:39
-#: admin/view/wp-slimstat-reports.php:2914
+#: admin/view/wp-slimstat-reports.php:2925
 #, php-format
 msgid "Geolocation is unavailable for new visits. Previously collected locations remain in reports. <a href='%s' class='noslimstat'>Check Settings</a>."
 msgstr ""
@@ -4480,7 +4489,7 @@ msgid "No included orders for this currency, date range and filters. Choose anot
 msgstr ""
 
 #: admin/view/partials/ecommerce.php:158
-#: src/Ecommerce/Integration.php:1031
+#: src/Ecommerce/Integration.php:1036
 #: src/Reports/AiReport.php:176
 msgid "Customer country"
 msgstr ""
@@ -5028,7 +5037,7 @@ msgid "View daily numbers"
 msgstr ""
 
 #: admin/view/partials/forms-trend.php:36
-#: admin/view/wp-slimstat-reports.php:1972
+#: admin/view/wp-slimstat-reports.php:1978
 #: src/Forms/Store.php:433
 #: src/Heatmap/Store.php:482
 #: admin/assets/js/admin.js:168
@@ -5181,7 +5190,7 @@ msgstr ""
 
 #. translators: 1: step count, 2: conversion rate
 #: admin/view/partials/goals-funnels/funnel-summary.php:52
-#: admin/view/wp-slimstat-reports.php:2548
+#: admin/view/wp-slimstat-reports.php:2554
 #: admin/assets/js/goals-funnels.js:710
 #, php-format,js-format
 msgid "%1$d-step funnel · %2$s%% conversion rate"
@@ -5246,7 +5255,7 @@ msgid "Landing → Form → Thank-you (only if you redirect after submit)"
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:70
-#: admin/view/wp-slimstat-reports.php:2215
+#: admin/view/wp-slimstat-reports.php:2221
 msgid "+ Add funnel"
 msgstr ""
 
@@ -5275,7 +5284,7 @@ msgid "Templates pre-fill the dimension and operator. You fill in the URLs or ev
 msgstr ""
 
 #: admin/view/partials/goals-funnels/funnels-card.php:135
-#: admin/view/wp-slimstat-reports.php:2486
+#: admin/view/wp-slimstat-reports.php:2492
 msgid "Configured funnels"
 msgstr ""
 
@@ -5368,7 +5377,7 @@ msgid "Unique visitors who matched this goal at least once."
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:112
-#: admin/view/wp-slimstat-reports.php:2325
+#: admin/view/wp-slimstat-reports.php:2331
 msgid "Uniques"
 msgstr ""
 
@@ -5377,7 +5386,7 @@ msgid "Matching pageviews. A single visitor can match several times, so Total is
 msgstr ""
 
 #: admin/view/partials/goals-funnels/goals-card.php:116
-#: admin/view/wp-slimstat-reports.php:2326
+#: admin/view/wp-slimstat-reports.php:2332
 #: admin/assets/js/admin.js:170
 msgid "Total"
 msgstr ""
@@ -5763,7 +5772,7 @@ msgstr ""
 #: admin/view/right-now.php:259
 #: admin/view/wp-slimstat-reports.php:1835
 #: admin/view/wp-slimstat-reports.php:1843
-#: admin/view/wp-slimstat-reports.php:2645
+#: admin/view/wp-slimstat-reports.php:2656
 msgid "Open this URL in a new window"
 msgstr ""
 
@@ -6666,7 +6675,7 @@ msgid "User Agent"
 msgstr ""
 
 #: admin/view/wp-slimstat-db.php:95
-#: admin/view/wp-slimstat-reports.php:1972
+#: admin/view/wp-slimstat-reports.php:1978
 msgid "Coordinates"
 msgstr ""
 
@@ -7253,7 +7262,7 @@ msgid "Only pageviews with a recorded search term appear here. Dashed chart line
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:231
-#: admin/view/wp-slimstat-reports.php:2898
+#: admin/view/wp-slimstat-reports.php:2909
 msgid "Top Countries"
 msgstr ""
 
@@ -7578,7 +7587,7 @@ msgid "Funnels"
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:999
-#: admin/view/wp-slimstat-reports.php:2460
+#: admin/view/wp-slimstat-reports.php:2466
 msgid "Visualize conversion funnels with step-by-step drop-off analysis."
 msgstr ""
 
@@ -7719,116 +7728,116 @@ msgid "%s ago"
 msgstr ""
 
 #: admin/view/wp-slimstat-reports.php:1847
-#: admin/view/wp-slimstat-reports.php:1972
+#: admin/view/wp-slimstat-reports.php:1978
 msgid "IP"
 msgstr ""
 
 #. translators: 1: used count, 2: maximum count
-#: admin/view/wp-slimstat-reports.php:2155
+#: admin/view/wp-slimstat-reports.php:2161
 #, php-format
 msgid "%1$d of %2$d used"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2184
+#: admin/view/wp-slimstat-reports.php:2190
 msgid "+ Add goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2208
+#: admin/view/wp-slimstat-reports.php:2214
 #: admin/assets/js/goals-funnels.js:502
 msgid "See templates"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2254
-#: admin/view/wp-slimstat-reports.php:2359
+#: admin/view/wp-slimstat-reports.php:2260
+#: admin/view/wp-slimstat-reports.php:2365
 msgid "Goal data reflects visitors who provided statistics consent."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2315
+#: admin/view/wp-slimstat-reports.php:2321
 msgid "No goals defined yet."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2324
+#: admin/view/wp-slimstat-reports.php:2330
 msgid "Goal"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2327
+#: admin/view/wp-slimstat-reports.php:2333
 msgid "CR%"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2343
+#: admin/view/wp-slimstat-reports.php:2349
 msgid "Not shown here. Open the Goals report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2450
+#: admin/view/wp-slimstat-reports.php:2456
 msgid "Step 1"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2450
+#: admin/view/wp-slimstat-reports.php:2456
 msgid "Step 2"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2450
+#: admin/view/wp-slimstat-reports.php:2456
 msgid "Step 3"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2459
+#: admin/view/wp-slimstat-reports.php:2465
 msgid "Visualize every step of the journey"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2461
+#: admin/view/wp-slimstat-reports.php:2467
 msgid "Unlock funnel reports with Pro."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2467
+#: admin/view/wp-slimstat-reports.php:2473
 msgid "No funnels configured."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2531
+#: admin/view/wp-slimstat-reports.php:2537
 msgid "Not shown here. Open the Funnels report."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2541
+#: admin/view/wp-slimstat-reports.php:2547
 msgid "No matching visitors in this date range."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2654
-#: admin/view/wp-slimstat-reports.php:2656
+#: admin/view/wp-slimstat-reports.php:2665
+#: admin/view/wp-slimstat-reports.php:2667
 msgid "Filter by element in a group"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2694
+#: admin/view/wp-slimstat-reports.php:2705
 msgid "Moz Domain Authority"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2695
+#: admin/view/wp-slimstat-reports.php:2706
 msgid "A normalized 100-point score representing the likelihood of a domain to rank well in search engine results."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2699
+#: admin/view/wp-slimstat-reports.php:2710
 msgid "Moz Backlinks"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2700
+#: admin/view/wp-slimstat-reports.php:2711
 msgid "Number of external equity links to your website."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2704
+#: admin/view/wp-slimstat-reports.php:2715
 msgid "Moz Links"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2705
+#: admin/view/wp-slimstat-reports.php:2716
 msgid "The number of links (external, equity or nonequity or not) to your homepage."
 msgstr ""
 
 #. translators: 1: pageview count, e.g. "12 pageviews", 2: share of all pageviews, e.g. "4.2".
-#: admin/view/wp-slimstat-reports.php:2765
+#: admin/view/wp-slimstat-reports.php:2776
 #, php-format
 msgid "%1$s · %2$s%%"
 msgstr ""
 
 #. translators: %s: pageview count.
-#: admin/view/wp-slimstat-reports.php:2767
-#: admin/view/wp-slimstat-reports.php:2851
+#: admin/view/wp-slimstat-reports.php:2778
+#: admin/view/wp-slimstat-reports.php:2862
 #: src/Reports/AcquisitionReport.php:289
 #, php-format
 msgid "%s pageview"
@@ -7836,57 +7845,57 @@ msgid_plural "%s pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2861
+#: admin/view/wp-slimstat-reports.php:2872
 msgid "World map of pageviews by country and city"
 msgstr ""
 
 #. translators: %s: number of cities drawn on the map.
-#: admin/view/wp-slimstat-reports.php:2870
+#: admin/view/wp-slimstat-reports.php:2881
 #, php-format
 msgid "Top %s city: bigger dot, more pageviews"
 msgid_plural "Top %s cities: bigger dot, more pageviews"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/view/wp-slimstat-reports.php:2872
+#: admin/view/wp-slimstat-reports.php:2883
 msgid "Cities: bigger dot, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2879
+#: admin/view/wp-slimstat-reports.php:2890
 msgid "Countries: darker, more pageviews"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:2883
+#: admin/view/wp-slimstat-reports.php:2894
 msgid "City dots appear as new visits are recorded."
 msgstr ""
 
 #. translators: %s: URL of the Geolocation precision setting.
-#: admin/view/wp-slimstat-reports.php:2890
+#: admin/view/wp-slimstat-reports.php:2901
 #, php-format
 msgid "To see which cities your visitors come from, set Geolocation precision to City in <a href=\"%s\" class=\"noslimstat\">Settings</a>."
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3049
+#: admin/view/wp-slimstat-reports.php:3060
 msgid "Edit user profile"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3064
+#: admin/view/wp-slimstat-reports.php:3075
 msgid "src"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3068
+#: admin/view/wp-slimstat-reports.php:3079
 msgid "serp"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3101
+#: admin/view/wp-slimstat-reports.php:3112
 msgid "Remove filter for"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3110
+#: admin/view/wp-slimstat-reports.php:3121
 msgid "Save"
 msgstr ""
 
-#: admin/view/wp-slimstat-reports.php:3115
+#: admin/view/wp-slimstat-reports.php:3126
 msgid "Reset All"
 msgstr ""
 
@@ -10286,120 +10295,120 @@ msgstr ""
 msgid "ago"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:194
+#: src/Ecommerce/Integration.php:196
 msgid "See your store sales alongside the traffic that brought buyers."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:194
+#: src/Ecommerce/Integration.php:196
 msgid "Set up SlimStat store reports"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:200
+#: src/Ecommerce/Integration.php:202
 msgid "You do not have permission to set up Ecommerce reports."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:229
+#: src/Ecommerce/Integration.php:231
 msgid "Ecommerce setup is unavailable."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:235
-#: src/Ecommerce/Integration.php:252
+#: src/Ecommerce/Integration.php:237
+#: src/Ecommerce/Integration.php:254
 msgid "Ecommerce setup or import is already running. Try again in a few minutes."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:305
+#: src/Ecommerce/Integration.php:307
 msgid "Storage Optimization is changing how SlimStat stores its data. Finish or cancel that change first, then set up Ecommerce."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:310
+#: src/Ecommerce/Integration.php:312
 msgid "The Ecommerce reporting table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:316
+#: src/Ecommerce/Integration.php:318
 msgid "The store report update could not finish. Retry when the database is less busy."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:321
+#: src/Ecommerce/Integration.php:323
 msgid "The Ecommerce reporting table needs repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:325
+#: src/Ecommerce/Integration.php:327
 msgid "The Ecommerce reporting indexes need repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:328
+#: src/Ecommerce/Integration.php:330
 msgid "An Ecommerce reporting index could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:334
+#: src/Ecommerce/Integration.php:336
 msgid "The Ecommerce visit index on the analytics table needs repair."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:337
+#: src/Ecommerce/Integration.php:339
 msgid "The Ecommerce visit index on the analytics table could not be created."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:720
+#: src/Ecommerce/Integration.php:722
 msgid "An order amount or field is invalid. Review the order, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:723
+#: src/Ecommerce/Integration.php:725
 msgid "The reporting database could not save this order. Check the connection, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:725
+#: src/Ecommerce/Integration.php:727
 msgid "WooCommerce could not read this order. Check its products and refunds, then retry."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:966
-#: src/Ecommerce/Integration.php:1025
-#: src/Ecommerce/Integration.php:1048
+#: src/Ecommerce/Integration.php:971
+#: src/Ecommerce/Integration.php:1030
+#: src/Ecommerce/Integration.php:1053
 msgid "SlimStat Ecommerce associations"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1026
+#: src/Ecommerce/Integration.php:1031
 msgid "Order ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1027
+#: src/Ecommerce/Integration.php:1032
 msgid "Associated entry pageview ID"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1028
+#: src/Ecommerce/Integration.php:1033
 msgid "Acquisition channel"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1029
+#: src/Ecommerce/Integration.php:1034
 msgid "Acquisition source"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1030
+#: src/Ecommerce/Integration.php:1035
 #: src/Reports/AcquisitionReport.php:18
 msgid "Campaign"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1032
+#: src/Ecommerce/Integration.php:1037
 msgid "Returning customer"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1033
+#: src/Ecommerce/Integration.php:1038
 #: src/Shortcodes/Shortcode.php:113
 msgid "Landing page"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1035
+#: src/Ecommerce/Integration.php:1040
 msgid "WooCommerce analytics customer reference"
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1078
+#: src/Ecommerce/Integration.php:1083
 msgid "Activate WooCommerce and repeat erasure to remove retained order dimensions that have no visit association."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1093
+#: src/Ecommerce/Integration.php:1098
 msgid "Ecommerce setup stopped unexpectedly. Check the PHP error log, then try again."
 msgstr ""
 
-#: src/Ecommerce/Integration.php:1103
+#: src/Ecommerce/Integration.php:1108
 msgid "Your SlimStat analytics table uses the MyISAM storage engine, and Ecommerce needs InnoDB. Ask your host to convert the table to InnoDB, then set up Ecommerce again."
 msgstr ""
 
@@ -10612,7 +10621,7 @@ msgstr ""
 msgid "The store report update could not confirm the copied orders. Both copies are kept. Try again."
 msgstr ""
 
-#: src/Ecommerce/SplitUpgrade.php:396
+#: src/Ecommerce/SplitUpgrade.php:401
 msgid "The store report update could not finish. Your store orders are kept as they were. Retry when the database is less busy."
 msgstr ""
 

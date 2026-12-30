@@ -40,9 +40,9 @@ final class Store {
 		return Schema::tableName( $suffix, $GLOBALS['wpdb']->prefix );
 	}
 
-	/** No setup required. Pause affects future collection, not retained reports. */
+	/** New sites start with it on; an updated site collects only after an administrator turns it on. Off keeps saved reports. */
 	public static function enabled(): bool {
-		return 'off' !== get_option( 'slimstat_forms_enabled', 'on' );
+		return 'on' === get_option( 'slimstat_forms_enabled', 'off' );
 	}
 
 	/** One explicit setting; reuse SlimStat privacy and retention configuration. */

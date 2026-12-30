@@ -109,6 +109,8 @@ namespace {
     check(has($base, 'SlimStat Analytics') && has($base, 'Browser fingerprint'), 'M4: the policy text was not produced');
     check(!has($base, 'Form activity:'), 'M4: no form disclosure without a supported builder');
     define('FLUENTFORM', true);
+    check(!has(PolicyProbe::text($quiet), 'Form activity:'), 'M4: an updated site that never turned form tracking on does not describe it');
+    $GLOBALS['options']['slimstat_forms_enabled'] = 'on';
     check(has(PolicyProbe::text($quiet), 'Form activity:'), 'M4: disclose form tracking with an active builder');
     $GLOBALS['options']['slimstat_forms_enabled'] = 'off';
     check(!has(PolicyProbe::text($quiet), 'Form activity:'), 'M4: paused form tracking is not described as active');

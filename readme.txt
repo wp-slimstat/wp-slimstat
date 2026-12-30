@@ -167,7 +167,7 @@ An extensive knowledge base is available on our [website](https://www.wp-slimsta
 == Upgrade Notice ==
 
 = 6.1.6 =
-Older versions keep working, added columns stay, and it removes no rows. Fix privacy requests, consent withdrawal, cookieless visits and database compatibility. Add Form Analytics and Store reports. Back up before updating; storage conversion stays optional.
+Older versions keep working, added columns stay, and it removes no rows. New visits no longer store guest commenter names, emails or sensitive URL parameters; history is unchanged. Adds Store reports and Form Analytics (off until you turn it on). Back up first; storage conversion is optional.
 
 = 6.1.5 =
 Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
@@ -191,7 +191,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 
 **New**
 
-* **Form Analytics:** discover supported forms automatically and compare observed visits, starts, builder-confirmed completions, devices, sources and trends. Uses SlimStat privacy settings without collecting answers. Native dates, filters, saved segments and Copy AI Prompt work on the new report.
+* **Form Analytics:** discover supported forms automatically and compare observed visits, starts, builder-confirmed completions, devices, sources and trends. Uses SlimStat privacy settings without collecting answers. Native dates, filters, saved segments and Copy AI Prompt work on the new report. Form tracking is on for new sites; updated sites keep it off until an administrator turns it on.
 * WooCommerce Analytics Store overview brings sales trends and revenue drivers together. Setup shows tracking gaps and excluded orders and imports the newest 90 days first. SlimStat Pro adds order counts, average order value, purchase rate, comparisons, deeper breakdowns, currency conversion, saved views and customer cohorts.
 * SlimStat → Storage Optimization moves a site with data to a layout that needs less database space (MySQL 8.0.13 or newer). You start it, tracking continues while it works, every row is compared before the switch, and you can pause or go back. Sites that skip it keep working as before.
 * Privacy & GDPR settings tab with a plain summary of what your settings do, a setup guide for consent, banner and retention, optional consent-only counting and strict consent, and a scan of stored pageviews that changes nothing.
@@ -205,6 +205,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Personal data erasure no longer holds up tracking. An optional Migration step adds an email index that makes export and erasure faster on large sites; nothing is required after updating.
 * Updating from 4.8.4 or older no longer deletes the old browser plugins column, and an interrupted database upgrade continues with the steps that are left.
 * New installations use privacy-focused defaults: Global Privacy Control is honored alongside Do Not Track and report avatars are off. Existing settings are kept.
+* On every site, new pageviews no longer store guest commenters' names and email addresses, and parameters such as `email`, `phone`, `token`, `key` and `password` are removed from addresses before they are saved. Campaign parameters stay, and your existing history is unchanged.
 
 **Fixed**
 
@@ -212,6 +213,7 @@ SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster repo
 * Consent withdrawal removes the tracking cookie even when a banner reloads a cached page right away.
 * Charts keep every view across database time zone and daylight-saving changes, and hourly charts line up when a period starts or ends partway through an hour.
 * Background requests such as missing assets and Store API calls no longer count as Server-mode pageviews or appear in order journeys. ([#469](https://github.com/wp-slimstat/wp-slimstat/issues/469), [#470](https://github.com/wp-slimstat/wp-slimstat/issues/470))
+* WooCommerce orders keep their link to the visit that placed them while the Store report update is waiting or running.
 
 **Security**
 
