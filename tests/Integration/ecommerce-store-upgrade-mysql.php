@@ -235,11 +235,21 @@ $load = static function (string $shape, ?iterable $list = null) use (&$loaded, $
 	return $count;
 };
 $setup = static function () { Integration::setup(); };
-$order = null; $visits = []; $real = [];
+$order = null; $visits = []; $real = []; $entry = 0;
+// A shopper on the checkout page, for this process and for the real request further down.
+$shopper = <<<'PHP'
+wp_set_current_user(0);
+wp_slimstat::$settings = array_merge(wp_slimstat::$settings, ['tracking' => 'on', 'set_tracker_cookie' => 'on', 'gdpr_enabled' => 'off', 'ignore_ip' => '', 'ignore_browsers' => '', 'ignore_resources' => '']);
+$_COOKIE['slimstat_tracking_code'] = SlimStat\Tracker\Utils::getValueWithChecksum(1900009998);
+$_SERVER['HTTP_REFERER'] = home_url('/upgrade-fixture/checkout'); $_SERVER['REMOTE_ADDR'] = '198.51.100.32';
+$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+PHP;
+$sell = static function (int $id) { Integration::associate(new class($id) { private $id; public function __construct($id) { $this->id = $id; } public function get_id() { return $this->id; } }); };
 
 foreach ([$table, $items] as $name) { $exec("CREATE TABLE {$name}{$backup} LIKE {$name}"); $exec("INSERT INTO {$name}{$backup} SELECT * FROM {$name}"); }
 try {
 	for ($i = 0; $i < 6; $i++) { $exec("INSERT INTO {$stats} (dt, resource, visit_id) VALUES (1700000000, '/upgrade-fixture', 0)"); $visits[] = (int) $db->insert_id; }
+	$exec("INSERT INTO {$stats} (dt, resource, visit_id, browser_type, notes) VALUES (" . wp_slimstat::now() . ", '/upgrade-fixture/checkout', 1900009998, 0, '[ec:eligible]')"); $entry = (int) $db->insert_id;
 
 	foreach (array_keys($shapes) as $shape) {
 		// Generate the expected rows separately so WP-CLI never holds three full tables in memory.
@@ -358,17 +368,28 @@ try {
 	$check(false !== strpos($message, 'already running'), 'the lock keeps a second update out');
 
 	// An erasure and a removal that ran while their orders were being copied reach only the earlier table.
+	// The shop sells before, during and after the copy. FIRST + 1 has a visit already, FIRST + 3 has none.
 	$load('6.1.5');
-	$step = 0;
-	$late = static function ($sql) use ($table, $exec, &$step) {
+	$settingsNow = wp_slimstat::$settings; $server = $_SERVER; $cookies = $_COOKIE; eval($shopper);
+	$new = FIRST + 100000; $sell($new);
+	$step = 0; $renamed = 0;
+	$late = static function ($sql) use ($table, $exec, $sell, $new, &$step, &$renamed) {
+		if (0 === strpos($sql, "RENAME TABLE {$table} TO")) { $renamed = 1; } elseif (1 === $renamed) {
+			$renamed = 2;
+			$sell($new + 2); $sell(ERASE);
+		}
 		if ('COMMIT' === $sql) { $step++; } elseif (1 === $step) {
 			$step = 2;
 			$exec("UPDATE {$table} SET erased = 1, stat_id = NULL, source = '' WHERE order_id = " . ERASE);
 			$exec("DELETE FROM {$table} WHERE order_id = " . REMOVE);
+			foreach ([$new + 1, FIRST + 1, FIRST + 3] as $id) { $sell($id); }
 		}
 		return $sql;
 	};
 	add_filter('query', $late); $setup(); remove_filter('query', $late);
+	wp_slimstat::$settings = $settingsNow; $_SERVER = $server; $_COOKIE = $cookies; wp_set_current_user(1);
+	$check(2 === $renamed && [(string) (FIRST + 3), (string) $new, (string) ($new + 1), (string) ($new + 2)] === $db->get_col("SELECT order_id FROM {$table} WHERE stat_id = {$entry} ORDER BY order_id"), 'orders taken before, during and after the copy keep the visit behind them');
+	$exec("DELETE FROM {$table} WHERE order_id >= {$new}"); $exec("UPDATE {$table} SET stat_id = NULL WHERE order_id = " . (FIRST + 3));
 	$check(2 < $step && Integration::ready() && $same($want, $actual()), 'an erasure and a removal that miss the copy are repeated on it');
 
 	// A slow server: the request ends after its time, the background job does the rest.
@@ -426,6 +447,9 @@ add_filter( 'woocommerce_mail_callback', static function () { return '__return_t
 $new = wc_create_order();
 echo "shop:created\n";
 $new->set_status('completed'); $new->set_total('5.00'); $new->save();
+PHP
+	. "\n{$shopper}\n" . <<<'PHP'
+do_action('woocommerce_checkout_order_created', $new);
 echo 'new-order-' . $new->get_id() . '-end';
 PHP;
 	as_unschedule_all_actions('slimstat_ecommerce_sync', [$deleted->get_id()], Integration::GROUP);
@@ -439,7 +463,8 @@ PHP;
 	$check(0 === $result->return_code && 1 === preg_match('/new-order-(\d+)-end/', $result->stdout, $match), 'before the update a shop can take and delete orders');
 	wp_cache_flush();
 	$real[1] = $new = wc_get_order((int) $match[1]);
-	$check($retained === $rows("SELECT * FROM {$table} ORDER BY order_id, item_id"), 'a deleted order leaves the earlier table, all others stay unchanged');
+	$check([['stat_id' => (string) $entry]] === $rows("SELECT stat_id FROM {$table} WHERE order_id = {$new->get_id()}"), 'before the update a checkout still records the visit behind its order');
+	$check($retained === $rows("SELECT * FROM {$table} WHERE order_id <> {$new->get_id()} ORDER BY order_id, item_id"), 'a deleted order leaves the earlier table, all others stay unchanged');
 
 	// Two refunds of one order must count once each, however often the order is read.
 	wc_create_refund(['order_id' => $order->get_id(), 'amount' => '2.00']); wc_create_refund(['order_id' => $order->get_id(), 'amount' => '3.00']);
@@ -452,7 +477,7 @@ PHP;
 	foreach ([1, 2] as $again) { Integration::sync($order->get_id()); }
 	$stored = $rows("SELECT net, refund, stat_id FROM {$table} WHERE order_id = {$order->get_id()}");
 	$check([['net' => '7.000000', 'refund' => '5.000000', 'stat_id' => (string) $visits[0]]] === $stored, 'two refunds are counted once each and the visit link stays');
-	$check(1 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id = {$new->get_id()}"), 'an order placed before the update is in the reports after it');
+	$check([['net' => '5.000000', 'stat_id' => (string) $entry]] === $rows("SELECT net, stat_id FROM {$table} WHERE order_id = {$new->get_id()}"), 'an order placed before the update is in the reports after it, with its visit');
 	$check(0 === (int) $db->get_var("SELECT COUNT(*) FROM {$table} WHERE order_id >= " . FIRST) + (int) $db->get_var("SELECT COUNT(*) FROM {$items} WHERE order_id >= " . FIRST), 'orders WooCommerce no longer has leave with their lines');
 	echo wp_json_encode(['result' => 'pass', 'server' => $db->get_var('SELECT VERSION()'), 'checks' => array_keys($checks)], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
 } finally {
@@ -463,7 +488,7 @@ PHP;
 		$exec(Schema::createTableSql($suffix, $prefix, Schema::targetCollation($GLOBALS['wpdb'])));
 		$exec("INSERT INTO {$name} SELECT * FROM {$name}{$backup}"); $exec("DROP TABLE {$name}{$backup}");
 	}
-	if ($visits) { $exec("DELETE FROM {$stats} WHERE id IN (" . implode(',', $visits) . ')'); }
+	if ($visits) { $exec("DELETE FROM {$stats} WHERE id IN (" . implode(',', array_merge($visits, [$entry])) . ')'); }
 	delete_option('slimstat_ec_import');
 	update_option(Integration::STATE, $state, true);
 	foreach ($real as $one) {

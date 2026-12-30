@@ -15,7 +15,7 @@ class IntegrationDeletionBootTest extends WpSlimstatTestCase
      * @preserveGlobalState disabled
      * @dataProvider schemaVersions
      */
-    public function test_boot_keeps_deletion_observation_while_upgrade_waits(int $version): void
+    public function test_boot_keeps_deletions_and_checkout_links_while_upgrade_waits(int $version): void
     {
         define('WC_VERSION', '8.3.0');
         class_alias(DeletionBootOrderUtil::class, 'Automattic\\WooCommerce\\Utilities\\OrderUtil');
@@ -25,13 +25,15 @@ class IntegrationDeletionBootTest extends WpSlimstatTestCase
 
         Integration::boot();
 
-        foreach (['woocommerce_before_delete_order', 'woocommerce_delete_order', 'woocommerce_refund_deleted', 'before_delete_post'] as $hook) {
+        foreach (['woocommerce_before_delete_order', 'woocommerce_delete_order', 'woocommerce_refund_deleted', 'before_delete_post',
+            // The visit behind an order is only known during checkout, so the link cannot wait for the upgrade.
+            'woocommerce_checkout_order_created', 'woocommerce_store_api_checkout_order_processed', 'woocommerce_add_to_cart'] as $hook) {
             self::assertSame($version >= 1, (bool) has_action($hook), $hook);
         }
-        foreach (['woocommerce_new_order', 'woocommerce_update_order', 'woocommerce_checkout_order_created', 'woocommerce_store_api_checkout_order_processed', 'woocommerce_add_to_cart'] as $hook) {
+        foreach (['woocommerce_new_order', 'woocommerce_update_order'] as $hook) {
             self::assertSame(Integration::VERSION === $version, (bool) has_action($hook), $hook);
         }
-        self::assertSame(Integration::VERSION === $version, (bool) has_filter('slimstat_filter_pageview_stat'));
+        self::assertSame($version >= 1, (bool) has_filter('slimstat_filter_pageview_stat'));
         self::assertNotFalse(has_action('woocommerce_privacy_before_remove_order_personal_data', [Integration::class, 'eraseOrder']));
     }
 

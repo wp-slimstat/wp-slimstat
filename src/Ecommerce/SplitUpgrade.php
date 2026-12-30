@@ -243,7 +243,7 @@ final class SplitUpgrade {
 	}
 
 	/**
-	 * Reconcile erasures and removals before comparing totals.
+	 * Bring over erasures, removals and the visits of new orders, then compare the totals.
 	 *
 	 * @param string   $from    Original orders table.
 	 * @param string   $to      Destination orders table.
@@ -255,8 +255,13 @@ final class SplitUpgrade {
 		foreach ( Integration::ERASED as $column => $value ) {
 			$cleared[] = "n.`{$column}` = " . ( null === $value ? 'NULL' : "'{$value}'" );
 		}
+		$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
 		for ( $try = 0; $try < 3; $try++ ) {
 			self::write( "DELETE n, i FROM {$to} n LEFT JOIN {$items} i ON i.order_id = n.order_id LEFT JOIN {$from} o ON o.order_id = n.order_id AND o.item_id = 0 AND o.kind = 0 WHERE o.order_id IS NULL" );
+			// Checkout records the visit behind a new order in the original table only. A real order that is
+			// missing here still fails the comparison, because it comes without its money.
+			self::write( "INSERT INTO {$to} (order_id) SELECT o.order_id FROM {$from} o LEFT JOIN {$to} n ON n.order_id = o.order_id WHERE o.item_id = 0 AND o.kind = 0 AND n.order_id IS NULL" );
+			self::write( "UPDATE {$to} n INNER JOIN {$from} o ON o.order_id = n.order_id AND o.item_id = 0 AND o.kind = 0 INNER JOIN {$stats} s ON s.id = o.stat_id SET n.stat_id = o.stat_id WHERE n.stat_id IS NULL AND o.erased = 0" );
 			self::write( "UPDATE {$to} n INNER JOIN {$from} o ON o.order_id = n.order_id AND o.item_id = 0 AND o.kind = 0 SET " . implode( ', ', $cleared ) . ' WHERE o.erased = 1 AND n.erased = 0' );
 			if ( self::totals( $from, $from, $columns ) === self::totals( $to, $items, array() ) ) {
 				return true;

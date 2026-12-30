@@ -61,6 +61,12 @@ final class Integration
 			// Legacy refund CRUD deletes a post before its WC deletion hook has the parent.
 			add_action('before_delete_post', [self::class, 'legacyBeforeDelete']);
 			add_action('woocommerce_delete_order', [self::class, 'queue']);
+			// The visit behind an order is only known during checkout. The import that follows an upgrade
+			// reads every order again, but it cannot find that visit later.
+			add_action('woocommerce_checkout_order_created', [self::class, 'associate']);
+			add_action('woocommerce_store_api_checkout_order_processed', [self::class, 'associate']);
+			add_filter('slimstat_filter_pageview_stat', [self::class, 'markPageview'], 20);
+			add_action('woocommerce_add_to_cart', [self::class, 'cart'], 20, 2);
 		}
 		if (!self::ready()) {
 			return;
@@ -72,10 +78,6 @@ final class Integration
 		add_action('woocommerce_analytics_update_order_stats', [self::class, 'queue']);
 		add_action('woocommerce_trash_order', [self::class, 'queue']);
 		add_action('woocommerce_untrash_order', [self::class, 'queue']);
-		add_action('woocommerce_checkout_order_created', [self::class, 'associate']);
-		add_action('woocommerce_store_api_checkout_order_processed', [self::class, 'associate']);
-		add_filter('slimstat_filter_pageview_stat', [self::class, 'markPageview'], 20);
-		add_action('woocommerce_add_to_cart', [self::class, 'cart'], 20, 2);
 	}
 
 	/** The analytics handle may be external; WC CRUD always resolves its own store. */
@@ -120,7 +122,7 @@ final class Integration
 
 	/**
 	 * Run a write on every table that holds orders. During the update that can be two copies, and both
-	 * must obey erasure, removal and retention.
+	 * must obey erasure, removal and retention and receive the visits of new orders.
 	 *
 	 * @param callable $write Gets the table name and its columns; returns the changed rows or false.
 	 */
@@ -137,7 +139,7 @@ final class Integration
 						$tables = $now;
 						continue 2;
 					}
-					throw new \RuntimeException( 'Ecommerce cleanup failed.' );
+					throw new \RuntimeException( 'Ecommerce order write failed.' );
 				}
 				$changed += $rows;
 			}
@@ -859,20 +861,23 @@ final class Integration
 				return;
 			}
 			$db = self::db();
-			$table = self::table();
 			$stats = $GLOBALS['wpdb']->prefix . 'slim_stats';
 			$entry = (int) $db->get_var($db->prepare("SELECT id FROM {$stats} WHERE visit_id = %d AND dt <= %d ORDER BY dt, id LIMIT 1", $page['visit_id'], $page['dt']));
 			if (!$entry) {
 				return;
 			}
-			$written = $db->query($db->prepare(
-				"INSERT INTO {$table} (order_id, stat_id) VALUES (%d, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, VALUES(stat_id), stat_id)",
-				$order->get_id(), $entry
-			));
-			if (false === $written) {
-				throw new \RuntimeException('Ecommerce association write failed.');
+			$id = $order->get_id();
+			self::each_order_table(static function ($table) use ($db, $id, $entry) {
+				// An upgrade fills its copy in order ID order and takes over the links itself.
+				return self::table() . '_new' === $table ? 0 : $db->query($db->prepare(
+					"INSERT INTO {$table} (order_id, stat_id) VALUES (%d, %d) ON DUPLICATE KEY UPDATE stat_id = IF(stat_id IS NULL AND erased = 0, VALUES(stat_id), stat_id)",
+					$id, $entry
+				));
+			});
+			// While an upgrade waits, the import that follows it reads the order.
+			if (self::ready()) {
+				self::queue($id);
 			}
-			self::queue($order->get_id());
 		} catch (\Throwable $error) {
 			// Analytics must never interrupt checkout; expose failure in the report.
 			self::failure();
