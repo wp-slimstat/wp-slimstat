@@ -2,9 +2,11 @@
 /** Execute the erasers against a shrinking dataset, as WordPress increments the page. */
 define('ABSPATH', '/');
 define('ARRAY_A', 'ARRAY_A');
-class EraserCommerce { public static function ready() { return false; } }
+class EraserCommerce { public static function ready() { return false; } public static function hasStorage() { return false; } }
 class_alias(EraserCommerce::class, 'SlimStat\\Ecommerce\\Integration');
+class_alias(EraserCommerce::class, 'SlimStat\\Heatmap\\Store');
 function __($text, $domain = '') { return $text; }
+function is_email($value) { return filter_var($value, FILTER_VALIDATE_EMAIL); }
 function apply_filters($hook, $value) { return $value; }
 class wp_slimstat {
     public static $wpdb;
@@ -18,6 +20,7 @@ class EraserDb {
     public $last_error = '';
     public $failRead = false;
     public $rows = [];
+    public $tailQueries = [];
     public function esc_like($value) { return $value; }
     public function prepare($sql, ...$args) {
         if (isset($args[0]) && is_array($args[0])) { $args = $args[0]; }
@@ -36,7 +39,8 @@ class EraserDb {
         if ($this->failRead) { return null; }
         if (strpos($sql, 'SHOW TABLES') === 0) { return 'exists'; }
         preg_match('/FROM test_(\w+)/', $sql, $m);
-        return (string) count($this->rows[$m[1]]);
+        $this->tailQueries[] = $sql;
+        return $this->rows[$m[1]] ? '1' : null;
     }
     public function query($sql) {
         preg_match('/(?:DELETE FROM|UPDATE) test_(\w+)/', $sql, $m);
@@ -50,6 +54,7 @@ class EraserDb {
         return $before - count($this->rows[$table]);
     }
 }
+require_once __DIR__ . '/lib/agents-stub.php';
 require dirname(__DIR__) . '/src/Utils/Query.php';
 require dirname(__DIR__) . '/src/Services/Privacy/DataEraser.php';
 $db = $GLOBALS['wpdb'] = wp_slimstat::$wpdb = new EraserDb();
@@ -69,6 +74,12 @@ foreach (['live', 'archive', 'both'] as $location) {
                 $failures[] = "{$location} {$count} {$method}: erasure left rows or did not finish";
             }
         }
+    }
+}
+foreach ($db->tailQueries as $sql) {
+    if (strpos($sql, 'SELECT 1 ') !== 0 || !preg_match('/LIMIT 1$/', $sql)) {
+        $failures[] = 'Erasure tail must stop at the first remaining row';
+        break;
     }
 }
 $db->failRead = true;

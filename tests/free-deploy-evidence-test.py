@@ -27,7 +27,7 @@ pages = [{'total_count': len(jobs), 'jobs': jobs}]
 baseline = json.loads((root / 'tests/hosting/baseline.json').read_text())
 hosting_evidence = {'passed': True, 'baseline': baseline['tag'],
                     'base': {'commit': baseline['commit'], 'version': baseline['tag'][1:]},
-                    'head': {'commit': sha, 'version': '6.1.5'}}
+                    'head': {'commit': sha, 'version': '6.1.6'}}
 checks = 0
 
 def rehearsal(label, run_value, pages_value, expected_value=expected, valid=False, artifact=hosting_evidence):
@@ -42,11 +42,12 @@ def rehearsal(label, run_value, pages_value, expected_value=expected, valid=Fals
     checks += 1
 
 rehearsal('baseline', run, pages, valid=True)
-for invalid in [None, {}, dict(hosting_evidence, passed=False), dict(hosting_evidence, baseline='v6.1.5'),
+for invalid in [None, {}, dict(hosting_evidence, passed=False), dict(hosting_evidence, baseline='v6.1.4'),
                 dict(hosting_evidence, base={'commit': sha, 'version': '6.1.5'}),
                 dict(hosting_evidence, base={'commit': 'b' * 40, 'version': '6.1.4'}),
                 dict(hosting_evidence, head={'commit': 'b' * 40, 'version': '6.1.5'}),
                 dict(hosting_evidence, head={'commit': sha, 'version': '6.1.4'}),
+                dict(hosting_evidence, head={'commit': sha, 'version': baseline['tag'][1:]}),
                 dict(hosting_evidence, base={'commit': baseline['commit'], 'version': '6.1.3'}),
                 dict(hosting_evidence, base=None), dict(hosting_evidence, head=None)]:
     rehearsal('missing/mismatched/same-version hosting artifact', run, pages, artifact=invalid)

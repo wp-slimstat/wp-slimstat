@@ -19,10 +19,9 @@
 //                          exercise Query::getAll()'s split-merge path
 //   straddling-filtered    same, plus a filter
 //
-// Absolute windows are used wherever possible so a snapshot does not depend on
-// when it was taken. The straddling cells cannot be made time-independent by
-// definition; the capture clock is recorded and parity-compare refuses to
-// compare snapshots taken on different local days.
+// Absolute windows are used wherever possible. Artifact comparisons also preload
+// a fixed wall clock and pin the SQL session clock; standalone captures retain
+// their recorded real clock. Elapsed-time measurements use real monotonic time.
 //
 // No declare(strict_types=1): `wp eval-file` (WP-CLI 2.12) eval()s this file.
 
@@ -30,6 +29,9 @@ if (!defined('ABSPATH')) {
     fwrite(STDERR, "must run inside WordPress (wp eval-file)\n");
     exit(2);
 }
+
+require_once __DIR__ . '/frozen-clock.php';
+$capture_clock = slimstat_bench_frozen_clock();
 
 $out_path = (string) ($args[0] ?? '');
 if ($out_path === '') {
@@ -232,10 +234,13 @@ $extract_pairs = static function (string $html): array {
     return $pairs;
 };
 
+require_once __DIR__ . '/complete-oracle.php';
+$complete_before = slimstat_complete_checksums();
 $reports = slimstat_bench_bootstrap_reports();
 $cell_contexts = [];
 
 $snapshot = [
+    'capture_clock'    => $capture_clock,
     'captured_at'      => time(),
     'captured_day'     => wp_date('Y-m-d'),
     'timezone'         => wp_timezone_string(),
@@ -309,6 +314,15 @@ foreach ($wanted as $cell => $filters) {
     }
 }
 
+$snapshot['fixture_oracles'] = [];
+foreach ($wanted as $cell => $filters) {
+    slimstat_bench_prepare_report('slim_heatmap_01', $filters, strpos($cell, 'straddling') === 0 ? $pinned_end : 0);
+    $snapshot['fixture_oracles'][$cell] = slimstat_complete_oracle($cell, $filters);
+}
+$snapshot['corpus_readonly'] = ['before'=>$complete_before, 'after'=>slimstat_complete_checksums()];
+if ($snapshot['corpus_readonly']['before'] !== $snapshot['corpus_readonly']['after']) {
+    throw new RuntimeException('Native report capture changed the corpus');
+}
 $snapshot['cell_contexts'] = $cell_contexts;
 
 // ── COVERAGE, COMPUTED BEFORE THE FILE IS WRITTEN ──────────────────────────
@@ -398,6 +412,7 @@ if ($proportion < $floor) {
     exit(1);
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 file_put_contents($out_path, wp_json_encode($snapshot, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 
 printf("wrote %s\n", $out_path);

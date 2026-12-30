@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/lib/source-scan.php';
+require_once __DIR__ . '/lib/agents-stub.php';
 function apply_filters($hook, $value) { return $value; }
 function current_user_can($capability) { return $GLOBALS['allowed']; }
 function is_network_admin() { return false; }

@@ -41,7 +41,7 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $mock = \Mockery::mock('wpdb');
             $mock->prefix = 'wp_';
             $mock->last_error = '';
-            $mock->shouldReceive('prepare')->once()->andReturn('eligible visit query');
+            $mock->shouldReceive('prepare')->twice()->andReturn('eligible visit query');
             $mock->shouldReceive('get_row')->once()->with('eligible visit query', ARRAY_A)->andReturn($row);
             $GLOBALS['wpdb'] = \wp_slimstat::$wpdb = $mock;
             $method = new \ReflectionMethod(Integration::class, 'trackedPage');
@@ -55,6 +55,16 @@ class PrefetchAttributionTest extends WpSlimstatTestCase
             $visited['notes'] = [];
             self::assertContains('ec:eligible', Integration::markPageview($visited)['notes']);
             self::assertContains('ec:product', Integration::markPageview($visited)['notes']);
+            foreach ([
+                ['content_type' => '404'],
+                ['resource' => '/uploads/missing.png'],
+                ['resource' => '/checkout/order-received/123/undefinedwc/store/v1/cart/'],
+            ] as $noise) {
+                foreach ([[], ['pre:yes']] as $notes) {
+                    $hit = array_merge($visited, $noise, ['notes' => $notes]);
+                    self::assertSame($hit, Integration::markPageview($hit), 'Non-pages cannot become eligible or pending commerce activity');
+                }
+            }
         } finally {
             $_SERVER = $server;
             $_COOKIE = $cookies;

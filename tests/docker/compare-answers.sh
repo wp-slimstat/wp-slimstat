@@ -18,6 +18,8 @@
 # seed-bench.sh asserts the corpus separates its ranges before any of this runs.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
+source "$HARNESS_DIR/frozen-clock.sh"
+source "$HARNESS_DIR/report-context.sh"
 [ -f "$HARNESS_DIR/matrix.env" ] && source "$HARNESS_DIR/matrix.env"
 
 BEFORE="${1:?before ref}"
@@ -238,14 +240,29 @@ use_arm() {
   chmod -R a+rwX "$WP_DIR/wp-content" 2>/dev/null || true
 }
 
-# Seed once, under the AFTER arm's schema, then never touch the data again.
-use_arm "$AFTER" || exit 1
-wpc plugin activate wp-slimstat >>"$ART/install.log" 2>&1 || { err "activate failed"; exit 1; }
-if [ -n "$ARTIFACT_INPUT" ]; then
-  wpc plugin activate wp-slimstat-pro >>"$ART/install.log" 2>&1 || { err 'paired Pro activation failed'; exit 1; }
+# Artifact comparisons share one real report clock across every arm, cell and
+# repetition. An explicit epoch lets separately run comparisons use that clock too.
+if [ -n "$ARTIFACT_INPUT" ] && [ -z "${SLIMSTAT_FROZEN_TIME:-}" ]; then
+  SLIMSTAT_FROZEN_TIME=$(( $(date +%s) / 60 * 60 ))
 fi
-wpc eval 'include_once(WP_PLUGIN_DIR."/wp-slimstat/admin/index.php"); wp_slimstat_admin::init_tables($GLOBALS["wpdb"]); echo "t";' \
-    >>"$ART/install.log" 2>&1
+clock_init || exit 1
+report_context_install || exit 1
+
+# Seed canonical data once; optional commerce projections use each arm's native schema.
+use_arm "$AFTER" || exit 1
+clock_wpc plugin activate wp-slimstat >>"$ART/install.log" 2>&1 || { err "activate failed"; exit 1; }
+if [ -n "$ARTIFACT_INPUT" ]; then
+  clock_wpc plugin activate wp-slimstat-pro >>"$ART/install.log" 2>&1 || { err 'paired Pro activation failed'; exit 1; }
+fi
+clock_wpc eval 'include_once(WP_PLUGIN_DIR."/wp-slimstat/admin/index.php"); wp_slimstat_admin::init_tables($GLOBALS["wpdb"]); echo "t";' \
+    >>"$ART/install.log" 2>&1 || exit 1
+report_context_license || exit 1
+if [ -n "${SLIMSTAT_FROZEN_TIME:-}" ]; then
+  clock_wpc eval 'require WP_PLUGIN_DIR . "/wp-slimstat/tests/bench/lib/frozen-clock.php"; echo json_encode(slimstat_bench_frozen_clock());' \
+    > "$ART/clock-preflight.json" 2> "$ART/clock-preflight.log" \
+    || { err 'frozen-clock positive control failed'; exit 1; }
+  dc exec -T wp dpkg-query -W libfaketime > "$ART/clock-package.txt" || exit 1
+fi
 
 if [ -n "$RESTORE_DUMP" ]; then
   log "[$CELL] restoring pinned analytics dump $RESTORE_SHA256"
@@ -253,7 +270,7 @@ if [ -n "$RESTORE_DUMP" ]; then
     >"$ART/restore.log" 2>&1 || { err 'restore failed'; exit 1; }
 else
   log "[$CELL] seeding $ROWS rows over $DAYS days ($SEED_PROFILE)"
-  dc exec -T -u www-data wp wp --path=/var/www/html eval-file \
+  clock_wpc eval-file \
      wp-content/plugins/wp-slimstat/tests/bench/lib/seed.php "$ROWS" "$DAYS" "$SEED_PROFILE" \
      > "$ART/seed.log" 2>&1 || { err "seeding failed"; exit 1; }
 fi
@@ -262,21 +279,26 @@ fi
 # these stored settings also make front-end tracking and retention inert on both artifact eras.
 wpc --skip-plugins --skip-themes eval '
   $o = get_option("slimstat_options", []); if (!is_array($o)) { $o = []; }
-  $o["is_tracking"] = "off"; $o["auto_purge"] = 0; update_option("slimstat_options", $o);
+  $o["is_tracking"] = "on"; $o["auto_purge"] = 0; update_option("slimstat_options", $o);
   wp_clear_scheduled_hook("wp_slimstat_purge");' >>"$ART/install.log" 2>&1 \
   || { err 'could not freeze analytics writers'; exit 1; }
 
 if [ "${SLIMSTAT_REPORT_FIXTURE:-0}" = 1 ]; then
-  dc exec -T -u www-data -e SLIMSTAT_REPORT_FIXTURE=1 wp wp --path=/var/www/html \
+  dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_REPORT_FIXTURE=1 wp wp --path=/var/www/html \
     eval-file wp-content/plugins/wp-slimstat/tests/bench/lib/prepare-report-fixture.php \
     > "$ART/report-fixture.json" 2> "$ART/report-fixture.log" \
     || { err 'report fixture preparation failed'; exit 1; }
 fi
 
+# A restored corpus is validated here without creating or changing its canonical orders.
+report_context_seed || exit 1
+
 # Absolute window bounds, computed ONCE and passed to both arms. "Last 30 days" evaluated
 # independently per arm would select different rows on either side of a minute boundary and diff
 # for a reason that is not the code.
-if [ -n "$RESTORE_DUMP" ]; then
+if [ -n "${SLIMSTAT_FROZEN_TIME:-}" ]; then
+  WIN_END="$SLIMSTAT_FROZEN_TIME"
+elif [ -n "$RESTORE_DUMP" ]; then
   WIN_END=$(dc exec -T db mysql -uroot -proot -N wordpress \
     -e 'SELECT MAX(dt) FROM wp_slim_stats;' 2>/dev/null | tr -dc '0-9')
   [ -n "$WIN_END" ] && [ "$WIN_END" -gt 0 ] || { err 'restored corpus has no positive MAX(dt)'; exit 1; }
@@ -284,19 +306,26 @@ else
   WIN_END=$(wpc eval 'echo time();' 2>/dev/null | tr -dc '0-9')
 fi
 WIN_START=$((WIN_END - 30 * 86400))
-PARITY_END="${SLIMSTAT_PARITY_END:-$(date +%s)}"
-python3 - "$ART/run.json" "$WIN_START" "$WIN_END" <<'PY' || exit 1
+PARITY_END="${SLIMSTAT_PARITY_END:-${SLIMSTAT_FROZEN_TIME:-$(( $(date +%s) / 60 * 60 ))}}"
+if [ -n "${SLIMSTAT_FROZEN_TIME:-}" ] && [ "$PARITY_END" != "$SLIMSTAT_FROZEN_TIME" ]; then
+  err 'parity end must equal the frozen capture clock'; exit 1
+fi
+python3 - "$ART/run.json" "$WIN_START" "$WIN_END" "${SLIMSTAT_FROZEN_TIME:-}" "$PARITY_END" <<'PY' || exit 1
 import json, pathlib, sys
 p = pathlib.Path(sys.argv[1]); data = json.loads(p.read_text())
 data['capture_windows'] = {'start': int(sys.argv[2]), 'end': int(sys.argv[3])}
+data['clock'] = {'frozen_epoch': int(sys.argv[4]) if sys.argv[4] else None,
+                 'parity_end': int(sys.argv[5]), 'elapsed_timer': 'hrtime',
+                 'sql_clock': 'SET SESSION timestamp' if sys.argv[4] else 'real'}
 p.write_text(json.dumps(data, sort_keys=True) + '\n')
 PY
 
 answers_for() {
   local ref="$1" out="$2"
   use_arm "$ref" || return 1
-  dc exec -T -u www-data \
-     -e SLIMSTAT_ANSWERS_START="$WIN_START" -e SLIMSTAT_ANSWERS_END="$WIN_END" \
+  report_context_project "$ART/commerce-$(basename "${out%.json}")-block-$b.json" || return 1
+  dc exec -T -u www-data "${CLOCK_ENV[@]}" \
+     -e SLIMSTAT_CAPTURE_READONLY=1 -e SLIMSTAT_ANSWERS_START="$WIN_START" -e SLIMSTAT_ANSWERS_END="$WIN_END" \
      -e SLIMSTAT_RESTORED_CORPUS="$RESTORE_MODE" \
      -e SLIMSTAT_TIMING_REPS="${SLIMSTAT_TIMING_REPS:-5}" wp \
      wp --path=/var/www/html eval-file \
@@ -312,8 +341,9 @@ answers_for() {
       for cell in historical-unfiltered historical-filtered straddling-unfiltered straddling-filtered; do
       local snapshot_rc=0
       dc exec -T wp rm -f /tmp/slimstat-parity.json /tmp/slimstat-parity-diagnostic.json || return 1
-      dc exec -T -u www-data -e SLIMSTAT_PARITY_DIAGNOSTIC=/tmp/slimstat-parity-diagnostic.json \
+      dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_CAPTURE_READONLY=1 -e SLIMSTAT_PARITY_DIAGNOSTIC=/tmp/slimstat-parity-diagnostic.json \
         -e SLIMSTAT_PARITY_END="$PARITY_END" \
+        -e SLIMSTAT_PARITY_BUCKET=60 \
         wp wp --path=/var/www/html eval-file \
         wp-content/plugins/wp-slimstat/tests/bench/lib/parity-snapshot.php /tmp/slimstat-parity.json "$cell" \
         >"$parts/$cell.log" 2>&1 || snapshot_rc=$?
@@ -383,6 +413,31 @@ PY
 #
 # Blocks alternate A-B-B-A so any monotonic drift in machine state falls on both arms equally,
 # and the LAST block per arm is the one reported — the earlier blocks absorb warm-up.
+# Untimed completeness is a separate branch, never substituted for 5 x 4 timing.
+if [ "${SLIMSTAT_PREFLIGHT_ONLY:-0}" = 1 ]; then
+  mkdir -p "$ART/preflight" || exit 1
+  preflight_rc=0
+  for side in before after; do
+    ref="$BEFORE"; [ "$side" = before ] || ref="$AFTER"
+    if ! use_arm "$ref" || ! report_context_project "$ART/preflight/$side-commerce.json"; then
+      printf '%s\n' "$side: arm setup/native projection failed; all four contexts unexecuted" >>"$ART/preflight/failures.log"
+      preflight_rc=1
+      continue
+    fi
+    for cell in historical-unfiltered historical-filtered straddling-unfiltered straddling-filtered; do
+      dc exec -T wp rm -f /tmp/slimstat-preflight.json || exit 1
+      dc exec -T -u www-data "${CLOCK_ENV[@]}" -e SLIMSTAT_CAPTURE_READONLY=1 \
+        -e SLIMSTAT_PARITY_END="$PARITY_END" -e SLIMSTAT_PARITY_BUCKET=60 \
+        wp wp --path=/var/www/html eval-file wp-content/plugins/wp-slimstat/tests/bench/lib/parity-snapshot.php \
+        /tmp/slimstat-preflight.json "$cell" >"$ART/preflight/$side-$cell.log" 2>&1 || { preflight_rc=1; continue; }
+      dc exec -T wp cat /tmp/slimstat-preflight.json >"$ART/preflight/$side-$cell.json" || preflight_rc=1
+    done
+    python3 "$HARNESS_DIR/comparison-artifacts.py" "$ART/artifacts.json" "$BEFORE" "$AFTER" \
+      "$WP_DIR/wp-content/plugins" --verify-installed "$side" >>"$ART/preflight/installed-artifacts.jsonl" || preflight_rc=1
+  done
+  exit "$preflight_rc"
+fi
+
 BLOCKS="${SLIMSTAT_BLOCKS:-4}"
 b=0
 while [ "$b" -lt "$BLOCKS" ]; do

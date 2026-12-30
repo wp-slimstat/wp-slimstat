@@ -33,7 +33,7 @@ test('custom paid order appears in the dashboard and chart without rebuilding @w
       $order->update_status('shipped');
       \\SlimStat\\Ecommerce\\Integration::sync($order->get_id());
       $db = \\SlimStat\\Ecommerce\\Integration::db();
-      echo wp_json_encode($db->get_row($db->prepare('SELECT status, net FROM ' . \\SlimStat\\Ecommerce\\Integration::table() . ' WHERE order_id = %d AND kind = 0', $order->get_id()), ARRAY_A));
+      echo wp_json_encode($db->get_row($db->prepare('SELECT status, net FROM ' . \\SlimStat\\Ecommerce\\Integration::table() . ' WHERE order_id = %d', $order->get_id()), ARRAY_A));
     `));
     expect(stored).toEqual({ status: 'shipped', net: '65.000000' });
     await testInfo.attach('stored-custom-order', { body: JSON.stringify(stored), contentType: 'application/json' });

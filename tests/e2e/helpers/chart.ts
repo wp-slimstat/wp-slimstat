@@ -61,12 +61,12 @@ function writeScratchPhp(name: string, code: string): { hostPath: string; cliPat
   };
 }
 
-function runScratchPhp(file: { hostPath: string; cliPath: string }): string {
+function runScratchPhp(file: { hostPath: string; cliPath: string }, timeout?: number): string {
   if (WP_CLI_DOCKER_CONTAINER) {
     execFileSync('docker', ['cp', file.hostPath, `${WP_CLI_DOCKER_CONTAINER}:${file.cliPath}`]);
   }
   try {
-    return wpCli(`eval-file "${file.cliPath}"`);
+    return wpCli(`eval-file "${file.cliPath}"`, timeout);
   } finally {
     if (WP_CLI_DOCKER_CONTAINER) {
       execFileSync('docker', ['exec', WP_CLI_DOCKER_CONTAINER, 'rm', '-f', file.cliPath]);
@@ -75,10 +75,10 @@ function runScratchPhp(file: { hostPath: string; cliPath: string }): string {
 }
 
 /** Execute an isolated WP fixture through the same checked container routing as charts. */
-export function runWordPressFixture(code: string): string {
+export function runWordPressFixture(code: string, timeout?: number): string {
   const file = writeScratchPhp(`fixture-${process.pid}-${Date.now()}.php`, code);
   try {
-    return runScratchPhp(file);
+    return runScratchPhp(file, timeout);
   } finally {
     fs.unlinkSync(file.hostPath);
   }

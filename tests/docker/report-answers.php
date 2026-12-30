@@ -42,6 +42,12 @@ if (!defined('WP_CLI') || !WP_CLI) {
     exit(1);
 }
 
+require_once __DIR__ . '/../bench/lib/frozen-clock.php';
+$capture_clock = slimstat_bench_frozen_clock();
+if (null !== $capture_clock) {
+    echo 'SLIMSTAT-CLOCK ' . json_encode($capture_clock) . "\n";
+}
+
 // Match the web request's own-host exclusion in legacy referrer reports.
 if (empty($_SERVER['SERVER_NAME'])) {
     $_SERVER['SERVER_NAME'] = (string) wp_parse_url(home_url(), PHP_URL_HOST);
@@ -501,7 +507,7 @@ $slimstat_cost = [];
 /**
  * One capture, PRICED — the same call, wearing a query count and a memory figure.
  *
- * Measured at the FIRST, cold invocation rather than in a fourth pass after the timing loop,
+ * Measured at the first invocation rather than in a fourth pass after the timing loop,
  * and that is a deliberate departure from §A6. A repeat call inside one PHP request does not
  * re-run: get_goal_results memoises on a static keyed by criteria+filters (NEW:2258, OLD:1753),
  * get_funnel_results on its cache key (NEW:2546), get_overview_summary on self::$pageviews
@@ -509,6 +515,8 @@ $slimstat_cost = [];
  * later pass would therefore price precisely the four surfaces the cost line exists for at ZERO
  * queries, and print it beside the surfaces that genuinely ran. The line is still EMITTED after
  * the timing loop, where §A6 puts it; only the reading is taken where the work happens.
+ * This does not imply a cold database cache: preceding reports can have read the same pages.
+ * Cold-cache benchmarks must reset and record the database cache separately.
  *
  * The counters are read INSIDE the closure slimstat_capture() wraps, so they are read after its
  * purge — the DELETE is itself a query and would otherwise be billed to the surface.
@@ -535,11 +543,14 @@ $slimstat_meter = static function ($id, callable $fn, array $flags = []) use (&$
         // catalogue that produced `mem_delta_bytes: 0` for 40 of 44 surfaces — a field that
         // cannot move is not a measurement, it is decoration that looks like one.
         $m0 = memory_get_usage();
+        $t0 = hrtime(true);
 
         $value = $fn();
+        $elapsed_ms = (hrtime(true) - $t0) / 1000000;
 
         $q1 = slimstat_query_counts();
         $priced = [
+            'elapsed_ms'        => $elapsed_ms,
             'queries_analytics' => $q1['analytics'] - $q0['analytics'],
             'queries_core'      => $q1['core'] - $q0['core'],
             'peak_bytes'        => memory_get_peak_usage(true),
@@ -553,7 +564,7 @@ $slimstat_meter = static function ($id, callable $fn, array $flags = []) use (&$
     // than zeros: "no queries ran" and "the measurement did not complete" are different facts,
     // and a zero here would read as the first.
     $slimstat_cost[$id] = ($priced === null
-        ? ['queries_analytics' => null, 'queries_core' => null, 'peak_bytes' => null, 'mem_delta_bytes' => null]
+        ? ['elapsed_ms' => null, 'queries_analytics' => null, 'queries_core' => null, 'peak_bytes' => null, 'mem_delta_bytes' => null]
         : $priced) + ['rows' => $env['rows'], 'class' => $env['class']];
 
     return $env;
@@ -984,7 +995,7 @@ $unsupported = static function ($id, $reason) use (&$arm_surfaces, &$slimstat_co
     // (The reverse does not hold and the earlier "SAME surface set" phrasing overstated it: COST
     // is a strict superset, carrying the core tier and get_data_size besides.)
     $slimstat_cost[$id] = [
-        'queries_analytics' => null, 'queries_core' => null, 'peak_bytes' => null,
+        'elapsed_ms' => null, 'queries_analytics' => null, 'queries_core' => null, 'peak_bytes' => null,
         'mem_delta_bytes' => null, 'rows' => null, 'class' => 'unsupported',
     ];
 };
@@ -1821,6 +1832,7 @@ if ($hollow !== []) {
     exit(1);
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-ANSWERS " . json_encode($answers) . "\n";
 
 // ── the arm's capabilities, status and Pro provenance — a SEPARATE line ─────
@@ -1900,9 +1912,9 @@ $timings = ['_reps' => $reps];
  * MEMORY-to-disk spill A4 is about, Sort_rows is what a filesort moved. They do not vary with
  * how busy the machine is.
  *
- * If these are identical across two arms, any latency difference between those arms is
- * environmental BY DEFINITION — which is the check that makes a timing number interpretable
- * rather than merely printed.
+ * Equal logical counters do not establish equal work: compression, physical I/O, cache
+ * residency and lock waits can still change latency. Record those resources and interleaved
+ * timing samples before accepting a performance comparison.
  */
 $counters = static function () {
     $wanted = [
@@ -1949,9 +1961,9 @@ foreach ($timed as $name => $fn) {
         // forced both statements rather than just the flush (0.22-0.38 ms GROUP BYs).
         slimstat_purge_report_cache();
 
-        $t0 = microtime(true);
+        $t0 = hrtime(true);
         $fn();
-        $samples[] = (microtime(true) - $t0) * 1000;
+        $samples[] = (hrtime(true) - $t0) / 1000000;
     }
 
     // RAW samples kept, not just min/median/max. A blind adjudicator noted that discarding
@@ -1967,6 +1979,7 @@ foreach ($timed as $name => $fn) {
     ];
 }
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-TIMING " . json_encode($timings) . "\n";
 
 // ── what each surface COST — a fourth line, and the only nondeterministic one ─
@@ -2014,4 +2027,5 @@ $slimstat_cost_line = [
     '_handles'       => $slimstat_caps['_handles'],
 ];
 
+slimstat_bench_assert_capture_clock($capture_clock);
 echo "SLIMSTAT-COST " . json_encode($slimstat_cost_line + $slimstat_cost) . "\n";

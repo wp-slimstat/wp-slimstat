@@ -12,15 +12,15 @@ class UADetector
     /** Generic bot detection regex — shared with Browscap::apply_bot_safety_net(). */
 	public const BOT_GENERIC_REGEX = '#((?:^|\s)(?:go-http-client|python-requests|curl|wget|java|okhttp)(?:/|\s|$)|prefetch\s+proxy|\bgort\b|headlesschrome|phantomjs|chrome-lighthouse|robot|bot[\s\-_\/\)]|bot$|blog|checker|crawl|feed|fetcher|libwww|[^\.e]link\s?|parser|reader|spider|verif(?:ier|ication|y)|href|https?\://|.+(?:\@|\s?at\s?)[a-z0-9_\-]+(?:\.|\s?dot\s?)|www[0-9]?\.[a-z0-9_\-]+\..+|\/.+\.(s?html?|aspx?|php5?|cgi)|mediapartners|inspectiontool|googleother|googleagent|google-safety|duplexweb|google\sfavicon|yandex(?:direct|favicons)|anthropic-ai|cohere-ai|bingpreview|whatsapp\/|skypeuripreview)#i';
 
-    /** Longest user agent the detection regexes will run on. Real ones are well below this. */
+    /** Maximum parser input; the complete sanitized user agent remains in storage. */
     public const MAX_USER_AGENT_LENGTH = 512;
 
     public static function get_browser($_user_agent = '')
     {
-        // Oversized input can keep a PHP worker busy in the regex chain below.
-        $_user_agent = (string) substr((string) $_user_agent, 0, self::MAX_USER_AGENT_LENGTH);
-
+        $_user_agent = (string) $_user_agent;
         $browser = ['browser' => 'Default Browser', 'browser_version' => '', 'browser_type' => 0, 'platform' => 'unknown', 'user_agent' => $_user_agent];
+        // Bound regex work without changing the value returned for lossless storage.
+        $_user_agent = substr($_user_agent, 0, self::MAX_USER_AGENT_LENGTH);
 
         if (empty($_user_agent) || strlen($_user_agent) <= 5) {
             $browser['browser_type'] = 1;
@@ -292,7 +292,7 @@ class UADetector
             // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Header is type-checked and unslashed before the OS detector maps it to known platform values.
             $ua_os = $_SERVER['HTTP_UA_OS'] ?? '';
             if (is_string($ua_os) && '' !== $ua_os) {
-                [$browser['platform'], $browser['browser_type']] = self::_get_os_version(wp_unslash($ua_os), $_user_agent);
+                [$browser['platform'], $browser['browser_type']] = self::_get_os_version(substr(wp_unslash($ua_os), 0, self::MAX_USER_AGENT_LENGTH), $_user_agent);
             }
         }
 

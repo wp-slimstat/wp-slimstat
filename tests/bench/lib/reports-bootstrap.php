@@ -21,17 +21,16 @@
 /** Use the actual widget request identity and one explicit window in both artifact eras. */
 function slimstat_bench_prepare_report(string $report_id, string $filters, int $end = 0): void
 {
-    $_POST['report_id'] = $report_id;
+    $_POST = ['report_id' => $report_id];
+    foreach (['ecommerce_more','ecommerce_expanded','ecommerce_sort','ecommerce_interval','form'] as $key) { unset($_GET[$key], $_REQUEST[$key]); }
+    if ($report_id === 'slim_p10_01') { $_POST['ecommerce_more'] = '1'; }
     $_POST['security'] = $_REQUEST['security'] = wp_create_nonce('meta-box-order');
     wp_slimstat_db::init($filters);
     if ($end > 0) {
-        $start = (int) wp_slimstat_db::$filters_normalized['utime']['start'];
-        if ($end < $start) {
-            throw new RuntimeException('Pinned report end precedes its start');
+        // Native whole-day selection metadata is not the elapsed interval ending at now.
+        if ((int) wp_slimstat_db::$filters_normalized['utime']['end'] !== $end) {
+            throw new RuntimeException('Native report end differs from the frozen capture clock');
         }
-        wp_slimstat_db::$filters_normalized['utime']['end'] = $end;
-        wp_slimstat_db::$filters_normalized['utime']['range'] = $end - $start;
-        wp_slimstat_db::$pageviews = wp_slimstat_db::count_records();
     }
 }
 
@@ -41,6 +40,7 @@ if (!function_exists('slimstat_bench_bootstrap_reports')) {
      */
     function slimstat_bench_bootstrap_reports(): array
     {
+        wp_slimstat::$settings['is_tracking'] = 'on';
         // Must precede the registry: ReportRegistry::__construct() calls
         // load_user_reports(), which reads per-user meta. Reports are also
         // capability-gated inside callback_wrapper(), so without a user every

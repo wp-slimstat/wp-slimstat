@@ -13,9 +13,28 @@
 import { test, expect } from '@playwright/test';
 import { BASE_URL } from './helpers/env';
 import { requireProBooted } from './helpers/pro-state';
+import { snapshotOption, restoreOption, closeDb } from './helpers/setup';
+import { runWordPressFixture } from './helpers/chart';
 
 test.describe('AC-221: Admin Bar Chart Consistency', () => {
   test.setTimeout(60_000);
+  test.afterAll(async () => { await closeDb(); });
+
+  test('toolbar refresh defers execution and is absent for anonymous visitors', async ({ page, browser }) => {
+    await page.goto(`${BASE_URL}/wp-admin/index.php`);
+    const script = page.locator('#slimstat-adminbar-realtime-js');
+    // Standard browser lanes run WP 6.4+; older core retains the footer fallback.
+    await expect(script).toHaveAttribute('defer', '');
+    expect(await page.evaluate(() => typeof (window as any).slimstatUpdateAdminBar)).toBe('function');
+    await expect(page.locator('#slimstat-adminbar-css')).toHaveCount(1);
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    try {
+      const visitor = await context.newPage();
+      await visitor.goto(`${BASE_URL}/`);
+      await expect(visitor.locator('#slimstat-adminbar-realtime-js, #slimstat-adminbar-css')).toHaveCount(0);
+      expect(await visitor.evaluate(() => typeof (window as any).SlimStatAdminBar)).toBe('undefined');
+    } finally { await context.close(); }
+  });
 
   test('admin bar chart data matches Live Analytics AJAX response', async ({ page }) => {
     // 1. Navigate to the Live Analytics admin page
@@ -132,44 +151,35 @@ test.describe('AC-221: Admin Bar Chart Consistency', () => {
   });
 
   test('free users see an honest decorative chart preview and Pro badges', async ({ page }) => {
-    await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview2`, {
-      waitUntil: 'domcontentloaded',
-    });
+    await snapshotOption('active_plugins');
+    try {
+      runWordPressFixture("<?php require_once ABSPATH . 'wp-admin/includes/plugin.php'; deactivate_plugins('wp-slimstat-pro/wp-slimstat-pro.php', true);");
+      await page.goto(`${BASE_URL}/wp-admin/admin.php?page=slimview2`, {
+        waitUntil: 'domcontentloaded',
+      });
 
-    const isPro = await page.evaluate(() => {
-      const bar = (window as any).SlimStatAdminBar;
-      return bar?.is_pro === true || bar?.is_pro === '1';
-    });
-
-    if (isPro) {
-      // NAMED DISPOSITION: the only Pro-related skip the suite keeps. This test asserts
-      // FREE behaviour, so it is meaningless with Pro booted; it is not a Pro spec
-      // skipping on a missing Pro.
-      test.skip(true, 'Pro is active — this test validates free-user behavior');
-      return;
-    }
-
-    await expect(page.locator('.slimstat-adminbar__chart-bar')).toHaveCount(30);
-    await expect(page.locator('.slimstat-adminbar__chart-preview [data-count]')).toHaveCount(0);
-    await expect(page.locator('.slimstat-adminbar__chart-preview .slimstat-adminbar__chart-bars')).toHaveAttribute('aria-hidden', 'true');
-    await expect(page.locator('#wpadminbar .slimstat-adminbar__pro-badge')).toHaveCount(2);
-    const stats = await page.locator('#wpadminbar .slimstat-adminbar__stats-grid').textContent();
-    expect(stats).not.toMatch(/\b(248|312)\b/);
-    // Upgrade is a normal external link, even on screens that POST report-filter links.
-    await expect(page.locator('#wpadminbar .slimstat-adminbar__cta-link')).toHaveCount(1);
-    await page.context().route('https://wp-slimstat.com/**', route=>route.fulfill({body:'Upgrade destination'}));
-    await page.locator('#wp-admin-bar-slimstat-header').hover();
-    const cta=page.locator('.slimstat-adminbar__preview-action a');
-    await expect(cta).toBeVisible();
-    await expect(page.locator('.slimstat-adminbar__chart-preview')).toHaveAccessibleName('Pro traffic chart preview');
-    await expect(cta).toHaveAccessibleName('See Pro plans');
-    await cta.focus();
-    await expect(cta).toBeFocused();
-    const [popup]=await Promise.all([page.waitForEvent('popup'),page.keyboard.press('Enter')]);
-    await popup.waitForLoadState();
-    expect(popup.url()).toBe(await cta.getAttribute('href'));
-    await popup.close();
-    await page.goto(`${BASE_URL}/wp-admin/index.php`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator('.slimstat-adminbar__chart-preview')).toHaveCount(1);
+      await expect(page.locator('.slimstat-adminbar__chart-bar')).toHaveCount(30);
+      await expect(page.locator('.slimstat-adminbar__chart-preview [data-count]')).toHaveCount(0);
+      await expect(page.locator('.slimstat-adminbar__chart-preview .slimstat-adminbar__chart-bars')).toHaveAttribute('aria-hidden', 'true');
+      await expect(page.locator('#wpadminbar .slimstat-adminbar__pro-badge')).toHaveCount(2);
+      const stats = await page.locator('#wpadminbar .slimstat-adminbar__stats-grid').textContent();
+      expect(stats).not.toMatch(/\b(248|312)\b/);
+      // Upgrade is a normal external link, even on screens that POST report-filter links.
+      await expect(page.locator('#wpadminbar .slimstat-adminbar__cta-link')).toHaveCount(1);
+      await page.context().route('https://wp-slimstat.com/**', route=>route.fulfill({body:'Upgrade destination'}));
+      await page.locator('#wp-admin-bar-slimstat-header').hover();
+      const cta=page.locator('.slimstat-adminbar__preview-action a');
+      await expect(cta).toBeVisible();
+      await expect(page.locator('.slimstat-adminbar__chart-preview')).toHaveAccessibleName('Pro traffic chart preview');
+      await expect(cta).toHaveAccessibleName('See Pro plans');
+      await cta.focus();
+      await expect(cta).toBeFocused();
+      const [popup]=await Promise.all([page.waitForEvent('popup'),page.keyboard.press('Enter')]);
+      await popup.waitForLoadState();
+      expect(popup.url()).toBe(await cta.getAttribute('href'));
+      await popup.close();
+      await page.goto(`${BASE_URL}/wp-admin/index.php`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator('.slimstat-adminbar__chart-preview')).toHaveCount(1);
+    } finally { await restoreOption('active_plugins'); }
   });
 });

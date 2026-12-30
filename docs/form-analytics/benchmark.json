@@ -1,0 +1,145 @@
+{
+  "boot_php_bytes": 197984256,
+  "seed_seconds": 11.12,
+  "rows": {
+    "visits": 1000000,
+    "cohorts": 100000,
+    "daily": 6000
+  },
+  "storage": [
+    {
+      "TABLE_NAME": "slim_form_daily",
+      "DATA_LENGTH": "1589248",
+      "INDEX_LENGTH": "278528"
+    },
+    {
+      "TABLE_NAME": "slim_form_sessions",
+      "DATA_LENGTH": "9977856",
+      "INDEX_LENGTH": "15794176"
+    }
+  ],
+  "overview": {
+    "median_ms": 7.17,
+    "p95_ms": 8.86,
+    "analytics_queries": 1,
+    "allocated_delta_bytes": 0,
+    "explain": [
+      [
+        {
+          "id": "1",
+          "select_type": "SIMPLE",
+          "table": "slim_form_daily",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,idx_forms_detail",
+          "key": "PRIMARY",
+          "key_len": "4",
+          "ref": null,
+          "rows": "3000",
+          "filtered": "100.00",
+          "Extra": "Using where; Using temporary; Using filesort"
+        }
+      ]
+    ],
+    "cached_ms": 0.24,
+    "cached_analytics_queries": 0
+  },
+  "detail": {
+    "median_ms": 4.03,
+    "p95_ms": 5.18,
+    "analytics_queries": 4,
+    "allocated_delta_bytes": 0,
+    "explain": [
+      [
+        {
+          "id": "1",
+          "select_type": "SIMPLE",
+          "table": "slim_form_daily",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,idx_forms_detail",
+          "key": "idx_forms_detail",
+          "key_len": "198",
+          "ref": null,
+          "rows": "300",
+          "filtered": "100.00",
+          "Extra": "Using index condition"
+        }
+      ],
+      [
+        {
+          "id": "1",
+          "select_type": "SIMPLE",
+          "table": "slim_form_daily",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,idx_forms_detail",
+          "key": "idx_forms_detail",
+          "key_len": "198",
+          "ref": null,
+          "rows": "300",
+          "filtered": "100.00",
+          "Extra": "Using index condition; Using temporary; Using filesort"
+        }
+      ],
+      [
+        {
+          "id": "1",
+          "select_type": "SIMPLE",
+          "table": "slim_form_daily",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,idx_forms_detail",
+          "key": "idx_forms_detail",
+          "key_len": "198",
+          "ref": null,
+          "rows": "300",
+          "filtered": "100.00",
+          "Extra": "Using index condition; Using temporary; Using filesort"
+        }
+      ],
+      [
+        {
+          "id": "1",
+          "select_type": "SIMPLE",
+          "table": "slim_form_daily",
+          "partitions": null,
+          "type": "range",
+          "possible_keys": "PRIMARY,idx_forms_detail",
+          "key": "idx_forms_detail",
+          "key_len": "198",
+          "ref": null,
+          "rows": "300",
+          "filtered": "100.00",
+          "Extra": "Using index condition"
+        }
+      ]
+    ],
+    "cached_ms": 0.21,
+    "cached_analytics_queries": 0
+  },
+  "journey_index_seconds": 0.581,
+  "pro_fields": {
+    "median_ms": 16.15,
+    "p95_ms": 33.03,
+    "allocated_delta_bytes": 0
+  },
+  "pro_journeys": {
+    "median_ms": 35.24,
+    "p95_ms": 39.09,
+    "allocated_delta_bytes": 0
+  },
+  "write_flow": {
+    "visits": 100,
+    "seconds": 0.394,
+    "statements_per_transition": {
+      "seen": 8,
+      "started": 8,
+      "confirmed": 9
+    },
+    "retry_statements": 6
+  },
+  "peak_php_bytes": 200081408,
+  "php": "8.5.5",
+  "mysql": "8.0.46"
+}

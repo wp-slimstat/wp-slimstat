@@ -6,8 +6,8 @@ rationale: Pagination finishes only when both sources are exhausted.
 ---
 --- a/src/Services/Privacy/DataExporter.php
 +++ b/src/Services/Privacy/DataExporter.php
-@@ -48,7 +48,7 @@
- 				: "SELECT * FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
+@@ -51,7 +51,7 @@
+ 				: "SELECT *{$text} FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
  			$records = $db->get_results($db->prepare($sql, $email_address, $number, $offset));
  			if ($db->last_error || !is_array($records)) { return new \WP_Error('slimstat_privacy_export_failed', __('An error occurred while fetching data', 'wp-slimstat')); }
 -			$done = $done && count($records) < $number;

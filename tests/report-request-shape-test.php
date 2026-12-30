@@ -1,6 +1,7 @@
 <?php
 // Execute the real shared request parser; isolate date normalization and SQL reads.
 require __DIR__ . '/lib/source-scan.php';
+require dirname(__DIR__) . '/src/Ecommerce/Report.php';
 class wp_slimstat { public static function now() { return 1767227400; } public static $settings = ['geolocation_country' => 'off', 'restrict_authors_view' => 'on']; }
 function __($text, $domain) { return $text; }
 function apply_filters($hook, $value) { return $value; }
@@ -12,6 +13,7 @@ function absint($value) { return abs((int) $value); }
 $body = slimstat_function_body(file_get_contents(dirname(__DIR__) . '/admin/view/wp-slimstat-db.php'), 'init');
 eval('class wp_slimstat_db {
  public static $columns_names, $operator_names, $all_columns_names, $filters_normalized, $pageviews;
+ private static $window_ids = [];
  public static function init_filters($raw) { return $raw; }
  public static $queries = []; public static function count_records(...$args) { self::$queries[] = $args; return 7; }
  public static function count_records_having(...$args) { return 1; }
@@ -114,3 +116,35 @@ foreach (["(traffic_channel = 'direct' OR (traffic_channel IS NULL AND referer I
 }
 if (2 !== substr_count($channelled, "traffic_channel = 'organic_search'")) { throw new RuntimeException('Both search rows (range and last 5 minutes) must use the channel'); }
 echo "PASS: Traffic Summary counts direct and search like the Channels report, with the referrer rule for unattributed rows\n";
+
+// The Access Log caps pagination at limit_results. Exercise the view's real count against the query recorder.
+class wp_slimstat_reports { public static $reports; }
+eval('namespace SlimStat\\Utils; class NetworkMerge {
+    public static $active = false;
+    public static function isMerging() { return self::$active; }
+}');
+defined('DAY_IN_SECONDS') || define('DAY_IN_SECONDS', 86400);
+$view = file_get_contents(dirname(__DIR__) . '/admin/view/right-now.php');
+$count = substr($view, strpos($view, '$count_all_results'), strpos($view, '$count_page_results') - strpos($view, '$count_all_results'));
+foreach ([
+    // Rows fetched, cap, days, network, date scope, filters, expected total, expected count queries.
+    [5, 5, 365, false, true, [], 5, 0],
+    [2, 5, 365, false, true, [], 5, 1],
+    [0, 9, 365, false, true, [], 7, 1],
+    [5, 5, 28, false, true, [], 5, 1],
+    [5, 5, 365, true, true, [], 5, 1],
+    [5, 5, 365, false, false, [], 5, 1],
+    [5, 5, 365, false, true, ['country' => ['equals', 'de']], 5, 1],
+] as [$rows, $cap, $days, $network, $dates, $columns, $expected, $queries]) {
+    $all_results = array_fill(0, $rows, []);
+    wp_slimstat::$settings['limit_results'] = (string) $cap;
+    wp_slimstat_reports::$reports['slim_p7_02']['callback_args'] = ['columns' => '*', 'use_date_filters' => $dates];
+    wp_slimstat_db::$filters_normalized = ['utime' => ['start' => 1, 'end' => $days * DAY_IN_SECONDS], 'columns' => $columns];
+    \SlimStat\Utils\NetworkMerge::$active = $network;
+    wp_slimstat_db::$queries = [];
+    eval($count);
+    if ($expected !== $count_all_results || $queries !== count(wp_slimstat_db::$queries)) {
+        throw new RuntimeException("Access Log total or query count changed for {$days} days, {$rows} rows, cap {$cap}");
+    }
+}
+echo "PASS: a full long-range Access Log already proves its capped total, other scopes retain the count\n";

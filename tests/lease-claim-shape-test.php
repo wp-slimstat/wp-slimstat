@@ -1,25 +1,5 @@
 <?php
-/**
- * Source-level: the C48 lease claim's SQL shape is the contract — F6 sub-seam 3.
- *
- * SchemaMetaTest proves claimLease()'s read-back logic against a double, but a double
- * never executes SQL, so the STEAL CONDITION and the ASSIGNMENT ORDER inside the upsert
- * are invisible to it — flip `dt < now` to `dt > now` and every unit test stays green
- * while every live lease becomes stealable. This gate pins the two facts the database
- * would enforce and the double cannot:
- *
- *   1. A standing lease is stolen only when EXPIRED (`dt < %d`) or already MINE
- *      (`meta_value = VALUES(meta_value)`).
- *   2. `dt` is assigned FIRST — while `meta_value` still holds the OLD holder — and
- *      `meta_value` keys off whether `dt` just became the new expiry. MySQL evaluates
- *      ON DUPLICATE KEY UPDATE assignments left to right, each seeing the previous
- *      ones' effects, so the order IS the semantics.
- *
- * Plus the two guards around the statement: the verdict comes from a READ-BACK
- * (never rows-affected), and release is HOLDER-GUARDED.
- *
- * Serves as the kill gate for the C48-lease-* mutations.
- */
+/** Pins the lease predicates, assignment order, read-back and holder-guarded release. */
 
 declare(strict_types=1);
 
@@ -33,24 +13,15 @@ if ('' === $source) {
 } else {
     $claim = slimstat_function_body($source, 'claimLease');
 
-    if (!preg_match('/dt\s*=\s*IF\s*\(\s*meta_value\s*=\s*VALUES\(meta_value\)\s*OR\s*dt\s*<\s*%d\s*,\s*VALUES\(dt\)\s*,\s*dt\s*\)/', $claim)) {
-        $failures[] = 'claimLease(): the steal condition is not `expired (dt < %d) or already '
-            . 'mine` — inverted or loosened, every live lease is stealable by any concurrent '
-            . 'claimer, which un-single-flights everything the lease protects';
+    if (!preg_match('/meta_value\s*=\s*IF\s*\(meta_value = %s OR dt < %d, %s, meta_value\)/', $claim)
+        || !preg_match('/dt\s*=\s*IF\s*\(meta_value = %s OR dt < %d, %d, dt\)/', $claim)) {
+        $failures[] = 'claimLease(): the steal condition is not `expired (dt < %d) or already mine` in both assignments';
     }
 
-    if (!preg_match('/meta_value\s*=\s*IF\s*\(\s*dt\s*=\s*VALUES\(dt\)\s*,\s*VALUES\(meta_value\)\s*,\s*meta_value\s*\)/', $claim)) {
-        $failures[] = 'claimLease(): meta_value is no longer keyed off dt\'s outcome — the holder '
-            . 'can change without the expiry changing, or vice versa, splitting the lease row\'s '
-            . 'two halves between two claimers';
-    }
-
-    $dt_at    = strpos($claim, 'dt         = IF(');
+    $dt_at = strpos($claim, 'dt         = IF(');
     $value_at = strpos($claim, 'meta_value = IF(');
-    if (false === $dt_at || false === $value_at || $dt_at > $value_at) {
-        $failures[] = 'claimLease(): dt must be assigned BEFORE meta_value — assignments run left '
-            . 'to right and the second reads the first\'s effect; reordered, the dt assignment '
-            . 'compares against the NEW holder and self-poisons';
+    if (false === $dt_at || false === $value_at || $value_at > $dt_at) {
+        $failures[] = 'claimLease(): meta_value must be assigned BEFORE dt';
     }
 
     if (!preg_match('/SELECT meta_value, dt FROM/', $claim)
@@ -76,6 +47,6 @@ if ([] !== $failures) {
     exit(1);
 }
 
-echo "PASS: the lease claim steals only expired-or-mine, assigns dt before meta_value, "
+echo "PASS: the lease claim steals only expired-or-mine, assigns meta_value before dt, "
     . "answers from a read-back, and releases only its own row\n";
 exit(0);

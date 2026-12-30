@@ -147,6 +147,7 @@ class wp_slimstat
 }
 
 $plugin_root = dirname(__DIR__);
+require_once __DIR__ . '/lib/agents-stub.php';
 require_once $plugin_root . '/src/Utils/NetworkMerge.php';
 require_once $plugin_root . '/src/Utils/Query.php';
 require_once $plugin_root . '/admin/view/wp-slimstat-db.php';

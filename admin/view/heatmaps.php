@@ -7,6 +7,7 @@ if (!defined('ABSPATH')) {
 use SlimStat\Components\DateRangeHelper;
 use SlimStat\Heatmap\Query;
 use SlimStat\Heatmap\Store;
+use SlimStat\StorageOptimization\SiteStorage;
 
 $is_pro   = wp_slimstat::pro_is_installed();
 $viewer   = has_filter('slimstat_heatmap_row_url');
@@ -99,6 +100,12 @@ if ('' !== $error) {
                         <button type="submit" class="button"><?php esc_html_e('Retry', 'wp-slimstat'); ?></button>
                     </form>
                 <?php endif; ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ('' === $error && Store::capturing() && !Store::ready() && get_option(SiteStorage::OPTION)) : ?>
+            <div class="ss-hm-card" role="status">
+                <p><?php esc_html_e('Heatmap tracking starts after Storage Optimization. SlimStat is changing how its data is stored. Heatmaps set themselves up on your next visit here after you finish or cancel that change. Link and button click history still works.', 'wp-slimstat'); ?></p>
             </div>
         <?php endif; ?>
 

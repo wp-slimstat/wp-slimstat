@@ -279,21 +279,16 @@ if ($setup !== null) {
 
 // ── Sec.4 — the run artifacts must be collected ───────────────────────────────────────
 //
-// playwright.config.ts writes the JSON and blob reports under tests/e2e/run-artifacts/. Only the
-// HTML report was uploaded, so "read results.json for the per-spec census" was not a thing anyone
-// could do after a CI run — which is why the 38-failure common cause went unnamed for so long.
+// Keep the per-test census while excluding raw diagnostic payloads from public uploads.
 
 if ($ci !== null) {
     $checks++;
     $pw_config = $read('tests/e2e/playwright.config.ts');
 
-    if ($pw_config !== null && strpos($pw_config, "'run-artifacts'") !== false
-        && strpos($ci_code, 'tests/e2e/run-artifacts') === false) {
-        $failures[] = 'playwright.config.ts writes the JSON and blob reports into '
-            . 'tests/e2e/run-artifacts/, but .github/workflows/ci.yml never uploads that '
-            . 'directory. The per-spec census exists on the runner and is discarded, leaving '
-            . 'only a log tail — which is why one shared cause behind 38 failures read as 38 '
-            . 'unrelated ones';
+    if ($pw_config !== null && (strpos($ci_code, 'public-artifacts.py tests/e2e/run-artifacts/results.json tests/e2e/public-results.json') === false
+        || !preg_match('#^\s+path: tests/e2e/public-results\.json\s*$#m', $ci_code)
+        || preg_match('#^\s+tests/e2e/(?:run-artifacts|playwright-report)/\s*$#m', $ci_code))) {
+        $failures[] = 'CI must build and upload the validated public census, without raw report directories';
     }
 }
 

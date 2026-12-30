@@ -39,6 +39,39 @@ class UtilsTest extends WpSlimstatTestCase
         }
     }
 
+    /** @dataProvider knownFingerprints */
+    public function test_new_visitor_reuses_only_an_exact_nonempty_snapshot(string $fingerprint, string $known, bool $exists, int $queries, bool $expected): void
+    {
+        $settings = \wp_slimstat::$settings;
+        $core = $GLOBALS['wpdb'] ?? null;
+        $analytics = \wp_slimstat::$wpdb;
+        $db = \Mockery::mock(\wpdb::class);
+        $db->prefix = 'wp_';
+        $db->last_error = '';
+        $db->shouldReceive('prepare')->andReturnArg(0);
+        $db->shouldReceive('get_var')->times($queries)->andReturn($exists ? '1' : null);
+        try {
+            $GLOBALS['wpdb'] = \wp_slimstat::$wpdb = $db;
+            \wp_slimstat::$settings = ['hash_ip' => 'off', 'anonymize_ip' => 'off', 'db_indexes' => 'no'];
+            self::assertSame($expected, \SlimStat\Tracker\Utils::isNewVisitor($fingerprint, $known));
+        } finally {
+            \wp_slimstat::$settings = $settings;
+            $GLOBALS['wpdb'] = $core;
+            \wp_slimstat::$wpdb = $analytics;
+        }
+    }
+
+    public static function knownFingerprints(): array
+    {
+        return [
+            'same existing value' => ['browser-1', 'browser-1', true, 0, false],
+            'new value, indexes disabled' => ['browser-2', 'browser-1', false, 1, true],
+            'known elsewhere, indexes disabled' => ['browser-2', 'browser-1', true, 1, false],
+            'no stored fingerprint' => ['browser-2', '', false, 1, true],
+            'case change requires database collation' => ['BROWSER-1', 'browser-1', true, 1, false],
+        ];
+    }
+
     /** @test */
     public function test_dtrPton_returns_empty_string_for_empty_input(): void
     {

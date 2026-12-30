@@ -31,9 +31,12 @@ counters. Keep failed attempts. A missing sample or failed run blocks release.
    The first and repeat default pages must load the client tracker with no
    SQL writes, Set-Cookie, Cache-Control or Pragma. This covers the page
    response. The separate tracking request deliberately stores a pageview.
-2. **Tracking.** Eight signed AJAX requests must produce eight distinct rows.
-   With cron spawning disabled and DB-IP missing, expect one diagnostic write,
-   with debug off. Later hits allow the atomic visit counter. Check that the
+2. **Tracking.** Eight signed AJAX requests must produce eight distinct rows
+   under fresh defaults, then eight more with explicit banner consent.
+   With cron spawning disabled, debug off and DB-IP missing, the candidate
+   must record no GeoIP diagnostic before consent and exactly one after consent.
+   Older stable tags that allow GeoIP by default must write one diagnostic
+   in each run. Later hits allow the atomic visit counter. Check that the
    first GeoIP download is due promptly and maintenance still initializes.
 3. **Database work.** Compare each request and an authenticated live report
    (including CLI bootstrap) over 10,000 old rows and two active visits. Check
@@ -42,12 +45,23 @@ counters. Keep failed attempts. A missing sample or failed run blocks release.
    two or 10%. Rows examined and total Handler_read_* each allow the greater
    of 20 or 10%. These internal review limits are independent of host policy.
    Investigate the SQL and plan on failure. Review any budget change separately.
-4. **Jetpack.** CI verifies a disconnected control, then tests the real Jetpack
-   readiness API with synthetic local registration before and after Free
-   activation and an in-place upgrade. External WordPress HTTP is blocked.
-   Also verify a genuinely connected staging site before release. Record
-   readiness before and after both operations, versions and date. Repeat with
-   the matching Pro package when shipping the pair. Keep tokens out of logs.
+4. **Jetpack.** The pinned real Jetpack ZIP runs in three distinct local cases:
+   explicit [offline mode](https://jetpack.com/support/offline-mode/) with
+   `JETPACK_DEV_DEBUG=true`, a disconnected negative control, and synthetic
+   registration that exercises the real readiness API without an account.
+   Each case restores the same database and original plugin files before Free
+   activation or an in-place upgrade. The paired Pro runner repeats these cases
+   with Free active. Both runners check the state before and after the operation
+   and a real authenticated admin request. External WordPress HTTP is blocked;
+   no tunnel, remote registration or WordPress.com account is used. Evidence
+   records the Jetpack version and ZIP hash, each mode's states, and
+   `genuine_connected: false`. Performance thresholds are unchanged.
+   These local checks cannot verify account authorization, remote callbacks or
+   connected services. A genuinely connected staging site is still required
+   before public release: record readiness before and after activation and
+   upgrade, exact Free/Pro/Jetpack versions, date and remote-service checks.
+   If no connected site is available, mark that gate **NOT VERIFIED**; a local
+   pass must never be reported as a connected-site pass. Keep tokens out of logs.
 5. **Release evidence.** Link the artifact and staging result in the release
    review. Check the exact merged commit's push run within 24 hours before
    tagging. Deployment requires the Hosting compatibility job and both its

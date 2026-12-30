@@ -145,6 +145,12 @@ foreach (['registered' => $pageviews[1] ?? '', 'default' => slimstat_function_bo
     }
 }
 
+// Both outbound counts ignore NULL. Do not sort those rows or exclude the non-NULL empty string.
+preg_match("/'slim_p4_26_01'\\s*=>\\s*\\[(.*?)'chart_labels'/s", $registry, $outbound);
+if (!preg_match("/'where'\\s*=>\\s*'outbound_resource IS NOT NULL'\\s*,/", $outbound[1] ?? '')) {
+    $failures[] = 'Pages with Outbound Links must discard only NULL outbound values before grouping';
+}
+
 if ($failures !== []) {
     fwrite(STDERR, 'FAIL: chart query budget (' . count($failures) . " problem(s))\n");
     foreach ($failures as $f) {

@@ -64,6 +64,25 @@ test.describe('Automated server traffic — #448 @compat', () => {
     }
   }
 
+  for (const [resource, destination] of [
+    ['/wp-content/uploads/woocommerce-placeholder-300x300.png', 'image'],
+    ['/wp-content/uploads/missing-theme-ogimage.JPG', ''],
+    ['/checkout/order-received/123/undefinedwc/store/v1/cart/', ''],
+    ['/', 'empty'],
+    ['/wp-json/wc/store/v1/cart', 'empty'],
+  ]) {
+    test(`background request ${resource} ${destination} is not a pageview #469 #470`, async ({ playwright }) => {
+      const client = await playwright.request.newContext({ storageState: { cookies: [], origins: [] }, userAgent: humanUA });
+      try {
+        const headers = destination ? { 'Sec-Fetch-Dest': destination } : {};
+        expect((await client.get(`${BASE_URL}${resource}?e2e=${marker}-noise`, { headers })).status()).toBeLessThan(500);
+        expect(await rows()).toHaveLength(0);
+        expect((await client.get(`${BASE_URL}/?e2e=${marker}-document`, { headers: { 'Sec-Fetch-Dest': 'document' } })).ok()).toBe(true);
+        expect(await rows()).toHaveLength(1);
+      } finally { await client.dispose(); }
+    });
+  }
+
   // Modern Server prefetch may be the only document request for a real navigation.
   for (const [header, value, retainInServerMode] of [
     ['Sec-Purpose', 'prefetch', true], ['Sec-Purpose', 'Prefetch; anonymous-client-ip', true],

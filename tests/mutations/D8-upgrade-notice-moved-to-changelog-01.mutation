@@ -1,20 +1,54 @@
 target:    readme.txt
 gate:      composer test:db-floor-metadata
 kind:      restore-defect
-expect:    has no `= 6.1.5 =` entry under `== Upgrade Notice ==`
+expect:    has no `= 6.1.6 =` entry under `== Upgrade Notice ==`
 rationale: Moves the current Upgrade Notice entry under == Changelog == with a dateless heading; a whole-file search still finds it, only section-scoped extraction rejects it.
 ---
 --- a/readme.txt
 +++ b/readme.txt
-@@ -167,5 +167,2 @@
+@@ -166,26 +166,27 @@
+ 
  == Upgrade Notice ==
--
--= 6.1.5 =
--Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
  
-@@ -186,2 +183,5 @@
- 
++
 += 6.1.5 =
 +Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
 +
- = 6.1.5 - 2026-12-17 =
++= 6.1.4 =
++Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
++
++= 6.1.3 =
++Older versions keep working, added columns stay, and it removes no rows. Security fix only: the Access Log user-agent tooltip shows plain text. Update promptly.
++
++= 6.1.2 =
++Older versions keep working, added columns stay, and it removes no rows. Adds Copy Prompt, AI Analysis (Pro), city drilldown and video tutorials. Fixes privacy exports, tracking, filters, geolocation and RTL layouts. Back up first; repairs wait for your click.
++
++= 6.0.0 =
++SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster reports. Back up first. The update adds columns and indexes and removes no rows; older versions keep working and the added columns stay. Database steps wait for your click. Some totals change on purpose: see changelog.
++
++
++== Changelog ==
++
+ = 6.1.6 =
+ Older versions keep working, added columns stay, and it removes no rows. New visits no longer store guest commenter names, emails or sensitive URL parameters; history is unchanged. Adds Store reports and Form Analytics (off until you turn it on). Back up first; storage conversion is optional.
+-
+-= 6.1.5 =
+-Older versions keep working, added columns stay, and it removes no rows. Security: fixes a chart script XSS. Adds Dashboard, editor and WooCommerce order insights; fixes permalink filters, non-UTC dates and Server-mode bots. Back up before MyISAM repairs; tracking may pause during a rebuild.
+-
+-= 6.1.4 =
+-Older versions keep working, added columns stay, and it removes no rows. Security: prevents forged pageview updates. Fixes visit grouping, Redis tracking lockouts, Heatmaps page lists and geolocation recovery; improves migration guidance. Update promptly.
+-
+-= 6.1.3 =
+-Older versions keep working, added columns stay, and it removes no rows. Security fix only: the Access Log user-agent tooltip shows plain text. Update promptly.
+-
+-= 6.1.2 =
+-Older versions keep working, added columns stay, and it removes no rows. Adds Copy Prompt, AI Analysis (Pro), city drilldown and video tutorials. Fixes privacy exports, tracking, filters, geolocation and RTL layouts. Back up first; repairs wait for your click.
+-
+-= 6.0.0 =
+-SlimStat 6 adds heatmaps, WooCommerce revenue, campaign channels and faster reports. Back up first. The update adds columns and indexes and removes no rows; older versions keep working and the added columns stay. Database steps wait for your click. Some totals change on purpose: see changelog.
+-
+-
+-== Changelog ==
+ 
+ = 6.1.6 - 2026-12-28 =
+ 

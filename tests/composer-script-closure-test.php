@@ -68,11 +68,18 @@ $walk('test:all');
 // Standalone by design. Each entry states WHY, because "it is in the list" is not a reason, and
 // a list anyone may append to without argument is not a gate.
 $standalone = [
+    'test:forms-mysql' => 'requires a disposable test_form_analytics_* WordPress database and Contact Form 7; the Forms compatibility workflow provisions it',
     'test:live-country-scope-wp' => 'requires disposable WordPress tables; runs in the Tier 2 CI lane beside Heatmaps scope',
+    'test:privacy-data-wp' => 'Requires disposable WordPress; privacy-audit.spec.ts invokes it in the Tier 2 browser suite.',
+    'test:privacy-review-wp' => 'Requires disposable WordPress; privacy-audit.spec.ts runs the real SQL race and aggregate checks in Tier 2.',
     'test:privacy-export-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',
     'test:data-version-mysql' => 'requires a disposable WordPress database with WooCommerce; runs in the Tier 2 WooCommerce lane',
+    'test:ecommerce-store-overview-mysql' => 'requires real WooCommerce orders; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
+    'test:ecommerce-store-queries-mysql' => 'requires disposable analytics tables and replaces their orders; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
+    'test:ecommerce-store-upgrade-mysql' => 'requires disposable WooCommerce tables and intentionally denies DDL; run by ecommerce-store-contracts.spec.ts in the WooCommerce browser lane',
     'test:ecommerce-full-refund-mysql' => 'requires real WooCommerce orders; runs on disposable data in the Tier 2 WooCommerce lane',
     'test:ecommerce-paid-statuses-mysql' => 'requires real WooCommerce orders and report tables; runs in the Tier 2 WooCommerce lane, including the WooCommerce-absent fallback',
+    'test:browser-texts-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',
     'test:purge-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',
     'test:schema-online-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',
     'test:query-topn-mysql' => 'requires a disposable WordPress database; runs in the Tier 2 wp-env CI lane',

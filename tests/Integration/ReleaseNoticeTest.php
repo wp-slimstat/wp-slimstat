@@ -47,15 +47,15 @@ class ReleaseNoticeTest extends IntegrationTestCase
     public function test_release_copy_and_links_distinguish_new_pro_features_from_free(): void
     {
         $html = $this->render();
-        foreach (['New with SlimStat 6.1.5', 'Your stats, right where you work.', 'Today’s traffic', 'Dashboard', 'Page insights', 'Post editor', 'Order insights', 'WooCommerce', "Explore what's new", 'Discover Pro', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-5"'] as $copy) {
+        foreach (['New with SlimStat 6.1.6', 'Understand forms, sales and consent.', 'Form Analytics', 'Confirmed submissions', 'Store overview', 'WooCommerce', 'Privacy controls', 'Consent and retention', 'Open Form Analytics', 'Discover Pro', 'role="status"', 'aria-labelledby="slimstat-release-title"', 'data-notice-key="release-6-1-6"'] as $copy) {
             $this->assertStringContainsString($copy, $html);
         }
         $this->assertStringNotContainsString('class="slimstat-release-feature"', $html);
         $this->assertSame(0, substr_count($html, 'class="slimstat-release-badge"'));
-        $this->assertStringNotContainsString('28 days of traffic', $html);
-        $this->assertStringContainsString('#ss-pro-new-insights', $html);
+        $this->assertStringNotContainsString('Fields and journeys', $html);
+        $this->assertStringContainsString('page=slimforms', $html);
         $this->assertStringContainsString('https://wp-slimstat.com/pricing/?utm_source=wp-slimstat', $html);
-        $this->assertStringContainsString('utm_campaign=release-6-1-5', $html);
+        $this->assertStringContainsString('utm_campaign=release-6-1-6', $html);
         $this->assertStringNotContainsString('full path', $html);
         $this->assertStringNotContainsString('SlimStat 6 is here', $html);
         $this->assertSame('', $this->render(false, false, true, 'bar'));
@@ -63,60 +63,49 @@ class ReleaseNoticeTest extends IntegrationTestCase
     }
     public function test_feature_highlights_link_to_workflows_with_attribution(): void
     {
+        \Patchwork\redefine('SlimStat\\Ecommerce\\Integration::available', static fn() => true);
         foreach ([false, true] as $pro) {
-            $html = $this->render($pro, false, false);
+            $html = $this->render($pro);
             $this->assertSame(3, substr_count($html, 'class="slimstat-release-feature-link"'));
-            $this->assertStringContainsString('index.php#slimstat_dashboard_insights', $html);
-            $this->assertStringContainsString('href="https://example.test/wp-admin/edit.php"', $html);
-            $this->assertStringContainsString('#ss-pro-order-journey', $html);
-            foreach (['post-editor', 'dashboard-home', 'order-journey'] as $placement) {
+            $this->assertStringContainsString('page=slimforms', $html);
+            $this->assertStringContainsString('page=slimview7', $html);
+            $this->assertStringContainsString('page=slimconfig&tab=9', $html);
+            foreach (['form-analytics', 'store-overview', 'privacy-controls'] as $placement) {
                 $this->assertStringContainsString('data-promotion-content="' . $placement . '"', $html);
             }
         }
     }
-    public function test_disabled_hidden_and_unavailable_features_link_to_their_guide(): void
+    public function test_unavailable_store_links_to_the_existing_comparison_guide(): void
     {
-        \wp_slimstat::$settings['dashboard_summary'] = 'off';
-        \wp_slimstat::$settings['editor_insights'] = 'off';
         $html = $this->render(false, false, false);
-        $this->assertStringContainsString('#ss-pro-dashboard-home', $html);
-        $this->assertStringContainsString('#ss-pro-post-editor', $html);
-        $this->assertStringNotContainsString('index.php#slimstat_dashboard_insights', $html);
-        \wp_slimstat::$settings['dashboard_summary'] = 'on';
-        $this->meta[1]['metaboxhidden_dashboard'] = ['slimstat_dashboard_insights'];
-        $this->assertStringContainsString('#ss-pro-dashboard-home', $this->render());
-        \wp_slimstat::$settings['editor_insights'] = 'on';
-        Functions\when('current_user_can')->alias(fn($cap) => 'edit_posts' !== $cap);
-        $this->assertStringContainsString('edit.php?post_type=page', $this->render());
+        $this->assertStringContainsString('#ss-pro-converts', $html);
+        $this->assertStringNotContainsString('page=slimview7', $html);
+        $this->assertStringContainsString('WooCommerce', $html);
     }
-    public function test_editor_links_respect_content_type_exclusions(): void
+    public function test_privacy_link_respects_the_configured_settings_capability(): void
     {
-        foreach ([false, true] as $pro) {
-            foreach ([[['post'], 'edit.php?post_type=page'], [['page'], 'edit.php"'], [['post', 'page'], '#ss-pro-post-editor'], [['p*'], '#ss-pro-post-editor']] as [$excluded, $destination]) {
-                \wp_slimstat::$settings['ignore_content_types'] = $excluded;
-                $this->assertStringContainsString($destination, $this->render($pro));
-            }
-        }
-        \wp_slimstat::$settings['ignore_content_types'] = ['post'];
-        Functions\when('current_user_can')->alias(fn($cap) => 'edit_pages' !== $cap);
-        $this->assertStringContainsString('#ss-pro-post-editor', $this->render());
+        \wp_slimstat::$settings['capability_can_admin'] = 'custom_settings';
+        Functions\when('current_user_can')->alias(fn($cap) => 'custom_settings' !== $cap);
+        $html = $this->render();
+        $this->assertStringContainsString('options-privacy.php?tab=policyguide', $html);
+        $this->assertStringNotContainsString('page=slimconfig', $html);
     }
     public function test_customers_get_discovery_or_recovery_instead_of_a_purchase_pitch(): void
     {
         $html = $this->render(true);
-        foreach (['Deeper insights, right where you work.', 'Explore your Pro features', 'Page trends', '28 days of traffic', 'Live activity', 'Last 30 minutes', 'Time to order', 'WooCommerce'] as $copy) {
+        foreach (['Explore forms and store performance.', 'Open Form Analytics', 'Form insights', 'Fields and journeys', 'Store comparisons', 'WooCommerce', 'Privacy controls'] as $copy) {
             $this->assertStringContainsString($copy, $html);
         }
-        $this->assertSame(3, substr_count($html, 'class="slimstat-release-badge"'));
-        $this->assertStringNotContainsString('Today’s traffic', $html);
+        $this->assertSame(2, substr_count($html, 'class="slimstat-release-badge"'));
+        $this->assertStringNotContainsString('Confirmed submissions', $html);
         $this->assertStringContainsString('Manage your Pro account', $html);
         $this->assertStringNotContainsString('Discover Pro', $html);
         \Patchwork\redefine('SlimStat\\Services\\ProLicense::action', static fn() => ['Activate license', 'https://example.test/wp-admin/admin.php?page=slimconfig&tab=8', false]);
         $locked = $this->render();
         $this->assertStringContainsString('Activate license', $locked);
-        $this->assertStringContainsString('Today’s traffic', $locked);
-        $this->assertStringNotContainsString('28 days of traffic', $locked);
-        $this->assertStringContainsString("Explore what's new", $locked);
+        $this->assertStringContainsString('Form Analytics', $locked);
+        $this->assertStringNotContainsString('Fields and journeys', $locked);
+        $this->assertStringContainsString('Open Form Analytics', $locked);
         $this->assertStringContainsString('page=slimconfig', $locked);
         $this->assertStringNotContainsString('Discover Pro', $locked);
     }
@@ -178,7 +167,7 @@ class ReleaseNoticeTest extends IntegrationTestCase
         $this->meta[1]['slimstat_release_60_dismissed'] = 1;
         $this->meta[1]['slimstat_notice_dismissals_1_release-6-1-4'] = ['stamp' => hash('sha256', '6.1.4'), 'until' => 0];
         $this->assertNotSame('', $this->render());
-        $this->meta[1]['slimstat_notice_dismissals_1_release-6-1-5'] = ['stamp' => hash('sha256', SLIMSTAT_ANALYTICS_VERSION), 'until' => 0];
+        $this->meta[1]['slimstat_notice_dismissals_1_release-6-1-6'] = ['stamp' => hash('sha256', SLIMSTAT_ANALYTICS_VERSION), 'until' => 0];
         $this->assertSame('', $this->render());
         $this->user = 2;
         $this->assertNotSame('', $this->render());

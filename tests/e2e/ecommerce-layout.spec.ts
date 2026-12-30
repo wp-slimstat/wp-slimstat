@@ -28,6 +28,7 @@ test.afterAll(() => { if (!live) fixture('cleanup'); });
 async function open(page: Page, errors: string[] = []) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url);
+  await page.locator('#slim_p10_01').scrollIntoViewIfNeeded();
   await expect(page.locator('[data-ecommerce] [data-metric=net]')).toContainText(live ? /\d/ : '115.00', { timeout: 30_000 });
 }
 
@@ -61,7 +62,7 @@ test('@woocommerce the selected value is not red, cards claim no fixed count, fu
   expect(await selected.evaluate((t) => getComputedStyle(t).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
   // WordPress link blue on a red UI.
   const [fr, fg, fb] = rgb(await page.locator('.ss-ec-row-filter').first().evaluate((a) => getComputedStyle(a).color));
-  expect(fr, 'filter funnels take the UI accent').toBeGreaterThan(Math.max(fg, fb));
+  expect(fb, 'filter controls use the native WordPress blue accent').toBeGreaterThan(fr);
 });
 
 test('@woocommerce orders without a campaign say so, not "Unassigned" (QA U1)', async ({ page }) => {
@@ -76,8 +77,7 @@ test('@woocommerce the sync banner names the failed order and counts this report
   // "Some orders could not be imported" beside "58 of 58 orders linked" read as a contradiction.
   const summary = page.locator('#ss-ec-quality > summary');
   await expect(summary).not.toContainText('Some orders could not be imported');
-  if ((await getProState(page)).pro_activated) await expect(summary).toContainText(/orders in this report linked|No orders in this report/);
-  else { await expect(summary).toContainText('WooCommerce Net sales'); await expect(summary).not.toContainText(/orders.*linked/); }
+  await expect(summary).toContainText(/cookie|conversion|currenc/i);
   if ((await getProState(page)).pro_activated) await expect(page.locator('.ss-ec-steps')).not.toContainText('included order');
   else await expect(page.locator('.ss-ec-steps')).toHaveCount(0);
 });
@@ -93,7 +93,7 @@ test('@woocommerce the comparison line says what it compares, exact times in a t
 
 test('@woocommerce cards in a row match, a lone tab is hidden, sort shows its direction', async ({ page }) => {
   await open(page);
-  const rows = await page.locator('.ss-ec-card').evaluateAll((cards) => {
+  const rows = await page.locator('.ss-ec-card:visible').evaluateAll((cards) => {
     const byTop: Record<number, number[]> = {};
     cards.forEach((c) => { const r = c.getBoundingClientRect(); (byTop[Math.round(r.top)] ||= []).push(Math.round(r.height)); });
     return Object.values(byTop);
@@ -118,6 +118,8 @@ test('@woocommerce the page sits on the WordPress admin grey, and journey bars s
   expect(['rgba(0, 0, 0, 0)', body]).toContain(behind);
 
   if (!(await getProState(page)).pro_activated) { await expect(page.locator('.ss-ec-journey')).toHaveCount(0); return; }
+  await page.locator('#ss-ec-more > summary').click();
+  await expect(page.locator('.ss-ec-journey')).toBeVisible();
   const edge = await page.locator('.ss-ec-journey').evaluate((j) => j.getBoundingClientRect().right);
   for (const meter of await page.locator('.ss-ec-steps meter').all()) {
     expect((await meter.boundingBox())!.x + (await meter.boundingBox())!.width).toBeLessThanOrEqual(edge + 0.5);

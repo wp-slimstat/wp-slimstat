@@ -1,0 +1,17 @@
+target:    admin/index.php
+gate:      php tests/schema-single-source-test.php
+kind:      restore-defect
+expect:    outside the recorded exemptions
+rationale: The 4.8.4.1 step used to drop `plugins` during an ordinary update, which deleted customer data without asking. This puts the statement back; the gate must refuse any column removal in the upgrade routine.
+---
+--- a/admin/index.php
++++ b/admin/index.php
+@@ -1478,6 +1478,8 @@ class wp_slimstat_admin
+             return false;
+         }
+ 
++        wp_slimstat::$wpdb->query("ALTER TABLE {$GLOBALS['wpdb']->prefix}slim_stats DROP COLUMN plugins");
++
+         // --- END: Updates for versions 4.8.2 and 4.8.4.1 ---
+ 
+         // --- Updates for version 4.8.8 ---

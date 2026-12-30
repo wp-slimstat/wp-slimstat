@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace SlimStat\Services\Privacy;
 
+use SlimStat\Schema\Agents;
+
 /**
  * WordPress Privacy API Data Exporter for SlimStat
  *
@@ -24,8 +26,12 @@ class DataExporter
 	/** Read one bounded, uncached page from each applicable storage table. */
 	private static function getExportRows($email_address, $page, $events)
 	{
+		if (!is_string($email_address) || !is_email($email_address)) { return ['rows' => [], 'done' => true]; }
 		$db = \wp_slimstat::$wpdb ?? $GLOBALS['wpdb'];
 		$prefix = $GLOBALS['wpdb']->prefix;
+		// Only where the texts have their own table: an archive from an old version can lack the column itself.
+		$text   = Agents::sql();
+		$text   = 'user_agent' === $text ? '' : ", {$text} AS user_agent";
 		$number = 500;
 		$offset = (max(1, (int) $page) - 1) * $number;
 		$rows = [];
@@ -45,7 +51,7 @@ class DataExporter
 			if (!$email_column) { continue; }
 			$sql = $events
 				? "SELECT e.* FROM {$table} e INNER JOIN {$stats_table} s ON e.id = s.id WHERE s.email = %s ORDER BY e.dt DESC, e.event_id DESC LIMIT %d OFFSET %d"
-				: "SELECT * FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
+				: "SELECT *{$text} FROM {$table} WHERE email = %s ORDER BY dt DESC, id DESC LIMIT %d OFFSET %d";
 			$records = $db->get_results($db->prepare($sql, $email_address, $number, $offset));
 			if ($db->last_error || !is_array($records)) { return new \WP_Error('slimstat_privacy_export_failed', __('An error occurred while fetching data', 'wp-slimstat')); }
 			$done = $done && count($records) < $number;
@@ -176,6 +182,34 @@ class DataExporter
 					'value' => $pageview->visit_id,
 				];
 			}
+
+			$personal_fields = [
+				'other_ip' => __('Forwarded IP Address', 'wp-slimstat'),
+				'location' => __('Location', 'wp-slimstat'),
+				'searchterms' => __('Search Terms', 'wp-slimstat'),
+				'notes' => __('Notes', 'wp-slimstat'),
+				'outbound_resource' => __('Outbound Links', 'wp-slimstat'),
+				'dt_out' => __('Last Activity Timestamp', 'wp-slimstat'),
+				'screen_width' => __('Screen Width', 'wp-slimstat'),
+				'screen_height' => __('Screen Height', 'wp-slimstat'),
+				'language' => __('Language', 'wp-slimstat'),
+				'plugins' => __('Browser Plugins', 'wp-slimstat'),
+				'utm_source' => __('Campaign Source', 'wp-slimstat'),
+				'utm_medium' => __('Campaign Medium', 'wp-slimstat'),
+				'utm_campaign' => __('Campaign Name', 'wp-slimstat'),
+				'utm_term' => __('Campaign Term', 'wp-slimstat'),
+				'utm_content' => __('Campaign Content', 'wp-slimstat'),
+				'traffic_source' => __('Traffic Source', 'wp-slimstat'),
+			];
+			foreach ($personal_fields as $column => $label) {
+				if (isset($pageview->$column) && '' !== (string) $pageview->$column) {
+					$item_data[] = ['name' => $label, 'value' => 'notes' === $column ? \SlimStat\Reports\ReportPrivacy::redactConsentMarker((string) $pageview->$column) : $pageview->$column];
+				}
+			}
+
+            if (!empty($pageview->vid_hash)) {
+                $item_data[] = ['name' => __('Daily Visit Identifier', 'wp-slimstat'), 'value' => bin2hex($pageview->vid_hash)];
+            }
 
 			// Add to export
 			$data_to_export[] = [

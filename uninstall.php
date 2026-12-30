@@ -491,6 +491,11 @@ function slimstat_uninstall($_wpdb = '')
     // 3.x-era per-blog naming scheme. Both lists come from Schema, so this file holds no table
     // name of its own. It held three after the first pass at C16, in a second hardcoded loop
     // the gate could not see, which is the whole defect reappearing at half size.
+    foreach (SlimStat\Schema\Schema::storageTables($_wpdb, $GLOBALS['wpdb']->prefix) as $slimstat_table) {
+        $_wpdb->query(sprintf('DROP TABLE IF EXISTS %s', $slimstat_table));
+    }
+    delete_option('slimstat_storage_operation');
+
     $slimstat_drop = array_merge(
         SlimStat\Schema\Schema::tables(),
         SlimStat\Schema\Schema::legacyTables('prefix')
@@ -526,6 +531,7 @@ function slimstat_uninstall($_wpdb = '')
     delete_option('slimstat_channels_since');
     delete_option('slimstat_goals_funnels_since');
     delete_option('slimstat_ecommerce_since');
+    delete_option('slimstat_forms_since');
     delete_option('slimstat_heatmaps_since');
     delete_option('slimstat_ai_since');
     delete_option('slimstat_shortcodes_since');
@@ -559,11 +565,13 @@ function slimstat_uninstall($_wpdb = '')
     delete_option('slimstat_purge_optimized_at');
     delete_option('slimstat_pro_license_verdict'); // \SlimStat\Services\ProLicense::OPTION
     delete_option('widget_slimstat_widget'); // core's store for the SlimStat widget's instances
-    // SlimStat\Tracker\Acquisition::readinessKey(): one marker per analytics database, named by
-    // an md5 this file cannot recompute with the plugin unloaded, so it is found by prefix.
+    // SlimStat\Tracker\Acquisition::readinessKey() and SlimStat\Schema\Agents::optionKey(): one marker
+    // each per analytics database, named by an md5 this file cannot recompute with the plugin
+    // unloaded, so they are found by prefix.
     $slimstat_markers = $GLOBALS['wpdb']->get_col($GLOBALS['wpdb']->prepare(
-        "SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE %s",
-        $GLOBALS['wpdb']->esc_like('slimstat_acquisition_') . '%'
+		"SELECT option_name FROM {$GLOBALS['wpdb']->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		$GLOBALS['wpdb']->esc_like( 'slimstat_acquisition_' ) . '%',
+		$GLOBALS['wpdb']->esc_like( 'slimstat_agents_' ) . '%'
     ));
     foreach ((array) $slimstat_markers as $slimstat_marker) {
         delete_option($slimstat_marker);
@@ -578,6 +586,9 @@ delete_option('slimstat_migration_dismissed');
 delete_option('slimstat_heatmap_recovery_watermark');
 // SlimStat\Heatmap\Store: STATE, GENERATION and the setup CLAIM. Its tables come from the manifest.
 delete_option('slimstat_heatmap_state');
+delete_option('slimstat_forms_state');
+delete_option('slimstat_forms_enabled');
+delete_option('slimstat_forms_setup');
 delete_option('slimstat_heatmap_generation');
 delete_option('slimstat_heatmap_setup');
 

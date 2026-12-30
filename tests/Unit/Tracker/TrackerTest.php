@@ -15,6 +15,38 @@ use WpSlimstat\Tests\Unit\WpSlimstatTestCase;
  */
 class TrackerTest extends WpSlimstatTestCase
 {
+    /** @dataProvider backgroundRequests */
+    public function test_background_requests_do_not_enter_the_pageview_processor(array $request, bool $skip): void
+    {
+        $server = $_SERVER;
+        try {
+            $_SERVER = $request + ['REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/shop/'];
+            Functions\when('doing_action')->justReturn(false);
+            Functions\expect('apply_filters')->with('slimstat_can_track', Mockery::any(), Mockery::any())
+                ->times($skip ? 0 : 1)->andReturn(false);
+            self::assertSame($skip ? false : -301, \SlimStat\Tracker\Tracker::slimtrack());
+        } finally { $_SERVER = $server; }
+    }
+
+    public static function backgroundRequests(): array
+    {
+        return [
+            'image fetch' => [['HTTP_SEC_FETCH_DEST' => 'image'], true],
+            'cart fetch with misleading page path' => [['HTTP_SEC_FETCH_DEST' => 'empty'], true],
+            'missing asset without fetch metadata' => [['REQUEST_URI' => '/uploads/placeholder-300x300.PNG?ver=1'], true],
+            'malformed Woo URL without metadata' => [['REQUEST_URI' => '/checkout/order-received/123/undefinedwc/store/v1/cart/'], true],
+            'normal Store API route' => [['REQUEST_URI' => '/wp-json/wc/store/v1/cart'], true],
+            'query Store API route' => [['REQUEST_URI' => '/?rest_route=%2Fwc%2Fstore%2Fv1%2Fcart'], true],
+            'ordinary navigation' => [['HTTP_SEC_FETCH_DEST' => 'document'], false],
+            'embedded document' => [['HTTP_SEC_FETCH_DEST' => 'iframe'], false],
+            'legacy browser' => [[], false],
+            'real page named undefined' => [['REQUEST_URI' => '/undefined/'], false],
+            'asset name in a search query' => [['REQUEST_URI' => '/?s=example.png'], false],
+            'API path in a search query' => [['REQUEST_URI' => '/?s=/wc/store/v1/cart'], false],
+            'document prefetch' => [['HTTP_SEC_FETCH_DEST' => 'empty', 'HTTP_SEC_PURPOSE' => 'prefetch'], false],
+        ];
+    }
+
     /** @dataProvider nonPageRequestProvider */
     public function test_non_page_requests_skip_processing(string $method, bool $template, bool $robots, bool $favicon, bool $programmatic, bool $skip): void
     {

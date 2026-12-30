@@ -1,6 +1,6 @@
 <?php
 /**
- * Calendar chart buckets align their rows to the same DAY/WEEK boundary as their labels.
+ * Calendar chart buckets align their rows to the same HOUR/DAY/WEEK boundary as their labels.
  *
  * ── WHERE THIS CAME FROM ────────────────────────────────────────────────────────────────────
  *
@@ -165,6 +165,30 @@ if (3 !== ($v1[0] ?? null) || 5 !== ($v1[28] ?? null) || 8 !== array_sum($v1)) {
         . 'drawn as zero';
 }
 
+// The author chart can run just after the hour. SQL groups a view at 11:59 under 11:00,
+// even when the requested hour starts at 11:01:49 and its live end rounds to 12:01.
+$start = strtotime('2026-12-20 11:01:49');
+$end = strtotime('2026-12-20 12:01:00');
+$buckets = new \SlimStat\Helpers\DataBuckets('H:i', 'HOUR', $start, $end, $start - ($end - $start + 1), $start - 1);
+$buckets->addRow(strtotime('2026-12-20 11:00'), 1, 1, 'current');
+$buckets->addRow(strtotime('2026-12-20 12:00'), 2, 1, 'current');
+$buckets->addRow(strtotime('2026-12-20 10:00'), 3, 2, 'previous');
+$buckets->addRow(strtotime('2026-12-20 11:00'), 4, 2, 'previous');
+$out = $buckets->toArray();
+if (["'11:00'", "'12:00'"] !== $out['labels'] || [1, 2] !== $out['datasets']['v1']
+    || ['10:00', '11:00'] !== $out['prev_labels'] || [3, 4] !== $out['datasets_prev']['v1']) {
+    $failures[] = 'partial hours must keep the first and last SQL groups in each period';
+}
+
+// The end is inclusive, even if the window consists of one instant on the hour.
+$hour = strtotime('2026-12-20 12:00');
+$buckets = new \SlimStat\Helpers\DataBuckets('H:i', 'HOUR', $hour, $hour, $hour - 1, $hour - 1);
+$buckets->addRow($hour, 1, 1, 'current');
+$out = $buckets->toArray();
+if (["'12:00'"] !== $out['labels'] || [1] !== $out['datasets']['v1']) {
+    $failures[] = 'a single timestamp on the hour must have exactly one bucket';
+}
+
 if ($failures) {
     fwrite(STDERR, 'FAIL: DataBuckets week start (' . count($failures) . " problem(s))\n");
     foreach ($failures as $f) {
@@ -173,5 +197,5 @@ if ($failures) {
     exit(1);
 }
 
-echo "PASS: DAY buckets align second-bearing ranges; WEEK buckets cut on start_of_week and drop "
+echo "PASS: HOUR and DAY buckets align second-bearing ranges; WEEK buckets cut on start_of_week and drop "
     . "rows beyond the range\n";

@@ -8,8 +8,17 @@ namespace SlimStat\Schema {
         public static function indexState($db, $table, $prefix) { return array_shift(self::$states); }
     }
 }
+namespace SlimStat\Forms {
+    class Store {
+        public static $stored = false;
+        /** Never ready here: a failed form setup must not hide totals from a full deletion. */
+        public static function ready() { return false; }
+        public static function stored($suffix) { return 'slim_form_daily' === $suffix && self::$stored; }
+    }
+}
 namespace {
     if (PHP_SAPI !== 'cli' && PHP_SAPI !== 'phpdbg') { http_response_code(403); exit(1); }
+    require_once __DIR__ . '/lib/agents-stub.php';
     function __($text, $domain) { return $text; }
     class wp_slimstat { public static $wpdb; public static $settings; public static $bumps = 0; public static function bump_data_version() { self::$bumps++; } }
     class wp_slimstat_admin {
@@ -39,6 +48,20 @@ namespace {
         $failed = in_array(false, $results, true);
         check((wp_slimstat_admin::$message[1] === 'error') === $failed, 'failed delete/optimize never claims success');
         check(count($db->queries) === count($results), 'maintenance stops after first failure and accepts zero affected rows');
+    }
+    \SlimStat\Forms\Store::$stored = true;
+    // A form counted between the two deletions would keep its visit and lose its total.
+    $together = ['START TRANSACTION', 'DELETE t1 FROM wp_slim_stats t1', 'DELETE d FROM wp_slim_form_daily d', 'COMMIT'];
+    foreach ([null, 2, 3, 4, 5, 6] as $fails) {
+        $GLOBALS['wpdb'] = wp_slimstat::$wpdb = $db = new MaintenanceDb();
+        $db->results = array_fill(0, 7, 0);
+        if (null !== $fails) { $db->results[$fails] = false; }
+        wp_slimstat::$bumps = 0;
+        eval($truncate);
+        $expected = ['DELETE te FROM wp_slim_events te', 'OPTIMIZE TABLE wp_slim_events', ...$together, 'OPTIMIZE TABLE wp_slim_stats'];
+        check($db->queries === (null === $fails ? $expected : [...array_slice($expected, 0, $fails + 1), 'ROLLBACK']), 'visits and form totals go in one transaction, undone when a step fails');
+        check((wp_slimstat_admin::$message[1] === 'error') === (null !== $fails), 'form totals follow the same result rules');
+        check((wp_slimstat::$bumps > 0) === (null === $fails || $fails > 5), 'reports forget old answers once the deletion is final');
     }
     $start = strpos($source, "        if (!empty(\$posted_options['db_indexes'])) {");
     $end = strpos($source, '// Geolocation settings save', $start);

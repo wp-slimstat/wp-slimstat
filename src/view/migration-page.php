@@ -26,6 +26,7 @@ $analytics_myisam        = !empty($analytics_myisam);
 $column_drift = isset($column_drift) && is_array($column_drift) ? $column_drift : null;
 $manual_column_repairs = isset($manual_column_repairs) && is_array($manual_column_repairs) ? $manual_column_repairs : [];
 $manual_browser_repairs = isset($manual_browser_repairs) && is_array($manual_browser_repairs) ? $manual_browser_repairs : [];
+$manual_required_repairs = isset($manual_required_repairs) && is_array($manual_required_repairs) ? $manual_required_repairs : [];
 $legacy_repair_message = isset($legacy_repair_message) ? $legacy_repair_message : '';
 $offered_ids = array_map(static function ($migration): string { return $migration->getId(); }, $offered_migrations);
 $legacy_repair_offered = in_array('repair-legacy-column-widths', $offered_ids, true);
@@ -33,6 +34,7 @@ $charset_repair_offered = $legacy_repair_offered && in_array('convert-tables-to-
     && in_array(true, array_column($manual_column_repairs, 'needs_utf8mb4'), true);
 $counter_initialized = !empty($counter_initialized);
 $upgrade_pending = !empty($upgrade_pending);
+$upgrade_wait = (int) ceil(($upgrade_wait_seconds ?? 0) / 60); // minutes
 
 ?>
 
@@ -58,7 +60,7 @@ $upgrade_pending = !empty($upgrade_pending);
                     </div>
 
                     <?php // Present continuous under an "Idle" badge, on a page where nothing had started. ?>
-                    <p class="slimstat-status-intro"><?php echo esc_html__('SlimStat requires a database update. Back up your database first, then select Start Migration. Keep this page open until it finishes. A time estimate is unavailable: duration depends on affected rows and database performance.', 'wp-slimstat'); ?><?php if ($analytics_myisam) { echo ' ' . esc_html__('A SlimStat analytics table uses MyISAM. Required index updates can lock it for writes and pause tracking. Optional steps that require an online rebuild stay pending; review their recovery guidance below.', 'wp-slimstat'); } ?></p>
+                    <p class="slimstat-status-intro"><?php echo esc_html__('SlimStat requires a database update. Back up your database first, then select Start Migration. Keep this page open until it finishes. A time estimate is unavailable: duration depends on affected rows and database performance.', 'wp-slimstat'); ?><?php if ($analytics_myisam) { echo ' ' . esc_html__('A SlimStat analytics table uses MyISAM. SlimStat does not start a change that can lock it for writes and pause tracking, so some steps stay pending until you follow the recovery guidance below.', 'wp-slimstat'); } ?></p>
 
                     <ul class="slimstat-status-metrics">
                         <li><span class="label"><?php echo esc_html__('Total steps', 'wp-slimstat'); ?></span><span class="value" id="slimstat-metrics-total">0</span></li>
@@ -105,9 +107,16 @@ $upgrade_pending = !empty($upgrade_pending);
                                 <p><?php echo esc_html__('Visit counter initialization has not been verified for this database and version. New visits may not be recorded until initialization succeeds.', 'wp-slimstat'); ?></p>
                             <?php endif; ?>
                             <p><?php echo esc_html__('Back up your database, then retry the database upgrade. Existing visit IDs are preserved and the counter is never lowered. If the retry fails, ask your database administrator or SlimStat support to check access to the analytics table and writes to the WordPress options table.', 'wp-slimstat'); ?></p>
+                            <?php if ($upgrade_wait > 0): ?>
+                                <p id="slimstat-upgrade-wait"><?php echo esc_html(sprintf(
+                                    /* translators: %d: number of minutes. */
+                                    _n('Another database upgrade is still running, or the last one was interrupted. To protect your data, SlimStat waits %d more minute before it starts again. Then reload this page: SlimStat continues with the steps that are left.', 'Another database upgrade is still running, or the last one was interrupted. To protect your data, SlimStat waits %d more minutes before it starts again. Then reload this page: SlimStat continues with the steps that are left.', $upgrade_wait, 'wp-slimstat'),
+                                    $upgrade_wait
+                                )); ?></p>
+                            <?php endif; ?>
                             <form class="slimstat-retry-upgrade" method="post" action="<?php echo esc_url(admin_url('admin.php?page=slimstat_migration')); ?>">
                                 <?php wp_nonce_field('slimstat_retry_upgrade'); ?>
-                                <button type="submit" name="slimstat_retry_upgrade" value="1" class="button button-secondary"><?php echo esc_html__('Retry database upgrade', 'wp-slimstat'); ?></button>
+                                <button type="submit" name="slimstat_retry_upgrade" value="1" class="button button-secondary"<?php echo $upgrade_wait > 0 ? ' disabled aria-describedby="slimstat-upgrade-wait"' : ''; ?>><?php echo esc_html__('Retry database upgrade', 'wp-slimstat'); ?></button>
                             </form>
                         </div>
                     <?php endif; ?>
@@ -144,6 +153,23 @@ $upgrade_pending = !empty($upgrade_pending);
                             <?php endforeach; ?>
                         </details>
                     <?php endif; ?>
+                    <?php if ($manual_required_repairs): ?>
+                        <details id="slimstat-manual-required-repair" class="slimstat-details" open>
+                            <summary><?php esc_html_e('If a required step cannot run online', 'wp-slimstat'); ?></summary>
+                            <p><?php esc_html_e('Tracking and existing reports keep working, and no data is lost if you wait. Only the reports that need the new fields and indexes stay unavailable.', 'wp-slimstat'); ?></p>
+                            <p><?php esc_html_e('Back up the analytics database first and use a maintenance window. The SQL below rebuilds each table once, which can pause tracking writes and require extra disk space. SlimStat never runs it automatically. Use the database containing these tables, which may be separate from WordPress.', 'wp-slimstat'); ?></p>
+                            <?php foreach ($manual_required_repairs as $repair_index => $repair): ?>
+                                <h4><?php echo esc_html($repair['table']); ?></h4>
+                                <p><?php
+                                    /* translators: %s: database storage engine, for example MyISAM. */
+                                    echo esc_html(sprintf(__('This table uses %s, which cannot add the required fields or indexes online. Your database host can run the SQL below, or convert the table to InnoDB before you retry.', 'wp-slimstat'), $repair['engine']));
+                                ?></p>
+                                <p><label for="slimstat-required-sql-<?php echo esc_attr($repair_index); ?>"><?php esc_html_e('Repair SQL for your database host to review', 'wp-slimstat'); ?></label></p>
+                                <textarea id="slimstat-required-sql-<?php echo esc_attr($repair_index); ?>" class="large-text code" rows="5" readonly spellcheck="false"><?php echo esc_textarea($repair['sql']); ?></textarea>
+                            <?php endforeach; ?>
+                            <p><?php esc_html_e('After your host completes the changes, reload this page and select Start Migration once to verify and finish.', 'wp-slimstat'); ?></p>
+                        </details>
+                    <?php endif; ?>
                     <?php if ($manual_browser_repairs): ?>
                         <details id="slimstat-manual-browser-repair" class="slimstat-details" open>
                             <summary><?php esc_html_e('If the optional browser dimension cannot be built', 'wp-slimstat'); ?></summary>
@@ -164,7 +190,7 @@ $upgrade_pending = !empty($upgrade_pending);
                         <ul id="slimstat-migration-list"></ul>
                     </details>
 
-                    <?php if ($offered_migrations) : ?><details class="slimstat-details"<?php if (!empty($column_drift)) { echo ' open'; } ?>><summary><?php esc_html_e('Advanced (optional)', 'wp-slimstat'); ?></summary><p><?php esc_html_e('These steps are optional and do not block the required update. Review each benefit and any tracking interruption before running it.', 'wp-slimstat'); ?></p><ul id="slimstat-optional-migration-list"></ul></details><?php endif; ?>
+                    <?php if ($offered_migrations) : ?><details class="slimstat-details"<?php if (!empty($column_drift)) { echo ' open'; } ?>><summary><?php esc_html_e('Advanced (optional)', 'wp-slimstat'); ?></summary><p><?php esc_html_e('These steps are optional. SlimStat keeps working normally without them. Review each benefit and any tracking interruption before running it.', 'wp-slimstat'); ?></p><ul id="slimstat-optional-migration-list"></ul></details><?php endif; ?>
 
                     <div class="slimstat-actions" style="margin-top:12px;">
                         <?php if ($has_required_migrations): ?>

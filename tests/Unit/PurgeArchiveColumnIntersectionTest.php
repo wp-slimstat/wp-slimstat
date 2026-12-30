@@ -89,6 +89,23 @@ class PurgeArchiveColumnIntersectionTest extends WpSlimstatTestCase
         }
     }
 
+    /** Kept, not dropped, by the 4.8.4.1 upgrade: it must be archived and must not pause retention. */
+    public function testRetiredPluginsColumnIsArchivedWithItsRow(): void
+    {
+        $with = array_merge(PurgeArchive::STATS_COLUMNS, ['plugins']);
+        foreach ([
+            [$with, $with, $with, []],
+            [$with, PurgeArchive::STATS_COLUMNS, PurgeArchive::STATS_COLUMNS, ['plugins']],
+            [PurgeArchive::STATS_COLUMNS, $with, PurgeArchive::STATS_COLUMNS, []],
+        ] as [$live, $archive, $copy, $lost]) {
+            $plan = PurgeArchive::copyableColumns($this->db([
+                'wp_slim_stats' => $live, 'wp_slim_stats_archive' => $archive,
+            ]), 'wp_', 'slim_stats');
+            self::assertSame($copy, $plan['copy']);
+            self::assertSame($lost, $plan['lost']);
+        }
+    }
+
     /**
      * The shipped case: an upgraded install where neither table has `ua_id`.
      *

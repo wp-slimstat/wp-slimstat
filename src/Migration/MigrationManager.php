@@ -5,6 +5,7 @@ namespace SlimStat\Migration;
 
 use SlimStat\Utils\OptionClaim;
 use SlimStat\Schema\Schema;
+use SlimStat\Tracker\Acquisition;
 
 class MigrationManager
 {
@@ -93,6 +94,52 @@ class MigrationManager
             $this->migrations,
             fn($migration) => !$migration->isOptional() && $migration->shouldRun()
         );
+    }
+
+    /**
+     * SQL a host can review for the REQUIRED schema a table cannot gain online.
+     *
+     * Migrations never copy or convert a table (Schema::alterOnline() with no fallback), and only
+     * InnoDB can add columns and indexes online. On MyISAM the required steps are therefore
+     * refused on every click, so the Migration page has to show the way out: one statement per
+     * table. Once it has run, Start Migration finds nothing left to alter and finishes.
+     *
+     * An unreadable table or engine is not evidence of MyISAM and yields no SQL.
+     *
+     * @return array<int,array{table:string,engine:string,sql:string}>
+     */
+    public function getRequiredRepairGuidance(\wpdb $analytics, string $prefix): array
+    {
+        $guidance = [];
+        foreach (['slim_stats', 'slim_stats_archive', 'slim_events', 'slim_events_archive'] as $suffix) {
+            $table  = $prefix . $suffix;
+            $engine = Schema::tableEngine($analytics, $table);
+            $state  = Schema::columnState($analytics, $suffix, $prefix);
+            if ('' === $engine || 0 === strcasecmp($engine, 'InnoDB') || !empty($state['unavailable'])) {
+                continue;
+            }
+
+            $indexes = [];
+            $columns = array_values(array_intersect($state['missing'], array_merge(Acquisition::COLUMNS, ['vid_hash'])));
+            if (Schema::reconciles($suffix)) {
+                // Every missing index, because Schema::ensure() builds none on these engines.
+                $absent = array_diff($state['missing'], $columns);
+                foreach (Schema::indexState($analytics, $suffix, $prefix)['missing'] as $index) {
+                    if (!array_intersect(Schema::indexColumnNames($suffix, $index), $absent)) {
+                        $indexes[] = $index;
+                    }
+                }
+            }
+            if ($columns || $indexes) {
+                $guidance[] = [
+                    'table'  => $table,
+                    'engine' => $engine,
+                    'sql'    => Schema::offlineRepairSql($suffix, $columns, $indexes, $prefix),
+                ];
+            }
+        }
+
+        return $guidance;
     }
 
     /**

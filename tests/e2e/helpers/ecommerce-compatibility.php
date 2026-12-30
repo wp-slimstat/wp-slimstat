@@ -19,7 +19,7 @@ $same = static function ($expected, $actual, $label) use (&$checks) {
     $checks[$label] = ['expected' => $expected, 'actual' => $actual];
 };
 try {
-    foreach (['slim_stats', 'slim_events', 'slim_ecommerce'] as $name) {
+    foreach (['slim_stats', 'slim_events', 'slim_ecommerce', 'slim_ecommerce_items'] as $name) {
         $create = $original->get_row('SHOW CREATE TABLE ' . $prefix . $name, ARRAY_N)[1];
         $external->query('DROP TABLE IF EXISTS ' . $prefix . $name);
         if (false === $external->query($create)) { throw new RuntimeException('External schema setup failed.'); }
@@ -56,7 +56,7 @@ try {
     wp_slimstat::$wpdb = $original;
     $same(false, Integration::ready(), 'Setup state belongs to its database');
     wp_slimstat::$wpdb = $external;
-    foreach (['slim_stats', 'slim_events', 'slim_ecommerce'] as $name) {
+    foreach (['slim_stats', 'slim_events', 'slim_ecommerce', 'slim_ecommerce_items'] as $name) {
         $external->query('DROP TABLE IF EXISTS ec_audit_' . $name);
         $external->query('CREATE TABLE ec_audit_' . $name . ' LIKE ' . $prefix . $name);
         $external->query('INSERT INTO ec_audit_' . $name . ' SELECT * FROM ' . $prefix . $name);
@@ -84,7 +84,7 @@ try {
     $core->prefix = $prefix; wp_slimstat::$wpdb = $original; wp_slimstat::$settings = $options;
     update_option(Integration::STATE, $state, false); Integration::invalidate();
     foreach ([$prefix, 'ec_audit_'] as $p) {
-        foreach (['slim_stats', 'slim_events', 'slim_ecommerce'] as $name) { $external->query('DROP TABLE IF EXISTS ' . $p . $name); }
+        foreach (['slim_stats', 'slim_events', 'slim_ecommerce', 'slim_ecommerce_items'] as $name) { $external->query('DROP TABLE IF EXISTS ' . $p . $name); }
     }
     $external->close();
     if (isset($externalReadyKey)) {

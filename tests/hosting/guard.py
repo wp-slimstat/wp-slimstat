@@ -54,16 +54,17 @@ def check_page(headers, metrics):
     require(metrics['writes'] == 0, f'Anonymous HTML wrote to MySQL: {metrics}')
 
 
-def check_hits(hits):
+def check_hits(hits, *, geoip):
     require(len(hits) == 8 and all(h['inserts'] == 1 and h['writes'] > 0 for h in hits),
             'Expected one pageview insert per separate tracking request')
-    require([h['geoip_writes'] for h in hits] == [1] + [0] * 7, 'Expected one missing DB-IP diagnostic')
+    expected = [1] + [0] * 7 if geoip else [0] * 8
+    require([h['geoip_writes'] for h in hits] == expected, f'Expected DB-IP writes {expected}')
     # Each new session may advance the atomic visit counter. No per-hit diagnostic/transient.
     require(all(h['option_writes'] <= 1 for h in hits[1:]), 'Extra tracking option writes')
 
 
 def compare(before, after):
-    for kind, count in [('html', 2), ('tracking', 8), ('report', 1)]:
+    for kind, count in [('html', 2), ('tracking', 8), ('report', 1), ('consented', 8)]:
         for arm in (before, after):
             require(len(arm.get(kind, [])) == count, 'Missing samples for ' + kind)
         for i, (old, new) in enumerate(zip(before[kind], after[kind])):
@@ -76,6 +77,59 @@ def compare(before, after):
                                    ('queries', 2), ('Rows_examined', 20), ('handler_reads', 20)]:
                 limit = old[key] + (max(allowance, old[key] // 10) if allowance else 0)
                 require(new[key] <= limit, f'{kind} #{i+1} {key}: {old[key]} -> {new[key]} (limit {limit})')
+
+
+def check_jetpack_state(state, mode):
+    require(mode in ('offline', 'disconnected', 'synthetic_registration'), 'Unknown local Jetpack mode')
+    expected = dict(version=JETPACK, offline=mode == 'offline', ready=mode == 'synthetic_registration',
+                    registered=mode == 'synthetic_registration', user_connected=False, external_http_blocked=True)
+    require(state == expected, f'Unexpected local Jetpack {mode} state: {state}')
+
+
+def jetpack_lifecycle(arm, wp, site, directory, database, plugin, packages, verify, samples):
+    """Restore one local snapshot for each mode; fake registration never verifies WordPress.com."""
+    _, password, container = database
+    name = 'tests_hosting_' + arm
+    plugins = site / 'wp-content/plugins'
+    if arm == 'head':
+        wp('plugin', 'deactivate', plugin)
+    wp('config', 'set', 'JETPACK_DEV_DEBUG', 'true', '--raw')
+    wp('plugin', 'install', directory / 'jetpack.zip', '--activate')
+    snapshot = run('docker', 'exec', container, 'mysqldump', '-uroot', '-p' + password,
+                   '--single-transaction', '--no-tablespaces', '--skip-comments', '--hex-blob', name)
+    samples['jetpack_local'] = dict(genuine_connected=False, cases={})
+    for mode in ('offline', 'disconnected', 'synthetic_registration'):
+        # Restore both files and data: each upgrade must start from the actual old installation.
+        shutil.rmtree(plugins / plugin)
+        run('unzip', '-q', packages[arm], '-d', plugins)
+        run('docker', 'exec', '-i', container, 'mysql', '-uroot', '-p' + password, name, input=snapshot)
+        wp('config', 'set', 'JETPACK_DEV_DEBUG', 'true' if mode == 'offline' else 'false', '--raw')
+        if mode == 'synthetic_registration':
+            wp('eval', 'Jetpack_Options::update_option("id", 123456); Jetpack_Options::update_option("blog_token", "fixture.local");')
+
+        def state():
+            result = json.loads(wp('eval', r"""
+                echo wp_json_encode([
+                    'version' => JETPACK__VERSION,
+                    'offline' => (new \Automattic\Jetpack\Status())->is_offline_mode(),
+                    'ready' => Jetpack::is_connection_ready(),
+                    'registered' => (bool) Jetpack_Options::get_option('id'),
+                    'user_connected' => Jetpack::connection()->has_connected_owner(),
+                    'external_http_blocked' => defined('WP_HTTP_BLOCK_EXTERNAL') && WP_HTTP_BLOCK_EXTERNAL,
+                ]);
+            """))
+            check_jetpack_state(result, mode)
+            return result
+
+        case = samples['jetpack_local']['cases'][mode] = dict(before=state())
+        if arm == 'head':
+            wp('plugin', 'activate', plugin)
+        else:
+            shutil.rmtree(plugins / plugin)
+            run('unzip', '-q', packages['head'], '-d', plugins)
+        verify()
+        case['after'] = state()
+    samples['jetpack'] = 'upgrade' if arm == 'base' else 'activation'
 
 
 def run(*args, **kwargs):
@@ -100,7 +154,7 @@ def mysql():
                 time.sleep(1)
         else:
             raise RuntimeError('Disposable MySQL failed to start')
-        yield db, password
+        yield db, password, container
     finally:
         subprocess.run(['docker', 'rm', '-f', '-v', container], check=True)
 
@@ -108,7 +162,6 @@ def mysql():
 def measure(arm, directory, database, archive, samples):
     site = directory / arm / 'wordpress'
     shutil.copytree(directory / 'core', site)
-    plugins = site / 'wp-content/plugins'
     observer = site / 'wp-content/mu-plugins/observe.php'
     observer.parent.mkdir(exist_ok=True)
     shutil.copyfile(HERE / 'observe.php', observer)
@@ -126,7 +179,7 @@ def measure(arm, directory, database, archive, samples):
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     url = f'http://127.0.0.1:{port}'
-    host, password = database
+    host, password, _ = database
     wp('config', 'create', '--dbname=tests_hosting_' + arm, '--dbuser=root', '--dbpass=' + password,
        '--dbhost=' + host, '--skip-salts', '--extra-php', input="""
 define('WP_HTTP_BLOCK_EXTERNAL', true);
@@ -164,16 +217,27 @@ define('SAVEQUERIES', true);
             if form:
                 path = '/wp-admin/admin-ajax.php'
                 headers['Content-Type'] = 'application/x-www-form-urlencoded'
-            if cookie:
+            elif cookie:
                 path = '/wp-admin/plugins.php'
+            if cookie:
                 headers['Cookie'] = cookie
             client.request('POST' if form else 'GET', path, urlencode(form) if form else None, headers)
             response = client.getresponse()
             body = response.read().decode()
             require(response.status == 200 and 'Fatal error' not in body, f'HTTP {response.status} for {arm} {path}')
-            return response.headers, body, counters() if not cookie else None
+            return response.headers, body, counters() if form or not cookie else None
         finally:
             client.close()
+
+    def track(kind, ci, *, geoip, cookie=None):
+        for i in range(8):
+            resource = urlsafe_b64encode(f'{url}/?hosting={kind}-{i}'.encode()).decode().rstrip('=')
+            _, reply, data = request({'action': 'slimtrack', 'res': resource, 'ci': ci}, cookie=cookie)
+            samples[kind].append(data)
+            require(re.fullmatch(r'[1-9]\d*\.[0-9a-f]{64}', reply.strip()), 'Tracker did not accept pageview')
+            if i < 7:
+                time.sleep(1.05)  # A same-second retry can hide a timestamp rewrite (#430).
+        check_hits(samples[kind], geoip=geoip)
 
     with serve():
         # Populate core theme caches before activation. Never discard the first SlimStat render.
@@ -193,14 +257,10 @@ define('SAVEQUERIES', true);
                     and params['ajaxurl'] in ('/wp-admin/admin-ajax.php', url + '/wp-admin/admin-ajax.php')
                     and 'wp-slimstat.min.js' in html,
                     'Missing default client tracker')
-        for i in range(8):
-            resource = urlsafe_b64encode(f'{url}/?hosting={i}'.encode()).decode().rstrip('=')
-            _, reply, data = request({'action': 'slimtrack', 'res': resource, 'ci': params['ci']})
-            samples['tracking'].append(data)
-            require(re.fullmatch(r'[1-9]\d*\.[0-9a-f]{64}', reply.strip()), 'Tracker did not accept pageview')
-            if i < 7:
-                time.sleep(1.05)  # A same-second retry can hide a timestamp rewrite (#430).
-        check_hits(samples['tracking'])
+        # Older stable tags permitted GeoIP by default. Fresh installs now require consent.
+        if arm == 'head':
+            require(params['gdpr_enabled'] == 'on', 'Fresh installs must require consent for identifiers')
+        track('tracking', params['ci'], geoip=params['gdpr_enabled'] == 'off')
         # Exercise normal CLI maintenance after the uninterrupted public visit.
         scheduled = wp('eval', """
             $next = wp_next_scheduled('wp_slimstat_update_geoip_database');
@@ -221,41 +281,45 @@ define('SAVEQUERIES', true);
     samples['report'].append(counters())
     require(json.loads(counts) == {'users': 2, 'pages': 2, 'countries': 2}, 'Live report answers changed: ' + counts)
 
-    # Real Jetpack and its readiness API with synthetic local registration. No remote account.
-    observer.unlink()
-    if arm == 'head':
-        wp('plugin', 'deactivate', 'wp-slimstat')
-    wp('plugin', 'install', directory / 'jetpack.zip', '--activate')
-    ready = 'echo Jetpack::is_connection_ready() ? "ready" : "disconnected";'
-    require(wp('eval', ready) == 'disconnected', 'Jetpack negative control failed')
-    wp('eval', 'Jetpack_Options::update_option("id", 123456); Jetpack_Options::update_option("blog_token", "fixture.local");')
-    require(wp('eval', ready) == 'ready', 'Jetpack registration fixture failed')
-    if arm == 'head':
-        wp('plugin', 'activate', 'wp-slimstat')
-    else:
-        # An update replaces the active plugin without running the activation hook.
-        shutil.rmtree(plugins / 'wp-slimstat')
-        run('unzip', '-q', directory / 'head.zip', '-d', plugins)
-    # Visit a real admin screen as the disposable site owner to trigger admin_init.
-    cookie = wp('--skip-plugins', '--user=admin', 'eval', """
-        echo AUTH_COOKIE . '=' . wp_generate_auth_cookie(get_current_user_id(), time() + 120);
+    # Exercise the missing-file path under the same explicit consent on both versions.
+    wp('eval', """
+        update_option('slimstat_options', array_merge(get_option('slimstat_options'), [
+            'gdpr_enabled' => 'on', 'consent_integration' => 'slimstat_banner',
+            'use_slimstat_banner' => 'on', 'set_tracker_cookie' => 'on',
+        ]));
+        delete_option('slimstat_geoip_error');
     """)
     with serve():
-        _, body, _ = request(cookie=cookie)
-        require('wp-slimstat/wp-slimstat.php' in body, 'Admin plugin list failed')
-    result = wp('eval', """
-        if (did_action('init') && class_exists('wp_slimstat') && Jetpack::is_connection_ready()
-            && get_option('slimstat_options')['version'] === SLIMSTAT_ANALYTICS_VERSION) { echo 'ready'; }
-    """)
-    require(result == 'ready', 'Jetpack readiness or SlimStat version changed after activation/update')
-    samples['jetpack'] = 'upgrade' if arm == 'base' else 'activation'
+        track('consented', params['ci'], geoip=True, cookie='slimstat_gdpr_consent=accepted')
+    require(wp('eval', """global $wpdb; echo $wpdb->get_var("SELECT COUNT(DISTINCT resource)
+        FROM wp_slim_stats WHERE resource LIKE '%hosting=consented-%'");""") == '8',
+        'Expected eight distinct consented pageviews')
+
+    # Local Jetpack behavior is separate from the external connected-site release gate.
+    observer.unlink()
+    def verify_jetpack_lifecycle():
+        # Visit a real admin screen as the disposable site owner to trigger admin_init.
+        cookie = wp('--skip-plugins', '--user=admin', 'eval', """
+            echo AUTH_COOKIE . '=' . wp_generate_auth_cookie(get_current_user_id(), time() + 120);
+        """)
+        with serve():
+            _, body, _ = request(cookie=cookie)
+            require('wp-slimstat/wp-slimstat.php' in body, 'Admin plugin list failed')
+        require(wp('eval', """
+            if (did_action('init') && class_exists('wp_slimstat')
+                && get_option('slimstat_options')['version'] === SLIMSTAT_ANALYTICS_VERSION) { echo 'ready'; }
+        """) == 'ready', 'SlimStat failed after activation/update')
+    jetpack_lifecycle(arm, wp, site, directory, database, 'wp-slimstat',
+                      {key: directory / (key + '.zip') for key in ('base', 'head')},
+                      verify_jetpack_lifecycle, samples)
 
 
 def main():
     os.chdir(ROOT)
     output = ROOT / 'tests/perf/results/hosting.json'
     output.parent.mkdir(parents=True, exist_ok=True)
-    evidence = dict(wordpress=WP, jetpack=JETPACK, passed=False)
+    evidence = dict(wordpress=WP, jetpack=JETPACK, jetpack_sha256=JETPACK_SHA256,
+                    genuine_connected=False, passed=False)
     try:
         require(not run('git', 'status', '--porcelain'), 'Commit the candidate first. ZIPs contain committed files only.')
         baseline = published_baseline(ROOT)
@@ -274,7 +338,7 @@ def main():
                 require(version, 'Missing package version at ' + ref)
                 evidence[arm] = dict(commit=Path(str(archive) + '.ref').read_text().strip(), version=version[1],
                                      sha256=Path(str(archive) + '.sha256').read_text().strip(),
-                                     html=[], tracking=[], report=[])
+                                     html=[], tracking=[], report=[], consented=[])
             check_baseline(evidence, head, ROOT)
             run('wp', 'core', 'download', '--version=' + WP, '--path=' + str(directory / 'core'), cwd=directory)
             jetpack = directory / 'jetpack.zip'
@@ -288,7 +352,8 @@ def main():
     finally:
         output.write_text(json.dumps(evidence, indent=2) + '\n')
         print('Hosting evidence:', output)
-    print('PASS: anonymous HTML, tracking, live report, Jetpack activation and upgrade against ' + stable)
+    print('PASS: anonymous HTML, tracking, live report, local Jetpack activation and upgrade against ' + stable)
+    print('NOT VERIFIED: genuine WordPress.com connection and remote Jetpack services')
 
 
 if __name__ == '__main__':

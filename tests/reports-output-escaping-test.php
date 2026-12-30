@@ -170,6 +170,13 @@ if (!function_exists('is_rtl')) {
 }
 
 // Historical analytics names need not have a current WordPress account.
+if (!function_exists('get_users')) {
+    function get_users($args = [])
+    {
+        return [];
+    }
+}
+
 if (!function_exists('get_user_by')) {
     function get_user_by($field, $value)
     {
@@ -345,7 +352,10 @@ class TestDataProvider
     }
 }
 
+require_once __DIR__ . '/../src/Reports/ReportPrivacy.php';
 require_once __DIR__ . '/../src/Reports/ReportData.php';
+require_once __DIR__ . '/../src/Ecommerce/Report.php';
+require_once __DIR__ . '/../src/Ecommerce/Widgets.php';
 require_once __DIR__ . '/../admin/view/wp-slimstat-reports.php';
 
 function render_column(string $column, ?string $value, string $where = '', bool $use_date_filters = true): string
@@ -661,6 +671,14 @@ assert_not_contains('onerror=', $tooltip_html, 'Tooltip rejects event handlers')
 assert_not_contains('javascript:', $tooltip_html, 'Tooltip rejects unsafe URL');
 $tooltip_report->test_tooltip = null;
 assert_contains('tooltip-test', $tooltip_report->tooltip_html(), 'Absent tooltip uses escaped report ID');
+
+$filter_label = 'Customer\'s "form" <img src=x onerror="attack()">';
+wp_slimstat_db::$all_columns_names['addon_form'] = [$filter_label];
+wp_slimstat_db::$operator_names['equals'] = 'equals';
+$filter_html = wp_slimstat_reports::get_filters_html(['addon_form' => ['equals', 'cf7:5']]);
+assert_contains("title='Remove filter for " . esc_attr($filter_label) . "'", $filter_html, 'Filter title escapes quotes and markup from its label');
+assert_contains(esc_html(strtolower($filter_label)), $filter_html, 'Visible filter label is plain text');
+assert_not_contains('<img', $filter_html, 'Filter labels cannot inject image markup');
 
 $GLOBALS['reports_escaping_verdict_reached'] = true;
 echo "All {$assertions} assertions passed in reports-output-escaping-test.php\n";

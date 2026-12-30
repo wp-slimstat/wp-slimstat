@@ -1,0 +1,11 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+const pkg = JSON.parse(read('package.json'));
+assert.equal(pkg.dependencies['@fingerprintjs/fingerprintjs'], '3.4.2');
+assert.match(read('licenses/fingerprintjs.txt'), /Permission is hereby granted, free of charge/);
+assert.match(read('wp-slimstat-fingerprint.min.js'), /3\.4\.2/);
+assert.doesNotMatch(read('wp-slimstat-fingerprint.min.js'), /Business Source License|4\.6\.2/);
+console.log('PASS: fingerprint dependency and distributed bundle use the pinned MIT edition');

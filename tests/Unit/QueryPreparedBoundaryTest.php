@@ -69,6 +69,18 @@ final class QueryPreparedBoundaryTest extends WpSlimstatTestCase
             ->groupBy('country')->orderBy('n DESC')->limit(5)->getSqlQuery());
     }
 
+    public function test_insert_compilation_does_not_accumulate_bindings(): void
+    {
+        $db = \Mockery::mock('stdClass');
+        \wp_slimstat::$wpdb = $db;
+        $db->shouldReceive('prepare')->twice()->with(
+            'INSERT INTO wp_slim_stats (`resource`, `dt`) VALUES (%s, %s)', ['/sample', 123]
+        )->andReturn('prepared insert');
+        $query = Query::insert('wp_slim_stats')->values(['resource' => '/sample', 'dt' => 123]);
+        self::assertSame('prepared insert', $query->getSqlQuery());
+        self::assertSame('prepared insert', $query->getSqlQuery());
+    }
+
     public function test_operator_is_not_a_raw_sql_escape_hatch(): void
     {
         \wp_slimstat::$wpdb = new \stdClass();

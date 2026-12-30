@@ -1,0 +1,51 @@
+name: SQL portability
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+permissions:
+  contents: read
+jobs:
+  engines:
+    name: SQL (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: ['mysql:8.0.46', 'mysql:8.4.7', 'mariadb:11.8.10']
+    services:
+      database:
+        image: ${{ matrix.engine }}
+        env:
+          MYSQL_ROOT_PASSWORD: disposable
+          MYSQL_DATABASE: test_sql_portability
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping -h localhost -pdisposable || mariadb-admin ping -h localhost -pdisposable" --health-interval=10s --health-timeout=5s --health-retries=15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea # v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli, pdo_mysql
+          ini-values: memory_limit=512M
+          tools: composer:v2, wp-cli:2.12.0
+      - name: Prepare disposable WordPress
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/sql-site"
+          wp core download --version=7.1.4 --path="$site"
+          wp config create --path="$site" --dbname=test_sql_portability --dbuser=root --dbpass=disposable --dbhost=127.0.0.1:3306
+          wp config set DISABLE_WP_CRON true --raw --path="$site"
+          wp core install --path="$site" --url=http://127.0.0.1:9435 --title='Disposable SQL verification' --admin_user=sqlqa --admin_password=disposable-test-only --admin_email=qa@example.test --skip-email
+          composer dump-autoload --no-dev -o
+          ln -s "$GITHUB_WORKSPACE" "$site/wp-content/plugins/wp-slimstat"
+          wp plugin activate wp-slimstat --path="$site"
+          wp plugin install woocommerce --version=10.6.2 --activate --path="$site"
+      - name: Verify native SQL, privacy isolation and cookieless visits
+        run: |
+          set -euo pipefail
+          for test in query-topn-mysql ecommerce-privacy-identity-mysql cookieless-session-mysql; do
+            wp eval-file "$GITHUB_WORKSPACE/tests/Integration/$test.php" --path="$RUNNER_TEMP/sql-site"
+          done
